@@ -3,6 +3,7 @@ package io.github.leand12.grocy
 data class AppConfig(
     val port: Int,
     val database: DatabaseConfig,
+    val trustProxyHeaders: Boolean,
 ) {
     companion object {
         /**
@@ -17,6 +18,7 @@ data class AppConfig(
                 user = env["DATABASE_USER"],
                 password = env["DATABASE_PASSWORD"],
             ),
+            trustProxyHeaders = env["TRUST_PROXY_HEADERS"]?.toBooleanStrict() ?: false,
         )
     }
 }

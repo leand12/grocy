@@ -2,8 +2,9 @@
 
 Gestão de cozinha (despensa, receitas, plano de refeições, lista de compras), inspirada no
 [Grocy](https://github.com/grocy/grocy) mas feita de raiz. A arquitetura está em
-[docs/arquitetura.md](docs/arquitetura.md) e o modelo de dados em
-[docs/modelo-de-dados.md](docs/modelo-de-dados.md).
+[docs/arquitetura.md](docs/arquitetura.md), o modelo de dados em
+[docs/modelo-de-dados.md](docs/modelo-de-dados.md) e a autenticação em
+[docs/autenticacao.md](docs/autenticacao.md).
 
 ## Estrutura
 
@@ -39,5 +40,22 @@ Dentro dessa shell:
 | `DATABASE_JDBC_URL` | obrigatória | No Kubernetes, a chave `jdbc-uri` do secret do CloudNativePG |
 | `DATABASE_USER`, `DATABASE_PASSWORD` | vazias | Só se não vierem no URL |
 | `PORT` | `8080` | |
+| `TRUST_PROXY_HEADERS` | `false` | `true` atrás do ingress, para o HTTPS e o IP do cliente virem dos cabeçalhos `X-Forwarded-*`. Nunca com o servidor exposto diretamente. |
 
 As migrações são aplicadas no arranque.
+
+## Primeiro arranque
+
+Enquanto não houver utilizadores, o servidor escreve no log um código de configuração:
+
+```
+Ainda não há utilizadores. Código para criar o primeiro: JJDY-BKNK-55RA-J221
+```
+
+Com esse código cria-se o primeiro utilizador; os outros são criados por ele. Por exemplo, com `curl`:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/setup -H 'Content-Type: application/json' -d '{"code": "JJDY-BKNK-55RA-J221", "username": "leandro", "displayName": "Leandro", "password": "…"}'
+```
+
+Os detalhes estão em [docs/autenticacao.md](docs/autenticacao.md).

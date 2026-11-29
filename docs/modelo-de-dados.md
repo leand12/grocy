@@ -62,10 +62,13 @@ erDiagram
 
 - **`app_user`:** quem usa a casa. Todos têm as mesmas permissões.
 - **`user_password`:** hash Argon2id, numa tabela separada para se poder acrescentar login externo (OIDC) sem mexer em `app_user`.
-- **`auth_token`:** um por dispositivo (`device`, não expira, revoga-se) ou por sessão web (`web`, expira). Só se guarda o SHA-256 do token.
+- **`auth_token`:** um por dispositivo (`device`, não expira, revoga-se) ou por sessão web (`web`, expira 30 dias depois do último uso). Só se guarda o SHA-256 do token.
 - **`user_setting`** (por utilizador) e **`app_setting`** (da casa): pares chave/valor em `jsonb`.
 
 Apagar um utilizador apaga as suas credenciais, tokens e definições. No resto (quem riscou, quem fez um movimento) o utilizador passa a NULL.
+No dia a dia, os utilizadores desativam-se (`disabled_at`) em vez de serem apagados.
+
+O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descritos em [autenticacao.md](autenticacao.md).
 
 ## Catálogo
 

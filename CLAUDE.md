@@ -2,7 +2,8 @@
 
 Gestão de cozinha inspirada no Grocy, feita de raiz. As decisões estão em `docs/`:
 - [docs/arquitetura.md](docs/arquitetura.md): âmbito, stack, infraestrutura e decisões em aberto;
-- [docs/modelo-de-dados.md](docs/modelo-de-dados.md): esquema, regras de negócio e sincronização.
+- [docs/modelo-de-dados.md](docs/modelo-de-dados.md): esquema, regras de negócio e sincronização;
+- [docs/autenticacao.md](docs/autenticacao.md): primeiro utilizador, passwords, tokens, cookie e rotas de acesso.
 
 A estrutura do repositório e a configuração do servidor estão no [README](README.md).
 

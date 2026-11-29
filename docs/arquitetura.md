@@ -20,7 +20,7 @@ Aqui é a base de dados que garante a integridade, e a lógica fica no serviço 
 
 - **Uma instância por casa:** cada casa tem o seu pod da aplicação e o seu `Database` do CloudNativePG. O código é single-tenant e não tem `household_id`.
 - **Contas próprias:** uma por pessoa e por casa. Todos os utilizadores de uma casa têm as mesmas permissões. O login externo (OIDC) pode entrar mais tarde sem mexer em `app_user`.
-- **Tokens:** um por dispositivo, que não expira e se pode revogar. As sessões web expiram. Detalhe em [Utilizadores e acesso](modelo-de-dados.md#utilizadores-e-acesso).
+- **Tokens:** um por dispositivo, que não expira e se pode revogar. As sessões web expiram. Detalhe em [autenticacao.md](autenticacao.md).
 
 ```mermaid
 flowchart LR
