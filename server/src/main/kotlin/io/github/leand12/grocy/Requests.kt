@@ -1,10 +1,12 @@
 package io.github.leand12.grocy
 
+import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.units.Factor
 import io.github.leand12.grocy.units.Quantity
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import org.jooq.EnumType
+import java.time.LocalDate
 import java.util.UUID
 
 fun ApplicationCall.uuidParameter(name: String): UUID =
@@ -35,6 +37,33 @@ fun parsePositiveQuantity(field: String, value: String): Quantity {
     }
     return quantity
 }
+
+/** Quantidade que pode ser zero, como o novo total ao acertar o inventário. */
+fun parseNonNegativeQuantity(field: String, value: String): Quantity {
+    val quantity = runCatching { Quantity.parse(value) }.getOrNull()
+    if (quantity == null || quantity < Quantity.ZERO) {
+        throw ApiException(
+            HttpStatusCode.BadRequest,
+            "invalid_quantity",
+            "Quantidade inválida em '$field': '$value' (zero ou positiva, até 3 casas decimais)",
+        )
+    }
+    return quantity
+}
+
+/** Preço em euros, zero ou positivo, com até 2 casas decimais. */
+fun parseMoney(field: String, value: String): Money {
+    val money = runCatching { Money.parse(value) }.getOrNull()
+    if (money == null || money < Money.ZERO) {
+        throw ApiException(HttpStatusCode.BadRequest, "invalid_price", "Preço inválido em '$field': '$value' (euros, até 2 casas decimais)")
+    }
+    return money
+}
+
+/** Data ISO 8601 sem hora: "2026-11-29". */
+fun parseDate(field: String, value: String): LocalDate =
+    runCatching { LocalDate.parse(value) }.getOrNull()
+        ?: throw ApiException(HttpStatusCode.BadRequest, "invalid_date", "Data inválida em '$field': '$value' (AAAA-MM-DD)")
 
 fun parseFactor(field: String, value: String): Factor =
     runCatching { Factor.parse(value) }.getOrNull()

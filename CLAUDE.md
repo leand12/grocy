@@ -4,7 +4,8 @@ Gestão de cozinha inspirada no Grocy, feita de raiz. As decisões estão em `do
 - [docs/arquitetura.md](docs/arquitetura.md): âmbito, stack, infraestrutura e decisões em aberto;
 - [docs/modelo-de-dados.md](docs/modelo-de-dados.md): esquema, regras de negócio e sincronização;
 - [docs/autenticacao.md](docs/autenticacao.md): primeiro utilizador, passwords, tokens, cookie e rotas de acesso;
-- [docs/catalogo.md](docs/catalogo.md): rotas e regras de produtos, códigos de barras, unidades e conversões.
+- [docs/catalogo.md](docs/catalogo.md): rotas e regras de produtos, códigos de barras, unidades e conversões;
+- [docs/stock.md](docs/stock.md): rotas e regras dos lotes, das operações de stock, de desfazer e de aplicar a lista.
 
 A estrutura do repositório e a configuração do servidor estão no [README](README.md).
 
@@ -35,7 +36,7 @@ nix develop -c ./gradlew :shared:jvmTest                       # só os testes d
   - no JSON vão como texto decimal.
 - **jOOQ:** o código é gerado a partir das migrações para `io.github.leand12.grocy.db`. Não se edita à mão. As colunas `NOT NULL` com valor por omissão aparecem como anuláveis.
 - **JDBC:** bloqueia, por isso as consultas correm dentro de `db.io { }`.
-- **Quantidades no código:** `Quantity` e `Factor` do módulo `shared`, e não `BigDecimal` nem `Double`. A conversão para `numeric` está em `catalog/Conversions.kt`.
+- **Quantidades e preços no código:** `Quantity`, `Factor` e `Money` do módulo `shared`, e não `BigDecimal` nem `Double`. A conversão para `numeric` está em `catalog/Conversions.kt`.
 - **Testes:** `TestDatabase.fresh()` dá a cada teste uma base nova, já migrada. `rejects(sqlState, sql)` confirma que uma restrição falha.
 
 ## Forma de trabalhar

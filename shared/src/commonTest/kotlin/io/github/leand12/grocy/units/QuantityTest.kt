@@ -27,6 +27,15 @@ class QuantityTest {
     }
 
     @Test
+    fun `somar, subtrair e tirar embalagens inteiras`() {
+        assertEquals(Quantity.parse("1750"), Quantity.parse("2000") - Quantity.parse("250"))
+        assertEquals(Quantity.parse("2000.5"), Quantity.parse("2000") + Quantity.parse("0.5"))
+        assertEquals(Quantity.parse("750"), Quantity.parse("1750") % Quantity.parse("1000"))
+        assertEquals(Quantity.ZERO, Quantity.parse("2000") % Quantity.parse("1000"))
+        assertEquals(Quantity.parse("0.5"), Quantity.parse("2.5") % Quantity.ONE)
+    }
+
+    @Test
     fun `fatores têm 6 casas decimais e são positivos`() {
         assertEquals("28.349523", Factor.parse("28.349523").toString())
         assertEquals("1000", Factor.parse("1000.000000").toString())

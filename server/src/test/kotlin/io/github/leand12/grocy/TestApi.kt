@@ -7,13 +7,18 @@ import io.github.leand12.grocy.auth.SESSION_COOKIE
 import io.github.leand12.grocy.auth.SetupRequest
 import io.github.leand12.grocy.auth.UserDto
 import io.github.leand12.grocy.auth.WebLoginRequest
+import io.github.leand12.grocy.catalog.ProductDetailDto
+import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.UnitDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -25,17 +30,47 @@ import io.ktor.http.setCookie
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.testApplication
 import org.junit.jupiter.api.Assertions.assertEquals
+import java.time.Clock
+import java.time.LocalDate
 import javax.sql.DataSource
 
 const val SETUP_CODE = "ABCD-EFGH-JKMN-PQRS"
 const val PASSWORD = "cavalo correto bateria agrafo"
 
+/** O "hoje" dos testes, no fuso da casa. */
+val TODAY: LocalDate = LocalDate.of(2026, 11, 29)
+private val TEST_CLOCK = Clock.fixed(TODAY.atTime(12, 0).atZone(DEFAULT_TIME_ZONE).toInstant(), DEFAULT_TIME_ZONE)
+
 /** Servidor de teste com uma base nova e um cliente JSON. */
 fun apiTest(trustProxyHeaders: Boolean = false, block: suspend ApiTest.() -> Unit) = testApplication {
     val dataSource = TestDatabase.fresh()
     val db = Database.dsl(dataSource)
-    application { module(db, Services(db, setupCode = SETUP_CODE), trustProxyHeaders) }
+    application { module(db, Services(db, setupCode = SETUP_CODE, clock = TEST_CLOCK), trustProxyHeaders) }
     ApiTest(createClient { install(ContentNegotiation) { json() } }, dataSource).block()
+}
+
+/** Já com um utilizador e um token; os caminhos são relativos a /api/v1. */
+fun loggedInTest(block: suspend LoggedInApi.() -> Unit) = apiTest { LoggedInApi(this, firstUserToken()).block() }
+
+class LoggedInApi(api: ApiTest, val token: String) {
+    val client = api.client
+    val db = api.db
+
+    suspend inline fun <reified T> post(path: String, body: T): HttpResponse = client.post("/api/v1$path") { bearer(token); json(body) }
+
+    suspend inline fun <reified T> put(path: String, body: T): HttpResponse = client.put("/api/v1$path") { bearer(token); json(body) }
+
+    suspend fun get(path: String): HttpResponse = client.get("/api/v1$path") { bearer(token) }
+
+    suspend fun delete(path: String): HttpResponse = client.delete("/api/v1$path") { bearer(token) }
+
+    suspend fun unitId(code: String): String = get("/units").body<List<UnitDto>>().single { it.code == code }.id
+
+    suspend fun createProduct(input: ProductInput): ProductDetailDto {
+        val response = post("/products", input)
+        assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
+        return response.body()
+    }
 }
 
 class ApiTest(val client: HttpClient, val db: DataSource) {

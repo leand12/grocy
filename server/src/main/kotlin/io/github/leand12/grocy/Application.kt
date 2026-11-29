@@ -19,6 +19,8 @@ import io.github.leand12.grocy.catalog.unitRoutes
 import io.github.leand12.grocy.db.tables.references.CATEGORY
 import io.github.leand12.grocy.db.tables.references.LOCATION
 import io.github.leand12.grocy.db.tables.references.STORE
+import io.github.leand12.grocy.stock.StockService
+import io.github.leand12.grocy.stock.stockRoutes
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
@@ -38,6 +40,7 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jooq.DSLContext
+import java.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
 fun main() {
@@ -47,11 +50,17 @@ fun main() {
 
     embeddedServer(Netty, port = config.port) {
         monitor.subscribe(ApplicationStopped) { dataSource.close() }
-        module(Database.dsl(dataSource), trustProxyHeaders = config.trustProxyHeaders)
+        val db = Database.dsl(dataSource)
+        module(db, Services(db, clock = Clock.system(config.timeZone)), config.trustProxyHeaders)
     }.start(wait = true)
 }
 
-class Services(db: DSLContext, passwords: PasswordHasher = PasswordHasher(), setupCode: String = Tokens.setupCode()) {
+class Services(
+    db: DSLContext,
+    passwords: PasswordHasher = PasswordHasher(),
+    setupCode: String = Tokens.setupCode(),
+    clock: Clock = Clock.system(DEFAULT_TIME_ZONE),
+) {
     val users = UserService(db, passwords)
     val auth = AuthService(db, passwords)
     val setup = SetupService(users, setupCode)
@@ -61,6 +70,7 @@ class Services(db: DSLContext, passwords: PasswordHasher = PasswordHasher(), set
     val stores = NamedListService(db, STORE, STORE.ID, STORE.NAME, STORE.SORT_ORDER, "store_not_found")
     val units = UnitService(db)
     val products = ProductService(db)
+    val stock = StockService(db, clock)
 }
 
 fun Application.module(db: DSLContext, services: Services = Services(db), trustProxyHeaders: Boolean = false) {
@@ -96,6 +106,7 @@ fun Application.module(db: DSLContext, services: Services = Services(db), trustP
                 namedListRoutes("/stores", services.stores)
                 unitRoutes(services.units)
                 productRoutes(services.products)
+                stockRoutes(services.stock)
             }
         }
     }

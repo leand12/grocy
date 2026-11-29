@@ -13,6 +13,14 @@ value class Quantity(val milli: Long) : Comparable<Quantity> {
 
     override fun compareTo(other: Quantity) = milli.compareTo(other.milli)
 
+    // Dentro de numeric(14,3) somar ou subtrair duas quantidades nunca transborda o Long.
+    operator fun plus(other: Quantity) = Quantity(milli + other.milli)
+
+    operator fun minus(other: Quantity) = Quantity(milli - other.milli)
+
+    /** O que sobra depois de tirar embalagens inteiras: 1750 % 1000 = 750. */
+    operator fun rem(other: Quantity) = Quantity(milli % other.milli)
+
     override fun toString() = formatScaled(milli, SCALE)
 
     companion object {
@@ -22,6 +30,7 @@ value class Quantity(val milli: Long) : Comparable<Quantity> {
         const val MAX_MILLI = 99_999_999_999_999L
 
         val ZERO = Quantity(0)
+        val ONE = Quantity(1000)
 
         /** Lê "1.5", "1500" ou "0.001"; lança NumberFormatException com mais de 3 casas decimais ou fora do intervalo. */
         fun parse(text: String) = Quantity(parseScaled(text, SCALE, MAX_MILLI))

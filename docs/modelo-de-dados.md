@@ -11,7 +11,7 @@ Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso n�
 
 - **Ids:** `uuid` com `DEFAULT uuidv7()`. Os itens da lista de compras criados offline trazem o id gerado no telemóvel.
 - **Quantidades:** `numeric(14,3)`, sempre na unidade base da dimensão do produto (`g`, `ml` ou `un`). As conversões servem só para mostrar e introduzir valores.
-- **Preços:** `numeric(10,2)` em euros. Um preço vem sempre com `price_per_qty`, a quantidade base a que se refere: 0,89 € por 1000 ml, ou 2,49 € por 1000 g na fruta a granel. Se `price_per_qty` for NULL, o preço é do lote ou da embalagem inteira.
+- **Preços:** `numeric(10,2)` em euros. Um preço vem sempre com `price_per_qty`, a quantidade base a que se refere: 0,89 € por 1000 ml, ou 2,49 € por 1000 g na fruta a granel. Se `price_per_qty` for NULL, o preço é do lote ou da embalagem inteira. Num lote por quantidade, o serviço preenche-o sempre com a quantidade do lote, para o preço continuar certo quando o lote é dividido (ver [stock.md](stock.md#preços)).
 - **Em Kotlin:** `Quantity` guarda milésimas num `Long` e `Money` guarda cêntimos num `Long`, porque o Kotlin multiplataforma não tem `BigDecimal`. No JSON vão como texto decimal (`"1500.000"`).
 - **Datas:** `date` para validade, compra e abertura; `timestamptz` para eventos.
 - **Apagar:** cada FK define o que acontece quando se apaga a linha referida.
@@ -111,6 +111,8 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
 
 ## Stock
 
+As rotas e as regras das operações estão em [stock.md](stock.md).
+
 ### Lotes (`stock_lot`)
 
 | `qty` | Significado |
@@ -119,7 +121,7 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
 | `0` | esgotado |
 | `NULL` | "há", quantidade desconhecida (só `presence`) |
 
-- Os lotes **nunca são apagados**. Um lote esgotado fica com `qty = 0` e serve de histórico, incluindo o de preços.
+- Os lotes **nunca são apagados**, exceto ao desfazer o batch que os criou. Um lote esgotado fica com `qty = 0` e serve de histórico, incluindo o de preços.
 - **A localização é opcional.** `opened_on` NULL quer dizer fechado.
 - **Abrir ou transferir cria sempre um lote novo** (`source_lot_id` aponta para a origem). O original perde a quantidade correspondente. Assim, os atributos de um lote nunca mudam em operações de stock, e desfazer não precisa de valores antigos. O lote aberto fica com `due_date = min(validade, hoje + default_due_days_after_open)`.
 - **Último preço** de um produto, código e loja: o lote mais recente com preço e sem `source_lot_id`, ou seja, uma compra e não o resultado de dividir um lote. O índice `stock_lot_last_price_idx` serve esta consulta. O telemóvel recebe os lotes, por isso também calcula o último preço offline.
@@ -131,6 +133,8 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
 - **`stock_movement`:** uma variação num lote, com `qty_before` e `qty_after`.
 
 Para **desfazer** um batch, percorrem-se os movimentos por ordem inversa de `id`. Em cada um, se `lot.qty` ainda é `qty_after`, volta a `qty_before`. Se alguém já mexeu no lote, o desfazer é recusado.
+
+Os lotes que o batch criou são apagados, com os seus movimentos. Uma compra desfeita não pode ficar como um lote a 0: apareceria no histórico como comprada e consumida, e contaria para o último preço, que o telemóvel calcula só a partir dos lotes. O critério está em [stock.md](stock.md#desfazer).
 
 Diferenças em relação ao Grocy:
 - **Dados do lote:** o Grocy copia-os (validade, preço, loja) para cada linha do histórico porque apaga o lote. Aqui o lote fica guardado e o movimento só tem a variação.
@@ -258,7 +262,7 @@ Estas regras não ficam na base de dados porque dependem de cálculos ou de vár
 - um `product_unit` não pode ser para uma unidade da mesma dimensão do produto (seria redundante), e numa unidade com dimensão fica na base dessa dimensão;
 - desfazer batches, calcular o que falta, aplicar a lista e montar o plano de uma data.
 
-As regras do catálogo já implementadas estão em [catalogo.md](catalogo.md).
+As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo) e [stock.md](stock.md) (operações de stock, desfazer e aplicar a lista).
 
 ## Comparação com o Grocy
 

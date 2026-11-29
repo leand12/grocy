@@ -46,7 +46,7 @@ flowchart LR
   - Android já;
   - web (Wasm) já, sabendo que ainda está em Beta;
   - iOS mais tarde.
-- **Código partilhado com o servidor:** `Quantity`, `Money` e a conversão de unidades, no módulo `shared` (Kotlin Multiplatform). Correm igual no telemóvel e no servidor. Hoje o módulo tem `Quantity`, `Factor` e `UnitConverter`, e só compila para a JVM; os alvos Android, Wasm e iOS entram com a app.
+- **Código partilhado com o servidor:** `Quantity`, `Money` e a conversão de unidades, no módulo `shared` (Kotlin Multiplatform). Correm igual no telemóvel e no servidor. Hoje o módulo tem `Quantity`, `Factor`, `UnitConverter` e `Money`, e só compila para a JVM; os alvos Android, Wasm e iOS entram com a app.
 - **Bibliotecas:**
   - Room KMP para os dados locais do telemóvel;
   - Koin para injeção de dependências;

@@ -14,11 +14,7 @@ import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.catalog.UnitInput
 import io.ktor.client.call.body
-import io.ktor.client.request.delete
 import io.ktor.client.request.get
-import io.ktor.client.request.post
-import io.ktor.client.request.put
-import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -258,31 +254,10 @@ class CatalogTest {
     }
 }
 
-/** Testes do catálogo: já com um utilizador e um token, e caminhos relativos a /api/v1. */
-private fun catalogTest(block: suspend CatalogApi.() -> Unit) = apiTest { CatalogApi(this, firstUserToken()).block() }
+private fun catalogTest(block: suspend LoggedInApi.() -> Unit) = loggedInTest(block)
 
-private class CatalogApi(api: ApiTest, val token: String) {
-    val client = api.client
-    val db = api.db
+private suspend fun LoggedInApi.milk() =
+    ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = unitId("l"), minStock = "2000", defaultDueDays = 90)
 
-    suspend inline fun <reified T> post(path: String, body: T): HttpResponse = client.post("/api/v1$path") { bearer(token); json(body) }
-
-    suspend inline fun <reified T> put(path: String, body: T): HttpResponse = client.put("/api/v1$path") { bearer(token); json(body) }
-
-    suspend fun get(path: String): HttpResponse = client.get("/api/v1$path") { bearer(token) }
-
-    suspend fun delete(path: String): HttpResponse = client.delete("/api/v1$path") { bearer(token) }
-
-    suspend fun unitId(code: String): String = get("/units").body<List<UnitDto>>().single { it.code == code }.id
-
-    suspend fun createProduct(input: ProductInput): ProductDetailDto {
-        val response = post("/products", input)
-        assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
-        return response.body()
-    }
-
-    suspend fun milk() = ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = unitId("l"), minStock = "2000", defaultDueDays = 90)
-
-    suspend fun cream(dimension: String = "volume", displayUnitId: String? = null) =
-        ProductInput("Natas", dimension = dimension, displayUnitId = displayUnitId ?: unitId("ml"))
-}
+private suspend fun LoggedInApi.cream(dimension: String = "volume", displayUnitId: String? = null) =
+    ProductInput("Natas", dimension = dimension, displayUnitId = displayUnitId ?: unitId("ml"))

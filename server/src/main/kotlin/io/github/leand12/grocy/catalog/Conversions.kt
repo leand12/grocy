@@ -8,6 +8,7 @@ import io.github.leand12.grocy.db.tables.references.PRODUCT_UNIT
 import io.github.leand12.grocy.db.tables.references.RECIPE_INGREDIENT
 import io.github.leand12.grocy.db.tables.references.SHOPPING_LIST_ITEM
 import io.github.leand12.grocy.db.tables.references.UNIT
+import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.units.Conversion
 import io.github.leand12.grocy.units.Dimension
 import io.github.leand12.grocy.units.Factor
@@ -29,6 +30,10 @@ fun Factor.toBigDecimal(): BigDecimal = BigDecimal.valueOf(micro, Factor.SCALE)
 
 fun BigDecimal.toFactor() = Factor(setScale(Factor.SCALE).unscaledValue().longValueExact())
 
+fun Money.toBigDecimal(): BigDecimal = BigDecimal.valueOf(cents, Money.SCALE)
+
+fun BigDecimal.toMoney() = Money(setScale(Money.SCALE).unscaledValue().longValueExact())
+
 fun UnitDimension.toShared() = Dimension.valueOf(literal.uppercase())
 
 /** O conversor de um produto com esta dimensão e estas conversões, sobre todas as unidades da base. */
@@ -44,14 +49,18 @@ fun DSLContext.conversionsOf(productId: UUID): List<Conversion> =
 
 fun DSLContext.requireConvertible(dimension: UnitDimension, conversions: List<Conversion>, unitIds: Collection<UUID>) {
     val converter = unitConverter(dimension, conversions)
-    unitIds.firstOrNull { !converter.isConvertible(it.toString()) }?.let {
-        throw ApiException(
-            HttpStatusCode.BadRequest,
-            "unit_not_convertible",
-            "A unidade $it não converte para a unidade base do produto; falta uma conversão do produto",
-        )
-    }
+    unitIds.firstOrNull { !converter.isConvertible(it.toString()) }?.let { throw unitNotConvertible(it) }
 }
+
+/** [quantity] escrita em [unitId], na unidade base do produto. */
+fun DSLContext.toProductBase(productId: UUID, dimension: UnitDimension, quantity: Quantity, unitId: UUID): Quantity =
+    unitConverter(dimension, conversionsOf(productId)).toBase(quantity, unitId.toString()) ?: throw unitNotConvertible(unitId)
+
+private fun unitNotConvertible(unitId: UUID) = ApiException(
+    HttpStatusCode.BadRequest,
+    "unit_not_convertible",
+    "A unidade $unitId não converte para a unidade base do produto; falta uma conversão do produto",
+)
 
 /** Unidades em que há quantidades deste produto escritas: ingredientes, itens de listas e entradas do plano. */
 fun DSLContext.unitsUsedFor(productId: UUID): Set<UUID> =
