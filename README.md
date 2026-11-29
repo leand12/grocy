@@ -1,7 +1,8 @@
 # grocy
 
 Gestão de cozinha (despensa, receitas, plano de refeições, lista de compras), inspirada no
-[Grocy](https://github.com/grocy/grocy) mas feita de raiz. O modelo de dados está em
+[Grocy](https://github.com/grocy/grocy) mas feita de raiz. A arquitetura está em
+[docs/arquitetura.md](docs/arquitetura.md) e o modelo de dados em
 [docs/modelo-de-dados.md](docs/modelo-de-dados.md).
 
 ## Estrutura

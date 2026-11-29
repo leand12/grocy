@@ -1,0 +1,80 @@
+# Arquitetura
+
+Gestão de cozinha (despensa, receitas, plano de refeições e lista de compras) para 3–4 casas.
+É inspirada no [Grocy](https://github.com/grocy/grocy) v4.7.1, mas feita de raiz: não é um fork, não acompanha o Grocy e não importa dados dele.
+
+Este documento descreve a forma geral do sistema e as decisões em aberto. O esquema, as regras de stock, a lista de compras, a sincronização e o que fica fora da v1 estão em [modelo-de-dados.md](modelo-de-dados.md).
+
+## Porquê de raiz
+
+O Grocy guarda tudo em SQLite sem FKs e põe a lógica em vistas e triggers. Isso deixa linhas órfãs, e os decimais acabam guardados em vírgula flutuante.
+Aqui é a base de dados que garante a integridade, e a lógica fica no serviço Kotlin. A comparação ponto a ponto está em [Comparação com o Grocy](modelo-de-dados.md#comparação-com-o-grocy).
+
+## Âmbito
+
+- **Módulos:** despensa, receitas, plano de refeições e lista de compras. Os outros módulos do Grocy (tarefas domésticas, baterias, equipamentos…) ficam de fora.
+- **Línguas:** i18n desde o início, com pt-PT por omissão.
+- **Moeda:** euros.
+
+## Casas e utilizadores
+
+- **Uma instância por casa:** cada casa tem o seu pod da aplicação e o seu `Database` do CloudNativePG. O código é single-tenant e não tem `household_id`.
+- **Contas próprias:** uma por pessoa e por casa. Todos os utilizadores de uma casa têm as mesmas permissões. O login externo (OIDC) pode entrar mais tarde sem mexer em `app_user`.
+- **Tokens:** um por dispositivo, que não expira e se pode revogar. As sessões web expiram. Detalhe em [Utilizadores e acesso](modelo-de-dados.md#utilizadores-e-acesso).
+
+```mermaid
+flowchart LR
+    android["App Android<br>(Room, lista offline)"] -- "/sync e /api/v1" --> server
+    web["App web<br>(sempre online)"] -- "/api/v1" --> server
+    subgraph casa["Uma casa"]
+        server["Servidor Ktor"] --> db[("PostgreSQL 18<br>CloudNativePG")]
+        server --> images[/"Volume de imagens"/]
+    end
+```
+
+## Servidor
+
+- **Linguagem e framework:** Kotlin na JVM 25, Ktor (Netty) e kotlinx.serialization.
+- **Base de dados:** PostgreSQL 18. As migrações são do Flyway, em SQL simples, e são aplicadas no arranque.
+- **Acesso à base:** jOOQ, com o código gerado a partir das migrações.
+- **API:** REST em `/api/v1`, mais `/sync` para os telemóveis.
+- **Imagens:** os ficheiros ficam num volume, atrás de uma interface, para mais tarde se poder passar para S3. Os clientes descarregam-nas quando precisam delas.
+
+## Clientes
+
+- **Compose Multiplatform:**
+  - Android já;
+  - web (Wasm) já, sabendo que ainda está em Beta;
+  - iOS mais tarde.
+- **Código partilhado com o servidor:** `Quantity`, `Money` e a conversão de unidades. Correm igual no telemóvel e no servidor.
+- **Bibliotecas:**
+  - Room KMP para os dados locais do telemóvel;
+  - Koin para injeção de dependências;
+  - Coil 3 para as imagens;
+  - CameraX + ML Kit para ler códigos de barras.
+- **Web:** não guarda dados localmente e escreve diretamente pela API.
+
+## Offline
+
+- **Só a lista de compras funciona offline:** acrescentar, remover, riscar, mudar a quantidade e mover entre listas.
+- **Aplicar a lista ao stock** é feito em casa, com rede, num só clique e com valores por omissão. Pode ser desfeito.
+- **O stock nunca se escreve offline.** Não há event sourcing.
+- **Conflitos:** a última alteração ganha, campo a campo, e remover ganha a editar.
+- **Tempo real:** não é preciso, mas nunca há leituras sujas.
+
+O protocolo está em [Sincronização](modelo-de-dados.md#sincronização).
+
+## Infraestrutura
+
+- **Cluster:** k3s de um só nó, em NixOS, no host `atlas`, com etcd embutido.
+- **Armazenamento:** só há a storage class `local-path`.
+- **Deploy:** Flux (GitOps).
+- **PostgreSQL:** gerido pelo CloudNativePG. O servidor recebe a ligação pela chave `jdbc-uri` do secret (ver [README](../README.md#configuração-do-servidor)).
+
+## Em aberto
+
+- **Registry das imagens de contentor:** foi sugerido o GHCR.
+- **Backups:** falta escolher o destino, para a base de dados e para o volume de imagens.
+- **Acesso remoto** ao `atlas`, a partir de fora de casa.
+- **Pessoa em duas casas:** assumiu-se que tem uma conta em cada casa e que a app se liga a várias casas. Falta confirmar.
+- **Licença do projeto.** Enquanto não for GPL, do Grocy Android (GPL-3.0) só se aproveitam ideias, não código.
