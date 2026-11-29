@@ -132,6 +132,7 @@ O servidor corre uma limpeza ao arrancar e depois de 6 em 6 horas, numa corrotin
 | Tombstones | `deleted_at` com mais de 90 dias | Um telemóvel parado há mais tempo do que isso descarrega tudo |
 | `applied_op` | `applied_at` com mais de 30 dias | Só serve para reconhecer um reenvio logo a seguir, quando a rede caiu antes da resposta |
 | Tokens revogados ou expirados | na limpeza seguinte | Já não servem para nada; o `applied_op` deles vai em cascata |
+| Imagens | quando nenhum produto, embalagem ou receita as usa | O ficheiro vai com elas; os ficheiros sem linha na base também se apagam (ver [imagens.md](imagens.md#onde-ficam-os-ficheiros)) |
 
 - **Até onde se apagou:** `sync_state.purged_version` guarda a versão do tombstone mais recente que foi apagado. Um cursor anterior a ela pode ter perdido um apagamento, por isso o pull responde com `full: true`.
 - **Uma só transação:** os tombstones são apagados e `purged_version` é gravada na mesma transação, por isso um pull vê os tombstones ou a versão nova, nunca só metade.

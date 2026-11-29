@@ -115,5 +115,6 @@ tasks.named<JavaExec>("run") {
     val service = postgres
     usesService(service)
     environment("DATABASE_JDBC_URL", "jdbc:postgresql://127.0.0.1:$postgresPort/dev?user=postgres")
+    environment("IMAGES_DIR", layout.buildDirectory.dir("images").get().asFile.path)
     doFirst { service.get().createDatabase("dev") }
 }

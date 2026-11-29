@@ -1,5 +1,6 @@
 package io.github.leand12.grocy
 
+import java.nio.file.Path
 import java.time.ZoneId
 
 data class AppConfig(
@@ -8,6 +9,8 @@ data class AppConfig(
     val trustProxyHeaders: Boolean,
     /** O fuso da casa: decide o que é "hoje" nas validades e nas datas de compra e de abertura. */
     val timeZone: ZoneId,
+    /** A pasta das imagens; no Kubernetes, um volume. */
+    val imagesDir: Path,
 ) {
     companion object {
         /**
@@ -24,6 +27,7 @@ data class AppConfig(
             ),
             trustProxyHeaders = env["TRUST_PROXY_HEADERS"]?.toBooleanStrict() ?: false,
             timeZone = env["TIME_ZONE"]?.let(ZoneId::of) ?: DEFAULT_TIME_ZONE,
+            imagesDir = Path.of(env["IMAGES_DIR"] ?: "images"),
         )
     }
 }

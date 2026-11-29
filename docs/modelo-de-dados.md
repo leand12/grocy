@@ -107,7 +107,7 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
   - a marca e o preço mostrados na lista.
 - **`product.image_id`:** imagem de produtos sem código (fruta). A imagem mostrada é a do produto, se existir; senão, a do código favorito ou do mais comprado.
 - **`category`**, **`location`**, **`store`:** listas simples com `sort_order`. Os nomes são únicos sem distinguir maiúsculas.
-- **`image`:** só os metadados. O ficheiro fica no volume em `images/{id}` e o código acede-lhe por uma interface, para mais tarde se poder mudar para S3.
+- **`image`:** só os metadados. O ficheiro fica no volume em `images/{id}` e o código acede-lhe por uma interface, para mais tarde se poder mudar para S3. As rotas e as regras estão em [imagens.md](imagens.md).
 
 ## Stock
 

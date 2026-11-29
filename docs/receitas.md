@@ -72,6 +72,5 @@ Os erros genéricos (`duplicate`, `invalid_reference`, `invalid_quantity`, `unit
 
 ## Fica para depois
 
-- **Imagens:** `imageId` aparece nas respostas, mas ainda não se pode definir.
 - **Cozinhar a partir do plano:** marcar uma refeição como feita está fora da v1 (ver [Fora da v1](modelo-de-dados.md#fora-da-v1)).
 - **Sub-receitas:** também fora da v1.

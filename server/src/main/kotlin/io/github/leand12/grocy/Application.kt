@@ -20,6 +20,10 @@ import io.github.leand12.grocy.db.tables.references.CATEGORY
 import io.github.leand12.grocy.db.tables.references.LOCATION
 import io.github.leand12.grocy.db.tables.references.MEAL_SLOT
 import io.github.leand12.grocy.db.tables.references.STORE
+import io.github.leand12.grocy.images.FileImageStore
+import io.github.leand12.grocy.images.ImageService
+import io.github.leand12.grocy.images.ImageStore
+import io.github.leand12.grocy.images.imageRoutes
 import io.github.leand12.grocy.plan.PlanService
 import io.github.leand12.grocy.plan.planRoutes
 import io.github.leand12.grocy.recipes.RecipeService
@@ -61,7 +65,7 @@ fun main() {
     embeddedServer(Netty, port = config.port) {
         monitor.subscribe(ApplicationStopped) { dataSource.close() }
         val db = Database.dsl(dataSource)
-        val services = Services(db, clock = Clock.system(config.timeZone))
+        val services = Services(db, clock = Clock.system(config.timeZone), imageStore = FileImageStore(config.imagesDir))
         module(db, services, config.trustProxyHeaders)
         // Fora de module(): os testes arrancam a aplicação sem a limpeza.
         scheduleCleanup(services.cleanup)
@@ -73,6 +77,7 @@ class Services(
     passwords: PasswordHasher = PasswordHasher(),
     setupCode: String = Tokens.setupCode(),
     clock: Clock = Clock.system(DEFAULT_TIME_ZONE),
+    imageStore: ImageStore,
 ) {
     val users = UserService(db, passwords)
     val auth = AuthService(db, passwords)
@@ -90,10 +95,11 @@ class Services(
     val shopping = ShoppingService(db, clock)
     val missing = MissingService(db, clock)
     val sync = SyncService(db, clock)
-    val cleanup = CleanupService(db, clock)
+    val images = ImageService(db, imageStore)
+    val cleanup = CleanupService(db, clock, imageStore)
 }
 
-fun Application.module(db: DSLContext, services: Services = Services(db), trustProxyHeaders: Boolean = false) {
+fun Application.module(db: DSLContext, services: Services, trustProxyHeaders: Boolean = false) {
     // Só atrás de um proxy de confiança (o ingress): com isto, o esquema e o IP vêm dos cabeçalhos X-Forwarded-*.
     if (trustProxyHeaders) install(XForwardedHeaders)
     install(ContentNegotiation) { json() }
@@ -130,6 +136,7 @@ fun Application.module(db: DSLContext, services: Services = Services(db), trustP
                 recipeRoutes(services.recipes, services.stock)
                 namedListRoutes("/meal-slots", services.mealSlots)
                 planRoutes(services.plan)
+                imageRoutes(services.images)
                 shoppingRoutes(services.shopping, services.missing)
             }
         }

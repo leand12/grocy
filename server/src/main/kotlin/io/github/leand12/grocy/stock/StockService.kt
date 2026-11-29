@@ -6,6 +6,7 @@ import io.github.leand12.grocy.catalog.toMoney
 import io.github.leand12.grocy.catalog.toProductBase
 import io.github.leand12.grocy.catalog.toQuantity
 import io.github.leand12.grocy.db.enums.IngredientStockRule
+import io.github.leand12.grocy.db.enums.ListItemSource
 import io.github.leand12.grocy.db.enums.MovementKind
 import io.github.leand12.grocy.db.enums.StockMode
 import io.github.leand12.grocy.db.enums.UnitDimension
@@ -350,10 +351,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                     )
                     .execute()
 
-                tx.update(SHOPPING_LIST_ITEM)
-                    .setNull(SHOPPING_LIST_ITEM.APPLIED_BATCH_ID)
-                    .where(SHOPPING_LIST_ITEM.APPLIED_BATCH_ID.eq(batchId))
-                    .execute()
+                tx.restoreItems(batchId)
                 tx.update(STOCK_BATCH).set(STOCK_BATCH.UNDONE_AT, DSL.currentOffsetDateTime()).where(STOCK_BATCH.ID.eq(batchId)).execute()
             }
         }
@@ -448,6 +446,34 @@ private val useOrder = listOf(
 private val StockLotRecord.quantity: Quantity get() = qty!!.toQuantity()
 
 private fun List<StockLotRecord>.total() = fold(Quantity.ZERO) { sum, lot -> sum + lot.quantity }
+
+/**
+ * Devolve à lista os itens que o batch aplicou. Só pode haver um item automático por produto: se,
+ * entretanto, o cálculo do que falta criou outro, esse novo é apagado, porque foi calculado a partir de
+ * um stock que se está a desfazer; se já estiver no carrinho, fica, e o antigo volta como manual.
+ */
+private fun DSLContext.restoreItems(batchId: UUID) {
+    val restored = selectFrom(SHOPPING_LIST_ITEM).where(SHOPPING_LIST_ITEM.APPLIED_BATCH_ID.eq(batchId)).forUpdate().fetch()
+    val autoByProduct = restored.filter { it.source == ListItemSource.auto }.associateBy { it.productId!! }
+    val newer = selectFrom(SHOPPING_LIST_ITEM)
+        .where(
+            SHOPPING_LIST_ITEM.PRODUCT_ID.`in`(autoByProduct.keys),
+            SHOPPING_LIST_ITEM.SOURCE.eq(ListItemSource.auto),
+            SHOPPING_LIST_ITEM.APPLIED_BATCH_ID.isNull,
+        )
+        .forUpdate()
+        .fetch()
+    for (item in newer) {
+        if (item.inCart == true) {
+            update(SHOPPING_LIST_ITEM).set(SHOPPING_LIST_ITEM.SOURCE, ListItemSource.manual)
+                .where(SHOPPING_LIST_ITEM.ID.eq(autoByProduct.getValue(item.productId!!).id))
+                .execute()
+        } else {
+            item.delete()
+        }
+    }
+    update(SHOPPING_LIST_ITEM).setNull(SHOPPING_LIST_ITEM.APPLIED_BATCH_ID).where(SHOPPING_LIST_ITEM.APPLIED_BATCH_ID.eq(batchId)).execute()
+}
 
 /**
  * Tira [qty] de um produto por quantidade, dos [lots] pela ordem dada. A embalagem começada de um lote

@@ -10,6 +10,7 @@ import io.github.leand12.grocy.auth.WebLoginRequest
 import io.github.leand12.grocy.catalog.ProductDetailDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.images.FileImageStore
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -31,6 +32,7 @@ import io.ktor.http.setCookie
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.testApplication
 import org.junit.jupiter.api.Assertions.assertEquals
+import java.nio.file.Files
 import java.time.Clock
 import java.time.LocalDate
 import javax.sql.DataSource
@@ -46,8 +48,9 @@ private val TEST_CLOCK = Clock.fixed(TODAY.atTime(12, 0).atZone(DEFAULT_TIME_ZON
 fun apiTest(trustProxyHeaders: Boolean = false, block: suspend ApiTest.() -> Unit) = testApplication {
     val dataSource = TestDatabase.fresh()
     val db = Database.dsl(dataSource)
-    application { module(db, Services(db, setupCode = SETUP_CODE, clock = TEST_CLOCK), trustProxyHeaders) }
-    ApiTest(createClient { install(ContentNegotiation) { json() } }, dataSource).block()
+    val images = FileImageStore(Files.createTempDirectory("grocy-images-"))
+    application { module(db, Services(db, setupCode = SETUP_CODE, clock = TEST_CLOCK, imageStore = images), trustProxyHeaders) }
+    ApiTest(createClient { install(ContentNegotiation) { json() } }, dataSource, images).block()
 }
 
 /** Já com um utilizador e um token; os caminhos são relativos a /api/v1. */
@@ -56,6 +59,7 @@ fun loggedInTest(block: suspend LoggedInApi.() -> Unit) = apiTest { LoggedInApi(
 class LoggedInApi(api: ApiTest, val token: String) {
     val client = api.client
     val db = api.db
+    val images = api.images
 
     suspend inline fun <reified T> post(path: String, body: T): HttpResponse = client.post("/api/v1$path") { bearer(token); json(body) }
 
@@ -76,7 +80,7 @@ class LoggedInApi(api: ApiTest, val token: String) {
     }
 }
 
-class ApiTest(val client: HttpClient, val db: DataSource) {
+class ApiTest(val client: HttpClient, val db: DataSource, val images: FileImageStore) {
 
     suspend fun setup(username: String = "leandro", password: String = PASSWORD): HttpResponse =
         client.post("/api/v1/setup") { json(SetupRequest(SETUP_CODE, username, username.capitalize(), password)) }

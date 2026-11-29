@@ -5,6 +5,7 @@ import io.github.leand12.grocy.auth.DeviceLoginResponse
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.images.ImageDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.ApplyInput
@@ -90,12 +91,28 @@ class CleanupTest {
         assertEquals(CleanupReport(0, 0, 0, 0), cleanup())
     }
 
+    @Test
+    fun `apaga as imagens que nada usa e os ficheiros sem linha na base`() = loggedInTest {
+        val apple = createProduct(ProductInput("Maçã", dimension = "count", displayUnitId = unitId("pc"))).product.id
+        val pear = createProduct(ProductInput("Pera", dimension = "count", displayUnitId = unitId("pc"))).product.id
+        val used = upload("/products/$apple/image", encode("png", 3, 2)).body<ImageDto>().id
+        val dropped = upload("/products/$pear/image", encode("png", 4, 2)).body<ImageDto>().id
+        delete("/products/$pear/image")
+        val orphan = UUID.randomUUID()
+        images.write(orphan, byteArrayOf(1, 2, 3))
+
+        assertEquals(CleanupReport(0, 0, 0, 0, images = 1, orphanFiles = 1), cleanup())
+        assertEquals(listOf(UUID.fromString(used)), images.ids())
+        assertEquals(HttpStatusCode.OK, get("/images/$used").status)
+        assertEquals(HttpStatusCode.NotFound, get("/images/$dropped").status)
+    }
+
     private companion object {
         const val OLD_OP = "01900000-0000-7000-8000-000000000090"
     }
 }
 
-private suspend fun LoggedInApi.cleanup() = CleanupService(Database.dsl(db), Clock.systemUTC()).run()
+private suspend fun LoggedInApi.cleanup() = CleanupService(Database.dsl(db), Clock.systemUTC(), images).run()
 
 private suspend fun LoggedInApi.apply(item: ShoppingListItemDto): ApplyResultDto {
     val response = post("/shopping-lists/apply", ApplyInput(listOf(ItemVersion(item.id, item.version))))

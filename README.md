@@ -4,7 +4,7 @@ Gestão de cozinha (despensa, receitas, plano de refeições, lista de compras),
 [Grocy](https://github.com/grocy/grocy) mas feita de raiz. A arquitetura está em
 [docs/arquitetura.md](docs/arquitetura.md), o modelo de dados em
 [docs/modelo-de-dados.md](docs/modelo-de-dados.md), a autenticação em
-[docs/autenticacao.md](docs/autenticacao.md), a API do catálogo em [docs/catalogo.md](docs/catalogo.md), a do stock em [docs/stock.md](docs/stock.md), a lista de compras com a sincronização em [docs/lista-de-compras.md](docs/lista-de-compras.md), as receitas em [docs/receitas.md](docs/receitas.md) e o plano de refeições em [docs/plano.md](docs/plano.md).
+[docs/autenticacao.md](docs/autenticacao.md), a API do catálogo em [docs/catalogo.md](docs/catalogo.md), a do stock em [docs/stock.md](docs/stock.md), a lista de compras com a sincronização em [docs/lista-de-compras.md](docs/lista-de-compras.md), as receitas em [docs/receitas.md](docs/receitas.md), o plano de refeições em [docs/plano.md](docs/plano.md) e as imagens em [docs/imagens.md](docs/imagens.md).
 
 ## Estrutura
 
@@ -43,6 +43,7 @@ Dentro dessa shell:
 | `PORT` | `8080` | |
 | `TRUST_PROXY_HEADERS` | `false` | `true` atrás do ingress, para o HTTPS e o IP do cliente virem dos cabeçalhos `X-Forwarded-*`. Nunca com o servidor exposto diretamente. |
 | `TIME_ZONE` | `Europe/Lisbon` | O fuso da casa: decide o que é "hoje" nas validades e nas datas de compra e de abertura |
+| `IMAGES_DIR` | `images` | A pasta das imagens; no Kubernetes, um volume, que tem de entrar nos backups. O `run` do Gradle usa `server/build/images` |
 
 As migrações são aplicadas no arranque.
 

@@ -38,7 +38,7 @@ flowchart LR
 - **Base de dados:** PostgreSQL 18. As migrações são do Flyway, em SQL simples, e são aplicadas no arranque.
 - **Acesso à base:** jOOQ, com o código gerado a partir das migrações.
 - **API:** REST em `/api/v1`, mais `/sync` para os telemóveis.
-- **Imagens:** os ficheiros ficam num volume, atrás de uma interface, para mais tarde se poder passar para S3. Os clientes descarregam-nas quando precisam delas.
+- **Imagens:** os ficheiros ficam num volume, atrás de uma interface, para mais tarde se poder passar para S3. Os clientes descarregam-nas quando precisam delas. As rotas e as regras estão em [imagens.md](imagens.md).
 
 ## Clientes
 

@@ -2,10 +2,15 @@ package io.github.leand12.grocy
 
 import io.github.leand12.grocy.db.tables.references.APPLIED_OP
 import io.github.leand12.grocy.db.tables.references.AUTH_TOKEN
+import io.github.leand12.grocy.db.tables.references.IMAGE
+import io.github.leand12.grocy.db.tables.references.PRODUCT
+import io.github.leand12.grocy.db.tables.references.PRODUCT_BARCODE
+import io.github.leand12.grocy.db.tables.references.RECIPE
 import io.github.leand12.grocy.db.tables.references.SHOPPING_LIST_ITEM
 import io.github.leand12.grocy.db.tables.references.STOCK_BATCH
 import io.github.leand12.grocy.db.tables.references.SYNC_STATE
 import io.github.leand12.grocy.db.tables.references.SYNC_TOMBSTONE
+import io.github.leand12.grocy.images.ImageStore
 import io.ktor.server.application.Application
 import io.ktor.server.application.log
 import kotlinx.coroutines.CancellationException
@@ -19,22 +24,31 @@ import java.time.Duration
 import java.time.OffsetDateTime
 import kotlin.time.Duration.Companion.hours
 
-/** Quantas linhas a limpeza apagou de cada tabela. */
-data class CleanupReport(val appliedItems: Int, val tombstones: Int, val appliedOps: Int, val tokens: Int)
+/** Quantas linhas a limpeza apagou de cada tabela, e quantos ficaram sem linha na base (ficheiros de imagens). */
+data class CleanupReport(
+    val appliedItems: Int,
+    val tombstones: Int,
+    val appliedOps: Int,
+    val tokens: Int,
+    val images: Int = 0,
+    val orphanFiles: Int = 0,
+)
 
 /**
  * Apaga o que já não serve (docs/lista-de-compras.md, Limpezas):
  * - os itens aplicados ao stock há mais de 7 dias;
  * - os tombstones com mais de 90 dias, guardando em sync_state.purged_version até onde foram apagados;
  * - as ops aplicadas há mais de 30 dias, que só servem para reconhecer um reenvio;
- * - os tokens revogados ou expirados.
+ * - os tokens revogados ou expirados;
+ * - as imagens que nenhum produto, embalagem ou receita usa, e os ficheiros que não têm linha na base.
  */
-class CleanupService(private val db: DSLContext, private val clock: Clock) {
+class CleanupService(private val db: DSLContext, private val clock: Clock, private val images: ImageStore) {
 
     suspend fun run(): CleanupReport = db.io { ctx ->
-        ctx.transactionResult { cfg ->
+        val (report, files) = ctx.transactionResult { cfg ->
             val tx = DSL.using(cfg)
             // Apagar itens bloqueia-os: entra primeiro na fila de escrita, como as outras escritas na lista.
+            // Também quem associa imagens entra nela antes de escrever o ficheiro: nada se cruza com a limpeza.
             tx.joinWriteQueue()
             val now = OffsetDateTime.now(clock)
 
@@ -55,8 +69,24 @@ class CleanupService(private val db: DSLContext, private val clock: Clock) {
                 .where(AUTH_TOKEN.REVOKED_AT.isNotNull.or(AUTH_TOKEN.EXPIRES_AT.lt(now)))
                 .execute()
 
-            CleanupReport(appliedItems, purged.size, appliedOps, tokens)
+            val unused = tx.deleteFrom(IMAGE)
+                .where(
+                    DSL.notExists(DSL.selectOne().from(PRODUCT).where(PRODUCT.IMAGE_ID.eq(IMAGE.ID))),
+                    DSL.notExists(DSL.selectOne().from(PRODUCT_BARCODE).where(PRODUCT_BARCODE.IMAGE_ID.eq(IMAGE.ID))),
+                    DSL.notExists(DSL.selectOne().from(RECIPE).where(RECIPE.IMAGE_ID.eq(IMAGE.ID))),
+                )
+                .returningResult(IMAGE.ID)
+                .fetch { it.value1()!! }
+            val known = tx.select(IMAGE.ID).from(IMAGE).fetch { it.value1()!! }.toSet()
+            // Os ficheiros das imagens acabadas de apagar já não têm linha, mas não são órfãos: contam em unused.
+            val orphans = images.ids().filter { it !in known } - unused.toSet()
+
+            CleanupReport(appliedItems, purged.size, appliedOps, tokens, unused.size, orphans.size) to unused + orphans
         }
+        // Só depois do commit: se a transação falhasse, as linhas ficavam e os ficheiros não. Um ficheiro
+        // que fique por apagar é encontrado na limpeza seguinte.
+        files.forEach(images::delete)
+        report
     }
 
     private companion object {

@@ -117,6 +117,5 @@ Os códigos específicos do catálogo estão nas secções acima. Se o serviço 
 
 ## Fica para depois
 
-- **Imagens:** o envio de imagens fica para depois. `imageId` aparece nas respostas, mas ainda não se pode definir.
 - **Open Food Facts:** a pesquisa de códigos desconhecidos também fica para depois.
 - **Pesquisa e paginação no servidor:** não há, porque os produtos de uma casa são poucos e os clientes filtram do seu lado.

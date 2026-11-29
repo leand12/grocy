@@ -18,6 +18,9 @@ import io.github.leand12.grocy.shopping.RefreshInput
 import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
+import io.github.leand12.grocy.stock.ApplyInput
+import io.github.leand12.grocy.stock.ApplyResultDto
+import io.github.leand12.grocy.stock.ItemVersion
 import io.github.leand12.grocy.stock.PurchaseInput
 import io.ktor.client.call.body
 import io.ktor.client.request.post
@@ -158,6 +161,34 @@ class MissingTest {
     }
 
     @Test
+    fun `desfazer uma compra apaga o item automático que o cálculo criou entretanto`() = loggedInTest {
+        val list = list("Continente")
+        val milk = product(ProductInput("Leite", dimension = "volume", displayUnitId = unitId("l"), minStock = "3000"), pack = "1000")
+        refresh(RefreshInput(list))
+        val old = autoItems().single()
+        patch("/shopping-list-items/${old.id}", fields { put("inCart", true) })
+        val bought = applyCarted()
+
+        // O stock mínimo subiu: o cálculo cria outro item automático para o leite
+        put("/products/$milk", ProductInput("Leite", dimension = "volume", displayUnitId = unitId("l"), minStock = "5000"))
+        refresh(RefreshInput(list))
+        assertEquals(listOf("2000"), autoItems().map { it.qty })
+
+        // Desfazer devolve o antigo, riscado, e apaga o novo, calculado a partir de um stock que já não existe
+        undo(bought)
+        assertEquals(listOf(Triple(old.id, true, "auto")), autoItems().map { Triple(it.id, it.inCart, it.source) })
+
+        // Se o novo já estiver no carrinho, fica, e o antigo volta como manual
+        val again = applyCarted()
+        refresh(RefreshInput(list))
+        val newer = autoItems().single()
+        patch("/shopping-list-items/${newer.id}", fields { put("inCart", true) })
+        undo(again)
+        val items = get("/shopping-list-items").body<List<ShoppingListItemDto>>().associate { it.id to it.source }
+        assertEquals(mapOf(old.id to "manual", newer.id to "auto"), items)
+    }
+
+    @Test
     fun `o horizonte e a lista têm de ser válidos`() = loggedInTest {
         val list = list("Continente")
         assertError(HttpStatusCode.BadRequest, "invalid_reference", post("/shopping-lists/refresh", RefreshInput(UUID.randomUUID().toString())))
@@ -200,3 +231,16 @@ private suspend fun LoggedInApi.refresh(input: RefreshInput): RefreshResultDto {
 }
 
 private suspend fun LoggedInApi.autoItems() = get("/shopping-list-items").body<List<ShoppingListItemDto>>().filter { it.source == "auto" }
+
+/** Aplica todos os itens riscados e devolve o id do batch. */
+private suspend fun LoggedInApi.applyCarted(): String {
+    val carted = get("/shopping-list-items").body<List<ShoppingListItemDto>>().filter { it.inCart }
+    val response = post("/shopping-lists/apply", ApplyInput(carted.map { ItemVersion(it.id, it.version) }))
+    assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
+    return response.body<ApplyResultDto>().batch.id
+}
+
+private suspend fun LoggedInApi.undo(batchId: String) {
+    val response = client.post("/api/v1/stock/batches/$batchId/undo") { bearer(token) }
+    assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
+}
