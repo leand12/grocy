@@ -240,8 +240,4 @@ class AuthTest {
         assertTrue(limited.headers[HttpHeaders.RetryAfter] != null, "falta Retry-After")
     }
 
-    private suspend fun assertError(status: HttpStatusCode, code: String, response: HttpResponse) {
-        assertEquals(status, response.status)
-        assertEquals(code, response.body<ApiError>().code)
-    }
 }

@@ -3,13 +3,14 @@
 Gestão de cozinha (despensa, receitas, plano de refeições, lista de compras), inspirada no
 [Grocy](https://github.com/grocy/grocy) mas feita de raiz. A arquitetura está em
 [docs/arquitetura.md](docs/arquitetura.md), o modelo de dados em
-[docs/modelo-de-dados.md](docs/modelo-de-dados.md) e a autenticação em
-[docs/autenticacao.md](docs/autenticacao.md).
+[docs/modelo-de-dados.md](docs/modelo-de-dados.md), a autenticação em
+[docs/autenticacao.md](docs/autenticacao.md) e a API do catálogo em [docs/catalogo.md](docs/catalogo.md).
 
 ## Estrutura
 
 | Pasta | Conteúdo |
 |---|---|
+| `shared/` | Código partilhado com os clientes (Kotlin Multiplatform): quantidades e conversão de unidades |
 | `server/` | Servidor Ktor (JVM 25), PostgreSQL 18 com Flyway e jOOQ |
 | `buildSrc/` | PostgreSQL local usado pelo build (código jOOQ, testes e `run`) |
 | `docs/` | Documentação de desenho |
@@ -25,7 +26,7 @@ nix develop
 Dentro dessa shell:
 
 ```bash
-./gradlew :server:build     # gera o código jOOQ, compila e corre os testes
+./gradlew build             # gera o código jOOQ, compila e corre os testes do shared e do server
 ./gradlew :server:run       # servidor em http://localhost:8080 (Ctrl+C para parar)
 ```
 

@@ -1,0 +1,29 @@
+package io.github.leand12.grocy.units
+
+import kotlin.jvm.JvmInline
+
+/**
+ * Quantidade com 3 casas decimais, guardada em milésimas: o mesmo que `numeric(14,3)` na base de dados.
+ * No JSON vai como texto decimal ("1.5"), nunca como número de vírgula flutuante.
+ *
+ * `value class`: em tempo de execução é só um Long, mas o compilador não o deixa misturar com outros Long.
+ */
+@JvmInline
+value class Quantity(val milli: Long) : Comparable<Quantity> {
+
+    override fun compareTo(other: Quantity) = milli.compareTo(other.milli)
+
+    override fun toString() = formatScaled(milli, SCALE)
+
+    companion object {
+        const val SCALE = 3
+
+        /** O maior valor de `numeric(14,3)`: 99 999 999 999,999. */
+        const val MAX_MILLI = 99_999_999_999_999L
+
+        val ZERO = Quantity(0)
+
+        /** Lê "1.5", "1500" ou "0.001"; lança NumberFormatException com mais de 3 casas decimais ou fora do intervalo. */
+        fun parse(text: String) = Quantity(parseScaled(text, SCALE, MAX_MILLI))
+    }
+}

@@ -1,6 +1,6 @@
 package io.github.leand12.grocy.auth
 
-import io.github.leand12.grocy.ApiException
+import io.github.leand12.grocy.uuidParameter
 import io.github.leand12.grocy.db.enums.AuthTokenKind
 import io.ktor.http.Cookie
 import io.ktor.http.CookieEncoding
@@ -19,7 +19,6 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
-import java.util.UUID
 
 /** Limite partilhado pelas rotas que verificam passwords ou códigos (ver Application.module). */
 val LOGIN_RATE_LIMIT = RateLimitName("login")
@@ -104,6 +103,3 @@ private fun ApplicationCall.setSessionCookie(token: String?) {
     )
 }
 
-private fun ApplicationCall.uuidParameter(name: String): UUID =
-    parameters[name]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        ?: throw ApiException(HttpStatusCode.BadRequest, "invalid_id", "Identificador inválido")

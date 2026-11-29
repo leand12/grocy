@@ -14,4 +14,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "grocy"
 
+include(":shared")
 include(":server")

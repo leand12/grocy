@@ -78,6 +78,9 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
   - **Com dimensão:** convertem para a unidade base com `to_base` (kg = 1000 g, c. sopa = 15 ml). As do sistema (`is_system`) vêm da migração V2 e o cliente traduz-as pelo `code`.
   - **Sem dimensão:** unidades de embalagem (pacote, lata, dente), criadas pelos utilizadores. Só convertem através de `product_unit`.
 - **`product_unit`:** conversões próprias de um produto, guardadas como razão para serem exatas. `unit_qty × unidade = base_qty × unidade base`: "1 pacote = 500 g", "60 g = 1 ovo".
+  - Para unidades com dimensão, o serviço guarda sempre a conversão na base dessa dimensão: "1 chávena = 120 g" fica "250 ml = 120 g".
+  - Assim há no máximo uma conversão por dimensão, e o passo 3 abaixo serve todas as unidades dessa dimensão.
+  - Detalhe em [catalogo.md](catalogo.md#conversões).
 
 **Converter `q` na unidade `U` para a base do produto `P`** (código partilhado, corre no telemóvel e no servidor):
 1. Se `U.dimension = P.dimension`, o resultado é `q × U.to_base`.
@@ -252,8 +255,10 @@ Estas regras não ficam na base de dados porque dependem de cálculos ou de vár
 - não deixar editar nem apagar unidades do sistema;
 - não deixar mudar `product.dimension` depois de haver referências;
 - `display_unit_id` e as unidades de ingredientes, entradas e itens têm de ser convertíveis para o produto;
-- um `product_unit` não pode ser para uma unidade da mesma dimensão do produto (seria redundante);
+- um `product_unit` não pode ser para uma unidade da mesma dimensão do produto (seria redundante), e numa unidade com dimensão fica na base dessa dimensão;
 - desfazer batches, calcular o que falta, aplicar a lista e montar o plano de uma data.
+
+As regras do catálogo já implementadas estão em [catalogo.md](catalogo.md).
 
 ## Comparação com o Grocy
 

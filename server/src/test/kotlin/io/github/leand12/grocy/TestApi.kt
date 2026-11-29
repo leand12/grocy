@@ -16,6 +16,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -85,3 +86,9 @@ fun HttpRequestBuilder.bearer(token: String) = header(HttpHeaders.Authorization,
 fun HttpRequestBuilder.session(value: String) = header(HttpHeaders.Cookie, "$SESSION_COOKIE=$value")
 
 fun HttpResponse.sessionCookie(): String = setCookie().single { it.name == SESSION_COOKIE }.value
+
+/** A resposta é um erro da API com este estado e este código. */
+suspend fun assertError(status: HttpStatusCode, code: String, response: HttpResponse) {
+    assertEquals(status, response.status, response.bodyAsText())
+    assertEquals(code, response.body<ApiError>().code)
+}
