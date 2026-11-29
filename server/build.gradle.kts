@@ -1,0 +1,112 @@
+import org.jooq.codegen.gradle.CodegenTask
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.jooq.codegen)
+    application
+}
+
+kotlin {
+    jvmToolchain(25)
+    // O plugin do jOOQ só regista o código gerado para Java; aqui a compilação Kotlin passa a depender dele.
+    sourceSets.main {
+        kotlin.srcDir(tasks.named("jooqCodegen"))
+    }
+}
+
+application {
+    mainClass = "io.github.leand12.grocy.ApplicationKt"
+}
+
+dependencies {
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.netty)
+    implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.jooq)
+    implementation(libs.flyway.core)
+    implementation(libs.flyway.postgresql)
+    implementation(libs.hikari)
+    runtimeOnly(libs.postgresql)
+    runtimeOnly(libs.logback)
+
+    jooqCodegen(libs.postgresql)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.postgresql)
+    testRuntimeOnly(libs.junit.launcher)
+}
+
+// ─── PostgreSQL local (código jOOQ, testes e run) ───
+
+val postgresPort = 55433
+val migrations = layout.projectDirectory.dir("src/main/resources/db/migration")
+val postgres = gradle.sharedServices.registerIfAbsent("localPostgres", LocalPostgres::class) {
+    parameters.dataDir = layout.buildDirectory.dir("postgres/data")
+    parameters.port = postgresPort
+}
+
+// O código é gerado a partir do esquema real: as migrações são aplicadas numa base
+// temporária antes de cada geração. Sem mudanças nas migrações, a tarefa fica UP-TO-DATE
+// e o PostgreSQL nem arranca.
+jooq {
+    configuration {
+        jdbc {
+            driver = "org.postgresql.Driver"
+            url = "jdbc:postgresql://127.0.0.1:$postgresPort/jooq_codegen"
+            user = "postgres"
+        }
+        generator {
+            name = "org.jooq.codegen.KotlinGenerator"
+            database {
+                name = "org.jooq.meta.postgres.PostgresDatabase"
+                inputSchema = "public"
+                excludes = "flyway_schema_history"
+                isIncludeRoutines = false
+            }
+            generate {
+                isRecords = true
+                isPojos = false
+                isDaos = false
+                isKotlinNotNullRecordAttributes = true
+                // Só os caminhos de join "para um" (lote.produto); os "para muitos" geram nomes ambíguos.
+                isImplicitJoinPathsToMany = false
+                isImplicitJoinPathsManyToMany = false
+            }
+            target {
+                packageName = "io.github.leand12.grocy.db"
+            }
+        }
+    }
+}
+
+// As ações doFirst só podem capturar valores locais, não variáveis do script (configuration cache).
+tasks.named<CodegenTask>("jooqCodegen") {
+    val service = postgres
+    val migrationsDir = migrations.asFile
+    usesService(service)
+    inputs.files(migrations).withPropertyName("migrations").withPathSensitivity(PathSensitivity.RELATIVE)
+    doFirst {
+        service.get().createDatabase("jooq_codegen", recreate = true)
+        service.get().migrate("jooq_codegen", migrationsDir)
+    }
+}
+
+tasks.test {
+    val service = postgres
+    useJUnitPlatform()
+    usesService(service)
+    systemProperty("test.postgres.port", postgresPort)
+    doFirst { service.get().ensureStarted() }
+}
+
+// `./gradlew :server:run` usa a base "dev", que se mantém entre execuções até um `./gradlew clean`.
+tasks.named<JavaExec>("run") {
+    val service = postgres
+    usesService(service)
+    environment("DATABASE_JDBC_URL", "jdbc:postgresql://127.0.0.1:$postgresPort/dev?user=postgres")
+    doFirst { service.get().createDatabase("dev") }
+}
