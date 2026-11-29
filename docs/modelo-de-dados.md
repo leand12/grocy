@@ -2,7 +2,7 @@
 
 Modelo do servidor (PostgreSQL 18). O esquema está em
 [`V1__esquema_inicial.sql`](../server/src/main/resources/db/migration/V1__esquema_inicial.sql) e as unidades do sistema em
-[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql).
+[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas.
 As colunas estão nas migrações. Aqui ficam o porquê e as regras.
 
 Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso não há `household_id`: tudo o que está numa base pertence a uma só casa.
@@ -143,14 +143,14 @@ Diferenças em relação ao Grocy:
 
 ## Lista de compras
 
-- **`shopping_list`:** pode haver várias listas, normalmente uma por loja. Quando a lista é aplicada, essa loja (`store_id`) fica nos lotes.
-- **`shopping_list_item`:** a única tabela escrita offline.
+- **`shopping_list`:** pode haver várias listas, normalmente uma por loja. Quando a lista é aplicada, essa loja (`store_id`) fica nos lotes. Também se criam, mudam e apagam offline, com o seu `field_clock`.
+- **`shopping_list_item`:** escreve-se offline, tal como as listas.
   - **Conteúdo:** ou um produto (com quantidade em unidade base e a unidade em que foi escrita), ou texto livre (`free_text`). Nunca os dois.
   - **Ao riscar:** `in_cart` e `carted_at` andam juntos, e opcionalmente regista-se o código lido (a marca) e o preço.
   - **Mover:** mudar `list_id` move o item para outra lista, por exemplo quando o produto não existe na primeira loja.
   - **`source = 'auto'`:** o item foi gerado pelo cálculo do que falta. Há no máximo um item automático por produto, considerando todas as listas, para que mover um item não o duplique. Se o utilizador editar um item automático, ele passa a `manual`.
   - **`applied_batch_id`:** o item já foi aplicado ao stock. Fica escondido da lista e, ao desfazer o batch, volta a aparecer. Os itens aplicados são apagados ao fim de alguns dias.
-  - **`field_clock`:** o HLC da última alteração de cada campo (ver [Sincronização](#sincronização)).
+  - **`field_clock`:** o HLC da última alteração de cada grupo de campos (ver [Grupos de campos](lista-de-compras.md#grupos-de-campos)).
 
 ### O que falta
 
@@ -208,6 +208,8 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
 
 ## Sincronização
 
+As rotas, o formato das ops e as regras de conflito estão em [lista-de-compras.md](lista-de-compras.md).
+
 ### Que tabelas o telemóvel guarda
 
 - **Só para leitura:** `app_user`, `unit`, `category`, `location`, `store`, `product`, `product_unit`, `product_barcode` e `stock_lot`.
@@ -233,7 +235,7 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
    POST /sync/push [op#1…] ────────────────────────▶ numa transação, por cada op:
                                                        op_id já aplicado → ignora
                                                        item com tombstone → ignora (remover ganha)
-                                                       por campo: HLC mais recente → aplica
+                                                       por grupo de campos: HLC mais recente → aplica
                         ◀─────────────────────────── 200
    apaga as ops enviadas da outbox
    GET /sync?since=N ──────────────────────────────▶ num snapshot (REPEATABLE READ):
@@ -245,9 +247,9 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
 
 - **Quando:** ao abrir a app, ao puxar o ecrã para baixo, depois de cada alteração se houver rede, de tempos a tempos no ecrã da lista, e quando a rede volta (WorkManager).
 - **Web:** escreve diretamente pela API, sempre com rede. O servidor marca o HLC e as regras de conflito são as mesmas.
-- **Conflitos:** a última alteração ganha, campo a campo, segundo o `field_clock` do item. Remover ganha a editar.
+- **Conflitos:** a última alteração ganha, grupo de campos a grupo de campos, segundo o `field_clock` da lista ou do item. Os campos que os CHECKs ligam (riscado e quando, produto ou texto livre) mudam juntos. Remover ganha a editar.
 - **Sem leituras sujas:** o servidor só envia dados de transações confirmadas, lidos de um snapshot. O telemóvel aplica cada resposta numa transação, por isso nunca mostra meio estado. Offline os dados podem estar desatualizados, mas não sujos.
-- **Limpeza:** os tombstones são apagados ao fim de cerca de 90 dias. Um telemóvel com o cursor mais antigo do que isso volta a descarregar tudo, sem perder a `outbox`.
+- **Limpeza:** os tombstones vão ser apagados ao fim de cerca de 90 dias, e um telemóvel com o cursor mais antigo do que isso volta a descarregar tudo, sem perder a `outbox`. Ainda não está feita (ver [Fica para depois](lista-de-compras.md#fica-para-depois)).
 
 ### HLC (Hybrid Logical Clock)
 
@@ -262,7 +264,7 @@ Estas regras não ficam na base de dados porque dependem de cálculos ou de vár
 - um `product_unit` não pode ser para uma unidade da mesma dimensão do produto (seria redundante), e numa unidade com dimensão fica na base dessa dimensão;
 - desfazer batches, calcular o que falta, aplicar a lista e montar o plano de uma data.
 
-As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo) e [stock.md](stock.md) (operações de stock, desfazer e aplicar a lista).
+As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [stock.md](stock.md) (operações de stock, desfazer e aplicar a lista) e [lista-de-compras.md](lista-de-compras.md) (listas, itens, push e pull).
 
 ## Comparação com o Grocy
 

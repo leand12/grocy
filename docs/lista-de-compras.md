@@ -1,0 +1,117 @@
+# Lista de compras e sincronização
+
+A lista de compras é a única parte que funciona offline: no telemóvel, as listas e os itens escrevem-se sem rede e sincronizam-se depois. A web escreve diretamente pela API, com as mesmas regras de conflito.
+As tabelas, o fluxo e o HLC estão no [modelo de dados](modelo-de-dados.md#sincronização). Este documento descreve as rotas, o protocolo e as regras que o serviço aplica.
+Aplicar a lista ao stock está em [stock.md](stock.md#aplicar-a-lista).
+
+O código está em `server/src/main/kotlin/…/shopping/` (listas, itens e regras de conflito) e `…/sync/` (pull e push). O HLC está no módulo `shared`.
+
+## Rotas
+
+Exigem todas token. A sincronização fica fora de `/api/v1`, porque é o protocolo dos telemóveis e não uma API de recursos.
+
+| Rota | O que faz |
+|---|---|
+| `GET /sync?since=N` | O que mudou depois da versão N, em todas as tabelas que o telemóvel guarda |
+| `POST /sync/push` | Aplica a outbox do telemóvel |
+| `GET /api/v1/shopping-lists`, `POST`, `PATCH/DELETE /api/v1/shopping-lists/{id}` | Listas |
+| `GET /api/v1/shopping-list-items`, `POST`, `PATCH/DELETE /api/v1/shopping-list-items/{id}` | Itens; o `GET` aceita `listId` e esconde os aplicados, a não ser com `includeApplied=true` |
+| `POST /api/v1/shopping-lists/apply` | Aplicar a lista ao stock (ver [stock.md](stock.md#aplicar-a-lista)) |
+
+**Escrever pela web:**
+- **Campos:** o corpo é um objeto JSON só com os campos que mudam. Um campo em falta não muda; um campo a `null` limpa-se.
+- **PATCH, e não PUT:** um PUT completo levaria um HLC novo em todos os campos e desfazia, por exemplo, um "riscar" feito noutro telemóvel.
+- **HLC:** o servidor gera um maior do que todos os que o registo já tem. A web ganha sempre ao que está guardado, mesmo que venha de um telemóvel com o relógio adiantado.
+- **Respostas:** criar responde `201` com o registo, editar `200` e apagar `204`.
+
+## Grupos de campos
+
+Cada lista e cada item guardam em `field_clock` o HLC da última alteração de cada grupo de campos. Numa alteração, cada grupo mais recente do que o guardado é aplicado e os outros são ignorados. Assim, duas pessoas que mexem em grupos diferentes do mesmo item ficam as duas com a sua alteração.
+
+Os campos que os CHECKs ligam mudam juntos, por isso o relógio é por grupo e não por coluna:
+
+| Grupo | Campos | Notas |
+|---|---|---|
+| `list` | `listId` | Mover o item para outra lista |
+| `content` | `productId`, `freeText` | Um dos dois, nunca os dois (`400 invalid_content`) |
+| `qty` | `qty`, `unitId` | Quantidade na unidade base; `unitId` é a unidade em que foi escrita |
+| `note` | `note` | |
+| `cart` | `inCart` | `carted_at` é a hora do carimbo (quando se riscou no telemóvel, mesmo sem rede), e `carted_by` é quem enviou |
+| `price` | `barcodeId`, `price`, `pricePerQty` | O código lido e o preço; `pricePerQty` só vem com `price` |
+
+Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
+
+- **Grupos inteiros:** uma alteração traz sempre grupos inteiros. Um campo do grupo que falte fica a NULL.
+- **Criar:** uma lista precisa de `name`; um item precisa de `list` e `content` (`400 incomplete`).
+- **Arrumar depois de juntar:** grupos que vêm de alterações diferentes podem não fazer sentido juntos. O servidor:
+  - tira a quantidade, a unidade e o código a um item sem produto;
+  - põe a NULL um código de outro produto;
+  - põe a NULL uma unidade que já não converte para o produto.
+- **Itens automáticos:** mudar o conteúdo ou a quantidade passa um item `auto` a `manual`; riscar, mover, a nota e o preço não. Os clientes não criam itens automáticos.
+- **Itens aplicados:** um item aplicado ao stock fica congelado. As alterações a ele são ignoradas, como num item apagado (aplicar ganha a editar), e na web dão `409 item_applied`. Só se pode apagar.
+- **Remover ganha a editar:** apagar ganha sempre, seja qual for o HLC. Uma alteração a um registo apagado é ignorada, mesmo que o criasse outra vez, porque o servidor vê o tombstone.
+
+## HLC
+
+- **Formato:** `"<ms>:<contador>:<nó>"`, com a hora em 15 dígitos e o contador em 5, por exemplo `"001764417600000:00003:<nó>"`. Com largura fixa, comparar os textos dá a mesma ordem que comparar os carimbos, também numa consulta do Room.
+- **O nó** é o id do token do dispositivo. O servidor não o confere: depois de um novo login, a outbox ainda traz o id antigo.
+- **No código:** `Hlc` e `HlcClock` estão no módulo `shared`. O telemóvel regista com `observe` os carimbos que recebe no `fieldClock`, e `tick` dá a cada alteração um carimbo maior do que tudo o que já viu.
+- **Relógio adiantado:** não há limite. Um telemóvel com a hora adiantada ganha os conflitos até a hora certa o alcançar; com NTP isso não deve acontecer.
+
+## Push
+
+`POST /sync/push` recebe `{"ops": [...]}`, pela ordem da outbox, e aplica-as numa só transação:
+
+```json
+{"opId": "…", "entity": "shopping_list_item", "id": "…", "hlc": "001764417600000:00000:…",
+ "delete": false, "fields": {"inCart": true}}
+```
+
+- **`entity`:** `shopping_list` ou `shopping_list_item`. Uma lista e os itens dela criados offline vão no mesmo push, a lista primeiro.
+- **Reenvios:** o `opId` fica em `applied_op`. Uma op que volte a chegar (a rede caiu antes da resposta) é ignorada.
+- **Recusas:** uma op inválida (valor mal escrito, lista ou produto que já não existe, entidade que não se escreve offline) corre num savepoint e só ela é desfeita. Fica também em `applied_op`, por isso não volta a ser tentada. A resposta, `200`, traz as recusadas em `{"rejected": [{opId, code, message}]}`. O telemóvel tira da outbox todas as ops enviadas, e o pull seguinte repõe o estado do servidor.
+- **Limite:** até 500 ops por pedido (`400 too_many_ops`).
+
+## Pull
+
+`GET /sync?since=N` lê tudo de um snapshot (`REPEATABLE READ`, só leitura) e responde:
+
+```json
+{"head": 42, "full": false, "users": [...], "units": [...], "categories": [...], "locations": [...],
+ "stores": [...], "products": [...], "productUnits": [...], "barcodes": [...], "lots": [...],
+ "shoppingLists": [...], "shoppingListItems": [...], "deleted": [{"entity": "shopping_list_item", "id": "…"}]}
+```
+
+- **O que vem:** as linhas com versão maior do que N e os tombstones também com versão maior do que N. `head` é a versão do snapshot, e passa a ser o cursor do telemóvel.
+- **Sem leituras sujas:** as versões ficam visíveis pela ordem em que foram dadas, por isso tudo o que tem versão até `head` já está no snapshot, e uma transação por confirmar não aparece.
+- **`full: true`:** com `since=0`, ou com um cursor à frente do servidor (a base foi reposta de uma cópia), vem tudo e `deleted` vem vazio. O telemóvel substitui o que tem e volta a aplicar a outbox por cima.
+- **Formato das linhas:** o das rotas da API. As conversões dos produtos trazem também `id` e `productId`, e os itens e as listas trazem `version` e `fieldClock`. O telemóvel precisa da `version` para [aplicar a lista](stock.md#aplicar-a-lista).
+
+## Fila de escrita
+
+Cada transação que escreve em tabelas sincronizadas fica com o bloqueio de `sync_state` até ao commit (ver [Peças no servidor](modelo-de-dados.md#peças-no-servidor)).
+As transações que bloqueiam itens da lista (push, escritas da web, aplicar a lista e desfazer) entram nessa fila logo no início, antes de bloquear outras linhas. Assim, duas delas nunca ficam à espera uma da outra por ordens diferentes, o que daria um deadlock.
+
+## Erros
+
+| Código | Estado | Quando |
+|---|---|---|
+| `invalid_field` | 400 | campo desconhecido ou com o tipo errado |
+| `invalid_content` | 400 | um item com produto e texto livre, ou sem nenhum dos dois |
+| `incomplete` | 400 | criar sem os grupos obrigatórios |
+| `item_applied` | 409 | editar pela web um item já aplicado ao stock |
+| `too_many_ops` | 400 | mais de 500 ops num push |
+| `invalid_entity`, `invalid_hlc` | 400 | só nas ops recusadas: entidade ou carimbo inválidos |
+| `list_not_found`, `item_not_found` | 404 | a lista ou o item não existe (web) |
+
+Os erros genéricos (`invalid_reference`, `invalid_quantity`, `invalid_price`, `invalid_name`, `invalid_id`…) são os do [catálogo](catalogo.md#erros) e do [stock](stock.md#erros). Num push, aparecem como `code` das ops recusadas.
+
+## Fica para depois
+
+- **Limpezas**, numa tarefa periódica, com a dos tokens:
+  - os tombstones com mais de cerca de 90 dias, e o `full: true` para um cursor mais antigo do que isso;
+  - os itens aplicados há alguns dias;
+  - as linhas antigas de `applied_op`.
+- **O que falta:** o cálculo que cria e atualiza os itens automáticos.
+- **Paginação do pull:** não há, porque os dados de uma casa são poucos.
+- **A app:** o Room, a outbox e o WorkManager entram com o cliente Android.

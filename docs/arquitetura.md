@@ -46,7 +46,7 @@ flowchart LR
   - Android já;
   - web (Wasm) já, sabendo que ainda está em Beta;
   - iOS mais tarde.
-- **Código partilhado com o servidor:** `Quantity`, `Money` e a conversão de unidades, no módulo `shared` (Kotlin Multiplatform). Correm igual no telemóvel e no servidor. Hoje o módulo tem `Quantity`, `Factor`, `UnitConverter` e `Money`, e só compila para a JVM; os alvos Android, Wasm e iOS entram com a app.
+- **Código partilhado com o servidor:** `Quantity`, `Money` e a conversão de unidades, no módulo `shared` (Kotlin Multiplatform). Correm igual no telemóvel e no servidor. Hoje o módulo tem `Quantity`, `Factor`, `UnitConverter`, `Money` e o relógio da sincronização (`Hlc`), e só compila para a JVM; os alvos Android, Wasm e iOS entram com a app.
 - **Bibliotecas:**
   - Room KMP para os dados locais do telemóvel;
   - Koin para injeção de dependências;
@@ -56,13 +56,13 @@ flowchart LR
 
 ## Offline
 
-- **Só a lista de compras funciona offline:** acrescentar, remover, riscar, mudar a quantidade e mover entre listas.
+- **Só a lista de compras funciona offline:** acrescentar, remover, riscar, mudar a quantidade e mover itens entre listas, e criar, mudar e apagar listas.
 - **Aplicar a lista ao stock** é feito em casa, com rede, num só clique e com valores por omissão. Pode ser desfeito.
 - **O stock nunca se escreve offline.** Não há event sourcing.
-- **Conflitos:** a última alteração ganha, campo a campo, e remover ganha a editar.
+- **Conflitos:** a última alteração ganha, grupo de campos a grupo de campos, e remover ganha a editar.
 - **Tempo real:** não é preciso, mas nunca há leituras sujas.
 
-O protocolo está em [Sincronização](modelo-de-dados.md#sincronização).
+O protocolo está em [Sincronização](modelo-de-dados.md#sincronização) e as rotas em [lista-de-compras.md](lista-de-compras.md).
 
 ## Infraestrutura
 

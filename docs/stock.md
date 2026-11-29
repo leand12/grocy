@@ -54,7 +54,7 @@ Consumir, abrir, transferir e acertar para baixo tiram dos lotes por esta ordem:
 
 ## Operações
 
-Cada operação é um batch, e cada operação sobre um produto bloqueia a linha dele (`SELECT … FOR UPDATE`) antes de ler os lotes. Assim, duas pessoas nunca tiram do mesmo lote ao mesmo tempo. Aplicar a lista e desfazer bloqueiam vários produtos, sempre pela ordem dos ids.
+Cada operação é um batch, e cada operação sobre um produto bloqueia a linha dele (`SELECT … FOR NO KEY UPDATE`) antes de ler os lotes. Assim, duas pessoas nunca tiram do mesmo lote ao mesmo tempo, e o bloqueio não impede ninguém de acrescentar o produto à lista. Aplicar a lista e desfazer bloqueiam vários produtos, sempre pela ordem dos ids, e entram logo na [fila de escrita](lista-de-compras.md#fila-de-escrita), porque mexem em itens da lista.
 
 ### Comprar
 

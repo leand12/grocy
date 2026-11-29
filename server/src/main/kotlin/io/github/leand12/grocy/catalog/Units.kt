@@ -157,7 +157,7 @@ class UnitService(private val db: DSLContext) {
 }
 
 // O jOOQ marca como anuláveis as colunas NOT NULL com valor por omissão; lidas da base vêm sempre preenchidas.
-private fun UnitRecord.toDto() = UnitDto(
+internal fun UnitRecord.toDto() = UnitDto(
     id = id!!.toString(),
     code = code,
     name = name,

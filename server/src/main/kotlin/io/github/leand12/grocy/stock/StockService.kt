@@ -20,6 +20,7 @@ import io.github.leand12.grocy.db.tables.references.STOCK_BATCH
 import io.github.leand12.grocy.db.tables.references.STOCK_LOT
 import io.github.leand12.grocy.db.tables.references.STOCK_MOVEMENT
 import io.github.leand12.grocy.io
+import io.github.leand12.grocy.joinWriteQueue
 import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.notFound
 import io.github.leand12.grocy.parseDate
@@ -257,6 +258,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         db.io { ctx ->
             ctx.transaction { cfg ->
                 val tx = DSL.using(cfg)
+                tx.joinWriteQueue()
                 val batch = tx.selectFrom(STOCK_BATCH).where(STOCK_BATCH.ID.eq(batchId)).forUpdate().fetchOne()
                     ?: throw notFound("batch_not_found", "Batch não encontrado")
                 if (batch.undoneAt != null) throw ApiException(HttpStatusCode.Conflict, "already_undone", "Este batch já foi desfeito")
@@ -323,6 +325,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         val (batchId, pending) = db.io { ctx ->
             ctx.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
+                tx.joinWriteQueue()
                 val carted = tx.selectFrom(SHOPPING_LIST_ITEM)
                     .where(SHOPPING_LIST_ITEM.IN_CART.isTrue, SHOPPING_LIST_ITEM.APPLIED_BATCH_ID.isNull)
                     .orderBy(SHOPPING_LIST_ITEM.ID)
@@ -437,9 +440,12 @@ private fun Ledger.newLot(product: ProductRecord, qty: Quantity?, values: NewLot
     }
 }
 
-/** Bloqueia os produtos pela ordem dos ids: duas operações com vários produtos nunca se bloqueiam uma à outra. */
+/**
+ * Bloqueia os produtos pela ordem dos ids: duas operações com vários produtos nunca se bloqueiam uma à
+ * outra. NO KEY UPDATE não impede outras transações de criar linhas que referem o produto (itens da lista).
+ */
 private fun DSLContext.lockProducts(ids: Collection<UUID>): Map<UUID, ProductRecord> =
-    selectFrom(PRODUCT).where(PRODUCT.ID.`in`(ids)).orderBy(PRODUCT.ID).forUpdate().fetch().associateBy { it.id!! }
+    selectFrom(PRODUCT).where(PRODUCT.ID.`in`(ids)).orderBy(PRODUCT.ID).forNoKeyUpdate().fetch().associateBy { it.id!! }
 
 /** Os lotes com stock do produto, pela ordem de uso. Com [lotId], só esse lote (404 se não for do produto). */
 private fun DSLContext.lotsInUse(productId: UUID, lotId: UUID?, locationId: UUID?): List<StockLotRecord> {

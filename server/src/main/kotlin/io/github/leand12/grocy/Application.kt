@@ -19,8 +19,12 @@ import io.github.leand12.grocy.catalog.unitRoutes
 import io.github.leand12.grocy.db.tables.references.CATEGORY
 import io.github.leand12.grocy.db.tables.references.LOCATION
 import io.github.leand12.grocy.db.tables.references.STORE
+import io.github.leand12.grocy.shopping.ShoppingService
+import io.github.leand12.grocy.shopping.shoppingRoutes
 import io.github.leand12.grocy.stock.StockService
 import io.github.leand12.grocy.stock.stockRoutes
+import io.github.leand12.grocy.sync.SyncService
+import io.github.leand12.grocy.sync.syncRoutes
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
@@ -71,6 +75,8 @@ class Services(
     val units = UnitService(db)
     val products = ProductService(db)
     val stock = StockService(db, clock)
+    val shopping = ShoppingService(db, clock)
+    val sync = SyncService(db, clock)
 }
 
 fun Application.module(db: DSLContext, services: Services = Services(db), trustProxyHeaders: Boolean = false) {
@@ -107,7 +113,11 @@ fun Application.module(db: DSLContext, services: Services = Services(db), trustP
                 unitRoutes(services.units)
                 productRoutes(services.products)
                 stockRoutes(services.stock)
+                shoppingRoutes(services.shopping)
             }
+        }
+        authenticate(TOKEN_AUTH) {
+            syncRoutes(services.sync)
         }
     }
 }

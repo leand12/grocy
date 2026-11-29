@@ -4,13 +4,13 @@ Gestão de cozinha (despensa, receitas, plano de refeições, lista de compras),
 [Grocy](https://github.com/grocy/grocy) mas feita de raiz. A arquitetura está em
 [docs/arquitetura.md](docs/arquitetura.md), o modelo de dados em
 [docs/modelo-de-dados.md](docs/modelo-de-dados.md), a autenticação em
-[docs/autenticacao.md](docs/autenticacao.md), a API do catálogo em [docs/catalogo.md](docs/catalogo.md) e a do stock em [docs/stock.md](docs/stock.md).
+[docs/autenticacao.md](docs/autenticacao.md), a API do catálogo em [docs/catalogo.md](docs/catalogo.md), a do stock em [docs/stock.md](docs/stock.md) e a lista de compras com a sincronização em [docs/lista-de-compras.md](docs/lista-de-compras.md).
 
 ## Estrutura
 
 | Pasta | Conteúdo |
 |---|---|
-| `shared/` | Código partilhado com os clientes (Kotlin Multiplatform): quantidades, preços e conversão de unidades |
+| `shared/` | Código partilhado com os clientes (Kotlin Multiplatform): quantidades, preços, conversão de unidades e o relógio da sincronização |
 | `server/` | Servidor Ktor (JVM 25), PostgreSQL 18 com Flyway e jOOQ |
 | `buildSrc/` | PostgreSQL local usado pelo build (código jOOQ, testes e `run`) |
 | `docs/` | Documentação de desenho |

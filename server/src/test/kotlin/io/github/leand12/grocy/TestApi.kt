@@ -17,6 +17,7 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -59,6 +60,8 @@ class LoggedInApi(api: ApiTest, val token: String) {
     suspend inline fun <reified T> post(path: String, body: T): HttpResponse = client.post("/api/v1$path") { bearer(token); json(body) }
 
     suspend inline fun <reified T> put(path: String, body: T): HttpResponse = client.put("/api/v1$path") { bearer(token); json(body) }
+
+    suspend inline fun <reified T> patch(path: String, body: T): HttpResponse = client.patch("/api/v1$path") { bearer(token); json(body) }
 
     suspend fun get(path: String): HttpResponse = client.get("/api/v1$path") { bearer(token) }
 

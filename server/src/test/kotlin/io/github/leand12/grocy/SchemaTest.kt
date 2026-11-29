@@ -84,6 +84,13 @@ class SchemaTest {
     }
 
     @Test
+    fun `os relógios das listas e dos itens são objetos`() {
+        assertEquals("{}", db.value("SELECT field_clock::text FROM shopping_list WHERE id = '$LISTA_CONTINENTE'"))
+        db.rejects("23514", "UPDATE shopping_list SET field_clock = '[]' WHERE id = '$LISTA_CONTINENTE'")
+        db.rejects("23514", "INSERT INTO shopping_list_item (list_id, free_text, field_clock) VALUES ('$LISTA_CONTINENTE', 'pão', '1')")
+    }
+
+    @Test
     fun `itens da lista de compras`() {
         db.sql("INSERT INTO shopping_list_item (list_id, free_text) VALUES ('$LISTA_CONTINENTE', 'pão do dia')")
 
