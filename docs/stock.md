@@ -1,6 +1,6 @@
 # Stock
 
-A API do stock cobre os lotes, as operações (comprar, consumir, deitar fora, abrir, transferir e acertar), o histórico, desfazer e aplicar a lista de compras.
+A API do stock cobre os lotes, as operações (comprar, consumir, deitar fora, abrir, transferir e acertar), o histórico, desfazer e aplicar a lista de compras. Cozinhar uma receita também é uma operação de stock e está em [receitas.md](receitas.md#cozinhar).
 As tabelas e as regras gerais estão no [modelo de dados](modelo-de-dados.md#stock). Este documento descreve as rotas e as regras que o serviço aplica por cima delas.
 
 O código está em `server/src/main/kotlin/…/stock/`.
@@ -167,6 +167,5 @@ Os erros genéricos (`invalid_reference`, `invalid_id`, `invalid_value`…) são
 
 ## Fica para depois
 
-- **Cozinhar uma receita:** consome os ingredientes num batch com `recipe_id`. Entra com a API das receitas.
 - **Editar o preço de um lote.**
 - **Item automático repetido:** se, depois de aplicar, o cálculo do que falta criar outro item automático para o mesmo produto, desfazer falha com `409 duplicate`, por causa do índice de um item automático por produto. Resolve-se quando houver o cálculo do que falta.

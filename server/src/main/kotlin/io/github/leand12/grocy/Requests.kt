@@ -51,6 +51,17 @@ fun parseNonNegativeQuantity(field: String, value: String): Quantity {
     return quantity
 }
 
+/** Porções de uma receita: positivas, com até 2 casas decimais, como `numeric(6,2)`. */
+fun parseServings(field: String, value: String): Quantity {
+    val servings = runCatching { Quantity.parse(value) }.getOrNull()
+    if (servings == null || servings <= Quantity.ZERO || servings.milli % 10 != 0L || servings > MAX_SERVINGS) {
+        throw ApiException(HttpStatusCode.BadRequest, "invalid_servings", "Porções inválidas em '$field': '$value' (positivas, até 2 casas decimais)")
+    }
+    return servings
+}
+
+private val MAX_SERVINGS = Quantity.parse("9999.99")
+
 /** Preço em euros, zero ou positivo, com até 2 casas decimais. */
 fun parseMoney(field: String, value: String): Money {
     val money = runCatching { Money.parse(value) }.getOrNull()

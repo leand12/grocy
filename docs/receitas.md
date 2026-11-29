@@ -1,0 +1,77 @@
+# Receitas
+
+A API das receitas cobre as receitas, os ingredientes, a disponibilidade no stock e cozinhar.
+As tabelas e as regras dos ingredientes (`stock_rule`, q.b., produtos por presença) estão no [modelo de dados](modelo-de-dados.md#receitas). Este documento descreve as rotas e as regras que o serviço aplica.
+
+As receitas são só online: o telemóvel não as guarda (ver [Sincronização](modelo-de-dados.md#que-tabelas-o-telemóvel-guarda)).
+O código está em `server/src/main/kotlin/…/recipes/`. Cozinhar é uma operação de stock e está no `StockService`.
+
+## Rotas
+
+Todas exigem token e ficam em `/api/v1`.
+
+| Rota | O que faz |
+|---|---|
+| `GET /recipes` | Resumo das receitas (nome, porções, tempo, imagem), sem as arquivadas; `?includeArchived=true` mostra todas |
+| `POST /recipes`, `GET/PUT/DELETE /recipes/{id}` | Uma receita, com os ingredientes |
+| `PUT /recipes/{id}/archived` | Arquivar ou reativar (`{"archived": true}`) |
+| `GET /recipes/{id}/availability?servings=N` | O que é preciso para N porções e se o stock chega |
+| `POST /recipes/{id}/cook` | Cozinhar: `{"servings": "2"}`, ou `{}` para as porções da receita |
+
+**Respostas:**
+- criar responde `201`, editar e arquivar `200`, e apagar `204`;
+- cozinhar responde `201` com o batch, ou `200` se não havia nada a descontar.
+
+## Receitas e ingredientes
+
+- **Editar (`PUT`):** envia-se a receita inteira, com os ingredientes. Os ingredientes são substituídos todos, e os ids deles mudam; nada se refere a um ingrediente. Não há controlo de concorrência: fica a última gravação, como nos produtos.
+- **Campos:**
+  - o nome tem até 200 caracteres e é único sem distinguir maiúsculas (`409 duplicate`);
+  - as instruções são em markdown;
+  - o tempo de preparação é em minutos e não pode ser negativo;
+  - as porções são positivas, com até 2 casas decimais (`400 invalid_servings`).
+- **Ingredientes:** a ordem da lista é a `sort_order`. Cada um tem o produto, a quantidade, a unidade, a secção ("Massa", "Molho"), uma nota e a `stockRule` (`consume`, `check` ou `ignore`; por omissão, `consume`).
+- **Quantidades:** `qty` vem na unidade `unitId`, ou na unidade base sem ela, e é guardada na base, como no [stock](stock.md#quantidades). A unidade tem de converter para o produto (`400 unit_not_convertible`) e serve só para mostrar.
+- **q.b.:** sem `qty`, o ingrediente é q.b. e não tem unidade (`400 invalid_quantity`).
+- **Produtos:** um produto com ingredientes não se apaga (arquiva-se). A dimensão dele fica bloqueada, e as unidades dos ingredientes contam como unidades em uso (ver [catálogo](catalogo.md#produtos)).
+- **Arquivar** esconde a receita da lista sem perder nada. **Apagar** só funciona numa receita que não esteja no plano (`409 recipe_in_use`). Os batches de quem a cozinhou ficam no histórico, com `recipeId` a NULL.
+
+## Escalar
+
+Para N porções, cada quantidade passa a `qty × N ÷ porções da receita`, arredondada às milésimas e sem vírgula flutuante (`Quantity.scale` no módulo `shared`). Por exemplo, 250 g de farinha numas panquecas para 4 pessoas dão 125 g para 2.
+
+## Disponibilidade
+
+`GET /recipes/{id}/availability?servings=N` (por omissão, as porções da receita) devolve `allAvailable` e, por ingrediente, `needed` (escalado; NULL se for q.b.), `inStock` (NULL num produto por presença) e `enough`:
+
+| Ingrediente | Chega se |
+|---|---|
+| `consume` com quantidade, de um produto por quantidade | o stock do produto cobre a soma de todos os ingredientes desse produto |
+| `check`, q.b., ou de um produto por presença | há stock do produto |
+| `ignore` | chega sempre |
+
+O mesmo produto pode aparecer em duas secções (manteiga na massa e no recheio). As quantidades somam-se, por isso as duas linhas dizem que não chega se o total não chegar.
+
+## Cozinhar
+
+`POST /recipes/{id}/cook` cria um batch de stock com `recipe_id`, que aparece no histórico e se desfaz como os outros (ver [Desfazer](stock.md#desfazer)).
+- **O que se desconta:** só os ingredientes `consume` com quantidade, de produtos por quantidade, escalados e somados por produto. `check`, `ignore`, q.b. e produtos por presença não descontam: o tomilho nunca se desconta, mas a quantidade continua visível para quem cozinha.
+- **De que lotes:** pela [ordem de uso](stock.md#ordem-de-uso), com movimentos `consume`. A embalagem começada de um lote fechado fica aberta, como ao [consumir](stock.md#consumir-e-deitar-fora).
+- **Stock que não chega:** desconta o que há e a resposta diz o que faltava, em `missing`: `[{productId, needed, missing}]`, na unidade base. Se se cozinhou, é porque havia: o stock é que estava errado, e a app pode sugerir acertar o inventário.
+- **Nada a descontar:** se não houver nada a descontar (uma salada só com `check`, ou nenhum dos produtos em stock), não se cria batch: a resposta é `200` com `batch` a NULL, e `missing` diz o que faltava.
+
+## Erros
+
+| Código | Estado | Quando |
+|---|---|---|
+| `invalid_servings` | 400 | porções que não são positivas, com mais de 2 casas decimais ou acima de 9999,99 |
+| `recipe_in_use` | 409 | apagar uma receita que está no plano |
+| `recipe_not_found` | 404 | a receita não existe |
+
+Os erros genéricos (`duplicate`, `invalid_reference`, `invalid_quantity`, `unit_not_convertible`, `invalid_value`, `invalid_name`…) são os do [catálogo](catalogo.md#erros).
+
+## Fica para depois
+
+- **Imagens:** `imageId` aparece nas respostas, mas ainda não se pode definir.
+- **Cozinhar a partir do plano:** marcar uma refeição como feita está fora da v1 (ver [Fora da v1](modelo-de-dados.md#fora-da-v1)).
+- **Sub-receitas:** também fora da v1.

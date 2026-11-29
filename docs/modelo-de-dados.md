@@ -181,6 +181,8 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
 
 ## Receitas
 
+As rotas, escalar as porções e cozinhar estão em [receitas.md](receitas.md).
+
 - **`recipe`:** instruções em markdown e número de porções base.
 - **`recipe_ingredient`:** quantidade em unidade base, ou NULL para q.b.; a unidade serve só para mostrar.
 - **`stock_rule`** de cada ingrediente:
@@ -264,7 +266,7 @@ Estas regras não ficam na base de dados porque dependem de cálculos ou de vár
 - um `product_unit` não pode ser para uma unidade da mesma dimensão do produto (seria redundante), e numa unidade com dimensão fica na base dessa dimensão;
 - desfazer batches, calcular o que falta, aplicar a lista e montar o plano de uma data.
 
-As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [stock.md](stock.md) (operações de stock, desfazer e aplicar a lista) e [lista-de-compras.md](lista-de-compras.md) (listas, itens, push e pull).
+As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [stock.md](stock.md) (operações de stock, desfazer e aplicar a lista), [lista-de-compras.md](lista-de-compras.md) (listas, itens, push e pull) e [receitas.md](receitas.md) (receitas e cozinhar).
 
 ## Comparação com o Grocy
 

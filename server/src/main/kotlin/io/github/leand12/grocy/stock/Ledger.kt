@@ -82,8 +82,14 @@ internal class Ledger private constructor(val tx: DSLContext, val batchId: UUID,
     }
 
     companion object {
-        fun start(tx: DSLContext, userId: UUID, today: LocalDate): Ledger {
-            val id = tx.insertInto(STOCK_BATCH).set(STOCK_BATCH.USER_ID, userId).returningResult(STOCK_BATCH.ID).fetchSingle().value1()!!
+        /** Abre um batch; [recipeId] é a receita que se cozinhou, quando é isso. */
+        fun start(tx: DSLContext, userId: UUID, today: LocalDate, recipeId: UUID? = null): Ledger {
+            val id = tx.insertInto(STOCK_BATCH)
+                .set(STOCK_BATCH.USER_ID, userId)
+                .set(STOCK_BATCH.RECIPE_ID, recipeId)
+                .returningResult(STOCK_BATCH.ID)
+                .fetchSingle()
+                .value1()!!
             return Ledger(tx, id, today)
         }
     }

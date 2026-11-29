@@ -5,6 +5,7 @@ import io.github.leand12.grocy.catalog.toBigDecimal
 import io.github.leand12.grocy.catalog.toMoney
 import io.github.leand12.grocy.catalog.toProductBase
 import io.github.leand12.grocy.catalog.toQuantity
+import io.github.leand12.grocy.db.enums.IngredientStockRule
 import io.github.leand12.grocy.db.enums.MovementKind
 import io.github.leand12.grocy.db.enums.StockMode
 import io.github.leand12.grocy.db.enums.UnitDimension
@@ -14,6 +15,8 @@ import io.github.leand12.grocy.db.tables.records.StockLotRecord
 import io.github.leand12.grocy.db.tables.records.StockMovementRecord
 import io.github.leand12.grocy.db.tables.references.PRODUCT
 import io.github.leand12.grocy.db.tables.references.PRODUCT_BARCODE
+import io.github.leand12.grocy.db.tables.references.RECIPE
+import io.github.leand12.grocy.db.tables.references.RECIPE_INGREDIENT
 import io.github.leand12.grocy.db.tables.references.SHOPPING_LIST
 import io.github.leand12.grocy.db.tables.references.SHOPPING_LIST_ITEM
 import io.github.leand12.grocy.db.tables.references.STOCK_BATCH
@@ -27,6 +30,7 @@ import io.github.leand12.grocy.parseDate
 import io.github.leand12.grocy.parseMoney
 import io.github.leand12.grocy.parseNonNegativeQuantity
 import io.github.leand12.grocy.parsePositiveQuantity
+import io.github.leand12.grocy.parseServings
 import io.github.leand12.grocy.parseUuid
 import io.github.leand12.grocy.units.Quantity
 import io.ktor.http.HttpStatusCode
@@ -129,18 +133,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 return@operate
             }
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId) } ?: wholeLot(lotId, lots)
-            val daysAfterOpen = product.defaultDueDaysAfterOpen
-            for ((lot, part) in portions(lots, qty)) {
-                val closed = lot.openedOn == null
-                val left = lot.quantity - part
-                change(lot, left, kind)
-                // A embalagem começada de um lote fechado fica aberta; as embalagens inteiras continuam fechadas.
-                if (closed && left > Quantity.ZERO && daysAfterOpen != null) {
-                    val pack = tx.packOf(lot, product.dimension)
-                    val started = if (pack == null) left else left % pack
-                    if (started > Quantity.ZERO) open(lot, started, daysAfterOpen)
-                }
-            }
+            consumeFrom(product, lots, qty, kind)
         }
     }
 
@@ -239,6 +232,58 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 else -> throw noChange()
             }
         }
+    }
+
+    /**
+     * Cozinha uma receita: desconta os ingredientes `consume` com quantidade de produtos por quantidade,
+     * escalados para as porções pedidas, num batch com a receita. Se o stock de um produto não chega,
+     * desconta o que há e diz o que faltava: se se cozinhou, o stock é que estava errado.
+     */
+    suspend fun cook(userId: UUID, recipeId: UUID, input: CookInput): CookResultDto {
+        val requested = input.servings?.let { parseServings("servings", it) }
+        val (batchId, missing) = db.io { ctx ->
+            ctx.transactionResult { cfg ->
+                val tx = DSL.using(cfg)
+                val recipe = tx.fetchOne(RECIPE, RECIPE.ID.eq(recipeId)) ?: throw notFound("recipe_not_found", "Receita não encontrada")
+                val base = recipe.servings!!.toQuantity()
+                val servings = requested ?: base
+                // O mesmo produto pode aparecer em duas secções: soma-se antes de descontar.
+                val needs = tx.selectFrom(RECIPE_INGREDIENT)
+                    .where(
+                        RECIPE_INGREDIENT.RECIPE_ID.eq(recipeId),
+                        RECIPE_INGREDIENT.STOCK_RULE.eq(IngredientStockRule.consume),
+                        RECIPE_INGREDIENT.QTY.isNotNull,
+                    )
+                    .fetch()
+                    .groupBy({ it.productId }, { it.qty!!.toQuantity().scale(servings, base) })
+                    .mapValues { (_, parts) -> parts.fold(Quantity.ZERO, Quantity::plus) }
+                val products = tx.lockProducts(needs.keys)
+
+                // Primeiro vê o que há, para só abrir um batch se houver alguma coisa a descontar.
+                val takes = mutableListOf<Triple<ProductRecord, List<StockLotRecord>, Quantity>>()
+                val missing = mutableListOf<MissingDto>()
+                for ((productId, needed) in needs.toSortedMap()) {
+                    val product = products.getValue(productId)
+                    // Num produto por presença, consume comporta-se como check: nunca se desconta.
+                    if (product.stockMode != StockMode.quantity || needed == Quantity.ZERO) continue
+                    val lots = tx.lotsInUse(productId, null, null)
+                    val available = lots.total()
+                    if (available < needed) missing += MissingDto(productId.toString(), needed.toString(), (needed - available).toString())
+                    val take = minOf(needed, available)
+                    if (take > Quantity.ZERO) takes += Triple(product, lots, take)
+                }
+                val batchId = if (takes.isEmpty()) {
+                    null
+                } else {
+                    Ledger.start(tx, userId, today(), recipeId).run {
+                        for ((product, lots, qty) in takes) consumeFrom(product, lots, qty, MovementKind.consume)
+                        batchId
+                    }
+                }
+                batchId to missing
+            }
+        }
+        return CookResultDto(batchId?.let { batch(it) }, missing)
     }
 
     /** Do mais recente para o mais antigo. Os batches sem movimentos, como uma compra desfeita, não aparecem. */
@@ -389,7 +434,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
 }
 
 /** Com quantidade, ou "há" (NULL). */
-private val inStock: Condition = STOCK_LOT.QTY.isNull.or(STOCK_LOT.QTY.gt(BigDecimal.ZERO))
+internal val inStock: Condition = STOCK_LOT.QTY.isNull.or(STOCK_LOT.QTY.gt(BigDecimal.ZERO))
 
 /** A ordem de uso: os abertos primeiro, depois a validade mais próxima e a compra mais antiga. */
 private val useOrder = listOf(
@@ -403,6 +448,24 @@ private val useOrder = listOf(
 private val StockLotRecord.quantity: Quantity get() = qty!!.toQuantity()
 
 private fun List<StockLotRecord>.total() = fold(Quantity.ZERO) { sum, lot -> sum + lot.quantity }
+
+/**
+ * Tira [qty] de um produto por quantidade, dos [lots] pela ordem dada. A embalagem começada de um lote
+ * fechado fica aberta, se o produto tiver dias depois de aberto; as embalagens inteiras continuam fechadas.
+ */
+private fun Ledger.consumeFrom(product: ProductRecord, lots: List<StockLotRecord>, qty: Quantity, kind: MovementKind) {
+    val daysAfterOpen = product.defaultDueDaysAfterOpen
+    for ((lot, part) in portions(lots, qty)) {
+        val closed = lot.openedOn == null
+        val left = lot.quantity - part
+        change(lot, left, kind)
+        if (closed && left > Quantity.ZERO && daysAfterOpen != null) {
+            val pack = tx.packOf(lot, product.dimension)
+            val started = if (pack == null) left else left % pack
+            if (started > Quantity.ZERO) open(lot, started, daysAfterOpen)
+        }
+    }
+}
 
 /** Os atributos de um lote novo que o pedido pode trazer. */
 private data class NewLot(

@@ -19,6 +19,8 @@ import io.github.leand12.grocy.catalog.unitRoutes
 import io.github.leand12.grocy.db.tables.references.CATEGORY
 import io.github.leand12.grocy.db.tables.references.LOCATION
 import io.github.leand12.grocy.db.tables.references.STORE
+import io.github.leand12.grocy.recipes.RecipeService
+import io.github.leand12.grocy.recipes.recipeRoutes
 import io.github.leand12.grocy.shopping.ShoppingService
 import io.github.leand12.grocy.shopping.shoppingRoutes
 import io.github.leand12.grocy.stock.StockService
@@ -78,6 +80,7 @@ class Services(
     val units = UnitService(db)
     val products = ProductService(db)
     val stock = StockService(db, clock)
+    val recipes = RecipeService(db)
     val shopping = ShoppingService(db, clock)
     val sync = SyncService(db, clock)
     val cleanup = CleanupService(db, clock)
@@ -117,6 +120,7 @@ fun Application.module(db: DSLContext, services: Services = Services(db), trustP
                 unitRoutes(services.units)
                 productRoutes(services.products)
                 stockRoutes(services.stock)
+                recipeRoutes(services.recipes, services.stock)
                 shoppingRoutes(services.shopping)
             }
         }

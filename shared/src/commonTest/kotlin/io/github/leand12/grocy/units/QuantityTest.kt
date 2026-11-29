@@ -36,6 +36,13 @@ class QuantityTest {
     }
 
     @Test
+    fun `escalar para outro número de porções`() {
+        assertEquals(Quantity.parse("300"), Quantity.parse("200").scale(Quantity.parse("6"), Quantity.parse("4")))
+        assertEquals(Quantity.parse("66.667"), Quantity.parse("200").scale(Quantity.parse("1"), Quantity.parse("3")))
+        assertEquals(Quantity.parse("125"), Quantity.parse("250").scale(Quantity.parse("1.5"), Quantity.parse("3")))
+    }
+
+    @Test
     fun `fatores têm 6 casas decimais e são positivos`() {
         assertEquals("28.349523", Factor.parse("28.349523").toString())
         assertEquals("1000", Factor.parse("1000.000000").toString())

@@ -126,6 +126,18 @@ data class ApplyInput(val items: List<ItemVersion>)
 @Serializable
 data class ItemVersion(val id: String, val version: Long)
 
+/** Sem `servings`, cozinha as porções da receita. */
+@Serializable
+data class CookInput(val servings: String? = null)
+
+/** `batch` é NULL se não havia nada a descontar; `missing` diz o que o stock não tinha. */
+@Serializable
+data class CookResultDto(val batch: BatchDto?, val missing: List<MissingDto>)
+
+/** Para um produto: quanto a receita pedia e quanto faltava no stock, na unidade base. */
+@Serializable
+data class MissingDto(val productId: String, val needed: String, val missing: String)
+
 /** `pendingItemIds`: os itens em texto livre, que ficam na lista até serem associados a um produto. */
 @Serializable
 data class ApplyResultDto(val batch: BatchDto, val pendingItemIds: List<String>)

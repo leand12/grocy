@@ -21,6 +21,12 @@ value class Quantity(val milli: Long) : Comparable<Quantity> {
     /** O que sobra depois de tirar embalagens inteiras: 1750 % 1000 = 750. */
     operator fun rem(other: Quantity) = Quantity(milli % other.milli)
 
+    /**
+     * Multiplica por [numerator] ÷ [denominator], arredondando às milésimas: 200 g de uma receita para
+     * 4 porções, feita para 6, dá `200.scale(6, 4)` = 300 g.
+     */
+    fun scale(numerator: Quantity, denominator: Quantity) = Quantity(mulDivRound(milli, numerator.milli, denominator.milli))
+
     override fun toString() = formatScaled(milli, SCALE)
 
     companion object {
