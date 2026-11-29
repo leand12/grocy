@@ -24,6 +24,10 @@ import io.github.leand12.grocy.images.FileImageStore
 import io.github.leand12.grocy.images.ImageService
 import io.github.leand12.grocy.images.ImageStore
 import io.github.leand12.grocy.images.imageRoutes
+import io.github.leand12.grocy.off.HttpOpenFoodFacts
+import io.github.leand12.grocy.off.OffService
+import io.github.leand12.grocy.off.OpenFoodFacts
+import io.github.leand12.grocy.off.offRoutes
 import io.github.leand12.grocy.plan.PlanService
 import io.github.leand12.grocy.plan.planRoutes
 import io.github.leand12.grocy.recipes.RecipeService
@@ -65,7 +69,12 @@ fun main() {
     embeddedServer(Netty, port = config.port) {
         monitor.subscribe(ApplicationStopped) { dataSource.close() }
         val db = Database.dsl(dataSource)
-        val services = Services(db, clock = Clock.system(config.timeZone), imageStore = FileImageStore(config.imagesDir))
+        val services = Services(
+            db,
+            clock = Clock.system(config.timeZone),
+            imageStore = FileImageStore(config.imagesDir),
+            openFoodFacts = config.openFoodFactsUrl?.let(::HttpOpenFoodFacts),
+        )
         module(db, services, config.trustProxyHeaders)
         // Fora de module(): os testes arrancam a aplicação sem a limpeza.
         scheduleCleanup(services.cleanup)
@@ -78,6 +87,7 @@ class Services(
     setupCode: String = Tokens.setupCode(),
     clock: Clock = Clock.system(DEFAULT_TIME_ZONE),
     imageStore: ImageStore,
+    openFoodFacts: OpenFoodFacts? = null,
 ) {
     val users = UserService(db, passwords)
     val auth = AuthService(db, passwords)
@@ -96,6 +106,7 @@ class Services(
     val missing = MissingService(db, clock)
     val sync = SyncService(db, clock)
     val images = ImageService(db, imageStore)
+    val off = OffService(openFoodFacts, db, images)
     val cleanup = CleanupService(db, clock, imageStore)
 }
 
@@ -137,6 +148,7 @@ fun Application.module(db: DSLContext, services: Services, trustProxyHeaders: Bo
                 namedListRoutes("/meal-slots", services.mealSlots)
                 planRoutes(services.plan)
                 imageRoutes(services.images)
+                offRoutes(services.off)
                 shoppingRoutes(services.shopping, services.missing)
             }
         }

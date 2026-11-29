@@ -11,6 +11,7 @@ import io.github.leand12.grocy.catalog.ProductDetailDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.images.FileImageStore
+import io.github.leand12.grocy.off.OpenFoodFacts
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -45,16 +46,17 @@ val TODAY: LocalDate = LocalDate.of(2026, 11, 29)
 private val TEST_CLOCK = Clock.fixed(TODAY.atTime(12, 0).atZone(DEFAULT_TIME_ZONE).toInstant(), DEFAULT_TIME_ZONE)
 
 /** Servidor de teste com uma base nova e um cliente JSON. */
-fun apiTest(trustProxyHeaders: Boolean = false, block: suspend ApiTest.() -> Unit) = testApplication {
+fun apiTest(trustProxyHeaders: Boolean = false, openFoodFacts: OpenFoodFacts? = null, block: suspend ApiTest.() -> Unit) = testApplication {
     val dataSource = TestDatabase.fresh()
     val db = Database.dsl(dataSource)
     val images = FileImageStore(Files.createTempDirectory("grocy-images-"))
-    application { module(db, Services(db, setupCode = SETUP_CODE, clock = TEST_CLOCK, imageStore = images), trustProxyHeaders) }
+    application { module(db, Services(db, setupCode = SETUP_CODE, clock = TEST_CLOCK, imageStore = images, openFoodFacts = openFoodFacts), trustProxyHeaders) }
     ApiTest(createClient { install(ContentNegotiation) { json() } }, dataSource, images).block()
 }
 
 /** Já com um utilizador e um token; os caminhos são relativos a /api/v1. */
-fun loggedInTest(block: suspend LoggedInApi.() -> Unit) = apiTest { LoggedInApi(this, firstUserToken()).block() }
+fun loggedInTest(openFoodFacts: OpenFoodFacts? = null, block: suspend LoggedInApi.() -> Unit) =
+    apiTest(openFoodFacts = openFoodFacts) { LoggedInApi(this, firstUserToken()).block() }
 
 class LoggedInApi(api: ApiTest, val token: String) {
     val client = api.client

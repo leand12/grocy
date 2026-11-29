@@ -254,7 +254,7 @@ class CatalogTest {
     }
 }
 
-private fun catalogTest(block: suspend LoggedInApi.() -> Unit) = loggedInTest(block)
+private fun catalogTest(block: suspend LoggedInApi.() -> Unit) = loggedInTest(block = block)
 
 private suspend fun LoggedInApi.milk() =
     ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = unitId("l"), minStock = "2000", defaultDueDays = 90)

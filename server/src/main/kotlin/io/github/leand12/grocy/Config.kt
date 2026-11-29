@@ -11,6 +11,8 @@ data class AppConfig(
     val timeZone: ZoneId,
     /** A pasta das imagens; no Kubernetes, um volume. */
     val imagesDir: Path,
+    /** O endereço da API do Open Food Facts, ou null se estiver desligado nesta casa. */
+    val openFoodFactsUrl: String?,
 ) {
     companion object {
         /**
@@ -28,6 +30,8 @@ data class AppConfig(
             trustProxyHeaders = env["TRUST_PROXY_HEADERS"]?.toBooleanStrict() ?: false,
             timeZone = env["TIME_ZONE"]?.let(ZoneId::of) ?: DEFAULT_TIME_ZONE,
             imagesDir = Path.of(env["IMAGES_DIR"] ?: "images"),
+            openFoodFactsUrl = (env["OPEN_FOOD_FACTS_URL"] ?: "https://world.openfoodfacts.org")
+                .takeIf { env["OPEN_FOOD_FACTS_ENABLED"]?.toBooleanStrict() ?: true },
         )
     }
 }

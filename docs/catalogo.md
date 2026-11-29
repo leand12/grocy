@@ -68,7 +68,7 @@ Todas exigem token e ficam em `/api/v1`.
 - **Únicos:** cada código pertence a um só produto da casa. O erro `409 barcode_taken` diz a que produto pertence.
 - **Editar substitui todos os campos:** o código, a marca, a descrição e `packQty` (o conteúdo da embalagem, em unidade base).
 - **Mudar de produto:** um código não muda de produto; apaga-se e cria-se no outro.
-- **`GET /barcodes/{code}`:** é o que a app usa quando está online. Sem rede, procura o código nos dados guardados no telemóvel.
+- **`GET /barcodes/{code}`:** é o que a app usa quando está online. Sem rede, procura o código nos dados guardados no telemóvel. Para um código desconhecido, há a sugestão do [Open Food Facts](open-food-facts.md).
 
 ## Conversões
 
@@ -117,5 +117,4 @@ Os códigos específicos do catálogo estão nas secções acima. Se o serviço 
 
 ## Fica para depois
 
-- **Open Food Facts:** a pesquisa de códigos desconhecidos também fica para depois.
 - **Pesquisa e paginação no servidor:** não há, porque os produtos de uma casa são poucos e os clientes filtram do seu lado.

@@ -9,7 +9,8 @@ Gestão de cozinha inspirada no Grocy, feita de raiz. As decisões estão em `do
 - [docs/lista-de-compras.md](docs/lista-de-compras.md): listas e itens, regras de conflito, push e pull da sincronização, o cálculo do que falta e as limpezas periódicas;
 - [docs/receitas.md](docs/receitas.md): receitas e ingredientes, disponibilidade no stock e cozinhar;
 - [docs/plano.md](docs/plano.md): refeições do dia, rotações, alterações pontuais e o plano de uma data;
-- [docs/imagens.md](docs/imagens.md): envio e leitura das imagens, onde ficam os ficheiros e a limpeza.
+- [docs/imagens.md](docs/imagens.md): envio e leitura das imagens, onde ficam os ficheiros e a limpeza;
+- [docs/open-food-facts.md](docs/open-food-facts.md): sugestões e imagens do Open Food Facts para códigos desconhecidos.
 
 A estrutura do repositório e a configuração do servidor estão no [README](README.md).
 

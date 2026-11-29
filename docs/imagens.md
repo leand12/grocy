@@ -47,6 +47,4 @@ Todas exigem token e ficam em `/api/v1`.
 | `image_not_found` | 404 | a imagem não existe |
 | `product_not_found`, `barcode_not_found`, `recipe_not_found` | 404 | o registo não existe (o código tem de ser do produto) |
 
-## Fica para depois
-
-- **Open Food Facts:** descarregar a imagem da embalagem de um código desconhecido.
+O [Open Food Facts](open-food-facts.md#importar-a-imagem) também importa imagens de embalagens, com estas mesmas regras.
