@@ -168,4 +168,4 @@ Os erros genéricos (`invalid_reference`, `invalid_id`, `invalid_value`…) são
 ## Fica para depois
 
 - **Editar o preço de um lote.**
-- **Item automático repetido:** se, depois de aplicar, o cálculo do que falta criar outro item automático para o mesmo produto, desfazer falha com `409 duplicate`, por causa do índice de um item automático por produto. Resolve-se quando houver o cálculo do que falta.
+- **Item automático repetido:** se, depois de aplicar, o cálculo do que falta criar outro item automático para o mesmo produto, desfazer falha com `409 duplicate`, por causa do índice de um item automático por produto. Por agora, apaga-se primeiro o item automático novo; falta decidir se desfazer deve devolver o item antigo como manual.

@@ -51,6 +51,8 @@ internal class Change(
     val delete: Boolean = false,
     /** Se o registo não existir, cria-o. Um PATCH da web não cria. */
     val create: Boolean = true,
+    /** Um item automático, escrito pelo cálculo do que falta: é criado como `auto` e continua `auto`. */
+    val auto: Boolean = false,
 )
 
 internal enum class Outcome {
@@ -116,7 +118,8 @@ internal class ChangeApplier(private val tx: DSLContext, private val userId: UUI
         if (applied.isEmpty()) return Outcome.APPLIED
 
         // Editar um item automático torna-o do utilizador; riscar ou mover não.
-        if ("content" in applied || "qty" in applied) record.source = ListItemSource.manual
+        if (change.auto) record.source = ListItemSource.auto
+        else if ("content" in applied || "qty" in applied) record.source = ListItemSource.manual
         if (!tx.fetchExists(SHOPPING_LIST, SHOPPING_LIST.ID.eq(record.listId))) throw invalidReference("A lista ${record.listId} não existe")
         tidy(record)
         record.fieldClock = clock.toJsonb()

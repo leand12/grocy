@@ -569,13 +569,13 @@ private fun noQuantity(qty: String?): Nothing? {
  * "Sem quantidade, uma embalagem": a do código lido; senão a do código favorito ou, sem favorito,
  * do mais comprado; sem nenhuma, 1 unidade de visualização.
  */
-private fun DSLContext.onePack(product: ProductRecord, barcode: ProductBarcodeRecord?): Quantity =
+internal fun DSLContext.onePack(product: ProductRecord, barcode: ProductBarcodeRecord?): Quantity =
     barcode?.packQty?.toQuantity()
         ?: preferredBarcode(product)?.packQty?.toQuantity()
         ?: toProductBase(product.id!!, product.dimension, Quantity.ONE, product.displayUnitId)
 
 /** O código favorito ou, sem favorito, o mais comprado; num empate, o mais antigo. */
-private fun DSLContext.preferredBarcode(product: ProductRecord): ProductBarcodeRecord? {
+internal fun DSLContext.preferredBarcode(product: ProductRecord): ProductBarcodeRecord? {
     product.favoriteBarcodeId?.let { return fetchOne(PRODUCT_BARCODE, PRODUCT_BARCODE.ID.eq(it)) }
     return select(PRODUCT_BARCODE.asterisk())
         .from(PRODUCT_BARCODE)

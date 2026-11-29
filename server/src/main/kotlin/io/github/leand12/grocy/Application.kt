@@ -24,6 +24,7 @@ import io.github.leand12.grocy.plan.PlanService
 import io.github.leand12.grocy.plan.planRoutes
 import io.github.leand12.grocy.recipes.RecipeService
 import io.github.leand12.grocy.recipes.recipeRoutes
+import io.github.leand12.grocy.shopping.MissingService
 import io.github.leand12.grocy.shopping.ShoppingService
 import io.github.leand12.grocy.shopping.shoppingRoutes
 import io.github.leand12.grocy.stock.StockService
@@ -87,6 +88,7 @@ class Services(
     val recipes = RecipeService(db)
     val plan = PlanService(db)
     val shopping = ShoppingService(db, clock)
+    val missing = MissingService(db, clock)
     val sync = SyncService(db, clock)
     val cleanup = CleanupService(db, clock)
 }
@@ -128,7 +130,7 @@ fun Application.module(db: DSLContext, services: Services = Services(db), trustP
                 recipeRoutes(services.recipes, services.stock)
                 namedListRoutes("/meal-slots", services.mealSlots)
                 planRoutes(services.plan)
-                shoppingRoutes(services.shopping)
+                shoppingRoutes(services.shopping, services.missing)
             }
         }
         authenticate(TOKEN_AUTH) {

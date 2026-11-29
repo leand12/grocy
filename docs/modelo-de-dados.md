@@ -154,6 +154,8 @@ Diferenças em relação ao Grocy:
 
 ### O que falta
 
+Os pormenores do cálculo e da rota estão em [O que falta](lista-de-compras.md#o-que-falta).
+
 Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o resultado cria ou atualiza os itens `auto`.
 - **Horizonte:** de hoje até à próxima ida às compras.
 - **Necessidades:**

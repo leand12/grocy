@@ -17,6 +17,7 @@ Exigem todas token. A sincronização fica fora de `/api/v1`, porque é o protoc
 | `GET /api/v1/shopping-lists`, `POST`, `PATCH/DELETE /api/v1/shopping-lists/{id}` | Listas |
 | `GET /api/v1/shopping-list-items`, `POST`, `PATCH/DELETE /api/v1/shopping-list-items/{id}` | Itens; o `GET` aceita `listId` e esconde os aplicados, a não ser com `includeApplied=true` |
 | `POST /api/v1/shopping-lists/apply` | Aplicar a lista ao stock (ver [stock.md](stock.md#aplicar-a-lista)) |
+| `POST /api/v1/shopping-lists/refresh` | "Atualizar com o que falta": recalcula os itens automáticos (ver [O que falta](#o-que-falta)) |
 
 **Escrever pela web:**
 - **Campos:** o corpo é um objeto JSON só com os campos que mudam. Um campo em falta não muda; um campo a `null` limpa-se.
@@ -90,10 +91,36 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
   - com um cursor anterior a `purged_version`, porque a [limpeza](#limpezas) já apagou tombstones que o telemóvel não viu.
 - **Formato das linhas:** o das rotas da API. As conversões dos produtos trazem também `id` e `productId`, e os itens e as listas trazem `version` e `fieldClock`. O telemóvel precisa da `version` para [aplicar a lista](stock.md#aplicar-a-lista).
 
+## O que falta
+
+`POST /api/v1/shopping-lists/refresh` com `{"listId": "…", "until": "2026-12-05"}` é o botão "Atualizar com o que falta". As regras gerais estão no [modelo de dados](modelo-de-dados.md#o-que-falta); aqui ficam os pormenores.
+
+**Horizonte:** de hoje até `until`, inclusive (até 61 dias depois de hoje, `400 invalid_range`). Sem `until`, são os próximos 7 dias. A app pode sugerir o dia da próxima ida às compras.
+
+**Necessidades, produto a produto:**
+1. **Refeições:** as do [plano resolvido](plano.md#o-plano-de-uma-data) no horizonte. Numa receita, as quantidades escalam-se para as porções da entrada. Uma entrada de produto conta como `consume`. Os ingredientes `check` e q.b. só têm de haver; os `ignore` não contam.
+2. **Lotes por refeição:** as refeições, por ordem de data, ficam com os lotes ainda válidos nesse dia (validade nesse dia ou depois, ou sem validade), primeiro os que expiram mais cedo. O que não chegar falta. Um lote nunca serve duas refeições.
+3. **Tem de haver:** sem nenhum lote válido nesse dia, falta uma embalagem. Não reserva nada.
+4. **Stock mínimo:** conta o que sobra depois das refeições, em lotes ainda válidos no último dia do horizonte. `keep_in_stock`: tem de haver um lote válido nesse dia. Os produtos arquivados não contam para o stock mínimo nem para `keep_in_stock`, mas contam se estiverem no plano.
+5. **Produtos por presença:** só interessa se há. Falta se não houver nenhum lote válido quando é preciso, e o item automático não tem quantidade.
+6. **O que a lista já cobre:** os itens do utilizador (manuais) e os automáticos que já estão no carrinho. Um item sem quantidade conta como uma embalagem (a do código lido; senão, a do favorito ou do mais comprado; senão, 1 unidade de visualização).
+7. **Arredondar:** o que falta, menos o que está coberto, sobe para embalagens inteiras do código favorito ou do mais comprado. Sem embalagem conhecida, fica a quantidade exata.
+
+**Itens automáticos:**
+- **Um por produto:** há no máximo um item automático por produto, em todas as listas. Um item novo vai para `listId`; um que já existe fica na lista para onde foi movido.
+- **Como se escrevem:** pelas mesmas [regras de conflito](#grupos-de-campos), com um HLC do servidor. Ficam com a quantidade na unidade base e a unidade de visualização do produto, e continuam `auto`. Só se escreve o que mudou.
+- **Os que já não são precisos:** um item automático que deixou de ser preciso, e não está no carrinho, é apagado.
+- **Os que não se mexem:** um item automático no carrinho fica como está, e conta como coberto.
+- **Editados pelo utilizador:** um item automático editado passou a manual e só conta como coberto.
+
+**Resposta:** `{until, created, updated, deleted, lines}`. Há uma linha por produto que falta, com o item automático em `itemId`, se houver:
+- **Por quantidade:** `missing` é o que o stock não cobre, `covered` o que a lista já cobre e `toBuy` o que fica no item automático, arredondado.
+- **Por presença:** os três vêm a NULL. Sem `itemId`, a lista já o tem.
+
 ## Fila de escrita
 
 Cada transação que escreve em tabelas sincronizadas fica com o bloqueio de `sync_state` até ao commit (ver [Peças no servidor](modelo-de-dados.md#peças-no-servidor)).
-As transações que bloqueiam itens da lista (push, escritas da web, aplicar a lista, desfazer e a limpeza) entram nessa fila logo no início, antes de bloquear outras linhas. Assim, duas delas nunca ficam à espera uma da outra por ordens diferentes, o que daria um deadlock.
+As transações que bloqueiam itens da lista (push, escritas da web, aplicar a lista, desfazer, atualizar com o que falta e a limpeza) entram nessa fila logo no início, antes de bloquear outras linhas. Assim, duas delas nunca ficam à espera uma da outra por ordens diferentes, o que daria um deadlock.
 
 ## Limpezas
 
@@ -126,6 +153,5 @@ Os erros genéricos (`invalid_reference`, `invalid_quantity`, `invalid_price`, `
 
 ## Fica para depois
 
-- **O que falta:** o cálculo que cria e atualiza os itens automáticos.
 - **Paginação do pull:** não há, porque os dados de uma casa são poucos.
 - **A app:** o Room, a outbox e o WorkManager entram com o cliente Android.

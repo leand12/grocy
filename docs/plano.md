@@ -85,5 +85,4 @@ Os erros genéricos (`invalid_reference`, `invalid_servings`, `invalid_quantity`
 
 ## Fica para depois
 
-- **O que falta:** o cálculo que usa o plano dos próximos dias para atualizar a lista de compras.
 - **Marcar uma refeição como feita** e **rotações em paralelo** ficam fora da v1 (ver [Fora da v1](modelo-de-dados.md#fora-da-v1)).

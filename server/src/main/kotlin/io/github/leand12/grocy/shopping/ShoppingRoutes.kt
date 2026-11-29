@@ -15,10 +15,12 @@ import io.ktor.server.routing.route
 import kotlinx.serialization.json.JsonObject
 
 /** Para editar usa-se PATCH, só com os campos que mudam: um PUT completo apagaria alterações feitas noutro dispositivo. */
-fun Route.shoppingRoutes(shopping: ShoppingService) {
+fun Route.shoppingRoutes(shopping: ShoppingService, missing: MissingService) {
     route("/shopping-lists") {
         get { call.respond(shopping.lists()) }
         post { call.respond(HttpStatusCode.Created, shopping.createList(call.user, call.receive<JsonObject>())) }
+        // "Atualizar com o que falta": recalcula os itens automáticos.
+        post("/refresh") { call.respond(missing.refresh(call.user, call.receive<RefreshInput>())) }
         patch("/{id}") { call.respond(shopping.updateList(call.user, call.uuidParameter("id"), call.receive<JsonObject>())) }
         delete("/{id}") {
             shopping.deleteList(call.user, call.uuidParameter("id"))

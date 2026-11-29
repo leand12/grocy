@@ -1,10 +1,13 @@
 package io.github.leand12.grocy.plan
 
 import io.github.leand12.grocy.catalog.toQuantity
+import io.github.leand12.grocy.db.enums.MealEntryKind
 import io.github.leand12.grocy.db.tables.records.MealOverrideEntryRecord
 import io.github.leand12.grocy.db.tables.records.MealRotationEntryRecord
 import io.github.leand12.grocy.db.tables.records.MealRotationRecord
+import io.github.leand12.grocy.units.Quantity
 import kotlinx.serialization.Serializable
+import java.util.UUID
 
 // Datas em ISO 8601. `week` começa em 0 (a semana A) e `weekday` é o dia ISO (1 = segunda).
 // Quantidades na unidade base do produto; num pedido, `qty` vem na unidade `unitId`.
@@ -74,8 +77,28 @@ data class MealPlanCellDto(
 internal fun MealRotationRecord.toSummaryDto() =
     RotationSummaryDto(id!!.toString(), name, weekCount.toInt(), startsOn.toString(), endsOn?.toString())
 
-internal fun MealRotationEntryRecord.toDto() =
-    MealEntryDto(id!!.toString(), kind.literal, recipeId?.toString(), servings?.toQuantity()?.toString(), productId?.toString(), qty?.toQuantity()?.toString(), unitId?.toString(), note)
+/** Uma entrada do plano, venha de uma rotação ou de uma alteração pontual. */
+internal class PlannedEntry(
+    val id: UUID,
+    val kind: MealEntryKind,
+    val recipeId: UUID?,
+    val servings: Quantity?,
+    val productId: UUID?,
+    val qty: Quantity?,
+    val unitId: UUID?,
+    val note: String?,
+) {
+    fun toDto() = MealEntryDto(
+        id.toString(), kind.literal, recipeId?.toString(), servings?.toString(), productId?.toString(), qty?.toString(), unitId?.toString(), note,
+    )
+}
 
-internal fun MealOverrideEntryRecord.toDto() =
-    MealEntryDto(id!!.toString(), kind.literal, recipeId?.toString(), servings?.toQuantity()?.toString(), productId?.toString(), qty?.toQuantity()?.toString(), unitId?.toString(), note)
+internal fun MealRotationEntryRecord.toPlanned() =
+    PlannedEntry(id!!, kind, recipeId, servings?.toQuantity(), productId, qty?.toQuantity(), unitId, note)
+
+internal fun MealOverrideEntryRecord.toPlanned() =
+    PlannedEntry(id!!, kind, recipeId, servings?.toQuantity(), productId, qty?.toQuantity(), unitId, note)
+
+internal fun MealRotationEntryRecord.toDto() = toPlanned().toDto()
+
+internal fun MealOverrideEntryRecord.toDto() = toPlanned().toDto()

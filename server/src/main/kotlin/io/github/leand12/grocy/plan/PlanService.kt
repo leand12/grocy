@@ -142,38 +142,7 @@ class PlanService(private val db: DSLContext) {
         if (days !in 0 until MAX_DAYS) {
             throw ApiException(HttpStatusCode.BadRequest, "invalid_range", "De 'from' a 'to' vão de 1 a $MAX_DAYS dias")
         }
-        return db.io { ctx ->
-            val slots = ctx.select(MEAL_SLOT.ID).from(MEAL_SLOT).orderBy(MEAL_SLOT.SORT_ORDER, MEAL_SLOT.NAME).fetch { it.value1()!! }
-            val overrides = ctx.selectFrom(MEAL_OVERRIDE).where(MEAL_OVERRIDE.ON_DATE.between(from, to)).fetch()
-            val overrideEntries = ctx.selectFrom(MEAL_OVERRIDE_ENTRY)
-                .where(MEAL_OVERRIDE_ENTRY.OVERRIDE_ID.`in`(overrides.map { it.id }))
-                .orderBy(MEAL_OVERRIDE_ENTRY.SORT_ORDER, MEAL_OVERRIDE_ENTRY.ID)
-                .fetch()
-                .groupBy({ it.overrideId }, { it.toDto() })
-            val overrideAt = overrides.associateBy { it.onDate to it.slotId }
-            val rotations = ctx.selectFrom(MEAL_ROTATION)
-                .where(MEAL_ROTATION.STARTS_ON.le(to), MEAL_ROTATION.ENDS_ON.isNull.or(MEAL_ROTATION.ENDS_ON.gt(from)))
-                .fetch()
-            val rotationEntries = ctx.selectFrom(MEAL_ROTATION_ENTRY)
-                .where(MEAL_ROTATION_ENTRY.ROTATION_ID.`in`(rotations.map { it.id }))
-                .orderBy(MEAL_ROTATION_ENTRY.SORT_ORDER, MEAL_ROTATION_ENTRY.ID)
-                .fetch()
-                .groupBy { RotationCell(it.rotationId, it.weekIndex.toInt(), it.weekday.toInt(), it.slotId) }
-
-            generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.flatMap { date ->
-                val rotation = rotations.firstOrNull { it.isActiveOn(date) }
-                val week = rotation?.weekOf(date)
-                slots.mapNotNull { slot ->
-                    val override = overrideAt[date to slot]
-                    if (override != null) {
-                        return@mapNotNull MealPlanCellDto(date.toString(), slot.toString(), "override", null, null, overrideEntries[override.id].orEmpty())
-                    }
-                    val entries = rotation?.let { rotationEntries[RotationCell(it.id!!, week!!, date.dayOfWeek.value, slot)] }
-                        ?: return@mapNotNull null
-                    MealPlanCellDto(date.toString(), slot.toString(), "rotation", rotation.id.toString(), week, entries.map { it.toDto() })
-                }
-            }.toList()
-        }
+        return db.io { ctx -> ctx.resolvePlan(from, to).map { it.toDto() } }
     }
 
     /** Substitui as entradas de uma refeição numa data. Sem entradas, a refeição foi saltada (jantar fora). */
@@ -219,6 +188,53 @@ class PlanService(private val db: DSLContext) {
     private companion object {
         const val MAX_DAYS = 62L
     }
+}
+
+/** Uma refeição numa data, já resolvida; serve ao plano e ao cálculo do que falta. */
+internal class PlannedMeal(
+    val date: LocalDate,
+    val slotId: UUID,
+    val source: String,
+    val rotationId: UUID?,
+    val week: Int?,
+    val entries: List<PlannedEntry>,
+) {
+    fun toDto() = MealPlanCellDto(date.toString(), slotId.toString(), source, rotationId?.toString(), week, entries.map { it.toDto() })
+}
+
+/**
+ * O plano de cada data entre [from] e [to] (inclusive), pela ordem das refeições do dia: a alteração
+ * pontual, se houver; senão, a rotação ativa nessa data. As refeições sem entradas só aparecem se forem
+ * uma alteração pontual (saltadas).
+ */
+internal fun DSLContext.resolvePlan(from: LocalDate, to: LocalDate): List<PlannedMeal> {
+    val slots = select(MEAL_SLOT.ID).from(MEAL_SLOT).orderBy(MEAL_SLOT.SORT_ORDER, MEAL_SLOT.NAME).fetch { it.value1()!! }
+    val overrides = selectFrom(MEAL_OVERRIDE).where(MEAL_OVERRIDE.ON_DATE.between(from, to)).fetch()
+    val overrideEntries = selectFrom(MEAL_OVERRIDE_ENTRY)
+        .where(MEAL_OVERRIDE_ENTRY.OVERRIDE_ID.`in`(overrides.map { it.id }))
+        .orderBy(MEAL_OVERRIDE_ENTRY.SORT_ORDER, MEAL_OVERRIDE_ENTRY.ID)
+        .fetch()
+        .groupBy({ it.overrideId }, { it.toPlanned() })
+    val overrideAt = overrides.associateBy { it.onDate to it.slotId }
+    val rotations = selectFrom(MEAL_ROTATION)
+        .where(MEAL_ROTATION.STARTS_ON.le(to), MEAL_ROTATION.ENDS_ON.isNull.or(MEAL_ROTATION.ENDS_ON.gt(from)))
+        .fetch()
+    val rotationEntries = selectFrom(MEAL_ROTATION_ENTRY)
+        .where(MEAL_ROTATION_ENTRY.ROTATION_ID.`in`(rotations.map { it.id }))
+        .orderBy(MEAL_ROTATION_ENTRY.SORT_ORDER, MEAL_ROTATION_ENTRY.ID)
+        .fetch()
+        .groupBy({ RotationCell(it.rotationId, it.weekIndex.toInt(), it.weekday.toInt(), it.slotId) }, { it.toPlanned() })
+
+    return generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.flatMap { date ->
+        val rotation = rotations.firstOrNull { it.isActiveOn(date) }
+        val week = rotation?.weekOf(date)
+        slots.mapNotNull { slot ->
+            val override = overrideAt[date to slot]
+            if (override != null) return@mapNotNull PlannedMeal(date, slot, "override", null, null, overrideEntries[override.id].orEmpty())
+            val entries = rotation?.let { rotationEntries[RotationCell(it.id!!, week!!, date.dayOfWeek.value, slot)] } ?: return@mapNotNull null
+            PlannedMeal(date, slot, "rotation", rotation.id, week, entries)
+        }
+    }.toList()
 }
 
 private data class RotationCell(val rotationId: UUID, val week: Int, val weekday: Int, val slotId: UUID)
