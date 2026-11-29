@@ -129,7 +129,7 @@ Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`.
 `POST /stock/batches/{id}/undo` faz quatro passos:
 1. **Repõe as quantidades:** percorre os movimentos do último para o primeiro e devolve cada lote a `qtyBefore`, se ainda estiver em `qtyAfter`. Se algum lote mudou depois do batch, a resposta é `409 undo_conflict` e nada muda; desfaz-se primeiro o batch que veio a seguir.
 2. **Apaga os lotes que o batch criou:** são os que voltam a 0 e só têm movimentos deste batch ou de batches já desfeitos. Os movimentos deles vão com eles (cascata), e o telemóvel recebe o apagamento. Assim, uma compra desfeita não fica no histórico nem conta para o último preço.
-3. **Devolve os itens da lista:** os itens que o batch aplicou voltam à lista, riscados.
+3. **Devolve os itens da lista:** os itens que o batch aplicou voltam à lista, riscados. A limpeza apaga os itens aplicados ao fim de 7 dias; depois disso, desfazer só repõe os lotes (ver [Limpezas](lista-de-compras.md#limpezas)).
 4. **Marca o batch:** `undoneAt` fica com a data. Desfazer outra vez dá `409 already_undone`.
 
 O histórico (`GET /stock/batches`) não mostra os batches que ficaram sem movimentos, como uma compra desfeita.
@@ -168,6 +168,5 @@ Os erros genéricos (`invalid_reference`, `invalid_id`, `invalid_value`…) são
 ## Fica para depois
 
 - **Cozinhar uma receita:** consome os ingredientes num batch com `recipe_id`. Entra com a API das receitas.
-- **Limpeza:** os itens aplicados ainda não são apagados ao fim de alguns dias.
 - **Editar o preço de um lote.**
 - **Item automático repetido:** se, depois de aplicar, o cálculo do que falta criar outro item automático para o mesmo produto, desfazer falha com `409 duplicate`, por causa do índice de um item automático por produto. Resolve-se quando houver o cálculo do que falta.

@@ -50,7 +50,7 @@ Os dois tipos vivem em `auth_token`:
 | Mudar a password | Revoga todos os outros tokens do utilizador; o token que fez o pedido continua válido. |
 | Desativar um utilizador | Revoga todos os tokens dele, e reativá-lo não os devolve. Ninguém se pode desativar a si próprio. |
 
-Os tokens revogados e expirados ficam na tabela. Falta uma tarefa que os apague.
+Os tokens revogados e expirados ficam na tabela até à limpeza seguinte, que corre de 6 em 6 horas e os apaga (ver [Limpezas](lista-de-compras.md#limpezas)).
 
 ### Cookie da sessão web
 

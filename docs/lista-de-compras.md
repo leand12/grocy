@@ -84,13 +84,31 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
 
 - **O que vem:** as linhas com versão maior do que N e os tombstones também com versão maior do que N. `head` é a versão do snapshot, e passa a ser o cursor do telemóvel.
 - **Sem leituras sujas:** as versões ficam visíveis pela ordem em que foram dadas, por isso tudo o que tem versão até `head` já está no snapshot, e uma transação por confirmar não aparece.
-- **`full: true`:** com `since=0`, ou com um cursor à frente do servidor (a base foi reposta de uma cópia), vem tudo e `deleted` vem vazio. O telemóvel substitui o que tem e volta a aplicar a outbox por cima.
+- **`full: true`:** vem tudo, e `deleted` vem vazio. O telemóvel substitui o que tem e volta a aplicar a outbox por cima. Acontece:
+  - com `since=0`;
+  - com um cursor à frente do servidor, porque a base foi reposta de uma cópia;
+  - com um cursor anterior a `purged_version`, porque a [limpeza](#limpezas) já apagou tombstones que o telemóvel não viu.
 - **Formato das linhas:** o das rotas da API. As conversões dos produtos trazem também `id` e `productId`, e os itens e as listas trazem `version` e `fieldClock`. O telemóvel precisa da `version` para [aplicar a lista](stock.md#aplicar-a-lista).
 
 ## Fila de escrita
 
 Cada transação que escreve em tabelas sincronizadas fica com o bloqueio de `sync_state` até ao commit (ver [Peças no servidor](modelo-de-dados.md#peças-no-servidor)).
-As transações que bloqueiam itens da lista (push, escritas da web, aplicar a lista e desfazer) entram nessa fila logo no início, antes de bloquear outras linhas. Assim, duas delas nunca ficam à espera uma da outra por ordens diferentes, o que daria um deadlock.
+As transações que bloqueiam itens da lista (push, escritas da web, aplicar a lista, desfazer e a limpeza) entram nessa fila logo no início, antes de bloquear outras linhas. Assim, duas delas nunca ficam à espera uma da outra por ordens diferentes, o que daria um deadlock.
+
+## Limpezas
+
+O servidor corre uma limpeza ao arrancar e depois de 6 em 6 horas, numa corrotina do próprio Ktor (`Cleanup.kt`). Como há um pod por casa, não precisa de coordenação; se correr em dois pods durante um deploy, apagar duas vezes não faz mal. Cada limpeza escreve no log quantas linhas apagou.
+
+| O que apaga | Quando | Porquê |
+|---|---|---|
+| Itens aplicados ao stock | o batch tem mais de 7 dias | Até lá, desfazer a compra devolve-os à lista; depois, desfazer só repõe os lotes |
+| Tombstones | `deleted_at` com mais de 90 dias | Um telemóvel parado há mais tempo do que isso descarrega tudo |
+| `applied_op` | `applied_at` com mais de 30 dias | Só serve para reconhecer um reenvio logo a seguir, quando a rede caiu antes da resposta |
+| Tokens revogados ou expirados | na limpeza seguinte | Já não servem para nada; o `applied_op` deles vai em cascata |
+
+- **Até onde se apagou:** `sync_state.purged_version` guarda a versão do tombstone mais recente que foi apagado. Um cursor anterior a ela pode ter perdido um apagamento, por isso o pull responde com `full: true`.
+- **Uma só transação:** os tombstones são apagados e `purged_version` é gravada na mesma transação, por isso um pull vê os tombstones ou a versão nova, nunca só metade.
+- **Fila de escrita:** apagar itens bloqueia-os, por isso a limpeza entra logo na [fila de escrita](#fila-de-escrita).
 
 ## Erros
 
@@ -108,10 +126,6 @@ Os erros genéricos (`invalid_reference`, `invalid_quantity`, `invalid_price`, `
 
 ## Fica para depois
 
-- **Limpezas**, numa tarefa periódica, com a dos tokens:
-  - os tombstones com mais de cerca de 90 dias, e o `full: true` para um cursor mais antigo do que isso;
-  - os itens aplicados há alguns dias;
-  - as linhas antigas de `applied_op`.
 - **O que falta:** o cálculo que cria e atualiza os itens automáticos.
 - **Paginação do pull:** não há, porque os dados de uma casa são poucos.
 - **A app:** o Room, a outbox e o WorkManager entram com o cliente Android.

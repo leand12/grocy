@@ -2,7 +2,7 @@
 
 Modelo do servidor (PostgreSQL 18). O esquema está em
 [`V1__esquema_inicial.sql`](../server/src/main/resources/db/migration/V1__esquema_inicial.sql) e as unidades do sistema em
-[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas.
+[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, e a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`.
 As colunas estão nas migrações. Aqui ficam o porquê e as regras.
 
 Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso não há `household_id`: tudo o que está numa base pertence a uma só casa.
@@ -149,7 +149,7 @@ Diferenças em relação ao Grocy:
   - **Ao riscar:** `in_cart` e `carted_at` andam juntos, e opcionalmente regista-se o código lido (a marca) e o preço.
   - **Mover:** mudar `list_id` move o item para outra lista, por exemplo quando o produto não existe na primeira loja.
   - **`source = 'auto'`:** o item foi gerado pelo cálculo do que falta. Há no máximo um item automático por produto, considerando todas as listas, para que mover um item não o duplique. Se o utilizador editar um item automático, ele passa a `manual`.
-  - **`applied_batch_id`:** o item já foi aplicado ao stock. Fica escondido da lista e, ao desfazer o batch, volta a aparecer. Os itens aplicados são apagados ao fim de alguns dias.
+  - **`applied_batch_id`:** o item já foi aplicado ao stock. Fica escondido da lista e, ao desfazer o batch, volta a aparecer. Os itens aplicados são apagados ao fim de 7 dias.
   - **`field_clock`:** o HLC da última alteração de cada grupo de campos (ver [Grupos de campos](lista-de-compras.md#grupos-de-campos)).
 
 ### O que falta
@@ -218,7 +218,7 @@ As rotas, o formato das ops e as regras de conflito estão em [lista-de-compras.
 
 ### Peças no servidor
 
-- **`sync_state`:** uma linha com o contador.
+- **`sync_state`:** uma linha com o contador e com `purged_version`, a versão do tombstone mais recente que a limpeza já apagou.
 - **`sync_txn_version()`:** atribui uma versão por transação. O `UPDATE` em `sync_state` bloqueia a linha até ao commit, por isso as escritas ficam em fila e as versões tornam-se visíveis pela ordem em que foram atribuídas. Se uma linha com a versão N está visível, todas as versões anteriores já estão confirmadas. Com 3–4 pessoas por casa, esta fila não se nota.
 - **Trigger `sync_stamp`:** grava a versão e o `updated_at` em cada `INSERT` e `UPDATE`. Também é chamado nos `ON DELETE SET NULL` e `ON UPDATE CASCADE`.
 - **Trigger `sync_record_delete`:** escreve em `sync_tombstone` cada linha apagada, incluindo as apagadas por cascata. A PK é o `entity_id` (os UUIDs não se repetem entre tabelas); `entity` diz ao telemóvel de que tabela apagar.
@@ -249,7 +249,7 @@ As rotas, o formato das ops e as regras de conflito estão em [lista-de-compras.
 - **Web:** escreve diretamente pela API, sempre com rede. O servidor marca o HLC e as regras de conflito são as mesmas.
 - **Conflitos:** a última alteração ganha, grupo de campos a grupo de campos, segundo o `field_clock` da lista ou do item. Os campos que os CHECKs ligam (riscado e quando, produto ou texto livre) mudam juntos. Remover ganha a editar.
 - **Sem leituras sujas:** o servidor só envia dados de transações confirmadas, lidos de um snapshot. O telemóvel aplica cada resposta numa transação, por isso nunca mostra meio estado. Offline os dados podem estar desatualizados, mas não sujos.
-- **Limpeza:** os tombstones vão ser apagados ao fim de cerca de 90 dias, e um telemóvel com o cursor mais antigo do que isso volta a descarregar tudo, sem perder a `outbox`. Ainda não está feita (ver [Fica para depois](lista-de-compras.md#fica-para-depois)).
+- **Limpeza:** os tombstones são apagados ao fim de 90 dias, e um telemóvel com o cursor anterior ao último apagado volta a descarregar tudo, sem perder a `outbox`. A limpeza apaga também os itens aplicados há mais de 7 dias (ver [Limpezas](lista-de-compras.md#limpezas)).
 
 ### HLC (Hybrid Logical Clock)
 

@@ -47,9 +47,11 @@ class SyncService(private val db: DSLContext, private val clock: Clock) {
             // Tem de ser a primeira instrução da transação. As versões ficam visíveis pela ordem em que
             // foram dadas, por isso tudo o que tem versão até head já está neste snapshot.
             tx.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            val head = tx.select(SYNC_STATE.VERSION).from(SYNC_STATE).fetchSingle().value1()!!
-            // Um cursor à frente do servidor quer dizer que a base foi reposta de uma cópia: recomeça.
-            val full = since <= 0 || since > head
+            val state = tx.selectFrom(SYNC_STATE).fetchSingle()
+            val head = state.version!!
+            // Recomeça do zero com um cursor à frente do servidor (a base foi reposta de uma cópia) ou
+            // anterior a tombstones que a limpeza já apagou (podia faltar um apagamento).
+            val full = since <= 0 || since > head || since < state.purgedVersion!!
             val after = if (full) 0L else since
             SyncChangesDto(
                 head = head,

@@ -84,6 +84,14 @@ class SchemaTest {
     }
 
     @Test
+    fun `a versão dos tombstones apagados nunca passa a versão atual`() {
+        assertEquals(0L, db.long("SELECT purged_version FROM sync_state"))
+        db.rejects("23514", "UPDATE sync_state SET purged_version = version + 1")
+        db.rejects("23514", "UPDATE sync_state SET purged_version = -1")
+        db.sql("UPDATE sync_state SET purged_version = version")
+    }
+
+    @Test
     fun `os relógios das listas e dos itens são objetos`() {
         assertEquals("{}", db.value("SELECT field_clock::text FROM shopping_list WHERE id = '$LISTA_CONTINENTE'"))
         db.rejects("23514", "UPDATE shopping_list SET field_clock = '[]' WHERE id = '$LISTA_CONTINENTE'")

@@ -192,15 +192,15 @@ class SyncTest {
     }
 }
 
-private suspend fun LoggedInApi.pushResponse(ops: List<SyncOp>): HttpResponse = client.post("/sync/push") { bearer(token); json(PushInput(ops)) }
+suspend fun LoggedInApi.pushResponse(ops: List<SyncOp>): HttpResponse = client.post("/sync/push") { bearer(token); json(PushInput(ops)) }
 
-private suspend fun LoggedInApi.push(ops: List<SyncOp>): PushResultDto {
+suspend fun LoggedInApi.push(ops: List<SyncOp>): PushResultDto {
     val response = pushResponse(ops)
     assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
     return response.body()
 }
 
-private suspend fun LoggedInApi.pull(since: Long): SyncChangesDto {
+suspend fun LoggedInApi.pull(since: Long): SyncChangesDto {
     val response = client.get("/sync?since=$since") { bearer(token) }
     assertEquals(HttpStatusCode.OK, response.status, response.bodyAsText())
     return response.body()

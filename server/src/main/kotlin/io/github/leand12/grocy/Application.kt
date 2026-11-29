@@ -55,7 +55,10 @@ fun main() {
     embeddedServer(Netty, port = config.port) {
         monitor.subscribe(ApplicationStopped) { dataSource.close() }
         val db = Database.dsl(dataSource)
-        module(db, Services(db, clock = Clock.system(config.timeZone)), config.trustProxyHeaders)
+        val services = Services(db, clock = Clock.system(config.timeZone))
+        module(db, services, config.trustProxyHeaders)
+        // Fora de module(): os testes arrancam a aplicação sem a limpeza.
+        scheduleCleanup(services.cleanup)
     }.start(wait = true)
 }
 
@@ -77,6 +80,7 @@ class Services(
     val stock = StockService(db, clock)
     val shopping = ShoppingService(db, clock)
     val sync = SyncService(db, clock)
+    val cleanup = CleanupService(db, clock)
 }
 
 fun Application.module(db: DSLContext, services: Services = Services(db), trustProxyHeaders: Boolean = false) {
