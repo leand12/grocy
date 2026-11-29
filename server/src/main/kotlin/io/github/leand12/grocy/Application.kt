@@ -18,7 +18,10 @@ import io.github.leand12.grocy.catalog.productRoutes
 import io.github.leand12.grocy.catalog.unitRoutes
 import io.github.leand12.grocy.db.tables.references.CATEGORY
 import io.github.leand12.grocy.db.tables.references.LOCATION
+import io.github.leand12.grocy.db.tables.references.MEAL_SLOT
 import io.github.leand12.grocy.db.tables.references.STORE
+import io.github.leand12.grocy.plan.PlanService
+import io.github.leand12.grocy.plan.planRoutes
 import io.github.leand12.grocy.recipes.RecipeService
 import io.github.leand12.grocy.recipes.recipeRoutes
 import io.github.leand12.grocy.shopping.ShoppingService
@@ -77,10 +80,12 @@ class Services(
     val categories = NamedListService(db, CATEGORY, CATEGORY.ID, CATEGORY.NAME, CATEGORY.SORT_ORDER, "category_not_found")
     val locations = NamedListService(db, LOCATION, LOCATION.ID, LOCATION.NAME, LOCATION.SORT_ORDER, "location_not_found")
     val stores = NamedListService(db, STORE, STORE.ID, STORE.NAME, STORE.SORT_ORDER, "store_not_found")
+    val mealSlots = NamedListService(db, MEAL_SLOT, MEAL_SLOT.ID, MEAL_SLOT.NAME, MEAL_SLOT.SORT_ORDER, "meal_slot_not_found")
     val units = UnitService(db)
     val products = ProductService(db)
     val stock = StockService(db, clock)
     val recipes = RecipeService(db)
+    val plan = PlanService(db)
     val shopping = ShoppingService(db, clock)
     val sync = SyncService(db, clock)
     val cleanup = CleanupService(db, clock)
@@ -121,6 +126,8 @@ fun Application.module(db: DSLContext, services: Services = Services(db), trustP
                 productRoutes(services.products)
                 stockRoutes(services.stock)
                 recipeRoutes(services.recipes, services.stock)
+                namedListRoutes("/meal-slots", services.mealSlots)
+                planRoutes(services.plan)
                 shoppingRoutes(services.shopping)
             }
         }

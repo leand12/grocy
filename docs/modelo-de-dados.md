@@ -193,6 +193,8 @@ As rotas, escalar as porções e cozinhar estão em [receitas.md](receitas.md).
 
 ## Plano de refeições
 
+As rotas, as células das rotações e o plano resolvido estão em [plano.md](plano.md).
+
 - **`meal_slot`:** as refeições do dia (pequeno-almoço, almoço, lanche, jantar), configuráveis.
 - **`meal_rotation`:** um ciclo de `week_count` semanas (1 a 8) que começa numa segunda-feira (`starts_on`, a semana A).
   - `ends_on` é exclusivo e pode ser NULL (sem fim).
@@ -266,7 +268,7 @@ Estas regras não ficam na base de dados porque dependem de cálculos ou de vár
 - um `product_unit` não pode ser para uma unidade da mesma dimensão do produto (seria redundante), e numa unidade com dimensão fica na base dessa dimensão;
 - desfazer batches, calcular o que falta, aplicar a lista e montar o plano de uma data.
 
-As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [stock.md](stock.md) (operações de stock, desfazer e aplicar a lista), [lista-de-compras.md](lista-de-compras.md) (listas, itens, push e pull) e [receitas.md](receitas.md) (receitas e cozinhar).
+As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [stock.md](stock.md) (operações de stock, desfazer e aplicar a lista), [lista-de-compras.md](lista-de-compras.md) (listas, itens, push e pull), [receitas.md](receitas.md) (receitas e cozinhar) e [plano.md](plano.md) (plano de refeições).
 
 ## Comparação com o Grocy
 
