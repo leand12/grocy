@@ -92,4 +92,58 @@
     <string name="settings_device">Este dispositivo</string>
     <string name="settings_web_session">Neste browser, a sessão dura 30 dias desde a última utilização.</string>
     <string name="sign_out">Terminar sessão</string>
+
+    <!-- Unidades do sistema, pelo código (docs/modelo-de-dados.md, Unidades) -->
+    <string name="unit_g">g</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_ml">ml</string>
+    <string name="unit_cl">cl</string>
+    <string name="unit_dl">dl</string>
+    <string name="unit_l">L</string>
+    <string name="unit_tsp">c. chá</string>
+    <string name="unit_tbsp">c. sopa</string>
+    <string name="unit_cup">cháv.</string>
+    <string name="unit_pc">un</string>
+    <string name="unit_dozen">dz</string>
+
+    <!-- Lista (docs/fluxos.md, percurso 1) -->
+    <string name="list_add_hint">Acrescentar a %1$s</string>
+    <string name="list_add_text">Acrescentar «%1$s» como texto</string>
+    <string name="list_add_text_help">Sem produto; associa-se depois</string>
+    <string name="list_already_on">Já na lista %1$s</string>
+    <string name="list_no_category">Sem categoria</string>
+    <string name="list_cart">No carrinho · %1$d</string>
+    <string name="list_one_pack">1 embalagem</string>
+    <string name="list_free_text">texto livre</string>
+    <string name="list_carted_by_you">riscado por ti</string>
+    <string name="list_carted_by">riscado por %1$s</string>
+    <string name="list_auto">auto</string>
+    <string name="list_tick">Riscar %1$s</string>
+    <string name="list_untick">Tirar %1$s do carrinho</string>
+    <plurals name="list_pending">
+        <item quantity="one">%1$d alteração por enviar</item>
+        <item quantity="other">%1$d alterações por enviar</item>
+    </plurals>
+    <string name="list_synced_at">Sincronizado às %1$s</string>
+    <string name="list_syncing">A sincronizar…</string>
+    <string name="list_offline">Sem rede</string>
+    <string name="list_offline_banner">Sem rede. A lista funciona toda; o stock só se vê.</string>
+    <string name="list_none_title">Ainda não há listas</string>
+    <string name="list_none_text">Normalmente, uma lista por loja.</string>
+    <string name="list_create_default">Criar a lista «%1$s»</string>
+    <string name="list_empty_title">A lista está vazia</string>
+    <string name="list_empty_text">Escreve em cima o que precisas.</string>
+    <string name="list_all_in_cart">Já está tudo no carrinho.</string>
+    <string name="list_save_failed">Não consegui guardar. Confirma a ligação ao servidor.</string>
+    <string name="item_quantity">Quantidade</string>
+    <string name="item_quantity_help">Vazio conta como uma embalagem.</string>
+    <string name="item_quantity_invalid">Escreve uma quantidade maior do que zero, ou deixa vazio.</string>
+    <string name="item_note">Nota</string>
+    <string name="item_note_hint">Ex.: a marca branca serve</string>
+    <string name="item_auto_note">Veio do cálculo do que falta. Mudar a quantidade passa-o a manual.</string>
+    <string name="item_free_text_note">Texto livre, sem produto. Associa-se a um produto ao arrumar.</string>
+    <string name="item_not_here">Não há aqui?</string>
+    <string name="item_move_to">Passar para %1$s</string>
+    <string name="save">Guardar</string>
+    <string name="delete">Apagar</string>
 </resources>

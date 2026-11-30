@@ -1,0 +1,424 @@
+package io.github.leand12.grocy.client.list
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.delete
+import io.github.leand12.grocy.client.resources.ic_add
+import io.github.leand12.grocy.client.resources.ic_auto_awesome
+import io.github.leand12.grocy.client.resources.ic_cloud_done
+import io.github.leand12.grocy.client.resources.ic_cloud_off
+import io.github.leand12.grocy.client.resources.ic_edit_note
+import io.github.leand12.grocy.client.resources.ic_expand_less
+import io.github.leand12.grocy.client.resources.ic_expand_more
+import io.github.leand12.grocy.client.resources.ic_shopping_cart
+import io.github.leand12.grocy.client.resources.ic_swap_horiz
+import io.github.leand12.grocy.client.resources.ic_sync
+import io.github.leand12.grocy.client.resources.item_auto_note
+import io.github.leand12.grocy.client.resources.item_free_text_note
+import io.github.leand12.grocy.client.resources.item_move_to
+import io.github.leand12.grocy.client.resources.item_not_here
+import io.github.leand12.grocy.client.resources.item_note
+import io.github.leand12.grocy.client.resources.item_note_hint
+import io.github.leand12.grocy.client.resources.item_quantity
+import io.github.leand12.grocy.client.resources.item_quantity_help
+import io.github.leand12.grocy.client.resources.item_quantity_invalid
+import io.github.leand12.grocy.client.resources.list_add_hint
+import io.github.leand12.grocy.client.resources.list_add_text
+import io.github.leand12.grocy.client.resources.list_add_text_help
+import io.github.leand12.grocy.client.resources.list_all_in_cart
+import io.github.leand12.grocy.client.resources.list_already_on
+import io.github.leand12.grocy.client.resources.list_auto
+import io.github.leand12.grocy.client.resources.list_cart
+import io.github.leand12.grocy.client.resources.list_carted_by
+import io.github.leand12.grocy.client.resources.list_carted_by_you
+import io.github.leand12.grocy.client.resources.list_create_default
+import io.github.leand12.grocy.client.resources.list_empty_text
+import io.github.leand12.grocy.client.resources.list_empty_title
+import io.github.leand12.grocy.client.resources.list_free_text
+import io.github.leand12.grocy.client.resources.list_no_category
+import io.github.leand12.grocy.client.resources.list_none_text
+import io.github.leand12.grocy.client.resources.list_none_title
+import io.github.leand12.grocy.client.resources.list_offline
+import io.github.leand12.grocy.client.resources.list_offline_banner
+import io.github.leand12.grocy.client.resources.list_one_pack
+import io.github.leand12.grocy.client.resources.list_pending
+import io.github.leand12.grocy.client.resources.list_save_failed
+import io.github.leand12.grocy.client.resources.list_synced_at
+import io.github.leand12.grocy.client.resources.list_syncing
+import io.github.leand12.grocy.client.resources.list_tick
+import io.github.leand12.grocy.client.resources.list_untick
+import io.github.leand12.grocy.client.resources.prepare_list_default
+import io.github.leand12.grocy.client.resources.save
+import io.github.leand12.grocy.client.resources.tab_list
+import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.moneyText
+import io.github.leand12.grocy.client.ui.text
+import io.github.leand12.grocy.client.ui.timeText
+import io.github.leand12.grocy.client.ui.unitLabel
+import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
+import kotlin.time.Duration.Companion.seconds
+
+/** A Lista (docs/fluxos.md, percurso 1): uma lista de cada vez, por categoria, com o carrinho em baixo. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListScreen(onSettings: () -> Unit, vm: ListViewModel = koinViewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var editing by remember { mutableStateOf<ItemRow?>(null) }
+
+    // Enquanto a lista está aberta, vê-se o que os outros riscaram.
+    LaunchedEffect(Unit) {
+        while (true) {
+            vm.refresh()
+            delay(30.seconds)
+        }
+    }
+    LaunchedEffect(Unit) {
+        vm.messages.collect { snackbar.showSnackbar(getString(Res.string.list_save_failed)) }
+    }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(Res.string.tab_list)) }, actions = { MoreMenu(onSettings) }) },
+        bottomBar = { if (state.tabs.isNotEmpty()) SyncBar(state) },
+        snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = WindowInsets(0),
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            when {
+                !state.loaded -> Unit
+                state.tabs.isEmpty() -> NoLists(vm)
+                else -> Lists(state, vm, onEdit = { editing = it })
+            }
+        }
+    }
+
+    editing?.let { item ->
+        // A versão atual do item: pode ter mudado com um pull enquanto o painel está aberto.
+        val current = (state.groups.flatMap { it.items } + state.cart).firstOrNull { it.id == item.id }
+        if (current == null) editing = null else ItemSheet(current, state, vm, onDismiss = { editing = null })
+    }
+}
+
+@Composable
+private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit) {
+    var cartOpen by rememberSaveable { mutableStateOf(true) }
+    if (state.tabs.size > 1) {
+        PrimaryScrollableTabRow(selectedTabIndex = state.tabs.indexOf(state.selected).coerceAtLeast(0), edgePadding = 8.dp) {
+            state.tabs.forEach { tab ->
+                Tab(
+                    selected = tab == state.selected,
+                    onClick = { vm.select(tab.id) },
+                    text = { Text(if (tab.open > 0) "${tab.name}  ${tab.open}" else tab.name) },
+                )
+            }
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (!state.online && !state.web) item { Banner(Res.drawable.ic_cloud_off, stringResource(Res.string.list_offline_banner)) }
+        item { AddField(state, vm) }
+        items(state.suggestions, key = { "s-" + it.productId }) { suggestion ->
+            ListItem(
+                headlineContent = { Text(suggestion.name) },
+                supportingContent = suggestion.onList?.let { { Text(stringResource(Res.string.list_already_on, it)) } },
+                leadingContent = { Icon(painterResource(Res.drawable.ic_add), null) },
+                modifier = Modifier.clickable { vm.addProduct(suggestion.productId) },
+            )
+        }
+        if (state.query.isNotBlank()) {
+            item(key = "text") {
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.list_add_text, state.query.trim())) },
+                    supportingContent = { Text(stringResource(Res.string.list_add_text_help)) },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_edit_note), null) },
+                    modifier = Modifier.clickable { vm.addText() },
+                )
+            }
+        }
+        if (state.groups.isEmpty() && state.cart.isEmpty() && state.query.isBlank()) {
+            item { Empty(stringResource(Res.string.list_empty_title), stringResource(Res.string.list_empty_text)) }
+        }
+        for (group in state.groups) {
+            item(key = "g-" + group.category) { Section(group.category ?: stringResource(Res.string.list_no_category)) }
+            items(group.items, key = { it.id }) { ItemLine(it, vm, onEdit) }
+        }
+        if (state.groups.isEmpty() && state.cart.isNotEmpty()) {
+            item { Banner(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_all_in_cart)) }
+        }
+        if (state.cart.isNotEmpty()) {
+            item(key = "cart") {
+                Row(
+                    Modifier.fillMaxWidth().clickable { cartOpen = !cartOpen }.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(Res.string.list_cart, state.cart.size),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Icon(painterResource(if (cartOpen) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null)
+                }
+            }
+            if (cartOpen) items(state.cart, key = { it.id }) { ItemLine(it, vm, onEdit) }
+        }
+    }
+}
+
+@Composable
+private fun AddField(state: ListUi, vm: ListViewModel) {
+    OutlinedTextField(
+        value = state.query,
+        onValueChange = vm::setQuery,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        placeholder = { Text(stringResource(Res.string.list_add_hint, state.selected?.name.orEmpty())) },
+        leadingIcon = { Icon(painterResource(Res.drawable.ic_add), null) },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { vm.addText() }),
+    )
+}
+
+@Composable
+private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit) {
+    val details = buildList {
+        when {
+            item.productId == null -> add(stringResource(Res.string.list_free_text))
+            item.amount != null -> add(item.amount.text())
+            else -> add(stringResource(Res.string.list_one_pack))
+        }
+        item.note?.let(::add)
+        if (item.inCart) {
+            item.brand?.let(::add)
+            item.price?.let { add(moneyText(it)) }
+            when (item.cartedBy) {
+                "" -> add(stringResource(Res.string.list_carted_by_you))
+                null -> Unit
+                else -> add(stringResource(Res.string.list_carted_by, item.cartedBy))
+            }
+        }
+    }
+    val tickLabel = stringResource(if (item.inCart) Res.string.list_untick else Res.string.list_tick, item.name)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(item.inCart, onCheckedChange = { vm.toggle(item) }, modifier = Modifier.semantics { contentDescription = tickLabel })
+        Column(Modifier.weight(1f).clickable { onEdit(item) }.padding(vertical = 8.dp, horizontal = 4.dp)) {
+            Text(
+                item.name,
+                style = MaterialTheme.typography.bodyLarge,
+                textDecoration = if (item.inCart) TextDecoration.LineThrough else null,
+                color = if (item.inCart) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
+            Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (item.auto) Tag(Res.drawable.ic_auto_awesome, stringResource(Res.string.list_auto))
+    }
+}
+
+/** Em baixo: o estado da sincronização. Sem rede, o que falta enviar; com rede, a hora do último pull. */
+@Composable
+private fun SyncBar(state: ListUi) {
+    val lastPull = state.sync.lastPullMillis
+    val (icon, text) = when {
+        state.sync.syncing -> Res.drawable.ic_sync to stringResource(Res.string.list_syncing)
+        state.pending > 0 -> Res.drawable.ic_cloud_off to pluralStringResource(Res.plurals.list_pending, state.pending, state.pending)
+        !state.online -> Res.drawable.ic_cloud_off to stringResource(Res.string.list_offline)
+        lastPull != null -> Res.drawable.ic_cloud_done to stringResource(Res.string.list_synced_at, timeText(lastPull))
+        else -> return
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.size(8.dp))
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Ao tocar num item: a quantidade, a nota, passar para outra lista ou apagar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ItemSheet(item: ItemRow, state: ListUi, vm: ListViewModel, onDismiss: () -> Unit) {
+    var quantity by rememberSaveable(item.id) { mutableStateOf(item.amount?.value?.toString()?.replace('.', ',') ?: "") }
+    var note by rememberSaveable(item.id) { mutableStateOf(item.note.orEmpty()) }
+    var invalid by remember(item.id) { mutableStateOf(false) }
+    val save = {
+        if (vm.save(item, quantity, note)) onDismiss() else invalid = true
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(item.name, style = MaterialTheme.typography.headlineSmall)
+            when {
+                item.productId == null -> Note(stringResource(Res.string.item_free_text_note))
+                item.auto -> Note(stringResource(Res.string.item_auto_note))
+            }
+            if (item.productId != null) {
+                OutlinedTextField(
+                    value = quantity,
+                    onValueChange = {
+                        quantity = it
+                        invalid = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.item_quantity)) },
+                    placeholder = { Text(stringResource(Res.string.list_one_pack)) },
+                    suffix = item.amount?.let { { Text(unitLabel(it.unit)) } },
+                    supportingText = { Text(stringResource(if (invalid) Res.string.item_quantity_invalid else Res.string.item_quantity_help)) },
+                    isError = invalid,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                )
+            }
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(Res.string.item_note)) },
+                placeholder = { Text(stringResource(Res.string.item_note_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton({
+                    vm.delete(item)
+                    onDismiss()
+                }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
+                Button(save) { Text(stringResource(Res.string.save)) }
+            }
+            val others = state.tabs.filter { it.id != item.listId }
+            if (others.isNotEmpty()) {
+                HorizontalDivider()
+                Text(stringResource(Res.string.item_not_here), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                others.forEach { list ->
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.item_move_to, list.name)) },
+                        leadingContent = { Icon(painterResource(Res.drawable.ic_swap_horiz), null) },
+                        modifier = Modifier.clickable {
+                            vm.move(item, list.id)
+                            onDismiss()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoLists(vm: ListViewModel) {
+    val name = stringResource(Res.string.prepare_list_default)
+    Empty(stringResource(Res.string.list_none_title), stringResource(Res.string.list_none_text)) {
+        Button({ vm.createList(name) }) { Text(stringResource(Res.string.list_create_default, name)) }
+    }
+}
+
+@Composable
+private fun Empty(title: String, text: String, action: @Composable () -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        action()
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(
+        title,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun Banner(icon: DrawableResource, text: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.size(10.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(
+        text,
+        modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)).padding(12.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun Tag(icon: DrawableResource, text: String) {
+    Row(
+        Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+        Spacer(Modifier.size(4.dp))
+        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Medium)
+    }
+}

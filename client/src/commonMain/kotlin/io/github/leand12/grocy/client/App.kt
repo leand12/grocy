@@ -21,13 +21,12 @@ import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.ic_calendar_month
 import io.github.leand12.grocy.client.resources.ic_kitchen
 import io.github.leand12.grocy.client.resources.ic_menu_book
-import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_today
-import io.github.leand12.grocy.client.resources.list_empty
 import io.github.leand12.grocy.client.resources.pantry_empty
 import io.github.leand12.grocy.client.resources.plan_empty
 import io.github.leand12.grocy.client.resources.recipes_empty
 import io.github.leand12.grocy.client.resources.today_empty
+import io.github.leand12.grocy.client.list.ListScreen
 import io.github.leand12.grocy.client.settings.SettingsScreen
 import io.github.leand12.grocy.client.ui.EmptyScreen
 import org.jetbrains.compose.resources.painterResource
@@ -66,7 +65,7 @@ fun App() {
             val settings = { navController.navigate(SettingsRoute) { launchSingleTop = true } }
             composable<TodayRoute> { EmptyScreen(Tab.Today, Res.string.today_empty, Res.drawable.ic_today, settings) }
             composable<PantryRoute> { EmptyScreen(Tab.Pantry, Res.string.pantry_empty, Res.drawable.ic_kitchen, settings) }
-            composable<ListRoute> { EmptyScreen(Tab.ShoppingList, Res.string.list_empty, Res.drawable.ic_shopping_cart, settings) }
+            composable<ListRoute> { ListScreen(onSettings = settings) }
             composable<PlanRoute> { EmptyScreen(Tab.Plan, Res.string.plan_empty, Res.drawable.ic_calendar_month, settings) }
             composable<RecipesRoute> { EmptyScreen(Tab.Recipes, Res.string.recipes_empty, Res.drawable.ic_menu_book, settings) }
             composable<SettingsRoute> { SettingsScreen(onBack = { navController.popBackStack() }) }

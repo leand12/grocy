@@ -1,0 +1,224 @@
+package io.github.leand12.grocy.client.list
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.client.data.Account
+import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.Connectivity
+import io.github.leand12.grocy.client.data.House
+import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.ShoppingLists
+import io.github.leand12.grocy.client.data.Sync
+import io.github.leand12.grocy.client.data.SyncRunner
+import io.github.leand12.grocy.client.data.SyncStatus
+import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.toBase
+import io.github.leand12.grocy.shopping.ShoppingListItemDto
+import io.github.leand12.grocy.units.Quantity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class ListTab(val id: String, val name: String, val open: Int)
+
+/** Um item como a lista o mostra. Sem [amount] num produto, conta como uma embalagem. */
+data class ItemRow(
+    val id: String,
+    val listId: String,
+    val name: String,
+    val productId: String?,
+    val amount: Amount?,
+    val note: String?,
+    val auto: Boolean,
+    val inCart: Boolean,
+    val brand: String?,
+    val price: String?,
+    /** Quem riscou: null se não está riscado, "" se fui eu. */
+    val cartedBy: String?,
+)
+
+/** Os itens de uma categoria; [category] null é "Sem categoria", que fica no fim. */
+data class ItemGroup(val category: String?, val items: List<ItemRow>)
+
+data class Suggestion(val productId: String, val name: String, val onList: String?)
+
+data class ListUi(
+    val loaded: Boolean = false,
+    val tabs: List<ListTab> = emptyList(),
+    val selected: ListTab? = null,
+    val groups: List<ItemGroup> = emptyList(),
+    val cart: List<ItemRow> = emptyList(),
+    val query: String = "",
+    val suggestions: List<Suggestion> = emptyList(),
+    val online: Boolean = true,
+    val web: Boolean = false,
+    val pending: Int = 0,
+    val sync: SyncStatus = SyncStatus(),
+    /** Os riscados de todas as listas: é o que "Arrumar" aplica (docs/fluxos.md, percurso 2). */
+    val tickedEverywhere: Int = 0,
+)
+
+/** O que pode correr mal numa escrita; só acontece na web, que escreve direto pela API. */
+enum class ListMessage { SaveFailed }
+
+private class Inputs(val house: House?, val pending: Int, val sync: SyncStatus, val online: Boolean)
+
+/** O ecrã da Lista (docs/fluxos.md, percurso 1). */
+class ListViewModel(
+    private val store: HouseStore,
+    private val account: Account,
+    private val lists: ShoppingLists,
+    sync: Sync,
+    connectivity: Connectivity,
+    private val runner: SyncRunner,
+) : ViewModel() {
+    private val selected = MutableStateFlow<String?>(null)
+    private val query = MutableStateFlow("")
+    private val messageChannel = Channel<ListMessage>(Channel.BUFFERED)
+    val messages = messageChannel.receiveAsFlow()
+
+    private val inputs = combine(store.house, store.pendingCount, sync.status, connectivity.online) { house, pending, status, online ->
+        Inputs(house, pending, status, online)
+    }
+
+    val state: StateFlow<ListUi> = combine(inputs, selected, query) { inputs, selected, query -> build(inputs, selected, query) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListUi())
+
+    fun select(listId: String) {
+        selected.value = listId
+        query.value = ""
+    }
+
+    fun setQuery(text: String) {
+        query.value = text
+    }
+
+    fun addProduct(productId: String) = write {
+        lists.addItem(selectedId(), productId = productId)
+        query.value = ""
+    }
+
+    fun addText() = write {
+        val text = query.value.trim()
+        if (text.isEmpty()) return@write
+        // Se o nome for exatamente o de um produto, acrescenta o produto.
+        val product = store.house.value?.products?.values?.firstOrNull { !it.archived && it.name.equals(text, ignoreCase = true) }
+        if (product != null) lists.addItem(selectedId(), productId = product.id) else lists.addItem(selectedId(), freeText = text)
+        query.value = ""
+    }
+
+    fun toggle(item: ItemRow) = write { lists.setInCart(item.id, !item.inCart) }
+
+    /**
+     * Guarda a quantidade (na unidade de visualização) e a nota. Devolve false se a quantidade não for
+     * um número maior do que zero; vazio quer dizer "uma embalagem".
+     */
+    fun save(item: ItemRow, quantity: String, note: String): Boolean {
+        val text = quantity.trim().replace(',', '.')
+        val value = if (text.isEmpty()) null else runCatching { Quantity.parse(text) }.getOrNull()?.takeIf { it > Quantity.ZERO } ?: return false
+        write {
+            val house = store.load()
+            val product = item.productId?.let { house.products[it] }
+            if (product != null && value != item.amount?.value) {
+                val base = value?.let { house.toBase(product, it) }
+                lists.setQty(item.id, base?.toString(), if (base == null) null else product.displayUnitId)
+            }
+            if (note.trim().ifEmpty { null } != item.note) lists.setNote(item.id, note)
+        }
+        return true
+    }
+
+    fun move(item: ItemRow, listId: String) = write { lists.move(item.id, listId) }
+
+    fun delete(item: ItemRow) = write { lists.delete(item.id) }
+
+    fun createList(name: String) = write { lists.createList(name) }
+
+    /** Ao abrir a Lista e de tempos a tempos enquanto está aberta, para ver o que os outros riscaram. */
+    fun refresh() = runner.request()
+
+    private fun selectedId(): String = state.value.selected?.id ?: error("Não há lista")
+
+    private fun write(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                messageChannel.send(ListMessage.SaveFailed)
+            }
+        }
+    }
+
+    private fun build(inputs: Inputs, selectedId: String?, query: String): ListUi {
+        val house = inputs.house ?: return ListUi()
+        val live = house.shoppingListItems.values.filter { it.appliedBatchId == null }
+        val tabs = house.shoppingLists.values
+            .sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+            .map { list -> ListTab(list.id, list.name, live.count { it.listId == list.id && !it.inCart }) }
+        val selected = tabs.firstOrNull { it.id == selectedId } ?: tabs.firstOrNull()
+        val rows = live.filter { it.listId == selected?.id }.map { row(house, it) }
+        val categories = house.categories.values.associateBy { it.id }
+        val groups = rows.filterNot { it.inCart }
+            .groupBy { row -> row.productId?.let { house.products[it]?.categoryId }?.let { categories[it] } }
+            .entries
+            .sortedWith(compareBy({ it.key == null }, { it.key?.sortOrder ?: 0 }, { it.key?.name?.lowercase() }))
+            .map { (category, items) -> ItemGroup(category?.name, items.sortedBy { it.name.lowercase() }) }
+        return ListUi(
+            loaded = true,
+            tabs = tabs,
+            selected = selected,
+            groups = groups,
+            cart = rows.filter { it.inCart }.sortedBy { it.name.lowercase() },
+            query = query,
+            suggestions = suggestions(house, live, query),
+            online = inputs.online,
+            web = account.isWeb,
+            pending = inputs.pending,
+            sync = inputs.sync,
+            tickedEverywhere = live.count { it.inCart },
+        )
+    }
+
+    private fun row(house: House, item: ShoppingListItemDto): ItemRow {
+        val product = item.productId?.let { house.products[it] }
+        val me = account.userId
+        return ItemRow(
+            id = item.id,
+            listId = item.listId,
+            name = product?.name ?: item.freeText.orEmpty(),
+            productId = product?.id,
+            amount = product?.let { p -> item.qty?.let { house.amount(p, Quantity.parse(it)) } },
+            note = item.note,
+            auto = item.source == "auto",
+            inCart = item.inCart,
+            brand = item.barcodeId?.let { house.barcodes[it]?.brand },
+            price = item.price,
+            cartedBy = when {
+                !item.inCart -> null
+                item.cartedBy == me -> ""
+                else -> item.cartedBy?.let { house.users[it]?.displayName }
+            },
+        )
+    }
+
+    private fun suggestions(house: House, live: List<ShoppingListItemDto>, query: String): List<Suggestion> {
+        val text = query.trim().lowercase()
+        if (text.isEmpty()) return emptyList()
+        return house.products.values
+            .filter { !it.archived && text in it.name.lowercase() }
+            .sortedWith(compareBy({ !it.name.lowercase().startsWith(text) }, { it.name.lowercase() }))
+            .take(5)
+            .map { product ->
+                val onList = live.firstOrNull { it.productId == product.id }?.let { house.shoppingLists[it.listId]?.name }
+                Suggestion(product.id, product.name, onList)
+            }
+    }
+}
