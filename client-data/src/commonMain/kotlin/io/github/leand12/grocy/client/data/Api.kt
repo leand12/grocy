@@ -8,16 +8,30 @@ import io.github.leand12.grocy.auth.SetupRequest
 import io.github.leand12.grocy.auth.SetupStatus
 import io.github.leand12.grocy.auth.UserDto
 import io.github.leand12.grocy.auth.WebLoginRequest
+import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.BarcodeLookupDto
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
+import io.github.leand12.grocy.catalog.ProductDetailDto
+import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.images.ImageDto
+import io.github.leand12.grocy.off.OffSuggestionDto
+import io.github.leand12.grocy.plan.MealPlanCellDto
+import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
+import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.ApplyInput
 import io.github.leand12.grocy.stock.ApplyResultDto
 import io.github.leand12.grocy.stock.BatchDto
+import io.github.leand12.grocy.stock.ConsumeInput
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.LotInput
+import io.github.leand12.grocy.stock.OpenInput
+import io.github.leand12.grocy.stock.PurchaseInput
+import io.github.leand12.grocy.stock.TransferInput
 import io.github.leand12.grocy.sync.PushInput
 import io.github.leand12.grocy.sync.PushResultDto
 import io.github.leand12.grocy.sync.SyncChangesDto
@@ -37,6 +51,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
@@ -128,6 +143,42 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
 
     /** Grava as definições da casa inteiras. */
     suspend fun putSettings(settings: SettingsDto): SettingsDto = call { put(url("/api/v1/settings")) { auth(); json(settings) } }.body()
+
+    // As operações de stock respondem com o batch, para o "Desfazer" (docs/stock.md, Operações).
+    suspend fun purchase(input: PurchaseInput): BatchDto = call { post(url("/api/v1/stock/purchase")) { auth(); json(input) } }.body()
+
+    suspend fun consume(input: ConsumeInput): BatchDto = call { post(url("/api/v1/stock/consume")) { auth(); json(input) } }.body()
+
+    suspend fun open(input: OpenInput): BatchDto = call { post(url("/api/v1/stock/open")) { auth(); json(input) } }.body()
+
+    suspend fun transfer(input: TransferInput): BatchDto = call { post(url("/api/v1/stock/transfer")) { auth(); json(input) } }.body()
+
+    suspend fun adjust(input: AdjustInput): BatchDto = call { post(url("/api/v1/stock/adjust")) { auth(); json(input) } }.body()
+
+    /** O histórico, do mais recente para o mais antigo. */
+    suspend fun batches(limit: Int): List<BatchDto> = call { get(url("/api/v1/stock/batches")) { auth(); parameter("limit", limit) } }.body()
+
+    /** O produto e a embalagem de um código lido; um código desconhecido dá `404 barcode_not_found`. */
+    suspend fun barcode(code: String): BarcodeLookupDto = call { get(url("/api/v1/barcodes/${code.encodeURLPathPart()}")) { auth() } }.body()
+
+    suspend fun createProduct(input: ProductInput): ProductDetailDto = call { post(url("/api/v1/products")) { auth(); json(input) } }.body()
+
+    suspend fun createBarcode(productId: String, input: BarcodeInput): BarcodeDto =
+        call { post(url("/api/v1/products/$productId/barcodes")) { auth(); json(input) } }.body()
+
+    /** A sugestão do Open Food Facts para um código que a casa não conhece (docs/open-food-facts.md). */
+    suspend fun offSuggestion(code: String): OffSuggestionDto =
+        call { get(url("/api/v1/barcodes/${code.encodeURLPathPart()}/open-food-facts")) { auth() } }.body()
+
+    suspend fun importOffImage(productId: String, barcodeId: String): ImageDto =
+        call { post(url("/api/v1/products/$productId/barcodes/$barcodeId/image/open-food-facts")) { auth() } }.body()
+
+    /** Todas, também as arquivadas: servem para dar nome às receitas do plano e do histórico. */
+    suspend fun recipes(): List<RecipeSummaryDto> = call { get(url("/api/v1/recipes")) { auth(); parameter("includeArchived", true) } }.body()
+
+    /** O plano resolvido de [from] a [to], inclusive (docs/plano.md, O plano de uma data). */
+    suspend fun mealPlan(from: String, to: String): List<MealPlanCellDto> =
+        call { get(url("/api/v1/meal-plan")) { auth(); parameter("from", from); parameter("to", to) } }.body()
 
     private fun HttpRequestBuilder.auth() {
         token()?.let { bearerAuth(it) }

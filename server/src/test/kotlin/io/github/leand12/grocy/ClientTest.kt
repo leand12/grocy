@@ -1,9 +1,13 @@
 package io.github.leand12.grocy
 
+import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.NamedItemInput
+import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.AccountState
 import io.github.leand12.grocy.client.data.ApiFailure
+import io.github.leand12.grocy.client.data.BatchKind
+import io.github.leand12.grocy.client.data.BatchSummary
 import io.github.leand12.grocy.client.data.ClientKind
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
@@ -12,9 +16,18 @@ import io.github.leand12.grocy.client.data.MemorySessionStorage
 import io.github.leand12.grocy.client.data.Preparation
 import io.github.leand12.grocy.client.data.RoomRowStore
 import io.github.leand12.grocy.client.data.SessionExpired
+import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.houseDatabase
+import io.github.leand12.grocy.client.data.lotsInUse
+import io.github.leand12.grocy.client.data.quickAmount
+import io.github.leand12.grocy.client.data.summary
+import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.settings.SettingsDto
+import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.PurchaseInput
+import io.github.leand12.grocy.stock.TransferInput
+import io.github.leand12.grocy.units.Quantity
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.delete
@@ -117,6 +130,40 @@ class ClientTest {
 
         HouseSettings(phone.account, phone.sync).save(SettingsDto(dueSoonDays = 3))
         assertEquals(3, phone.store.house.value!!.settings.dueSoonDays)
+    }
+
+    @Test
+    fun `as operações de stock devolvem o batch, e o pull traz os lotes como ficaram`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val api = phone.account.api()
+        val fridge = api.createNamed("/locations", NamedItemInput("Frigorífico"))
+        val litre = phone.sync.pull().units.values.single { it.code == "l" }
+        val milk = api.createProduct(ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = litre.id)).product
+        val carton = api.createBarcode(milk.id, BarcodeInput("5601234000011", packQty = "1000"))
+        val stock = Stock(phone.account, phone.sync)
+
+        val bought = stock.purchase(PurchaseInput(milk.id, qty = "2000", barcodeId = carton.id)).summary()
+        assertEquals(BatchSummary(BatchKind.Purchase, listOf(milk.id), Quantity.parse("2000"), null, null), bought)
+        assertEquals(Quantity.parse("2000"), phone.store.house.value!!.total(milk.id))
+
+        val moved = stock.transfer(TransferInput(milk.id, fridge.id, qty = "500")).summary()
+        assertEquals(Triple(BatchKind.Transfer, Quantity.parse("500"), fridge.id), Triple(moved.kind, moved.amount, moved.locationId))
+
+        val house = phone.store.house.value!!
+        // O botão rápido gasta um pacote de 1 L do lote que ficou na despensa.
+        val first = house.lotsInUse(milk.id).first()
+        val consumed = stock.consume(ConsumeInput(milk.id, qty = house.quickAmount(milk, first).toString(), lotId = first.id))
+        assertEquals(BatchKind.Consume to Quantity.parse("1000"), consumed.summary().let { it.kind to it.amount })
+        assertEquals(Quantity.parse("1000"), phone.store.house.value!!.total(milk.id))
+
+        stock.undo(consumed.id)
+        assertEquals(Quantity.parse("2000"), phone.store.house.value!!.total(milk.id))
+        // O histórico mostra o consumo desfeito em cima, marcado como tal.
+        val history = stock.history()
+        assertEquals(listOf(BatchKind.Consume, BatchKind.Transfer, BatchKind.Purchase), history.map { it.summary().kind })
+        assertTrue(history.first().undoneAt != null)
     }
 
     @Test

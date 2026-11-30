@@ -1,0 +1,424 @@
+package io.github.leand12.grocy.client.stock
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.action_adjust
+import io.github.leand12.grocy.client.resources.action_buy
+import io.github.leand12.grocy.client.resources.action_buy_amount
+import io.github.leand12.grocy.client.resources.action_consume
+import io.github.leand12.grocy.client.resources.action_consume_amount
+import io.github.leand12.grocy.client.resources.action_finished
+import io.github.leand12.grocy.client.resources.action_move
+import io.github.leand12.grocy.client.resources.action_on_list
+import io.github.leand12.grocy.client.resources.action_open
+import io.github.leand12.grocy.client.resources.action_open_amount
+import io.github.leand12.grocy.client.resources.action_other
+import io.github.leand12.grocy.client.resources.action_put_on_list
+import io.github.leand12.grocy.client.resources.action_spoil
+import io.github.leand12.grocy.client.resources.action_spoil_amount
+import io.github.leand12.grocy.client.resources.adjust_field
+import io.github.leand12.grocy.client.resources.adjust_invalid
+import io.github.leand12.grocy.client.resources.adjust_presence_text
+import io.github.leand12.grocy.client.resources.adjust_text
+import io.github.leand12.grocy.client.resources.adjust_title
+import io.github.leand12.grocy.client.resources.back
+import io.github.leand12.grocy.client.resources.cancel
+import io.github.leand12.grocy.client.resources.ic_add
+import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
+import io.github.leand12.grocy.client.resources.ic_arrow_back
+import io.github.leand12.grocy.client.resources.ic_cloud_off
+import io.github.leand12.grocy.client.resources.ic_delete
+import io.github.leand12.grocy.client.resources.ic_lock_open
+import io.github.leand12.grocy.client.resources.ic_remove
+import io.github.leand12.grocy.client.resources.ic_remove_shopping_cart
+import io.github.leand12.grocy.client.resources.ic_shopping_cart
+import io.github.leand12.grocy.client.resources.ic_swap_horiz
+import io.github.leand12.grocy.client.resources.ic_tune
+import io.github.leand12.grocy.client.resources.item_quantity
+import io.github.leand12.grocy.client.resources.move_all_here
+import io.github.leand12.grocy.client.resources.move_title
+import io.github.leand12.grocy.client.resources.move_what
+import io.github.leand12.grocy.client.resources.other_invalid
+import io.github.leand12.grocy.client.resources.other_text
+import io.github.leand12.grocy.client.resources.other_title
+import io.github.leand12.grocy.client.resources.other_too_much
+import io.github.leand12.grocy.client.resources.other_unit
+import io.github.leand12.grocy.client.resources.product_keep
+import io.github.leand12.grocy.client.resources.product_lots
+import io.github.leand12.grocy.client.resources.product_minimum
+import io.github.leand12.grocy.client.resources.product_no_lots
+import io.github.leand12.grocy.client.resources.product_offline
+import io.github.leand12.grocy.client.resources.product_opened
+import io.github.leand12.grocy.client.resources.put_list_none
+import io.github.leand12.grocy.client.resources.put_list_text
+import io.github.leand12.grocy.client.resources.put_list_title
+import io.github.leand12.grocy.client.resources.stock_absent
+import io.github.leand12.grocy.client.resources.stock_amount_of
+import io.github.leand12.grocy.client.resources.stock_opened
+import io.github.leand12.grocy.client.resources.stock_present
+import io.github.leand12.grocy.client.ui.DueTag
+import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.display
+import io.github.leand12.grocy.client.ui.dueText
+import io.github.leand12.grocy.client.ui.text
+import io.github.leand12.grocy.client.ui.today
+import io.github.leand12.grocy.client.ui.unitLabel
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+
+/** Os painéis da ficha. */
+private enum class ProductSheet { Move, Adjust, Other, PutOnList }
+
+/**
+ * A ficha rápida de um produto (docs/fluxos.md, percursos 3 e 4): quanto há, as ações e os lotes.
+ * Sem rede, o stock vê-se, mas só "Pôr na lista" funciona.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun ProductScreen(
+    route: ProductRoute,
+    onBack: () -> Unit,
+    vm: ProductViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var sheet by remember { mutableStateOf<ProductSheet?>(null) }
+    StockSnackbars(vm.actions, snackbar)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = WindowInsets(0),
+    ) { padding ->
+        if (!state.loaded) return@Scaffold
+        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+            item { Header(state) }
+            item {
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.actions.forEachIndexed { i, button ->
+                        ActionChip(button, state, filled = i == 0 && state.highlight) {
+                            when (button.action) {
+                                ProductAction.Move -> sheet = ProductSheet.Move
+                                ProductAction.Adjust -> sheet = ProductSheet.Adjust
+                                ProductAction.PutOnList -> sheet = ProductSheet.PutOnList
+                                else -> vm.act(button.action)
+                            }
+                        }
+                    }
+                }
+            }
+            if (!state.presence) {
+                item {
+                    TextButton({ sheet = ProductSheet.Other }, Modifier.padding(horizontal = 8.dp), enabled = state.online && state.inStock && !state.busy) {
+                        Text(stringResource(Res.string.action_other))
+                    }
+                }
+            }
+            if (!state.online) item { InfoNote(stringResource(Res.string.product_offline), Res.drawable.ic_cloud_off) }
+            item { SectionHeader(stringResource(Res.string.product_lots)) }
+            if (state.lots.isEmpty()) {
+                item {
+                    Text(
+                        stringResource(Res.string.product_no_lots),
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            val today = today()
+            items(state.lots, key = { it.id }) { lot ->
+                val amount = lot.amount?.text() ?: stringResource(Res.string.stock_present)
+                ListItem(
+                    headlineContent = { Text(if (lot.opened) "$amount · ${stringResource(Res.string.stock_opened)}" else amount) },
+                    supportingContent = { Text(listOfNotNull(lot.location, dueText(lot.dueDate, today)).joinToString(" · ")) },
+                    trailingContent = lot.dueDate?.takeIf { lot.tone != null }?.let { { DueTag(it, lot.tone) } },
+                )
+            }
+        }
+    }
+
+    when (sheet) {
+        ProductSheet.Move -> MoveSheet(state, onDismiss = { sheet = null }) {
+            vm.moveTo(it)
+            sheet = null
+        }
+        ProductSheet.Adjust -> AdjustSheet(state, vm, onDismiss = { sheet = null })
+        ProductSheet.Other -> OtherSheet(state, vm, onDismiss = { sheet = null })
+        ProductSheet.PutOnList -> PutOnListSheet(state, onDismiss = { sheet = null }) {
+            vm.putOnList(it)
+            sheet = null
+        }
+        null -> Unit
+    }
+}
+
+@Composable
+private fun Header(state: ProductUi) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val headline = when {
+            !state.inStock -> stringResource(Res.string.stock_absent)
+            state.presence -> stringResource(Res.string.stock_present)
+            else -> state.total?.text().orEmpty()
+        }
+        Text(headline, style = MaterialTheme.typography.headlineLarge)
+        val details = buildList {
+            state.opened?.let { add(stringResource(Res.string.product_opened, it.text())) }
+            state.minimum?.let { add(stringResource(Res.string.product_minimum, it.text())) }
+            if (state.presence && state.keepInStock) add(stringResource(Res.string.product_keep))
+        }.ifEmpty { listOfNotNull(state.category) }
+        if (details.isNotEmpty()) {
+            Text(details.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        state.code?.let { code ->
+            Text(
+                listOfNotNull(state.brand, state.pack?.text(), code).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionChip(button: ActionButton, state: ProductUi, filled: Boolean, onClick: () -> Unit) {
+    val amount = button.amount?.text()
+    val (icon, label) = when (button.action) {
+        ProductAction.Consume -> if (state.presence) {
+            Res.drawable.ic_remove_shopping_cart to stringResource(Res.string.action_finished)
+        } else {
+            Res.drawable.ic_remove to (amount?.let { stringResource(Res.string.action_consume_amount, it) } ?: stringResource(Res.string.action_consume))
+        }
+        ProductAction.Open -> Res.drawable.ic_lock_open to (amount?.let { stringResource(Res.string.action_open_amount, it) } ?: stringResource(Res.string.action_open))
+        ProductAction.Purchase -> Res.drawable.ic_add to (amount?.let { stringResource(Res.string.action_buy_amount, it) } ?: stringResource(Res.string.action_buy))
+        ProductAction.Spoil -> Res.drawable.ic_delete to (amount?.let { stringResource(Res.string.action_spoil_amount, it) } ?: stringResource(Res.string.action_spoil))
+        ProductAction.Move -> Res.drawable.ic_swap_horiz to stringResource(Res.string.action_move)
+        ProductAction.Adjust -> Res.drawable.ic_tune to stringResource(Res.string.action_adjust)
+        ProductAction.PutOnList -> state.onList?.let { Res.drawable.ic_shopping_cart to stringResource(Res.string.action_on_list, it) }
+            ?: (Res.drawable.ic_add_shopping_cart to stringResource(Res.string.action_put_on_list))
+    }
+    val enabled = button.enabled && !(state.busy && button.action != ProductAction.PutOnList)
+    if (filled) {
+        Button(onClick, enabled = enabled) { ButtonContent(icon, label) }
+    } else {
+        FilledTonalButton(onClick, enabled = enabled) { ButtonContent(icon, label) }
+    }
+}
+
+@Composable
+private fun ButtonContent(icon: DrawableResource, label: String) {
+    Icon(painterResource(icon), null, Modifier.size(18.dp))
+    Spacer(Modifier.size(8.dp))
+    Text(label)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoveSheet(state: ProductUi, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetColumn {
+            Text(stringResource(Res.string.move_title), style = MaterialTheme.typography.headlineSmall)
+            val what = state.moving?.let { stringResource(Res.string.stock_amount_of, it.text(), state.name.replaceFirstChar { c -> c.lowercase() }) } ?: state.name
+            Text(stringResource(Res.string.move_what, what), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            state.places.forEach { place ->
+                ListItem(
+                    headlineContent = { Text(place.name) },
+                    supportingContent = if (place.possible) null else ({ Text(stringResource(Res.string.move_all_here)) }),
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_swap_horiz), null) },
+                    colors = SheetItemColors,
+                    modifier = if (place.possible) Modifier.clickable { onPick(place.id) } else Modifier,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AdjustSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetColumn {
+            Text(stringResource(Res.string.adjust_title, state.name), style = MaterialTheme.typography.headlineSmall)
+            if (state.presence) {
+                Text(stringResource(Res.string.adjust_presence_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    FilledTonalButton({
+                        vm.adjustPresence(false)
+                        onDismiss()
+                    }) { Text(stringResource(Res.string.stock_absent)) }
+                    Button({
+                        vm.adjustPresence(true)
+                        onDismiss()
+                    }) { Text(stringResource(Res.string.stock_present)) }
+                }
+                return@SheetColumn
+            }
+            Text(stringResource(Res.string.adjust_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var value by rememberSaveable { mutableStateOf(state.totalInDisplay?.display().orEmpty()) }
+            var invalid by remember { mutableStateOf(false) }
+            val go = { if (vm.adjust(value)) onDismiss() else invalid = true }
+            OutlinedTextField(
+                value = value,
+                onValueChange = {
+                    value = it
+                    invalid = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(Res.string.adjust_field)) },
+                suffix = state.displayUnit?.let { { Text(unitLabel(it)) } },
+                supportingText = if (invalid) ({ Text(stringResource(Res.string.adjust_invalid)) }) else null,
+                isError = invalid,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { go() }),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
+                Button(go) { Text(stringResource(Res.string.action_adjust)) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetColumn {
+            Text(stringResource(Res.string.other_title, state.name), style = MaterialTheme.typography.headlineSmall)
+            state.total?.let { Text(stringResource(Res.string.other_text, it.text()), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            var unitId by rememberSaveable { mutableStateOf(state.displayUnit?.id ?: state.units.firstOrNull()?.id) }
+            var value by rememberSaveable { mutableStateOf("") }
+            var error by remember { mutableStateOf<String?>(null) }
+            val invalidText = stringResource(Res.string.other_invalid)
+            val tooMuch = state.total?.text()?.let { stringResource(Res.string.other_too_much, it) }
+            val go = { spoiled: Boolean ->
+                when (val check = vm.consumeOther(value, unitId ?: "", spoiled)) {
+                    OtherCheck.Ok -> onDismiss()
+                    OtherCheck.Invalid -> error = invalidText
+                    is OtherCheck.TooMuch -> error = tooMuch
+                }
+            }
+            Text(stringResource(Res.string.other_unit), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.units.forEach { unit ->
+                    FilterChip(selected = unit.id == unitId, onClick = { unitId = unit.id }, label = { Text(unitLabel(unit)) })
+                }
+            }
+            OutlinedTextField(
+                value = value,
+                onValueChange = {
+                    value = it
+                    error = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(Res.string.item_quantity)) },
+                suffix = state.units.firstOrNull { it.id == unitId }?.let { { Text(unitLabel(it)) } },
+                supportingText = error?.let { { Text(it) } },
+                isError = error != null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { go(false) }),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton({ go(true) }) { Text(stringResource(Res.string.action_spoil)) }
+                Button({ go(false) }) { Text(stringResource(Res.string.action_consume)) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PutOnListSheet(state: ProductUi, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetColumn {
+            Text(stringResource(Res.string.put_list_title), style = MaterialTheme.typography.headlineSmall)
+            if (state.lists.isEmpty()) {
+                Text(stringResource(Res.string.put_list_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                return@SheetColumn
+            }
+            Text(stringResource(Res.string.put_list_text, state.name), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            state.lists.forEach { list ->
+                ListItem(
+                    headlineContent = { Text(list.name) },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_shopping_cart), null) },
+                    colors = SheetItemColors,
+                    modifier = Modifier.clickable { onPick(list.id) },
+                )
+            }
+        }
+    }
+}
+
+/** Dentro de um painel, as linhas ficam sem fundo próprio. */
+internal val SheetItemColors: ListItemColors
+    @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+/** O conteúdo de um painel em baixo, com as margens de todos. */
+@Composable
+internal fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+}

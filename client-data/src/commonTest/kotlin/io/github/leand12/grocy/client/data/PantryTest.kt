@@ -1,0 +1,161 @@
+package io.github.leand12.grocy.client.data
+
+import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.settings.SettingsDto
+import io.github.leand12.grocy.stock.BatchDto
+import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.stock.MovementDto
+import io.github.leand12.grocy.units.Quantity
+import kotlinx.datetime.LocalDate
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class PantryTest {
+
+    private val units = listOf(
+        UnitDto("ml", "ml", "mililitro", null, "ml", "volume", "1", true, true, 0),
+        UnitDto("l", "l", "litro", null, "L", "volume", "1000", false, true, 1),
+        UnitDto("g", "g", "grama", null, "g", "mass", "1", true, true, 2),
+        UnitDto("pc", "pc", "unidade", null, "un", "count", "1", true, true, 3),
+    ).associateBy { it.id }
+
+    private fun product(id: String, dimension: String = "volume", unit: String = "l", minStock: String? = null, presence: Boolean = false, keep: Boolean = false, archived: Boolean = false, favorite: String? = null) =
+        ProductDto(
+            id, id, null, null, dimension, if (presence) "presence" else "quantity", unit, null, minStock, keep, "best_before", null, null, null, favorite, archived,
+        )
+
+    private fun lot(
+        id: String,
+        product: String = "leite",
+        qty: String? = "1000",
+        due: String? = null,
+        opened: String? = null,
+        purchased: String? = null,
+        barcode: String? = null,
+        location: String? = null,
+        source: String? = null,
+    ) = LotDto(id, product, location, qty, due, opened, purchased, null, barcode, null, null, source, null)
+
+    private fun barcode(id: String, product: String = "leite", pack: String? = null) = BarcodeDto(id, product, "560$id", null, null, pack, null)
+
+    private fun house(products: List<ProductDto>, lots: List<LotDto> = emptyList(), barcodes: List<BarcodeDto> = emptyList(), dueSoonDays: Int = 5) = House(
+        units = units,
+        products = products.associateBy { it.id },
+        lots = lots.associateBy { it.id },
+        barcodes = barcodes.associateBy { it.id },
+        settings = SettingsDto(dueSoonDays),
+    )
+
+    @Test
+    fun `os lotes saem pela ordem de uso, os abertos primeiro`() {
+        val house = house(
+            listOf(product("leite")),
+            listOf(
+                lot("sem-data"),
+                lot("fecha-dia-1-recente", due = "2026-12-01", purchased = "2026-11-20"),
+                lot("aberto", due = "2026-12-05", opened = "2026-11-28"),
+                lot("fecha-dia-1-antigo", due = "2026-12-01", purchased = "2026-11-02"),
+                lot("esgotado", qty = "0", due = "2026-11-01"),
+            ),
+        )
+        assertEquals(listOf("aberto", "fecha-dia-1-antigo", "fecha-dia-1-recente", "sem-data"), house.lotsInUse("leite").map { it.id })
+        assertEquals(Quantity.parse("4000"), house.total("leite"))
+    }
+
+    @Test
+    fun `o botão rápido gasta 1 unidade ou 1 embalagem, sem passar do lote`() {
+        val eggs = product("ovos", dimension = "count", unit = "pc")
+        val milk = product("leite")
+        val jam = product("doce", dimension = "mass", unit = "g")
+        val house = house(listOf(eggs, milk, jam), barcodes = listOf(barcode("duzia", "ovos", "12"), barcode("pacote", "leite", "1000")))
+
+        // Nos ovos conta 1 ovo, mesmo vindo de uma caixa de 12; abrir é que abre a caixa.
+        val box = lot("caixa", "ovos", qty = "8", barcode = "duzia")
+        assertEquals(Quantity.ONE, house.quickAmount(eggs, box))
+        assertEquals(Quantity.parse("8"), house.packOf(eggs, box))
+        // O pacote começado acaba-se; um lote de dois pacotes gasta um.
+        assertEquals(Quantity.parse("600"), house.quickAmount(milk, lot("a", qty = "600", barcode = "pacote")))
+        assertEquals(Quantity.parse("1000"), house.quickAmount(milk, lot("b", qty = "2000", barcode = "pacote")))
+        // Sem código, o lote é um só recipiente.
+        assertEquals(Quantity.parse("900"), house.quickAmount(jam, lot("c", "doce", qty = "900")))
+        assertNull(house.quickAmount(product("sal", presence = true), lot("d", "sal", qty = null)))
+    }
+
+    @Test
+    fun `comprar sem quantidade compra a embalagem lida, a preferida ou 1 unidade de visualização`() {
+        val codes = listOf(barcode("0001", pack = "1000"), barcode("0002", pack = "1500"), barcode("0003", pack = "200"))
+        val milk = product("leite")
+        // O 0002 foi comprado mais vezes; um lote que veio de abrir outro não conta.
+        val bought = listOf(lot("x", barcode = "0002"), lot("y", barcode = "0002"), lot("z", barcode = "0001"), lot("w", barcode = "0001", source = "z"))
+
+        assertEquals(Quantity.parse("200"), house(listOf(milk), bought, codes).onePack(milk, "0003"))
+        assertEquals(Quantity.parse("1500"), house(listOf(milk), bought, codes).onePack(milk))
+        assertEquals(Quantity.parse("200"), house(listOf(product("leite", favorite = "0003")), bought, codes).onePack(milk.copy(favoriteBarcodeId = "0003")))
+        // Num empate, o mais antigo.
+        assertEquals(Quantity.parse("1000"), house(listOf(milk), barcodes = codes).onePack(milk))
+        assertEquals(Quantity.parse("1000"), house(listOf(milk)).onePack(milk))
+    }
+
+    @Test
+    fun `o que pede atenção vem dos lotes e dos mínimos, sem os arquivados`() {
+        val today = LocalDate.parse("2026-11-30")
+        val house = house(
+            listOf(
+                product("leite", minStock = "2000"),
+                product("farinha", dimension = "mass", unit = "g", minStock = "1000"),
+                product("sal", presence = true, keep = true),
+                product("tomilho", presence = true, keep = true),
+                product("velho", archived = true, minStock = "5000"),
+            ),
+            listOf(
+                lot("passou", due = "2026-11-29", qty = "600"),
+                lot("fim-do-aviso", due = "2026-12-05"),
+                lot("depois-do-aviso", due = "2026-12-06"),
+                lot("esgotado", due = "2026-11-01", qty = "0"),
+                lot("farinha", "farinha", due = "2026-11-30"),
+                lot("tomilho", "tomilho", qty = null),
+                lot("arquivado", "velho", due = "2026-11-01"),
+            ),
+        )
+
+        val attention = house.attention(today)
+        assertEquals(listOf("passou"), attention.expired.map { it.id })
+        assertEquals(listOf("farinha", "fim-do-aviso"), attention.dueSoon.map { it.id })
+        // O leite tem 2,6 L, acima do mínimo de 2 L; o tomilho "há". Só falta o sal.
+        assertEquals(listOf("sal"), attention.missing.map { it.id })
+
+        val fewer = house.copy(lots = house.lots - "depois-do-aviso" - "fim-do-aviso")
+        assertEquals(listOf("leite", "sal"), fewer.attention(today).missing.map { it.id })
+    }
+
+    @Test
+    fun `um batch resume-se pela operação, com quanto mudou num só produto`() {
+        fun move(lot: String, kind: String, before: String?, after: String?, product: String = "leite") = MovementDto("m$lot", lot, product, kind, before, after)
+        fun batch(vararg movements: MovementDto, lots: List<LotDto> = emptyList(), recipe: String? = null) =
+            BatchDto("b", "u", recipe, "2026-11-30T08:05:00Z", null, movements.toList(), lots)
+
+        // Gastar 1 L que estava em dois lotes.
+        val consumed = batch(move("a", "consume", "600", "0"), move("b", "consume", "2000", "1600")).summary()
+        assertEquals(BatchSummary(BatchKind.Consume, listOf("leite"), Quantity.parse("1000"), null, null), consumed)
+
+        // Consumir parte de um pacote fechado abre o resto, no mesmo batch.
+        val opening = batch(move("a", "consume", "1000", "750"), move("a2", "open", "750", "0"), move("c", "open", "0", "750")).summary()
+        assertEquals(BatchKind.Consume to Quantity.parse("250"), opening.kind to opening.amount)
+
+        // Mudar de sítio cria um lote no destino.
+        val moved = batch(move("a", "transfer", "1000", "0"), move("c", "transfer", "0", "1000"), lots = listOf(lot("c", location = "frig"))).summary()
+        assertEquals(Triple(BatchKind.Transfer, Quantity.parse("1000"), "frig"), Triple(moved.kind, moved.amount, moved.locationId))
+
+        // Arrumar a lista mexe em vários produtos; por presença, não há quantidade.
+        val applied = batch(move("a", "purchase", "0", "1000"), move("s", "purchase", "0", null, product = "sal")).summary()
+        assertEquals(BatchKind.Purchase to listOf("leite", "sal"), applied.kind to applied.productIds)
+        assertNull(applied.amount)
+        assertNull(batch(move("s", "consume", null, "0", product = "sal")).summary().amount)
+
+        assertEquals(Quantity.parse("-200"), batch(move("a", "adjust", "1000", "800")).summary().amount)
+        assertEquals(BatchKind.Cook, batch(move("a", "consume", "1000", "500"), recipe = "r").summary().kind)
+    }
+}

@@ -5,6 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 // Esquema Material 3 a partir de um verde-azeitona, o mesmo do protótipo. Não usa as cores
@@ -80,7 +83,20 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF33362F),
 )
 
+/** As cores que o Material 3 não tem: o amarelo do "a acabar o prazo", como no protótipo. */
+data class ExtraColors(val warnContainer: Color, val onWarnContainer: Color)
+
+private val LightExtra = ExtraColors(warnContainer = Color(0xFFFFDEA6), onWarnContainer = Color(0xFF5D4200))
+private val DarkExtra = ExtraColors(warnContainer = Color(0xFF5D4200), onWarnContainer = Color(0xFFFFDEA6))
+private val LocalExtraColors = staticCompositionLocalOf { LightExtra }
+
+// Uma propriedade de extensão: lê-se como MaterialTheme.extraColors, ao lado de MaterialTheme.colorScheme.
+val MaterialTheme.extraColors: ExtraColors
+    @Composable @ReadOnlyComposable get() = LocalExtraColors.current
+
 @Composable
 fun GrocyTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (darkTheme) DarkColors else LightColors, content = content)
+    CompositionLocalProvider(LocalExtraColors provides if (darkTheme) DarkExtra else LightExtra) {
+        MaterialTheme(colorScheme = if (darkTheme) DarkColors else LightColors, content = content)
+    }
 }

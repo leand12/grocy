@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import io.github.leand12.grocy.client.Tab
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.empty_title
+import io.github.leand12.grocy.client.resources.history
 import io.github.leand12.grocy.client.resources.ic_more_vert
 import io.github.leand12.grocy.client.resources.more_options
 import io.github.leand12.grocy.client.resources.settings
@@ -41,9 +42,10 @@ import org.jetbrains.compose.resources.stringResource
 /** Um separador ainda sem conteúdo: a barra de topo e o que lá vai aparecer. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EmptyScreen(tab: Tab, text: StringResource, icon: DrawableResource, onSettings: () -> Unit) {
+fun EmptyScreen(tab: Tab, text: StringResource, icon: DrawableResource, menu: MenuActions, fab: @Composable () -> Unit = {}) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(tab.label)) }, actions = { MoreMenu(onSettings) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(tab.label)) }, actions = { MoreMenu(menu) }) },
+        floatingActionButton = fab,
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         // O ícone e o título ficam sempre à mesma altura, acima do meio; o texto, que tem mais ou menos
@@ -75,14 +77,18 @@ fun EmptyScreen(tab: Tab, text: StringResource, icon: DrawableResource, onSettin
     }
 }
 
-/** O menu ⋮ da barra de topo dos separadores. Por agora só tem as definições. */
+/** O que o menu ⋮ abre: o histórico e as definições (docs/fluxos.md, Navegação). */
+class MenuActions(val onHistory: () -> Unit, val onSettings: () -> Unit)
+
+/** O menu ⋮ da barra de topo dos separadores. */
 @Composable
-fun MoreMenu(onSettings: () -> Unit) {
+fun MoreMenu(menu: MenuActions) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }) { Icon(painterResource(Res.drawable.ic_more_vert), stringResource(Res.string.more_options)) }
         DropdownMenu(open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(stringResource(Res.string.settings)) }, onClick = { open = false; onSettings() })
+            DropdownMenuItem(text = { Text(stringResource(Res.string.history)) }, onClick = { open = false; menu.onHistory() })
+            DropdownMenuItem(text = { Text(stringResource(Res.string.settings)) }, onClick = { open = false; menu.onSettings() })
         }
     }
 }

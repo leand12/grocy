@@ -233,4 +233,113 @@
     <string name="unknown_hint">Ex.: bolachas de aveia</string>
     <string name="unknown_add">Acrescentar riscado</string>
     <string name="already_in_cart">%1$s já está no carrinho.</string>
+
+    <!-- Validades e quantidades no stock -->
+    <string name="due_none">sem validade</string>
+    <plurals name="due_passed">
+        <item quantity="one">passou há %1$d dia</item>
+        <item quantity="other">passou há %1$d dias</item>
+    </plurals>
+    <string name="due_yesterday">passou ontem</string>
+    <string name="due_today">termina hoje</string>
+    <string name="due_tomorrow">termina amanhã</string>
+    <plurals name="due_in">
+        <item quantity="one">termina daqui a %1$d dia</item>
+        <item quantity="other">termina daqui a %1$d dias</item>
+    </plurals>
+    <string name="due_until">até %1$s</string>
+    <string name="stock_present">Há</string>
+    <string name="stock_absent">Não há</string>
+    <string name="stock_finished">Acabou</string>
+    <string name="stock_opened">aberto</string>
+    <string name="stock_amount_of">%1$s de %2$s</string>
+
+    <!-- Despensa (docs/fluxos.md, percurso 4) -->
+    <string name="pantry_search">Procurar na despensa</string>
+    <string name="pantry_all">Todas</string>
+    <string name="pantry_also_empty">Também sem stock</string>
+    <string name="pantry_nothing">Não encontrei nada.</string>
+    <string name="pantry_empty_title">A despensa está vazia</string>
+    <string name="pantry_empty_text">O que arrumares aparece aqui, com as validades.</string>
+
+    <!-- A ficha do produto (docs/fluxos.md, percurso 3) -->
+    <string name="product_opened">%1$s aberto</string>
+    <string name="product_minimum">mínimo %1$s</string>
+    <string name="product_keep">manter sempre em casa</string>
+    <string name="product_lots">Lotes</string>
+    <string name="product_no_lots">Não há em casa.</string>
+    <string name="product_offline">Sem rede, o stock só se vê. Pôr na lista funciona.</string>
+    <string name="action_consume">Gastar</string>
+    <string name="action_consume_amount">Gastar %1$s</string>
+    <string name="action_finished">Acabou</string>
+    <string name="action_open">Abrir</string>
+    <string name="action_open_amount">Abrir %1$s</string>
+    <string name="action_buy">Comprar</string>
+    <string name="action_buy_amount">Comprar %1$s</string>
+    <string name="action_spoil">Deitar fora</string>
+    <string name="action_spoil_amount">Deitar fora %1$s</string>
+    <string name="action_move">Mudar de sítio</string>
+    <string name="action_adjust">Acertar</string>
+    <string name="action_put_on_list">Pôr na lista</string>
+    <string name="action_on_list">Na lista %1$s</string>
+    <string name="action_other">Gastar outra quantidade</string>
+    <string name="move_title">Mudar de sítio</string>
+    <string name="move_what">%1$s para…</string>
+    <string name="move_all_here">já está tudo aqui</string>
+    <string name="adjust_title">Acertar: %1$s</string>
+    <string name="adjust_text">Diz quanto há agora, e não quanto mudou.</string>
+    <string name="adjust_presence_text">Diz se há, e não o que mudou.</string>
+    <string name="adjust_field">Quanto há agora?</string>
+    <string name="adjust_invalid">Escreve quanto há, por exemplo 0,5.</string>
+    <string name="other_title">Gastar: %1$s</string>
+    <string name="other_text">Há %1$s. Tira-se dos lotes abertos primeiro, e depois dos que expiram mais cedo.</string>
+    <string name="other_unit">Unidade</string>
+    <string name="other_invalid">Escreve uma quantidade maior do que zero.</string>
+    <string name="other_too_much">Só há %1$s.</string>
+    <string name="put_list_title">Pôr na lista</string>
+    <string name="put_list_text">%1$s, sem quantidade: conta como uma embalagem.</string>
+    <string name="put_list_none">Ainda não há listas. Cria uma no separador Lista.</string>
+    <string name="put_list_done">Na lista %1$s</string>
+    <string name="stock_failed">Não consegui. Confirma a ligação ao servidor.</string>
+    <string name="stock_not_enough">O stock mudou entretanto: já não há tanto.</string>
+    <string name="stock_no_change">Já estava assim.</string>
+    <string name="stock_same_location">Já está nesse sítio.</string>
+    <string name="stock_undone">Desfeito: %1$s</string>
+    <string name="stock_already_undone">Já estava desfeito.</string>
+
+    <!-- O que um batch fez: no aviso com "Desfazer" e no histórico. %1$s é o produto, já com a quantidade. -->
+    <string name="did_purchase">Compraste %1$s</string>
+    <string name="did_consume">Gastaste %1$s</string>
+    <string name="did_spoil">Deitaste fora %1$s</string>
+    <string name="did_open">Abriste %1$s</string>
+    <string name="did_transfer">Mudaste %1$s para %2$s</string>
+    <string name="did_adjust">Acertaste %1$s</string>
+    <string name="did_cook">Cozinhaste %1$s</string>
+    <string name="other_did_purchase">%1$s comprou %2$s</string>
+    <string name="other_did_consume">%1$s gastou %2$s</string>
+    <string name="other_did_spoil">%1$s deitou fora %2$s</string>
+    <string name="other_did_open">%1$s abriu %2$s</string>
+    <string name="other_did_transfer">%1$s mudou %2$s para %3$s</string>
+    <string name="other_did_adjust">%1$s acertou %2$s</string>
+    <string name="other_did_cook">%1$s cozinhou %2$s</string>
+    <string name="did_finish">Acabou: %1$s</string>
+    <plurals name="did_put_away">
+        <item quantity="one">%1$d produto arrumado</item>
+        <item quantity="other">%1$d produtos arrumados</item>
+    </plurals>
+    <string name="someone">Alguém</string>
+    <string name="a_recipe">uma receita</string>
+    <string name="no_location">sem localização</string>
+
+    <!-- Histórico (docs/stock.md, Desfazer) -->
+    <string name="history">Histórico</string>
+    <string name="history_note">Desfazer repõe o stock como estava. Se um lote mudou depois, desfaz-se primeiro o que veio a seguir.</string>
+    <string name="history_empty_title">Ainda não há histórico</string>
+    <string name="history_empty_text">As compras, os consumos e as receitas cozinhadas aparecem aqui.</string>
+    <string name="history_needs_network">O histórico precisa de rede.</string>
+    <string name="history_failed">Não consegui ler o histórico.</string>
+    <string name="history_undone">desfeito</string>
+    <string name="when_today">hoje, %1$s</string>
+    <string name="when_yesterday">ontem, %1$s</string>
+    <string name="when_date">%1$s, %2$s</string>
 </resources>

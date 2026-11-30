@@ -71,7 +71,23 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 ## Arrumar
 
 - **Antes de aplicar,** envia a outbox e faz um pull, para o servidor ver os mesmos itens nas mesmas versões. Com `409 list_changed`, sincroniza e tenta outra vez; só avisa se os itens riscados já não forem os mesmos (`PutAway`).
-- **"Desfazer"** está no aviso que aparece ao arrumar. Para desfazer mais tarde, há de haver o histórico.
+- **"Desfazer"** está no aviso que aparece ao arrumar. Para desfazer mais tarde, há o histórico (ver [Stock](#stock)).
+
+## Stock
+
+A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
+- **As contas fazem-se no cliente** (`Pantry.kt`), com as regras do servidor: a ordem de uso, a embalagem de um lote e a do código preferido (ver [Stock](stock.md)). Assim, cada botão diz o que a operação vai fazer ("Gastar 600 ml"), e a Despensa e a ficha funcionam sem rede.
+- **As operações** vão à API (`Stock`), e um pull traz os lotes como ficaram. Se o pull falhar, a operação já está feita, e o pull seguinte traz o resultado.
+- **O que cada botão da ficha faz:**
+  - gastar e deitar fora tiram o que o botão mostra do primeiro lote pela ordem de uso, com o `lotId` dele, para o servidor não escolher outro;
+  - abrir abre uma embalagem do primeiro lote fechado;
+  - comprar compra uma embalagem: a do código lido, se se chegou à ficha a ler um código, ou a do preferido;
+  - mudar de sítio leva uma embalagem do primeiro lote que não está no destino; num produto por presença, leva tudo;
+  - acertar diz quanto há, na unidade de visualização;
+  - "Gastar outra quantidade" aceita as unidades que convertem para o produto, e avisa se pedir mais do que há.
+- **A última ação usada** aparece primeiro e em destaque. Fica só em memória: ao abrir a app outra vez, volta a ser "Gastar".
+- **O aviso com "Desfazer" e o histórico** descrevem o batch a partir dos movimentos (`BatchDto.summary`): a operação, o produto, quanto mudou e, ao mudar de sítio, para onde. Um batch de quem está a usar a app diz "Gastaste…", e o de outra pessoa "Ana gastou…". Arrumar a lista, que mexe em vários produtos, diz só quantos.
+- **O histórico** precisa de rede: mostra os últimos 50 batches, também os desfeitos, marcados como tal. As receitas não ficam no cliente, por isso o histórico pede-lhes o nome quando há alguma cozinhada.
 
 ## A app web
 

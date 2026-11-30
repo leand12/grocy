@@ -127,6 +127,7 @@ import io.github.leand12.grocy.client.resources.unknown_text
 import io.github.leand12.grocy.client.resources.unknown_title
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
+import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.moneyText
@@ -145,7 +146,7 @@ import kotlin.time.Duration.Companion.seconds
 /** A Lista (docs/fluxos.md, percurso 1): uma lista de cada vez, por categoria, com o carrinho em baixo. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ListScreen(onSettings: () -> Unit, onArrived: () -> Unit, vm: ListViewModel = koinViewModel()) {
+fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<ItemRow?>(null) }
@@ -172,7 +173,7 @@ fun ListScreen(onSettings: () -> Unit, onArrived: () -> Unit, vm: ListViewModel 
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(Res.string.tab_list)) }, actions = { MoreMenu(onSettings) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(Res.string.tab_list)) }, actions = { MoreMenu(menu) }) },
         bottomBar = { if (state.tabs.isNotEmpty()) BottomBar(state, vm) },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {

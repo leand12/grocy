@@ -1,0 +1,79 @@
+package io.github.leand12.grocy.client.stock
+
+import io.github.leand12.grocy.client.data.BatchKind
+import io.github.leand12.grocy.client.data.House
+import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.byPresence
+import io.github.leand12.grocy.client.data.summary
+import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.a_recipe
+import io.github.leand12.grocy.client.resources.did_adjust
+import io.github.leand12.grocy.client.resources.did_consume
+import io.github.leand12.grocy.client.resources.did_cook
+import io.github.leand12.grocy.client.resources.did_finish
+import io.github.leand12.grocy.client.resources.did_open
+import io.github.leand12.grocy.client.resources.did_purchase
+import io.github.leand12.grocy.client.resources.did_put_away
+import io.github.leand12.grocy.client.resources.did_spoil
+import io.github.leand12.grocy.client.resources.did_transfer
+import io.github.leand12.grocy.client.resources.no_location
+import io.github.leand12.grocy.client.resources.other_did_adjust
+import io.github.leand12.grocy.client.resources.other_did_consume
+import io.github.leand12.grocy.client.resources.other_did_cook
+import io.github.leand12.grocy.client.resources.other_did_open
+import io.github.leand12.grocy.client.resources.other_did_purchase
+import io.github.leand12.grocy.client.resources.other_did_spoil
+import io.github.leand12.grocy.client.resources.other_did_transfer
+import io.github.leand12.grocy.client.resources.someone
+import io.github.leand12.grocy.client.resources.stock_amount_of
+import io.github.leand12.grocy.client.ui.label
+import io.github.leand12.grocy.stock.BatchDto
+import io.github.leand12.grocy.units.Quantity
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getPluralString
+import org.jetbrains.compose.resources.getString
+import kotlin.math.abs
+
+/**
+ * O que um batch fez, numa frase: "Gastaste 1 L de leite meio-gordo", ou "Ana abriu 1 L de leite
+ * meio-gordo" se foi outra pessoa. É uma função suspensa porque os avisos se montam numa corrotina.
+ * [recipes] dá o nome às receitas cozinhadas, que não ficam no telemóvel.
+ */
+suspend fun describe(batch: BatchDto, house: House, me: String?, recipes: Map<String, String> = emptyMap()): String {
+    val summary = batch.summary()
+    if (summary.kind == BatchKind.Purchase && summary.productIds.size > 1) {
+        return getPluralString(Res.plurals.did_put_away, summary.productIds.size, summary.productIds.size)
+    }
+    val product = summary.productId?.let { house.products[it] }
+    // O nome a meio da frase: "1 L de leite meio-gordo".
+    val name = product?.name?.replaceFirstChar { it.lowercase() }.orEmpty()
+    val amount = summary.amount?.let { change -> product?.let { house.amount(it, Quantity(abs(change.milli))) } }
+    val subject = when {
+        summary.kind == BatchKind.Cook -> summary.recipeId?.let { recipes[it] } ?: getString(Res.string.a_recipe)
+        amount == null -> name
+        summary.kind == BatchKind.Adjust -> "$name (${if (summary.amount!! < Quantity.ZERO) "−" else "+"}${amount.label()})"
+        else -> getString(Res.string.stock_amount_of, amount.label(), name)
+    }
+    // Acabar um produto por presença é igual para todos.
+    if (summary.kind == BatchKind.Consume && product?.byPresence == true) return getString(Res.string.did_finish, name)
+
+    val place = summary.locationId?.let { house.locations[it]?.name } ?: getString(Res.string.no_location)
+    if (batch.userId != null && batch.userId == me) {
+        val mine = phrases.getValue(summary.kind).first
+        return if (summary.kind == BatchKind.Transfer) getString(mine, subject, place) else getString(mine, subject)
+    }
+    val who = batch.userId?.let { house.users[it]?.displayName } ?: getString(Res.string.someone)
+    val theirs = phrases.getValue(summary.kind).second
+    return if (summary.kind == BatchKind.Transfer) getString(theirs, who, subject, place) else getString(theirs, who, subject)
+}
+
+/** Por operação: a frase de quem a fez neste dispositivo, e a de outra pessoa. */
+private val phrases: Map<BatchKind, Pair<StringResource, StringResource>> = mapOf(
+    BatchKind.Purchase to (Res.string.did_purchase to Res.string.other_did_purchase),
+    BatchKind.Consume to (Res.string.did_consume to Res.string.other_did_consume),
+    BatchKind.Spoil to (Res.string.did_spoil to Res.string.other_did_spoil),
+    BatchKind.Open to (Res.string.did_open to Res.string.other_did_open),
+    BatchKind.Transfer to (Res.string.did_transfer to Res.string.other_did_transfer),
+    BatchKind.Adjust to (Res.string.did_adjust to Res.string.other_did_adjust),
+    BatchKind.Cook to (Res.string.did_cook to Res.string.other_did_cook),
+)

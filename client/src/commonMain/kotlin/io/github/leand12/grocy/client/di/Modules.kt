@@ -5,12 +5,17 @@ import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.PutAway
 import io.github.leand12.grocy.client.data.ShoppingLists
+import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.list.ListViewModel
 import io.github.leand12.grocy.client.putaway.ArrivalViewModel
 import io.github.leand12.grocy.client.settings.SettingsViewModel
 import io.github.leand12.grocy.client.start.StartViewModel
+import io.github.leand12.grocy.client.stock.HistoryViewModel
+import io.github.leand12.grocy.client.stock.LastAction
+import io.github.leand12.grocy.client.stock.PantryViewModel
+import io.github.leand12.grocy.client.stock.ProductViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,9 +40,15 @@ fun appModules(platform: Module): List<Module> = listOf(
         single { ShoppingLists(get(), get(), get(), requestSync = get<SyncRunner>()::request) }
         single { PutAway(get(), get(), get()) }
         single { HouseSettings(get(), get()) }
+        single { Stock(get(), get()) }
+        single { LastAction() }
         viewModelOf(::StartViewModel)
         viewModelOf(::ListViewModel)
         viewModelOf(::ArrivalViewModel)
         viewModelOf(::SettingsViewModel)
+        viewModelOf(::PantryViewModel)
+        viewModelOf(::HistoryViewModel)
+        // A rota vem como parâmetro: koinViewModel { parametersOf(route) }.
+        viewModelOf(::ProductViewModel)
     },
 )
