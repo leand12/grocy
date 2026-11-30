@@ -41,8 +41,17 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
   - As contas fazem-se em Kotlin e não em SQL, por isso as tabelas tipadas não trariam nada.
   - Um campo novo no servidor não obriga a migrar a base do telemóvel.
   - Se o JSON guardado deixar de ser legível por uma versão nova da app, muda-se o `FORMAT` do `RoomRowStore`: a casa é esquecida e o pull seguinte descarrega tudo.
+- **As alterações por enviar** ficam na tabela `outbox` e aplicam-se por cima da casa do servidor, com as regras do servidor: ganha o HLC maior grupo a grupo, remover ganha a editar, e um item aplicado ao stock fica congelado (`LocalChanges.kt`). Depois de cada pull, o que ainda está na outbox volta a ficar por cima, até o servidor o receber.
+- **Migrações:** até à primeira versão a sério, uma versão nova da base apaga-a, e o pull seguinte descarrega tudo. Depois disso, como a outbox não se pode perder, passam a ser precisas migrações.
 - **Na web,** o `MemoryRowStore` faz o mesmo papel, só em memória.
 - **Os dados de uma casa são uma casa:** entrar noutro servidor esquece a casa guardada. Terminar a sessão, ou ter o token revogado, não apaga nada.
+
+### Sincronização
+
+- **Quem a pede:** o `SyncRunner`, ao arrancar, depois de cada alteração no telemóvel e quando a rede volta. Corre uma de cada vez, e os pedidos que chegam a meio juntam-se num só: riscar dez itens seguidos não faz dez pushes.
+- **Sem rede:** o push falha e fica pedido ao WorkManager, que sincroniza quando a rede voltar, mesmo com a app fechada.
+- **O relógio:** o nó do HLC é o id do token. O relógio regista os carimbos que vêm em cada pull, por isso uma alteração feita depois de ver outra ganha-lhe, mesmo num telemóvel com a hora atrasada.
+- **Na web,** cada escrita vai à API e é seguida de um pull. Não há outbox.
 
 ### Sessão
 

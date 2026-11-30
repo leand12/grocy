@@ -46,6 +46,7 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+            implementation(libs.androidx.work.runtime)
         }
         wasmJsMain.dependencies {
             implementation(libs.ktor.client.js)

@@ -2,22 +2,32 @@ package io.github.leand12.grocy.client.di
 
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Sync
+import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.start.StartViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 /**
  * O que é igual no Android e na web. Cada plataforma junta o seu módulo, com o cliente HTTP, o
- * [io.github.leand12.grocy.client.data.ClientKind], onde fica a sessão e onde fica a casa.
+ * [io.github.leand12.grocy.client.data.ClientKind], onde ficam a sessão e a casa, a [io.github.leand12.grocy.client.data.Connectivity]
+ * e o [io.github.leand12.grocy.client.data.SyncScheduler].
  */
 fun appModules(platform: Module): List<Module> = listOf(
     platform,
     module {
+        // Vive tanto como a app: as sincronizações não param quando se muda de ecrã.
+        single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
         single { HouseStore(get()) }
         single { Account(get(), get(), get(), get()) }
         single { Sync(get(), get()) }
+        single(createdAtStart = true) { SyncRunner(get(), get(), get(), get(), get()) }
+        single { ShoppingLists(get(), get(), get(), requestSync = get<SyncRunner>()::request) }
         viewModelOf(::StartViewModel)
     },
 )

@@ -10,5 +10,5 @@ fun houseDatabase(path: String? = null): HouseDatabase {
     } else {
         Room.databaseBuilder(path) { HouseDatabaseConstructor.initialize() }
     }
-    return builder.setDriver(BundledSQLiteDriver()).build()
+    return builder.setDriver(BundledSQLiteDriver()).fallbackToDestructiveMigration(dropAllTables = true).build()
 }

@@ -1,5 +1,6 @@
 package io.github.leand12.grocy.client.data
 
+import io.github.leand12.grocy.sync.SyncOp
 import kotlinx.coroutines.test.runTest
 import java.nio.file.Files
 import kotlin.test.Test
@@ -35,6 +36,16 @@ class RoomRowStoreTest {
 
         rows.write(true, listOf(StoredRow("location", "c", "{}")), emptyList(), 3)
         assertEquals(StoredHouse(3, listOf(StoredRow("location", "c", "{}"))), rows.load())
+    }
+
+    @Test
+    fun `a outbox guarda a ordem e sai pelo id da op`() = runTest {
+        val rows = RoomRowStore(houseDatabase())
+        val ops = (1..3).map { PendingOp(SyncOp("op$it", "shopping_list_item", "i", "001764417600000:0000$it:phone"), "me") }
+        ops.forEach { rows.addToOutbox(it) }
+        rows.removeFromOutbox(listOf("op2"))
+
+        assertEquals(listOf(ops[0], ops[2]), rows.outbox())
     }
 
     @Test

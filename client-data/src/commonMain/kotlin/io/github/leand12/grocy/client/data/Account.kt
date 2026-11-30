@@ -75,6 +75,12 @@ class Account(
     /** O nome com que este telemóvel aparece na lista de dispositivos. */
     val deviceName: String? get() = (kind as? ClientKind.Device)?.name
 
+    /** O id do token deste telemóvel, que é o nó do HLC (docs/lista-de-compras.md, HLC). Na web não há. */
+    val tokenId: String? get() = session?.tokenId
+
+    /** Quem entrou, ou null. */
+    val userId: String? get() = (state.value as? AccountState.SignedIn)?.user?.id
+
     /** A API da casa onde se entrou ou, antes disso, a de [server]. */
     fun api(server: String = currentServer()): Api = Api(http, server) { session?.token }
 
@@ -93,6 +99,11 @@ class Account(
                 AccountState.SignedOut(kind.origin, null)
             }
         }
+    }
+
+    /** Lê a sessão guardada, se ainda não foi lida: por exemplo, quando o WorkManager acorda a app fechada. */
+    suspend fun ensureRestored() {
+        if (state.value == AccountState.Loading) restore()
     }
 
     /** Tira os espaços e a barra final; aceita só HTTPS, a não ser numa versão de desenvolvimento. */

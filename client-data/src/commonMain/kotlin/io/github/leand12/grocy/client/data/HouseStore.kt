@@ -23,10 +23,18 @@ interface RowStore {
 
     /** Numa só transação. Com [replaceAll], o que estava guardado é apagado primeiro. */
     suspend fun write(replaceAll: Boolean, upserts: List<StoredRow>, deletes: List<Pair<String, String>>, cursor: Long)
+
+    /** A outbox, pela ordem em que as alterações foram feitas. */
+    suspend fun outbox(): List<PendingOp>
+
+    suspend fun addToOutbox(op: PendingOp)
+
+    suspend fun removeFromOutbox(opIds: Collection<String>)
 }
 
 class MemoryRowStore : RowStore {
     private var stored = StoredHouse(0, emptyList())
+    private val pending = mutableListOf<PendingOp>()
 
     override suspend fun load() = stored
 
@@ -36,44 +44,97 @@ class MemoryRowStore : RowStore {
         deletes.forEach { rows.remove(it) }
         stored = StoredHouse(cursor, rows.values.toList())
     }
+
+    override suspend fun outbox(): List<PendingOp> = pending.toList()
+
+    override suspend fun addToOutbox(op: PendingOp) {
+        pending += op
+    }
+
+    override suspend fun removeFromOutbox(opIds: Collection<String>) {
+        pending.removeAll { it.op.opId in opIds }
+    }
 }
 
 /**
- * A casa que os ecrãs leem, sempre inteira: cada pull aplica-se de uma vez, primeiro no [RowStore] e
- * depois em [house], por isso nunca se vê meio pull (docs/modelo-de-dados.md, Sincronização).
+ * A casa que os ecrãs leem: a do último pull, com as alterações por enviar por cima (docs/clientes.md,
+ * Como a casa fica guardada). Cada pull aplica-se de uma vez, primeiro no [RowStore] e depois em
+ * [house], por isso nunca se vê meio pull; o que ainda está na outbox volta a aplicar-se por cima.
  */
 class HouseStore(private val rows: RowStore) {
     private val mutex = Mutex()
     private val state = MutableStateFlow<House?>(null)
+    private val pendingState = MutableStateFlow(0)
+
+    /** A casa do servidor, sem as alterações por enviar. */
+    private var base: House? = null
+    private var pending: List<PendingOp> = emptyList()
 
     /** null até a casa guardada ser lida. */
     val house: StateFlow<House?> = state.asStateFlow()
 
-    suspend fun load(): House = mutex.withLock { state.value ?: read().also { state.value = it } }
+    /** Quantas alterações estão por enviar. */
+    val pendingCount: StateFlow<Int> = pendingState.asStateFlow()
+
+    suspend fun load(): House = mutex.withLock { loaded() }
 
     suspend fun applyPull(changes: SyncChangesDto): House = mutex.withLock {
-        val base = if (changes.full) House() else state.value ?: read()
+        val start = if (changes.full) House() else loaded().let { base!! }
         val upserts = mutableListOf<StoredRow>()
-        var house = syncedTables.fold(base.copy(cursor = changes.head)) { h, table -> table.merge(h, changes, upserts) }
+        var next = syncedTables.fold(start.copy(cursor = changes.head)) { h, table -> table.merge(h, changes, upserts) }
         val deletes = changes.deleted.mapNotNull { deleted ->
             val table = syncedTables.firstOrNull { it.entity == deleted.entity } ?: return@mapNotNull null
-            house = table.remove(house, deleted.id)
+            next = table.remove(next, deleted.id)
             deleted.entity to deleted.id
         }
         rows.write(changes.full, upserts, deletes, changes.head)
-        state.value = house
-        house
+        base = next
+        publish()
     }
 
-    /** Esquece a casa, por exemplo ao entrar noutro servidor. */
+    /** Uma alteração feita no telemóvel: vai para a outbox e aparece logo na [house]. */
+    suspend fun record(op: PendingOp): House = mutex.withLock {
+        loaded()
+        rows.addToOutbox(op)
+        pending = pending + op
+        publish()
+    }
+
+    suspend fun pending(): List<PendingOp> = mutex.withLock {
+        loaded()
+        pending
+    }
+
+    /** As ops que o servidor já recebeu saem da outbox, aceites ou recusadas: o pull seguinte traz o estado dele. */
+    suspend fun sent(opIds: Collection<String>): House = mutex.withLock {
+        loaded()
+        rows.removeFromOutbox(opIds)
+        pending = pending.filterNot { it.op.opId in opIds }
+        publish()
+    }
+
+    /** Esquece a casa, por exemplo ao entrar noutro servidor. A outbox vai com ela: era para a outra casa. */
     suspend fun clear() = mutex.withLock {
         rows.write(replaceAll = true, upserts = emptyList(), deletes = emptyList(), cursor = 0)
-        state.value = House()
+        rows.removeFromOutbox(pending.map { it.op.opId })
+        base = House()
+        pending = emptyList()
+        publish()
     }
 
-    private suspend fun read(): House {
+    private suspend fun loaded(): House {
+        base?.let { return state.value!! }
         val stored = rows.load()
         val byEntity = stored.rows.groupBy { it.entity }
-        return syncedTables.fold(House(cursor = stored.cursor)) { h, table -> table.decode(h, byEntity[table.entity].orEmpty()) }
+        base = syncedTables.fold(House(cursor = stored.cursor)) { h, table -> table.decode(h, byEntity[table.entity].orEmpty()) }
+        pending = rows.outbox()
+        return publish()
+    }
+
+    private fun publish(): House {
+        val visible = base!!.withPending(pending)
+        state.value = visible
+        pendingState.value = pending.size
+        return visible
     }
 }

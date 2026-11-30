@@ -9,5 +9,6 @@ import kotlinx.coroutines.Dispatchers
 fun houseDatabase(context: Context): HouseDatabase =
     Room.databaseBuilder(context, context.getDatabasePath("house.db").absolutePath) { HouseDatabaseConstructor.initialize() }
         .setDriver(BundledSQLiteDriver())
+        .fallbackToDestructiveMigration(dropAllTables = true)
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()

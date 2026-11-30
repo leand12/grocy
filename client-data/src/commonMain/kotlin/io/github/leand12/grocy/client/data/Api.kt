@@ -11,15 +11,26 @@ import io.github.leand12.grocy.auth.WebLoginRequest
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.shopping.ShoppingListDto
+import io.github.leand12.grocy.shopping.ShoppingListItemDto
+import io.github.leand12.grocy.stock.ApplyInput
+import io.github.leand12.grocy.stock.ApplyResultDto
+import io.github.leand12.grocy.stock.BatchDto
+import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.stock.LotInput
+import io.github.leand12.grocy.sync.PushInput
+import io.github.leand12.grocy.sync.PushResultDto
 import io.github.leand12.grocy.sync.SyncChangesDto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
@@ -29,6 +40,7 @@ import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -81,8 +93,37 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
     suspend fun createNamed(path: String, input: NamedItemInput): NamedItemDto =
         call { post(url("/api/v1$path")) { auth(); json(input) } }.body()
 
-    suspend fun createShoppingList(name: String): ShoppingListDto =
-        call { post(url("/api/v1/shopping-lists")) { auth(); json(buildJsonObject { put("name", name) }) } }.body()
+    suspend fun createShoppingList(name: String): ShoppingListDto = createList(buildJsonObject { put("name", name) })
+
+    suspend fun push(input: PushInput): PushResultDto = call { post(url("/sync/push")) { auth(); json(input) } }.body()
+
+    // As escritas da web nas listas: o corpo só leva os campos que mudam (docs/lista-de-compras.md).
+    suspend fun createList(fields: JsonObject): ShoppingListDto = call { post(url("/api/v1/shopping-lists")) { auth(); json(fields) } }.body()
+
+    suspend fun patchList(id: String, fields: JsonObject): ShoppingListDto =
+        call { patch(url("/api/v1/shopping-lists/$id")) { auth(); json(fields) } }.body()
+
+    suspend fun deleteList(id: String) {
+        call { delete(url("/api/v1/shopping-lists/$id")) { auth() } }
+    }
+
+    suspend fun createItem(fields: JsonObject): ShoppingListItemDto =
+        call { post(url("/api/v1/shopping-list-items")) { auth(); json(fields) } }.body()
+
+    suspend fun patchItem(id: String, fields: JsonObject): ShoppingListItemDto =
+        call { patch(url("/api/v1/shopping-list-items/$id")) { auth(); json(fields) } }.body()
+
+    suspend fun deleteItem(id: String) {
+        call { delete(url("/api/v1/shopping-list-items/$id")) { auth() } }
+    }
+
+    /** Aplica ao stock os itens riscados de todas as listas, nas versões que a app está a mostrar. */
+    suspend fun apply(input: ApplyInput): ApplyResultDto = call { post(url("/api/v1/shopping-lists/apply")) { auth(); json(input) } }.body()
+
+    suspend fun undo(batchId: String): BatchDto = call { post(url("/api/v1/stock/batches/$batchId/undo")) { auth() } }.body()
+
+    /** Substitui a validade, a data de compra, a loja, o código e a nota do lote: um campo em falta fica vazio. */
+    suspend fun updateLot(id: String, input: LotInput): LotDto = call { put(url("/api/v1/stock/lots/$id")) { auth(); json(input) } }.body()
 
     private fun HttpRequestBuilder.auth() {
         token()?.let { bearerAuth(it) }

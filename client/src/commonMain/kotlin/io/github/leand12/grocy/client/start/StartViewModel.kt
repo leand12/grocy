@@ -10,6 +10,7 @@ import io.github.leand12.grocy.client.data.InvalidServer
 import io.github.leand12.grocy.client.data.NetworkFailure
 import io.github.leand12.grocy.client.data.Preparation
 import io.github.leand12.grocy.client.data.Sync
+import io.github.leand12.grocy.client.data.SyncRunner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,7 +51,12 @@ data class StartState(
 
 private class StartFailure(val error: StartError) : Exception()
 
-class StartViewModel(private val account: Account, private val store: HouseStore, private val sync: Sync) : ViewModel() {
+class StartViewModel(
+    private val account: Account,
+    private val store: HouseStore,
+    private val sync: Sync,
+    private val runner: SyncRunner,
+) : ViewModel() {
     private val mutable = MutableStateFlow(StartState(askServer = !account.isWeb, deviceName = account.deviceName.orEmpty()))
     val state: StateFlow<StartState> = mutable.asStateFlow()
 
@@ -130,19 +136,10 @@ class StartViewModel(private val account: Account, private val store: HouseStore
         if (firstRun && sync.isEmpty(house)) mutable.update { it.copy(step = Step.Prepare) } else done(refresh = false)
     }
 
-    /** A app. Ao arrancar com uma sessão guardada, faz um pull em segundo plano; sem rede, fica o que está guardado. */
+    /** A app. Ao arrancar com uma sessão guardada, sincroniza em segundo plano; sem rede, fica o que está guardado. */
     private fun done(refresh: Boolean) {
         mutable.update { it.copy(step = Step.Done, busy = false, error = null, expired = false) }
-        if (refresh) {
-            viewModelScope.launch {
-                try {
-                    sync.pull()
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    // Sem rede, fica a casa guardada; com o token revogado, a conta já voltou à entrada.
-                }
-            }
-        }
+        if (refresh) runner.request()
     }
 
     /** Uma ação de cada vez: enquanto corre, os botões ficam desligados, e um erro fica no ecrã. */
