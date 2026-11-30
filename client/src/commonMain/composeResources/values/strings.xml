@@ -200,4 +200,28 @@
         <item>nov</item>
         <item>dez</item>
     </string-array>
+
+    <!-- Ler um código (docs/fluxos.md, percursos 1 e 3) -->
+    <string name="scan_action">Ler um código</string>
+    <string name="scan_hint">Aponta a câmara para o código de barras.</string>
+    <string name="scan_type">Ou escreve o código</string>
+    <string name="scan_use">Usar</string>
+    <string name="scan_permission">Para ler códigos de barras, a Grocy precisa da câmara.</string>
+    <string name="scan_permission_button">Permitir a câmara</string>
+    <string name="close">Fechar</string>
+    <string name="price_field">Preço da embalagem</string>
+    <string name="price_last">Último preço nesta loja: %1$s (%2$s)</string>
+    <string name="price_last_no_date">Último preço nesta loja: %1$s</string>
+    <string name="price_none">Ainda não há preço desta loja.</string>
+    <string name="price_invalid">Escreve o preço com vírgula, por exemplo 0,89.</string>
+    <string name="price_moved">Estava na lista %1$s. Passa para esta, porque o lote fica com a loja da lista.</string>
+    <string name="price_new_item">Não estava na lista. Fica acrescentado e já riscado.</string>
+    <string name="tick">Riscar</string>
+    <string name="tick_without_price">Riscar sem preço</string>
+    <string name="unknown_title">Código desconhecido</string>
+    <string name="unknown_text">A casa ainda não conhece este código. Fica na lista como texto, já riscado; em casa, associas a um produto lendo a embalagem outra vez.</string>
+    <string name="unknown_field">O que é?</string>
+    <string name="unknown_hint">Ex.: bolachas de aveia</string>
+    <string name="unknown_add">Acrescentar riscado</string>
+    <string name="already_in_cart">%1$s já está no carrinho.</string>
 </resources>

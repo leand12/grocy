@@ -60,6 +60,19 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 - **Um token recusado** (`401` sem corpo) leva de volta ao "Entrar", com o utilizador preenchido e o aviso de que a sessão terminou. Um `401` com corpo é um erro da API, como uma password errada.
 - **"Preparar a casa"** só se propõe logo a seguir a entrar, e só numa casa vazia: sem produtos, sem localizações, sem listas e sem refeições do dia. Ao abrir a app outra vez, já não aparece.
 
+## Ler códigos
+
+- **No Android,** o CameraX com o leitor do ML Kit, com o modelo incluído na app: lê sem rede e sem os serviços do Google Play. Só lê os formatos das embalagens (EAN, UPC, Code 128, Code 39 e ITF), para não apanhar um QR code por engano.
+- **Escrever o código:** o ecrã de ler tem também um campo para o escrever à mão, para um código estragado. Sem a permissão da câmara, fica só o campo.
+- **Na Lista,** um código conhecido abre o painel do preço, já com o último preço nessa loja, calculado no telemóvel a partir dos lotes (`House.lastPrice`). O preço vai por embalagem da marca lida.
+- **Código desconhecido:** por agora, fica sempre como texto livre riscado, com ou sem rede. A sugestão do Open Food Facts e criar o produto entram com o percurso 3.
+- **Na web** não há câmara (ver [fluxos.md](fluxos.md#3-ler-um-código)).
+
+## Arrumar
+
+- **Antes de aplicar,** envia a outbox e faz um pull, para o servidor ver os mesmos itens nas mesmas versões. Com `409 list_changed`, sincroniza e tenta outra vez; só avisa se os itens riscados já não forem os mesmos (`PutAway`).
+- **"Desfazer"** está no aviso que aparece ao arrumar. Para desfazer mais tarde, há de haver o histórico.
+
 ## A app web
 
 - **Servida pelo servidor:** o Ktor serve o build Wasm (`WEB_DIR`, ver o [README](../README.md#configuração-do-servidor)). Fica na mesma origem que a API, que é o que o cookie `SameSite=Strict` exige (ver [Cookie da sessão web](autenticacao.md#cookie-da-sessão-web)), e há uma só imagem para fazer deploy.

@@ -7,14 +7,18 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.LastPrice
 import io.github.leand12.grocy.client.data.PutAway
 import io.github.leand12.grocy.client.data.PutAwayResult
+import io.github.leand12.grocy.client.data.PriceFields
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.data.SyncStatus
 import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.lastPrice
 import io.github.leand12.grocy.client.data.toBase
+import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
@@ -69,12 +73,34 @@ data class ListUi(
 )
 
 /** O que o ecrã tem de mostrar ou fazer uma vez: um aviso, ou abrir "O que entrou". */
-enum class ListEvent {
+sealed interface ListEvent {
     /** Uma escrita falhou; só acontece na web, que escreve direto pela API. */
-    SaveFailed,
-    PutAwayFailed,
-    ListChanged,
-    Arrived,
+    data object SaveFailed : ListEvent
+    data object PutAwayFailed : ListEvent
+    data object ListChanged : ListEvent
+    data object Arrived : ListEvent
+    data class AlreadyInCart(val name: String) : ListEvent
+}
+
+/** O que ler um código abre na lista (docs/fluxos.md, percurso 1). */
+sealed interface ScanResult {
+    /**
+     * Um produto que a casa conhece: o painel do preço. [itemId] é o item a riscar (sem ele, acrescenta-se um);
+     * [fromList] é a lista de onde ele vem, se estava noutra.
+     */
+    data class Known(
+        val productId: String,
+        val name: String,
+        val barcodeId: String,
+        val brand: String?,
+        val pack: Amount?,
+        val packQty: String?,
+        val itemId: String?,
+        val fromList: String?,
+        val lastPrice: LastPrice?,
+    ) : ScanResult
+
+    data class Unknown(val code: String) : ScanResult
 }
 
 private class Inputs(val house: House?, val pending: Int, val sync: SyncStatus, val online: Boolean)
@@ -92,6 +118,10 @@ class ListViewModel(
     private val selected = MutableStateFlow<String?>(null)
     private val query = MutableStateFlow("")
     private val putting = MutableStateFlow(false)
+    private val scanState = MutableStateFlow<ScanResult?>(null)
+
+    /** O painel aberto por ler um código, ou null. */
+    val scan: StateFlow<ScanResult?> = scanState
     private val eventChannel = Channel<ListEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -153,6 +183,68 @@ class ListViewModel(
     fun delete(item: ItemRow) = write { lists.delete(item.id) }
 
     fun createList(name: String) = write { lists.createList(name) }
+
+    /** Um código lido na loja: risca o item desse produto, traz-o de outra lista, ou acrescenta-o já riscado. */
+    fun scanned(code: String) {
+        val house = store.house.value ?: return
+        val list = state.value.selected ?: return
+        val barcode = house.barcodes.values.firstOrNull { it.code == code }
+        val product = barcode?.let { house.products[it.productId] }
+        if (barcode == null || product == null) {
+            scanState.value = ScanResult.Unknown(code)
+            return
+        }
+        val live = house.shoppingListItems.values.filter { it.appliedBatchId == null && it.productId == product.id }
+        val here = live.filter { it.listId == list.id }
+        val open = here.firstOrNull { !it.inCart }
+        if (open == null && here.any { it.inCart }) {
+            viewModelScope.launch { eventChannel.send(ListEvent.AlreadyInCart(product.name)) }
+            return
+        }
+        val other = if (open == null) live.firstOrNull { !it.inCart } else null
+        val storeId = house.shoppingLists[list.id]?.storeId
+        scanState.value = ScanResult.Known(
+            productId = product.id,
+            name = product.name,
+            barcodeId = barcode.id,
+            brand = barcode.brand,
+            pack = barcode.packQty?.let { house.amount(product, Quantity.parse(it)) },
+            packQty = barcode.packQty,
+            itemId = (open ?: other)?.id,
+            fromList = other?.let { house.shoppingLists[it.listId]?.name },
+            lastPrice = house.lastPrice(product.id, storeId, barcode.id, barcode.packQty),
+        )
+    }
+
+    /** Risca o produto lido, com o preço da embalagem; vazio, risca sem preço. Devolve false se o preço não for um número. */
+    fun tickScanned(priceText: String): Boolean {
+        val known = scanState.value as? ScanResult.Known ?: return true
+        val text = priceText.trim().replace(',', '.')
+        val price = if (text.isEmpty()) null else runCatching { Money.parse(text) }.getOrNull() ?: return false
+        val fields = PriceFields(known.barcodeId, price?.toString(), if (price == null) null else known.packQty)
+        val listId = selectedId()
+        write {
+            if (known.itemId != null) {
+                lists.tickScanned(known.itemId, listId, fields)
+            } else {
+                lists.addItem(listId, productId = known.productId, inCart = true, price = fields)
+            }
+        }
+        scanState.value = null
+        return true
+    }
+
+    /** Um código que a casa não conhece fica como texto livre, já riscado (docs/fluxos.md, percurso 1). */
+    fun addUnknown(text: String) {
+        val unknown = scanState.value as? ScanResult.Unknown ?: return
+        val listId = selectedId()
+        write { lists.addItem(listId, freeText = text.trim().ifEmpty { unknown.code }, inCart = true) }
+        scanState.value = null
+    }
+
+    fun dismissScan() {
+        scanState.value = null
+    }
 
     /** "Arrumar": aplica os riscados de todas as listas e abre "O que entrou" (docs/fluxos.md, percurso 2). */
     fun putAway() {

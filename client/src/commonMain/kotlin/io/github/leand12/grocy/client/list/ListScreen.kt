@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -53,9 +54,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.already_in_cart
+import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.delete
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_auto_awesome
+import io.github.leand12.grocy.client.resources.ic_barcode_scanner
 import io.github.leand12.grocy.client.resources.ic_cloud_done
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_edit_note
@@ -100,13 +104,31 @@ import io.github.leand12.grocy.client.resources.list_syncing
 import io.github.leand12.grocy.client.resources.list_tick
 import io.github.leand12.grocy.client.resources.list_untick
 import io.github.leand12.grocy.client.resources.prepare_list_default
+import io.github.leand12.grocy.client.resources.price_field
+import io.github.leand12.grocy.client.resources.price_invalid
+import io.github.leand12.grocy.client.resources.price_last
+import io.github.leand12.grocy.client.resources.price_last_no_date
+import io.github.leand12.grocy.client.resources.price_moved
+import io.github.leand12.grocy.client.resources.price_new_item
+import io.github.leand12.grocy.client.resources.price_none
 import io.github.leand12.grocy.client.resources.put_away_action
 import io.github.leand12.grocy.client.resources.put_away_failed
 import io.github.leand12.grocy.client.resources.put_away_list_changed
 import io.github.leand12.grocy.client.resources.put_away_needs_network
 import io.github.leand12.grocy.client.resources.save
+import io.github.leand12.grocy.client.resources.scan_action
 import io.github.leand12.grocy.client.resources.tab_list
+import io.github.leand12.grocy.client.resources.tick
+import io.github.leand12.grocy.client.resources.tick_without_price
+import io.github.leand12.grocy.client.resources.unknown_add
+import io.github.leand12.grocy.client.resources.unknown_field
+import io.github.leand12.grocy.client.resources.unknown_hint
+import io.github.leand12.grocy.client.resources.unknown_text
+import io.github.leand12.grocy.client.resources.unknown_title
+import io.github.leand12.grocy.client.scan.ScanDialog
+import io.github.leand12.grocy.client.scan.canScanBarcodes
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.moneyText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.timeText
@@ -127,6 +149,8 @@ fun ListScreen(onSettings: () -> Unit, onArrived: () -> Unit, vm: ListViewModel 
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<ItemRow?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    val scan by vm.scan.collectAsStateWithLifecycle()
 
     // Enquanto a lista está aberta, vê-se o que os outros riscaram.
     LaunchedEffect(Unit) {
@@ -142,6 +166,7 @@ fun ListScreen(onSettings: () -> Unit, onArrived: () -> Unit, vm: ListViewModel 
                 ListEvent.SaveFailed -> snackbar.showSnackbar(getString(Res.string.list_save_failed))
                 ListEvent.PutAwayFailed -> snackbar.showSnackbar(getString(Res.string.put_away_failed))
                 ListEvent.ListChanged -> snackbar.showSnackbar(getString(Res.string.put_away_list_changed))
+                is ListEvent.AlreadyInCart -> snackbar.showSnackbar(getString(Res.string.already_in_cart, event.name))
             }
         }
     }
@@ -150,6 +175,13 @@ fun ListScreen(onSettings: () -> Unit, onArrived: () -> Unit, vm: ListViewModel 
         topBar = { TopAppBar(title = { Text(stringResource(Res.string.tab_list)) }, actions = { MoreMenu(onSettings) }) },
         bottomBar = { if (state.tabs.isNotEmpty()) BottomBar(state, vm) },
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            if (canScanBarcodes && state.tabs.isNotEmpty()) {
+                FloatingActionButton({ scanning = true }) {
+                    Icon(painterResource(Res.drawable.ic_barcode_scanner), stringResource(Res.string.scan_action))
+                }
+            }
+        },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -159,6 +191,21 @@ fun ListScreen(onSettings: () -> Unit, onArrived: () -> Unit, vm: ListViewModel 
                 else -> Lists(state, vm, onEdit = { editing = it })
             }
         }
+    }
+
+    if (scanning) {
+        ScanDialog(
+            onCode = {
+                scanning = false
+                vm.scanned(it)
+            },
+            onDismiss = { scanning = false },
+        )
+    }
+    when (val result = scan) {
+        is ScanResult.Known -> PriceSheet(result, state, vm)
+        is ScanResult.Unknown -> UnknownSheet(vm)
+        null -> Unit
     }
 
     editing?.let { item ->
@@ -320,6 +367,80 @@ private fun BottomBar(state: ListUi, vm: ListViewModel) {
                 } else {
                     Button({}, enabled = false) { Text(stringResource(Res.string.put_away_needs_network)) }
                 }
+            }
+        }
+    }
+}
+
+/** Riscar lendo o código: a marca, a embalagem e o preço, já com o último preço nesta loja. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PriceSheet(result: ScanResult.Known, state: ListUi, vm: ListViewModel) {
+    var price by rememberSaveable(result.barcodeId) { mutableStateOf(result.lastPrice?.perPack?.toString()?.replace('.', ',').orEmpty()) }
+    var invalid by remember(result.barcodeId) { mutableStateOf(false) }
+    val tick = { if (!vm.tickScanned(price)) invalid = true }
+    ModalBottomSheet(onDismissRequest = vm::dismissScan) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(result.name, style = MaterialTheme.typography.headlineSmall)
+            val subtitle = listOfNotNull(result.brand, result.pack?.text(), state.selected?.name).joinToString(" · ")
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            when {
+                result.fromList != null -> Note(stringResource(Res.string.price_moved, result.fromList))
+                result.itemId == null -> Note(stringResource(Res.string.price_new_item))
+            }
+            val last = result.lastPrice
+            val purchasedOn = last?.purchasedOn
+            val help = when {
+                invalid -> stringResource(Res.string.price_invalid)
+                last == null -> stringResource(Res.string.price_none)
+                purchasedOn == null -> stringResource(Res.string.price_last_no_date, moneyText(last.perPack.toString()))
+                else -> stringResource(Res.string.price_last, moneyText(last.perPack.toString()), dateText(purchasedOn))
+            }
+            OutlinedTextField(
+                value = price,
+                onValueChange = {
+                    price = it
+                    invalid = false
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(Res.string.price_field)) },
+                suffix = { Text("€") },
+                supportingText = { Text(help) },
+                isError = invalid,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { tick() }),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton({ vm.tickScanned("") }) { Text(stringResource(Res.string.tick_without_price)) }
+                Button(tick) { Text(stringResource(Res.string.tick)) }
+            }
+        }
+    }
+}
+
+/** Um código que a casa não conhece: fica como texto livre, riscado. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UnknownSheet(vm: ListViewModel) {
+    var text by rememberSaveable { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = vm::dismissScan) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(Res.string.unknown_title), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(Res.string.unknown_text), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(Res.string.unknown_field)) },
+                placeholder = { Text(stringResource(Res.string.unknown_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { vm.addUnknown(text) }),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(vm::dismissScan) { Text(stringResource(Res.string.cancel)) }
+                Button({ vm.addUnknown(text) }) { Text(stringResource(Res.string.unknown_add)) }
             }
         }
     }

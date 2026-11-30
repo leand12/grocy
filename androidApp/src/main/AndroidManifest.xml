@@ -4,6 +4,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- A câmara serve para ler códigos, mas a app também funciona sem ela. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
 
     <!-- Sem cópias de segurança: o token do dispositivo não pode sair do telemóvel. Até ao Android 11
          basta o allowBackup; a partir do 12, valem as regras de data_extraction_rules. -->
