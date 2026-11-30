@@ -1,6 +1,5 @@
 package io.github.leand12.grocy.client.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,11 +35,13 @@ fun EmptyScreen(tab: Tab, text: StringResource, icon: DrawableResource) {
         topBar = { TopAppBar(title = { Text(stringResource(tab.label)) }) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
+        // O ícone e o título ficam sempre à mesma altura, acima do meio; o texto, que tem mais ou menos
+        // linhas conforme o separador, fica por baixo, para o título não saltar ao mudar de separador.
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(32.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
         ) {
+            Spacer(Modifier.weight(1f))
             Icon(
                 painterResource(icon),
                 contentDescription = null,
@@ -49,14 +50,16 @@ fun EmptyScreen(tab: Tab, text: StringResource, icon: DrawableResource) {
             )
             Spacer(Modifier.height(16.dp))
             Text(stringResource(Res.string.empty_title), style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(text),
-                modifier = Modifier.widthIn(max = 320.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(text),
+                    modifier = Modifier.widthIn(max = 320.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
