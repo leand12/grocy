@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.months_short
 import io.github.leand12.grocy.client.resources.unit_cl
 import io.github.leand12.grocy.client.resources.unit_cup
 import io.github.leand12.grocy.client.resources.unit_dl
@@ -17,8 +18,10 @@ import io.github.leand12.grocy.client.resources.unit_tbsp
 import io.github.leand12.grocy.client.resources.unit_tsp
 import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.units.Quantity
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -56,3 +59,14 @@ fun unitLabel(unit: UnitDto): String = when (unit.code) {
 
 @Composable
 fun Amount.text(): String = "${value.display()} ${unitLabel(unit)}"
+
+/** "28 fev", ou "28 fev 2027" noutro ano, a partir de uma data ISO ("2027-02-28"). */
+@OptIn(ExperimentalTime::class)
+@Composable
+fun dateText(iso: String): String {
+    val date = LocalDate.parse(iso)
+    val months = stringArrayResource(Res.array.months_short)
+    val thisYear = kotlin.time.Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).year
+    val day = "${date.day} ${months[date.month.ordinal]}"
+    return if (date.year == thisYear) day else "$day ${date.year}"
+}

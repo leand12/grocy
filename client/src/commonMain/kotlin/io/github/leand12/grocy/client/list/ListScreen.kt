@@ -61,6 +61,7 @@ import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_edit_note
 import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
+import io.github.leand12.grocy.client.resources.ic_inventory
 import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_swap_horiz
 import io.github.leand12.grocy.client.resources.ic_sync
@@ -99,6 +100,10 @@ import io.github.leand12.grocy.client.resources.list_syncing
 import io.github.leand12.grocy.client.resources.list_tick
 import io.github.leand12.grocy.client.resources.list_untick
 import io.github.leand12.grocy.client.resources.prepare_list_default
+import io.github.leand12.grocy.client.resources.put_away_action
+import io.github.leand12.grocy.client.resources.put_away_failed
+import io.github.leand12.grocy.client.resources.put_away_list_changed
+import io.github.leand12.grocy.client.resources.put_away_needs_network
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.resources.tab_list
 import io.github.leand12.grocy.client.ui.MoreMenu
@@ -118,7 +123,7 @@ import kotlin.time.Duration.Companion.seconds
 /** A Lista (docs/fluxos.md, percurso 1): uma lista de cada vez, por categoria, com o carrinho em baixo. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ListScreen(onSettings: () -> Unit, vm: ListViewModel = koinViewModel()) {
+fun ListScreen(onSettings: () -> Unit, onArrived: () -> Unit, vm: ListViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<ItemRow?>(null) }
@@ -131,12 +136,19 @@ fun ListScreen(onSettings: () -> Unit, vm: ListViewModel = koinViewModel()) {
         }
     }
     LaunchedEffect(Unit) {
-        vm.messages.collect { snackbar.showSnackbar(getString(Res.string.list_save_failed)) }
+        vm.events.collect { event ->
+            when (event) {
+                ListEvent.Arrived -> onArrived()
+                ListEvent.SaveFailed -> snackbar.showSnackbar(getString(Res.string.list_save_failed))
+                ListEvent.PutAwayFailed -> snackbar.showSnackbar(getString(Res.string.put_away_failed))
+                ListEvent.ListChanged -> snackbar.showSnackbar(getString(Res.string.put_away_list_changed))
+            }
+        }
     }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(Res.string.tab_list)) }, actions = { MoreMenu(onSettings) }) },
-        bottomBar = { if (state.tabs.isNotEmpty()) SyncBar(state) },
+        bottomBar = { if (state.tabs.isNotEmpty()) BottomBar(state, vm) },
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
@@ -271,22 +283,44 @@ private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit
     }
 }
 
-/** Em baixo: o estado da sincronização. Sem rede, o que falta enviar; com rede, a hora do último pull. */
+/**
+ * Em baixo: o estado da sincronização (o que falta enviar, ou a hora do último pull) e, com itens
+ * riscados, "Arrumar", que precisa de rede.
+ */
 @Composable
-private fun SyncBar(state: ListUi) {
+private fun BottomBar(state: ListUi, vm: ListViewModel) {
     val lastPull = state.sync.lastPullMillis
     val (icon, text) = when {
         state.sync.syncing -> Res.drawable.ic_sync to stringResource(Res.string.list_syncing)
         state.pending > 0 -> Res.drawable.ic_cloud_off to pluralStringResource(Res.plurals.list_pending, state.pending, state.pending)
         !state.online -> Res.drawable.ic_cloud_off to stringResource(Res.string.list_offline)
         lastPull != null -> Res.drawable.ic_cloud_done to stringResource(Res.string.list_synced_at, timeText(lastPull))
-        else -> return
+        else -> null to null
     }
+    if (icon == null && state.tickedEverywhere == 0) return
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.size(8.dp))
-            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null && text != null) {
+                Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.size(8.dp))
+                Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (state.tickedEverywhere > 0) {
+                if (state.online) {
+                    Button(vm::putAway, enabled = !state.putting) {
+                        Icon(painterResource(Res.drawable.ic_inventory), null, Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(pluralStringResource(Res.plurals.put_away_action, state.tickedEverywhere, state.tickedEverywhere))
+                    }
+                } else {
+                    Button({}, enabled = false) { Text(stringResource(Res.string.put_away_needs_network)) }
+                }
+            }
         }
     }
 }

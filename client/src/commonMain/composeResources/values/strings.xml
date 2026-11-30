@@ -146,4 +146,58 @@
     <string name="item_move_to">Passar para %1$s</string>
     <string name="save">Guardar</string>
     <string name="delete">Apagar</string>
+
+    <!-- Arrumar (docs/fluxos.md, percurso 2) -->
+    <plurals name="put_away_action">
+        <item quantity="one">Arrumar %1$d item</item>
+        <item quantity="other">Arrumar %1$d itens</item>
+    </plurals>
+    <string name="put_away_needs_network">Arrumar precisa de rede</string>
+    <string name="put_away_list_changed">A lista mudou entretanto. Vê o que está riscado e arruma outra vez.</string>
+    <string name="put_away_failed">Não consegui arrumar. Confirma a ligação ao servidor.</string>
+    <plurals name="put_away_done">
+        <item quantity="one">%1$d item arrumado</item>
+        <item quantity="other">%1$d itens arrumados</item>
+    </plurals>
+    <string name="undo">Desfazer</string>
+    <string name="undo_done">Desfeito. Os itens voltaram à lista.</string>
+    <string name="undo_conflict">Não dá para desfazer: um destes lotes mudou depois. Desfaz primeiro o que veio a seguir.</string>
+    <string name="arrival_title">O que entrou</string>
+    <plurals name="arrival_lots">
+        <item quantity="one">%1$d lote novo</item>
+        <item quantity="other">%1$d lotes novos</item>
+    </plurals>
+    <plurals name="arrival_no_due">
+        <item quantity="one">%1$d lote ficou sem validade. Põe a data se o produto a tiver; o sal, por exemplo, não precisa.</item>
+        <item quantity="other">%1$d lotes ficaram sem validade. Põe a data se o produto a tiver; o sal, por exemplo, não precisa.</item>
+    </plurals>
+    <string name="arrival_no_due_tag">sem validade</string>
+    <string name="arrival_due">até %1$s</string>
+    <string name="arrival_set_due">Validade</string>
+    <string name="arrival_pending">Por associar</string>
+    <string name="arrival_pending_text">Texto livre não entra no stock. Escolhe o produto e arruma outra vez.</string>
+    <string name="arrival_associate">Associar</string>
+    <string name="arrival_ready">pronto para arrumar</string>
+    <string name="arrival_history_note">As correções de validade não ficam no histórico.</string>
+    <string name="arrival_nothing">Não entrou nada: só havia texto livre riscado.</string>
+    <string name="associate_title">Associar «%1$s»</string>
+    <string name="associate_search">Procurar produto</string>
+    <string name="associate_none">Nenhum produto com esse nome. Os produtos novos criam-se ao ler o código, ou na web.</string>
+    <string name="choose">Escolher</string>
+    <string name="cancel">Cancelar</string>
+    <string name="clear_date">Sem validade</string>
+    <string-array name="months_short">
+        <item>jan</item>
+        <item>fev</item>
+        <item>mar</item>
+        <item>abr</item>
+        <item>mai</item>
+        <item>jun</item>
+        <item>jul</item>
+        <item>ago</item>
+        <item>set</item>
+        <item>out</item>
+        <item>nov</item>
+        <item>dez</item>
+    </string-array>
 </resources>

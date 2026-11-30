@@ -27,6 +27,7 @@ import org.jetbrains.compose.resources.StringResource
 @Serializable data object PlanRoute
 @Serializable data object RecipesRoute
 @Serializable data object SettingsRoute
+@Serializable data object ArrivalRoute
 
 /** Os cinco separadores da barra de baixo (docs/fluxos.md, Navegação). O ícone cheio marca o separador atual. */
 enum class Tab(val route: Any, val label: StringResource, val icon: DrawableResource, val selectedIcon: DrawableResource) {

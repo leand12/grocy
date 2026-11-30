@@ -2,10 +2,12 @@ package io.github.leand12.grocy.client.di
 
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.PutAway
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.list.ListViewModel
+import io.github.leand12.grocy.client.putaway.ArrivalViewModel
 import io.github.leand12.grocy.client.start.StartViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +31,9 @@ fun appModules(platform: Module): List<Module> = listOf(
         single { Sync(get(), get()) }
         single(createdAtStart = true) { SyncRunner(get(), get(), get(), get(), get()) }
         single { ShoppingLists(get(), get(), get(), requestSync = get<SyncRunner>()::request) }
+        single { PutAway(get(), get(), get()) }
         viewModelOf(::StartViewModel)
         viewModelOf(::ListViewModel)
+        viewModelOf(::ArrivalViewModel)
     },
 )

@@ -7,6 +7,8 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.PutAway
+import io.github.leand12.grocy.client.data.PutAwayResult
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.SyncRunner
@@ -62,10 +64,18 @@ data class ListUi(
     val sync: SyncStatus = SyncStatus(),
     /** Os riscados de todas as listas: é o que "Arrumar" aplica (docs/fluxos.md, percurso 2). */
     val tickedEverywhere: Int = 0,
+    /** "Arrumar" está a correr. */
+    val putting: Boolean = false,
 )
 
-/** O que pode correr mal numa escrita; só acontece na web, que escreve direto pela API. */
-enum class ListMessage { SaveFailed }
+/** O que o ecrã tem de mostrar ou fazer uma vez: um aviso, ou abrir "O que entrou". */
+enum class ListEvent {
+    /** Uma escrita falhou; só acontece na web, que escreve direto pela API. */
+    SaveFailed,
+    PutAwayFailed,
+    ListChanged,
+    Arrived,
+}
 
 private class Inputs(val house: House?, val pending: Int, val sync: SyncStatus, val online: Boolean)
 
@@ -77,17 +87,21 @@ class ListViewModel(
     sync: Sync,
     connectivity: Connectivity,
     private val runner: SyncRunner,
+    private val putAway: PutAway,
 ) : ViewModel() {
     private val selected = MutableStateFlow<String?>(null)
     private val query = MutableStateFlow("")
-    private val messageChannel = Channel<ListMessage>(Channel.BUFFERED)
-    val messages = messageChannel.receiveAsFlow()
+    private val putting = MutableStateFlow(false)
+    private val eventChannel = Channel<ListEvent>(Channel.BUFFERED)
+    val events = eventChannel.receiveAsFlow()
 
     private val inputs = combine(store.house, store.pendingCount, sync.status, connectivity.online) { house, pending, status, online ->
         Inputs(house, pending, status, online)
     }
 
-    val state: StateFlow<ListUi> = combine(inputs, selected, query) { inputs, selected, query -> build(inputs, selected, query) }
+    val state: StateFlow<ListUi> = combine(inputs, selected, query, putting) { inputs, selected, query, putting ->
+        build(inputs, selected, query).copy(putting = putting)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListUi())
 
     fun select(listId: String) {
@@ -140,6 +154,28 @@ class ListViewModel(
 
     fun createList(name: String) = write { lists.createList(name) }
 
+    /** "Arrumar": aplica os riscados de todas as listas e abre "O que entrou" (docs/fluxos.md, percurso 2). */
+    fun putAway() {
+        if (putting.value) return
+        putting.value = true
+        viewModelScope.launch {
+            val event = try {
+                putAway.start()
+                when (putAway.apply()) {
+                    is PutAwayResult.Applied -> ListEvent.Arrived
+                    PutAwayResult.ListChanged -> ListEvent.ListChanged
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                ListEvent.PutAwayFailed
+            } finally {
+                putting.value = false
+            }
+            eventChannel.send(event)
+        }
+    }
+
     /** Ao abrir a Lista e de tempos a tempos enquanto está aberta, para ver o que os outros riscaram. */
     fun refresh() = runner.request()
 
@@ -152,7 +188,7 @@ class ListViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                messageChannel.send(ListMessage.SaveFailed)
+                eventChannel.send(ListEvent.SaveFailed)
             }
         }
     }

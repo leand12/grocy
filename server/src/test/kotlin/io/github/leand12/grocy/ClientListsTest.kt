@@ -1,10 +1,15 @@
 package io.github.leand12.grocy
 
+import io.github.leand12.grocy.catalog.ProductDetailDto
+import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.ClientKind
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.MemorySessionStorage
+import io.github.leand12.grocy.client.data.PutAway
+import io.github.leand12.grocy.client.data.PutAwayResult
 import io.github.leand12.grocy.client.data.RoomRowStore
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Sync
@@ -14,6 +19,7 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.get
+import io.ktor.client.request.post
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -141,5 +147,66 @@ class ClientListsTest {
         assertEquals(0, store.pendingCount.value)
         assertTrue(serverItems().single().inCart)
         assertTrue(store.house.value!!.shoppingListItems.getValue(item.id).inCart)
+    }
+
+    private suspend fun ApiTest.milk(): String {
+        val token = deviceLogin().token
+        val ml = client.get("/api/v1/units") { bearer(token) }.body<List<UnitDto>>().single { it.code == "ml" }.id
+        val input = ProductInput(name = "Leite", dimension = "volume", displayUnitId = ml, defaultDueDays = 90)
+        return client.post("/api/v1/products") { bearer(token); json(input) }.body<ProductDetailDto>().product.id
+    }
+
+    @Test
+    fun `arrumar aplica os riscados de todas as listas, e desfazer devolve-os`() = apiTest {
+        setup()
+        val milk = milk()
+        val phone = phone()
+        phone.lists.createList("Supermercado")
+        val listId = phone.house.shoppingLists.values.single().id
+        phone.lists.addItem(listId, productId = milk, qty = "2000", inCart = true)
+        phone.lists.addItem(listId, freeText = "Guardanapos", inCart = true)
+        val putAway = PutAway(phone.account, phone.store, phone.sync)
+
+        // A outbox ainda não foi enviada: arrumar envia-a primeiro.
+        val batch = (putAway.apply() as PutAwayResult.Applied).batch!!
+        val lot = phone.house.lots.values.single()
+        assertEquals(batch.lots.single().id, lot.id)
+        assertEquals("2000", lot.qty)
+        assertEquals(TODAY.plusDays(90).toString(), lot.dueDate)
+        assertTrue(phone.house.shoppingListItems.values.single { it.productId == milk }.appliedBatchId != null)
+        // O texto livre fica na lista, riscado, até ser associado a um produto.
+        assertTrue(phone.item("Guardanapos").inCart)
+        assertEquals(listOf(batch.id), putAway.batches.value.map { it.id })
+
+        putAway.undo(batch.id)
+        assertTrue(phone.house.lots.isEmpty())
+        val back = phone.house.shoppingListItems.values.single { it.productId == milk }
+        assertTrue(back.inCart && back.appliedBatchId == null)
+        assertTrue(putAway.batches.value.isEmpty())
+    }
+
+    @Test
+    fun `só com texto livre riscado não há nada para aplicar`() = apiTest {
+        setup()
+        val phone = phone()
+        phone.lists.createList("Supermercado")
+        phone.lists.addItem(phone.house.shoppingLists.values.single().id, freeText = "Guardanapos", inCart = true)
+
+        assertEquals(PutAwayResult.Applied(null), PutAway(phone.account, phone.store, phone.sync).apply())
+    }
+
+    @Test
+    fun `a validade de um lote que entrou corrige-se sem mexer no resto`() = apiTest {
+        setup()
+        val milk = milk()
+        val phone = phone()
+        phone.lists.createList("Supermercado")
+        phone.lists.addItem(phone.house.shoppingLists.values.single().id, productId = milk, inCart = true)
+        val putAway = PutAway(phone.account, phone.store, phone.sync)
+        putAway.apply()
+        val lot = phone.house.lots.values.single()
+
+        putAway.setDueDate(lot, "2027-01-15")
+        assertEquals(lot.copy(dueDate = "2027-01-15"), phone.house.lots.values.single())
     }
 }
