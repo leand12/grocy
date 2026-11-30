@@ -33,4 +33,5 @@ kotlin {
 dependencies {
     implementation(project(":client"))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.koin.android)
 }

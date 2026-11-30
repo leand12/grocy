@@ -7,10 +7,12 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 | Módulo | O que tem | Alvos |
 |---|---|---|
 | `shared` | O formato do JSON da API, as quantidades, os preços, a conversão de unidades e o relógio da sincronização | JVM, Android e Wasm |
-| `client` | A app: ecrãs, ViewModels e dados | Android e Wasm |
+| `client-data` | Os dados, sem ecrãs: a API, a sessão, a casa guardada e a sincronização | JVM, Android e Wasm |
+| `client` | Os ecrãs e os ViewModels | Android e Wasm |
 | `androidApp` | Só o arranque no Android: a Activity, o manifesto e o ícone | Android |
 
 - **Dois módulos para o Android:** o [AGP 9](https://kotlinlang.org/docs/multiplatform/multiplatform-project-agp-9-migration.html) já não aceita o plugin do Kotlin Multiplatform e o da aplicação Android no mesmo módulo. O `client` usa o plugin de biblioteca KMP (`com.android.kotlin.multiplatform.library`), e o `androidApp` empacota-o.
+- **Os dados à parte dos ecrãs:** o `client-data` não depende do Compose, por isso compila também para a JVM. É assim que os testes do servidor o põem à prova contra o servidor verdadeiro (ver [Testes](#testes)).
 - **O formato do JSON está no `shared`:** os DTOs (`@Serializable`) estão aí, e o servidor só tem as funções que os constroem a partir dos records do jOOQ (`*Mapping.kt`). Se um campo mudar, o cliente deixa de compilar, em vez de falhar já instalado.
   - Ficaram nos mesmos pacotes do servidor (`catalog`, `stock`…), para o código do servidor os continuar a ver sem imports novos.
   - Como estão noutro módulo, o Kotlin não faz smart cast às propriedades deles; no servidor, copiam-se primeiro para uma variável local.
@@ -31,6 +33,24 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 
 - **Porquê assim:** há uma só maneira de ler os dados. A alternativa, a web pedir à API ecrã a ecrã, eram dois caminhos de leitura para manter.
 
+### Como a casa fica guardada
+
+- **Uma `House` em memória:** as tabelas sincronizadas, indexadas pelo id, com o cursor do último pull. Os ecrãs leem-na, e as contas fazem-se em Kotlin sobre ela.
+- **Cada pull aplica-se de uma vez:** primeiro no disco, numa só transação, e depois na `House`. Nunca se vê meio pull.
+- **No disco, o JSON da API:** o Room (o Room 3, `androidx.room3`, que corre no Android e na JVM) tem uma tabela `synced_row` (entidade, id e JSON) e uma `meta` com o cursor. Não há uma tabela por entidade.
+  - As contas fazem-se em Kotlin e não em SQL, por isso as tabelas tipadas não trariam nada.
+  - Um campo novo no servidor não obriga a migrar a base do telemóvel.
+  - Se o JSON guardado deixar de ser legível por uma versão nova da app, muda-se o `FORMAT` do `RoomRowStore`: a casa é esquecida e o pull seguinte descarrega tudo.
+- **Na web,** o `MemoryRowStore` faz o mesmo papel, só em memória.
+- **Os dados de uma casa são uma casa:** entrar noutro servidor esquece a casa guardada. Terminar a sessão, ou ter o token revogado, não apaga nada.
+
+### Sessão
+
+- **No telemóvel,** a sessão guardada tem o servidor, o utilizador, o token e o id dele. Com token, a app abre logo na casa guardada, mesmo sem rede, e faz um pull em segundo plano.
+- **Na web,** quem decide é o cookie: ao abrir a página, `GET /auth/me` diz se já se entrou.
+- **Um token recusado** (`401` sem corpo) leva de volta ao "Entrar", com o utilizador preenchido e o aviso de que a sessão terminou. Um `401` com corpo é um erro da API, como uma password errada.
+- **"Preparar a casa"** só se propõe logo a seguir a entrar, e só numa casa vazia: sem produtos, sem localizações, sem listas e sem refeições do dia. Ao abrir a app outra vez, já não aparece.
+
 ## A app web
 
 - **Servida pelo servidor:** o Ktor serve o build Wasm (`WEB_DIR`, ver o [README](../README.md#configuração-do-servidor)). Fica na mesma origem que a API, que é o que o cookie `SameSite=Strict` exige (ver [Cookie da sessão web](autenticacao.md#cookie-da-sessão-web)), e há uma só imagem para fazer deploy.
@@ -44,14 +64,15 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 
 - **Compose Multiplatform 1.12,** com o Material3 que a JetBrains publica para ele (`1.12.0-alpha03`, a única versão para o 1.12).
 - **Navegação e estado:** o ViewModel e o Navigation da androidx, que já são multiplataforma. As rotas são objetos `@Serializable`.
-- **Rede:** o cliente do Ktor, da mesma família do servidor.
+- **Rede:** o cliente do Ktor, da mesma família do servidor, com o motor OkHttp no Android e o `fetch` do browser na web. Um só cliente configurado serve todos os pedidos, e na web leva o cookie.
+- **Injeção de dependências:** o Koin. Cada plataforma junta um módulo com o cliente HTTP, o tipo de cliente (telemóvel ou web), onde fica a sessão e onde fica a casa (`client/…/di`).
 - **Já decididas na [arquitetura](arquitetura.md#clientes):** Room KMP, Koin, Coil 3, CameraX com ML Kit, e o WorkManager para o push.
 - **Strings:** nos resources do Compose, com pt-PT por omissão. Os códigos de erro da API (`code`) traduzem-se aqui.
 - **Tema:** um esquema fixo a partir do verde-azeitona do protótipo. Não usa as cores dinâmicas do Android 12, para a app ser igual em todos os telemóveis e na web.
 
 ## Segurança no Android
 
-- **O token** fica no DataStore, cifrado com o Tink e uma chave do Android Keystore. O [EncryptedSharedPreferences foi descontinuado](https://developer.android.com/jetpack/androidx/releases/security).
+- **A sessão** (com o token) fica no DataStore, cifrada com o Tink e uma chave do Android Keystore (`DataStoreSessionStorage`). O [EncryptedSharedPreferences foi descontinuado](https://developer.android.com/jetpack/androidx/releases/security), e o `datastore-tink` ainda não é estável, por isso a cifra faz-se à mão com o Tink. Se o Keystore for limpo, a sessão deixa de se ler e entra-se outra vez.
 - **Sem cópias de segurança:** `allowBackup="false"` até ao Android 11, e regras de extração de dados que excluem tudo a partir do 12. O token não sai do telemóvel; o resto descarrega-se outra vez.
 - **HTTPS obrigatório** nas versões normais da app (ver [fluxos.md](fluxos.md#7-primeira-utilização)).
 
@@ -62,7 +83,8 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 ## Testes
 
 - **Lógica:** os ViewModels e os cálculos (o "Hoje", a disponibilidade) testam-se em `commonTest`, com dados falsos.
-- **Sincronização:** o motor (Room, outbox, push e pull) corre também na JVM, com o SQLite incluído no Room, contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`. Não precisa de emulador.
+- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa e o cookie da web. Não precisa de emulador.
+- **Guardar:** o `RoomRowStore` testa-se na JVM com um ficheiro a sério, e a `HouseStore` em `commonTest`, também no Node.js.
 - **Ecrãs:** sem testes de interface por agora.
 - **Wasm:** os testes do `shared` correm também no Node.js, além da JVM.
 
@@ -81,3 +103,5 @@ O flake traz o Android SDK (plataforma 37.0, build-tools 36.0.0 e o `adb`), o No
 - **JAXB:** o plugin do jOOQ só se declara no módulo do servidor. Traz o JAXB novo, e o AGP precisa do antigo para ler o SDK; no mesmo classpath, ganhava o novo.
 - **Memória:** o daemon do Gradle tem 4 GB (`org.gradle.jvmargs`), porque o AGP, o Compose e o Kotlin/Wasm não cabem nos 512 MB por omissão.
 - **No telemóvel:** com a depuração USB ligada nas opções de programador, `./gradlew :androidApp:installDebug` instala a app pelo `adb`.
+- **O servidor local no telemóvel:** `adb reverse tcp:8080 tcp:8080` leva o `localhost:8080` do telemóvel ao computador, pelo cabo. Na app, o servidor é `http://localhost:8080`; só a versão de desenvolvimento aceita HTTP (`usesCleartextTraffic` no manifesto de debug).
+- **Outra base de desenvolvimento:** `./gradlew :server:run -PdevDatabase=casa_nova` usa outra base em vez da `dev`, por exemplo para experimentar uma casa nova sem perder a outra.

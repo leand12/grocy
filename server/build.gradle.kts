@@ -45,6 +45,8 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.client.content.negotiation)
     testImplementation(libs.postgresql)
+    // O cliente de dados, posto à prova contra o servidor verdadeiro (docs/clientes.md, Testes).
+    testImplementation(project(":client-data"))
     testRuntimeOnly(libs.junit.launcher)
 }
 
@@ -106,18 +108,22 @@ tasks.named<CodegenTask>("jooqCodegen") {
 tasks.test {
     val service = postgres
     useJUnitPlatform()
+    // O SQLite do Room, nos testes do cliente, é uma biblioteca nativa.
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
     usesService(service)
     systemProperty("test.postgres.port", postgresPort)
     doFirst { service.get().ensureStarted() }
 }
 
 // `./gradlew :server:run` usa a base "dev", que se mantém entre execuções até um `./gradlew clean`.
+// Com `-PdevDatabase=outra`, usa outra base, por exemplo para experimentar uma casa nova sem perder a "dev".
 tasks.named<JavaExec>("run") {
     val service = postgres
+    val database = providers.gradleProperty("devDatabase").getOrElse("dev")
     usesService(service)
-    environment("DATABASE_JDBC_URL", "jdbc:postgresql://127.0.0.1:$postgresPort/dev?user=postgres")
+    environment("DATABASE_JDBC_URL", "jdbc:postgresql://127.0.0.1:$postgresPort/$database?user=postgres")
     environment("IMAGES_DIR", layout.buildDirectory.dir("images").get().asFile.path)
     // A app web do último build de :client:wasmJsBrowserDistribution; sem esse build, http://localhost:8080 fica vazio.
     environment("WEB_DIR", rootProject.layout.projectDirectory.dir("client/build/dist/wasmJs/productionExecutable").asFile.path)
-    doFirst { service.get().createDatabase("dev") }
+    doFirst { service.get().createDatabase(database) }
 }

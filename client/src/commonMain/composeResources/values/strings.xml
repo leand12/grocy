@@ -13,4 +13,83 @@
     <string name="list_empty">Aqui vão aparecer as listas de compras, que funcionam sem rede.</string>
     <string name="plan_empty">Aqui vão aparecer as refeições da semana.</string>
     <string name="recipes_empty">Aqui vão aparecer as receitas e o que falta para as cozinhar.</string>
+
+    <string name="more_options">Mais opções</string>
+    <string name="back">Voltar</string>
+
+    <!-- Primeira utilização (docs/fluxos.md, percurso 7) -->
+    <string name="server_title">Ligar a uma casa</string>
+    <string name="server_text">Escreve o endereço do servidor da tua casa.</string>
+    <string name="server_field">Endereço do servidor</string>
+    <string name="server_help">Começa por https://</string>
+    <string name="continue_action">Continuar</string>
+    <string name="change_server">Mudar de servidor</string>
+
+    <string name="setup_title">Casa nova</string>
+    <string name="setup_text">Este servidor ainda não tem utilizadores. Para criar o primeiro, precisas do código que o servidor escreveu nos logs ao arrancar:</string>
+    <string name="setup_log">Ainda não há utilizadores. Código para criar o primeiro: …</string>
+    <string name="setup_code">Código de configuração</string>
+    <string name="setup_username">Nome de utilizador</string>
+    <string name="setup_username_help">Minúsculas, números, ponto, hífen e _</string>
+    <string name="setup_display_name">O teu nome</string>
+    <string name="setup_password_help">Pelo menos 8 caracteres</string>
+    <string name="setup_action">Criar conta e entrar</string>
+
+    <string name="login_title">Entrar</string>
+    <string name="login_at">Em %1$s.</string>
+    <string name="login_expired">A sessão terminou neste dispositivo. Entra outra vez; o que estava guardado continua cá.</string>
+    <string name="login_username">Utilizador</string>
+    <string name="password">Password</string>
+    <string name="login_device">Nome deste dispositivo</string>
+    <string name="login_device_help">Aparece na lista de dispositivos, para o poderes desligar mais tarde.</string>
+    <string name="login_action">Entrar</string>
+
+    <string name="download_title">A descarregar a casa</string>
+    <string name="download_text_device">Os produtos, o stock e as listas ficam guardados no telemóvel, para a lista funcionar sem rede.</string>
+    <string name="download_text_web">Os produtos, o stock e as listas ficam em memória enquanto a página estiver aberta.</string>
+    <string name="retry">Tentar outra vez</string>
+
+    <string name="prepare_title">Preparar a casa</string>
+    <string name="prepare_text">Sugestões para começar. Desmarca o que não quiseres; tudo se muda depois.</string>
+    <string name="prepare_meals">Refeições do dia</string>
+    <string name="prepare_locations">Onde guardas as coisas</string>
+    <string name="prepare_stores_and_list">Lojas e primeira lista</string>
+    <string name="prepare_stores">Lojas onde costumas ir</string>
+    <string name="prepare_stores_help">Separadas por vírgulas.</string>
+    <string name="prepare_list">Primeira lista</string>
+    <string name="prepare_list_help">Normalmente, uma lista por loja.</string>
+    <string name="prepare_list_default">Compras</string>
+    <string name="prepare_skip">Saltar</string>
+    <string name="prepare_action">Preparar</string>
+    <string name="meal_breakfast">Pequeno-almoço</string>
+    <string name="meal_lunch">Almoço</string>
+    <string name="meal_snack">Lanche</string>
+    <string name="meal_dinner">Jantar</string>
+    <string name="location_fridge">Frigorífico</string>
+    <string name="location_freezer">Congelador</string>
+    <string name="location_pantry">Despensa</string>
+
+    <!-- Erros à entrada; os códigos da API estão em docs/autenticacao.md -->
+    <string name="error_network">Não consegui ligar ao servidor. Confirma o endereço e a rede.</string>
+    <string name="error_not_url">Escreve um endereço como https://casa.exemplo.pt.</string>
+    <string name="error_not_https">A app só se liga por HTTPS, porque o token do telemóvel não expira. Usa o endereço com https://.</string>
+    <string name="error_too_many">Demasiadas tentativas. Espera um minuto e tenta outra vez.</string>
+    <string name="error_missing">Preenche todos os campos.</string>
+    <string name="error_short_password">A password tem de ter pelo menos 8 caracteres.</string>
+    <string name="error_invalid_credentials">Utilizador ou password errados.</string>
+    <string name="error_invalid_setup_code">O código de configuração não está certo. Confirma-o nos logs do servidor.</string>
+    <string name="error_setup_done">Este servidor já tem utilizadores. Entra com a tua conta.</string>
+    <string name="error_weak_password">A password tem de ter entre 8 e 256 caracteres.</string>
+    <string name="error_invalid_username">O nome de utilizador tem de ter 2 a 32 caracteres: minúsculas, números, ponto, hífen ou _.</string>
+    <string name="error_invalid_display_name">Escreve o teu nome, com até 100 caracteres.</string>
+    <string name="error_username_taken">Esse nome de utilizador já existe.</string>
+    <string name="error_generic">Algo correu mal (%1$s).</string>
+
+    <!-- Definições -->
+    <string name="settings">Definições</string>
+    <string name="settings_you">Tu</string>
+    <string name="settings_house">Casa</string>
+    <string name="settings_device">Este dispositivo</string>
+    <string name="settings_web_session">Neste browser, a sessão dura 30 dias desde a última utilização.</string>
+    <string name="sign_out">Terminar sessão</string>
 </resources>

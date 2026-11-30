@@ -1,0 +1,115 @@
+package io.github.leand12.grocy.client.data
+
+import io.github.leand12.grocy.ApiError
+import io.github.leand12.grocy.auth.DeviceLoginRequest
+import io.github.leand12.grocy.auth.DeviceLoginResponse
+import io.github.leand12.grocy.auth.MeResponse
+import io.github.leand12.grocy.auth.SetupRequest
+import io.github.leand12.grocy.auth.SetupStatus
+import io.github.leand12.grocy.auth.UserDto
+import io.github.leand12.grocy.auth.WebLoginRequest
+import io.github.leand12.grocy.catalog.NamedItemDto
+import io.github.leand12.grocy.catalog.NamedItemInput
+import io.github.leand12.grocy.shopping.ShoppingListDto
+import io.github.leand12.grocy.sync.SyncChangesDto
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** O servidor respondeu com um erro da API; o cliente traduz pelo [code] (docs/autenticacao.md, Erros). */
+class ApiFailure(val status: Int, val code: String, message: String) : Exception(message)
+
+/** O servidor não respondeu: sem rede, um endereço errado ou o servidor em baixo. */
+class NetworkFailure(cause: Throwable) : Exception(cause.message, cause)
+
+/** O token deixou de valer: foi revogado, expirou ou o utilizador foi desativado. */
+class SessionExpired : Exception("A sessão terminou")
+
+/** Um campo novo no servidor não pode partir uma app que ainda não o conhece. */
+internal val ApiJson = Json { ignoreUnknownKeys = true }
+
+/**
+ * Os pedidos à API de uma casa. No telemóvel vai o token em `Authorization`; na web, o browser
+ * manda sozinho o cookie da sessão, e [token] devolve null. [http] tem de vir de [Api.client].
+ */
+class Api(private val http: HttpClient, val baseUrl: String, private val token: () -> String? = { null }) {
+
+    companion object {
+        /** Configura o cliente HTTP uma só vez: os pedidos da app partilham-no, e com ele o cookie da web. */
+        fun client(http: HttpClient): HttpClient = http.config {
+            install(ContentNegotiation) { json(ApiJson) }
+            expectSuccess = false
+        }
+    }
+
+    suspend fun setupStatus(): SetupStatus = call { get(url("/api/v1/setup")) }.body()
+
+    suspend fun setup(request: SetupRequest): UserDto = call { post(url("/api/v1/setup")) { json(request) } }.body()
+
+    suspend fun deviceLogin(request: DeviceLoginRequest): DeviceLoginResponse =
+        call { post(url("/api/v1/auth/login")) { json(request) } }.body()
+
+    suspend fun webLogin(request: WebLoginRequest): MeResponse = call { post(url("/api/v1/auth/web/login")) { json(request) } }.body()
+
+    suspend fun me(): MeResponse = call { get(url("/api/v1/auth/me")) { auth() } }.body()
+
+    suspend fun logout() {
+        call { post(url("/api/v1/auth/logout")) { auth() } }
+    }
+
+    suspend fun pull(since: Long): SyncChangesDto = call { get(url("/sync")) { auth(); parameter("since", since) } }.body()
+
+    suspend fun mealSlots(): List<NamedItemDto> = call { get(url("/api/v1/meal-slots")) { auth() } }.body()
+
+    /** [path] é `/meal-slots`, `/locations`, `/stores` ou `/categories`. */
+    suspend fun createNamed(path: String, input: NamedItemInput): NamedItemDto =
+        call { post(url("/api/v1$path")) { auth(); json(input) } }.body()
+
+    suspend fun createShoppingList(name: String): ShoppingListDto =
+        call { post(url("/api/v1/shopping-lists")) { auth(); json(buildJsonObject { put("name", name) }) } }.body()
+
+    private fun HttpRequestBuilder.auth() {
+        token()?.let { bearerAuth(it) }
+    }
+
+    private inline fun <reified T> HttpRequestBuilder.json(body: T) {
+        contentType(ContentType.Application.Json)
+        setBody(body)
+    }
+
+    /**
+     * Faz o pedido e traduz as falhas. Um 401 sem corpo é um token que já não vale; um 401 com corpo
+     * é um erro da API, como uma password errada no login.
+     */
+    private suspend fun call(request: suspend HttpClient.() -> HttpResponse): HttpResponse {
+        val response = try {
+            http.request()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw NetworkFailure(e)
+        }
+        if (response.status.isSuccess()) return response
+        val error = runCatching { response.body<ApiError>() }.getOrNull()
+        if (response.status == HttpStatusCode.Unauthorized && error == null) throw SessionExpired()
+        throw ApiFailure(response.status.value, error?.code ?: "http_${response.status.value}", error?.message ?: response.status.description)
+    }
+
+    private fun url(path: String) = baseUrl + path
+}

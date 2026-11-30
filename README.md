@@ -38,6 +38,8 @@ Dentro dessa shell:
 - O código jOOQ é gerado a partir das migrações em `server/src/main/resources/db/migration`, e só é gerado de novo quando elas mudam.
 - O `run` usa a base `dev`, que se mantém até um `./gradlew clean`.
 - Para instalar no telemóvel, liga a depuração USB nas opções de programador e confirma com `adb devices` que ele aparece.
+- Com `adb reverse tcp:8080 tcp:8080`, o telemóvel chega ao servidor local em `http://localhost:8080` (só a versão de desenvolvimento da app aceita HTTP).
+- `./gradlew :server:run -PdevDatabase=outra` usa outra base em vez da `dev`, por exemplo para experimentar uma casa nova.
 - O ambiente Android tem algumas adaptações ao NixOS, descritas em [docs/clientes.md](docs/clientes.md#ambiente).
 
 ## Configuração do servidor

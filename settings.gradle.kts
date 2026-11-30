@@ -30,5 +30,6 @@ rootProject.name = "grocy"
 
 include(":shared")
 include(":server")
+include(":client-data")
 include(":client")
 include(":androidApp")
