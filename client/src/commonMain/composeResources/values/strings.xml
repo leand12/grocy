@@ -8,8 +8,6 @@
     <string name="tab_recipes">Receitas</string>
 
     <string name="empty_title">Ainda vazio</string>
-    <string name="today_empty">Aqui vai aparecer o que passou a data, o que está a acabar e as refeições de hoje.</string>
-    <string name="pantry_empty">Aqui vão aparecer os produtos que há em casa, com as validades.</string>
     <string name="list_empty">Aqui vão aparecer as listas de compras, que funcionam sem rede.</string>
     <string name="plan_empty">Aqui vão aparecer as refeições da semana.</string>
     <string name="recipes_empty">Aqui vão aparecer as receitas e o que falta para as cozinhar.</string>
@@ -330,6 +328,52 @@
     <string name="someone">Alguém</string>
     <string name="a_recipe">uma receita</string>
     <string name="no_location">sem localização</string>
+
+    <!-- Hoje (docs/fluxos.md, percurso 4) -->
+    <string name="today_attention">Pede atenção</string>
+    <plurals name="today_attention_count">
+        <item quantity="one">%1$d coisa</item>
+        <item quantity="other">%1$d coisas</item>
+    </plurals>
+    <string name="today_all_good">Nada passou da data nem está a acabar, e o stock mínimo chega.</string>
+    <string name="today_offline">Sem rede, as ações do stock ficam desligadas. Pôr na lista funciona.</string>
+    <string name="today_expired">Passou a data</string>
+    <plurals name="today_due_soon">
+        <item quantity="one">A acabar o prazo · %1$d dia</item>
+        <item quantity="other">A acabar o prazo · %1$d dias</item>
+    </plurals>
+    <string name="today_missing">Falta em casa</string>
+    <string name="today_use_by">Data limite</string>
+    <string name="today_best_before">Consumir de preferência antes de</string>
+    <string name="today_still_good">Ainda está bom?</string>
+    <string name="today_yes_consume">Sim, gastar %1$s</string>
+    <string name="today_no_spoil">Não, deitar fora</string>
+    <string name="today_low">Há %1$s · mínimo %2$s</string>
+    <string name="today_none_minimum">Não há · mínimo %1$s</string>
+    <string name="today_none_keep">Não há · manter sempre em casa</string>
+    <string name="today_meals">Refeições de hoje</string>
+    <string name="today_meals_offline">As refeições vêm do plano, e o plano precisa de rede.</string>
+    <string name="today_meals_failed">Não consegui ler o plano de hoje.</string>
+    <string name="today_meals_none">Nada planeado para hoje.</string>
+    <string name="today_empty_title">Ainda não há nada em casa</string>
+    <string name="today_empty_text">Lê o código de uma compra para começar, ou escreve na lista o que vais comprar.</string>
+    <string name="meal_skipped">Sem refeição</string>
+    <string name="meal_skipped_text">saltada</string>
+    <string name="meal_note">nota</string>
+    <plurals name="meal_servings">
+        <item quantity="one">%1$s porção</item>
+        <item quantity="other">%1$s porções</item>
+    </plurals>
+    <string name="meal_only_today">só neste dia</string>
+    <string-array name="weekdays">
+        <item>Segunda</item>
+        <item>Terça</item>
+        <item>Quarta</item>
+        <item>Quinta</item>
+        <item>Sexta</item>
+        <item>Sábado</item>
+        <item>Domingo</item>
+    </string-array>
 
     <!-- Histórico (docs/stock.md, Desfazer) -->
     <string name="history">Histórico</string>

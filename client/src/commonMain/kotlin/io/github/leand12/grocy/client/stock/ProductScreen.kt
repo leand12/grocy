@@ -207,7 +207,7 @@ fun ProductScreen(
         }
         ProductSheet.Adjust -> AdjustSheet(state, vm, onDismiss = { sheet = null })
         ProductSheet.Other -> OtherSheet(state, vm, onDismiss = { sheet = null })
-        ProductSheet.PutOnList -> PutOnListSheet(state, onDismiss = { sheet = null }) {
+        ProductSheet.PutOnList -> PutOnListSheet(state.name, state.lists, onDismiss = { sheet = null }) {
             vm.putOnList(it)
             sheet = null
         }
@@ -390,18 +390,19 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
     }
 }
 
+/** Escolher a lista onde pôr um produto, sem quantidade (conta como uma embalagem). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PutOnListSheet(state: ProductUi, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun PutOnListSheet(name: String, lists: List<Choice>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(stringResource(Res.string.put_list_title), style = MaterialTheme.typography.headlineSmall)
-            if (state.lists.isEmpty()) {
+            if (lists.isEmpty()) {
                 Text(stringResource(Res.string.put_list_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@SheetColumn
             }
-            Text(stringResource(Res.string.put_list_text, state.name), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.lists.forEach { list ->
+            Text(stringResource(Res.string.put_list_text, name), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            lists.forEach { list ->
                 ListItem(
                     headlineContent = { Text(list.name) },
                     leadingContent = { Icon(painterResource(Res.drawable.ic_shopping_cart), null) },

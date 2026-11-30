@@ -3,6 +3,7 @@ package io.github.leand12.grocy.client.di
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.Meals
 import io.github.leand12.grocy.client.data.PutAway
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
@@ -16,6 +17,7 @@ import io.github.leand12.grocy.client.stock.HistoryViewModel
 import io.github.leand12.grocy.client.stock.LastAction
 import io.github.leand12.grocy.client.stock.PantryViewModel
 import io.github.leand12.grocy.client.stock.ProductViewModel
+import io.github.leand12.grocy.client.today.TodayViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,12 +44,14 @@ fun appModules(platform: Module): List<Module> = listOf(
         single { HouseSettings(get(), get()) }
         single { Stock(get(), get()) }
         single { LastAction() }
+        single { Meals(get()) }
         viewModelOf(::StartViewModel)
         viewModelOf(::ListViewModel)
         viewModelOf(::ArrivalViewModel)
         viewModelOf(::SettingsViewModel)
         viewModelOf(::PantryViewModel)
         viewModelOf(::HistoryViewModel)
+        viewModelOf(::TodayViewModel)
         // A rota vem como parâmetro: koinViewModel { parametersOf(route) }.
         viewModelOf(::ProductViewModel)
     },

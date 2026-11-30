@@ -73,6 +73,18 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 - **Antes de aplicar,** envia a outbox e faz um pull, para o servidor ver os mesmos itens nas mesmas versões. Com `409 list_changed`, sincroniza e tenta outra vez; só avisa se os itens riscados já não forem os mesmos (`PutAway`).
 - **"Desfazer"** está no aviso que aparece ao arrumar. Para desfazer mais tarde, há o histórico (ver [Stock](#stock)).
 
+## Hoje
+
+O ecrã inicial (docs/fluxos.md, percurso 4).
+- **O que pede atenção** calcula-se no cliente a partir dos lotes (`House.attention`), por isso também funciona sem rede:
+  - "Passou a data": lotes com stock e a validade antes de hoje;
+  - "A acabar o prazo": de hoje até hoje mais os dias de aviso da casa (ver [Definições da casa](#definições-da-casa));
+  - "Falta em casa": abaixo do stock mínimo, ou de "manter sempre em casa" sem nenhum lote;
+  - os produtos arquivados não contam.
+- **Hoje é o dia do telemóvel,** que está na casa. O servidor usa o fuso da casa (`TIME_ZONE`) para as datas que grava.
+- **As ações de cada lote** usam esse lote: gastar tira o que o botão rápido mostra; deitar fora tira o lote inteiro, que é o que se faz a um iogurte estragado; abrir abre uma embalagem. "Pôr na lista" funciona sem rede.
+- **As refeições de hoje** vêm do plano resolvido (`GET /meal-plan`), com os nomes das refeições do dia e das receitas, por isso precisam de rede. Leem-se ao abrir o separador e quando a rede volta. Abrir a receita entra com o percurso 5.
+
 ## Stock
 
 A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).

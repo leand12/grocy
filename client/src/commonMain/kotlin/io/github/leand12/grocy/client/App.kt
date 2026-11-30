@@ -21,10 +21,8 @@ import androidx.navigation.toRoute
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.ic_calendar_month
 import io.github.leand12.grocy.client.resources.ic_menu_book
-import io.github.leand12.grocy.client.resources.ic_today
 import io.github.leand12.grocy.client.resources.plan_empty
 import io.github.leand12.grocy.client.resources.recipes_empty
-import io.github.leand12.grocy.client.resources.today_empty
 import io.github.leand12.grocy.client.list.ListScreen
 import io.github.leand12.grocy.client.putaway.ArrivalScreen
 import io.github.leand12.grocy.client.settings.SettingsScreen
@@ -32,6 +30,7 @@ import io.github.leand12.grocy.client.stock.HistoryScreen
 import io.github.leand12.grocy.client.stock.PantryScreen
 import io.github.leand12.grocy.client.stock.ProductRoute
 import io.github.leand12.grocy.client.stock.ProductScreen
+import io.github.leand12.grocy.client.today.TodayScreen
 import io.github.leand12.grocy.client.ui.EmptyScreen
 import io.github.leand12.grocy.client.ui.MenuActions
 import org.jetbrains.compose.resources.painterResource
@@ -73,7 +72,7 @@ fun App() {
         val back: () -> Unit = { navController.popBackStack() }
         val product = { id: String -> navController.navigate(ProductRoute(id)) }
         NavHost(navController, startDestination = TodayRoute, modifier = Modifier.padding(padding)) {
-            composable<TodayRoute> { EmptyScreen(Tab.Today, Res.string.today_empty, Res.drawable.ic_today, menu) }
+            composable<TodayRoute> { TodayScreen(menu, onProduct = product, fab = {}) }
             composable<PantryRoute> { PantryScreen(menu, onProduct = product, fab = {}) }
             composable<ListRoute> { ListScreen(menu, onArrived = { navController.navigate(ArrivalRoute) }) }
             composable<ArrivalRoute> { ArrivalScreen(onBack = back) }

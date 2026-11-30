@@ -12,6 +12,7 @@ import io.github.leand12.grocy.client.data.ClientKind
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.InvalidServer
+import io.github.leand12.grocy.client.data.Meals
 import io.github.leand12.grocy.client.data.MemorySessionStorage
 import io.github.leand12.grocy.client.data.Preparation
 import io.github.leand12.grocy.client.data.RoomRowStore
@@ -23,6 +24,10 @@ import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.data.total
+import io.github.leand12.grocy.plan.EntriesInput
+import io.github.leand12.grocy.plan.MealEntryInput
+import io.github.leand12.grocy.recipes.RecipeDto
+import io.github.leand12.grocy.recipes.RecipeInput
 import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.stock.ConsumeInput
 import io.github.leand12.grocy.stock.PurchaseInput
@@ -30,7 +35,11 @@ import io.github.leand12.grocy.stock.TransferInput
 import io.github.leand12.grocy.units.Quantity
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
+import io.ktor.client.call.body
 import io.ktor.client.request.delete
+import io.ktor.client.request.post
+import io.ktor.client.request.put
+import kotlinx.datetime.LocalDate
 import io.ktor.http.HttpStatusCode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -164,6 +173,25 @@ class ClientTest {
         val history = stock.history()
         assertEquals(listOf(BatchKind.Consume, BatchKind.Transfer, BatchKind.Purchase), history.map { it.summary().kind })
         assertTrue(history.first().undoneAt != null)
+    }
+
+    @Test
+    fun `as refeições de um dia vêm com o nome das refeições e das receitas`() = apiTest {
+        val token = firstUserToken()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val api = phone.account.api()
+        val lunch = api.createNamed("/meal-slots", NamedItemInput("Almoço"))
+        val dinner = api.createNamed("/meal-slots", NamedItemInput("Jantar", sortOrder = 1))
+        val recipe = client.post("/api/v1/recipes") { bearer(token); json(RecipeInput("Arroz de tomate", servings = "2")) }.body<RecipeDto>()
+        client.put("/api/v1/meal-plan/$TODAY/${lunch.id}") { bearer(token); json(EntriesInput(listOf(MealEntryInput("recipe", recipeId = recipe.id, servings = "4")))) }
+        client.put("/api/v1/meal-plan/$TODAY/${dinner.id}") { bearer(token); json(EntriesInput(emptyList())) }
+
+        val day = Meals(phone.account).of(LocalDate.parse(TODAY.toString()))
+        assertEquals(listOf("Almoço", "Jantar"), day.cells.map { day.slots.getValue(it.slotId).name })
+        assertEquals(mapOf(recipe.id to "Arroz de tomate"), day.recipes)
+        // O jantar foi saltado: vem na mesma, sem entradas.
+        assertTrue(day.cells.last().entries.isEmpty())
     }
 
     @Test
