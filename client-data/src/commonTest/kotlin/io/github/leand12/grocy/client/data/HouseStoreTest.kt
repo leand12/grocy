@@ -1,6 +1,7 @@
 package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.NamedItemDto
+import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.sync.DeletedDto
 import io.github.leand12.grocy.sync.SyncChangesDto
 import kotlinx.coroutines.test.runTest
@@ -19,9 +20,10 @@ class HouseStoreTest {
         locations: List<NamedItemDto> = emptyList(),
         stores: List<NamedItemDto> = emptyList(),
         deleted: List<DeletedDto> = emptyList(),
+        settings: SettingsDto = SettingsDto(5),
     ) = SyncChangesDto(
         head, full, emptyList(), emptyList(), emptyList(), locations, stores, emptyList(), emptyList(), emptyList(), emptyList(),
-        emptyList(), emptyList(), deleted,
+        emptyList(), emptyList(), settings, deleted,
     )
 
     @Test
@@ -46,6 +48,15 @@ class HouseStoreTest {
     }
 
     @Test
+    fun `as definições vêm inteiras em cada pull`() = runTest {
+        val store = HouseStore(MemoryRowStore())
+        assertEquals(5, store.load().settings.dueSoonDays)
+        store.applyPull(changes(3, full = true))
+
+        assertEquals(SettingsDto(8), store.applyPull(changes(4, settings = SettingsDto(8))).settings)
+    }
+
+    @Test
     fun `um pull completo substitui tudo o que havia`() = runTest {
         val store = HouseStore(MemoryRowStore())
         store.applyPull(changes(3, full = true, locations = listOf(named("a", "Frigorífico")), stores = listOf(named("s", "Mercado"))))
@@ -58,7 +69,7 @@ class HouseStoreTest {
     @Test
     fun `a casa guardada volta igual noutro arranque`() = runTest {
         val rows = MemoryRowStore()
-        val before = HouseStore(rows).applyPull(changes(7, full = true, locations = listOf(named("a", "Frigorífico"))))
+        val before = HouseStore(rows).applyPull(changes(7, full = true, locations = listOf(named("a", "Frigorífico")), settings = SettingsDto(9)))
 
         assertEquals(before, HouseStore(rows).load())
     }

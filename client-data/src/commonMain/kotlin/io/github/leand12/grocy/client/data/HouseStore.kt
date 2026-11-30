@@ -1,5 +1,6 @@
 package io.github.leand12.grocy.client.data
 
+import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.sync.SyncChangesDto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -9,6 +10,10 @@ import kotlinx.coroutines.sync.withLock
 
 /** Uma linha sincronizada, guardada com o JSON da API tal como veio do pull. */
 data class StoredRow(val entity: String, val id: String, val json: String)
+
+// As definições da casa ficam guardadas como mais uma linha, sempre com o mesmo id.
+private const val SETTINGS_ENTITY = "app_setting"
+private const val SETTINGS_ID = "house"
 
 /** O que fica guardado: as linhas e o cursor do último pull. */
 data class StoredHouse(val cursor: Long, val rows: List<StoredRow>)
@@ -80,8 +85,8 @@ class HouseStore(private val rows: RowStore) {
 
     suspend fun applyPull(changes: SyncChangesDto): House = mutex.withLock {
         val start = if (changes.full) House() else loaded().let { base!! }
-        val upserts = mutableListOf<StoredRow>()
-        var next = syncedTables.fold(start.copy(cursor = changes.head)) { h, table -> table.merge(h, changes, upserts) }
+        val upserts = mutableListOf(StoredRow(SETTINGS_ENTITY, SETTINGS_ID, ApiJson.encodeToString(SettingsDto.serializer(), changes.settings)))
+        var next = syncedTables.fold(start.copy(cursor = changes.head, settings = changes.settings)) { h, table -> table.merge(h, changes, upserts) }
         val deletes = changes.deleted.mapNotNull { deleted ->
             val table = syncedTables.firstOrNull { it.entity == deleted.entity } ?: return@mapNotNull null
             next = table.remove(next, deleted.id)
@@ -126,7 +131,9 @@ class HouseStore(private val rows: RowStore) {
         base?.let { return state.value!! }
         val stored = rows.load()
         val byEntity = stored.rows.groupBy { it.entity }
-        base = syncedTables.fold(House(cursor = stored.cursor)) { h, table -> table.decode(h, byEntity[table.entity].orEmpty()) }
+        val settings = byEntity[SETTINGS_ENTITY]?.firstOrNull()?.let { ApiJson.decodeFromString(SettingsDto.serializer(), it.json) }
+        val start = House(cursor = stored.cursor).let { if (settings != null) it.copy(settings = settings) else it }
+        base = syncedTables.fold(start) { h, table -> table.decode(h, byEntity[table.entity].orEmpty()) }
         pending = rows.outbox()
         return publish()
     }

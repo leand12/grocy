@@ -23,6 +23,7 @@ import io.github.leand12.grocy.db.tables.references.UNIT
 import io.github.leand12.grocy.io
 import io.github.leand12.grocy.joinWriteQueue
 import io.github.leand12.grocy.parseUuid
+import io.github.leand12.grocy.settings.houseSettings
 import io.github.leand12.grocy.shopping.Change
 import io.github.leand12.grocy.shopping.ChangeApplier
 import io.github.leand12.grocy.shopping.Entity
@@ -69,6 +70,7 @@ class SyncService(private val db: DSLContext, private val clock: Clock) {
                 lots = tx.selectFrom(STOCK_LOT).where(STOCK_LOT.VERSION.gt(after)).fetch { it.toDto() },
                 shoppingLists = tx.selectFrom(SHOPPING_LIST).where(SHOPPING_LIST.VERSION.gt(after)).fetch { it.toDto() },
                 shoppingListItems = tx.selectFrom(SHOPPING_LIST_ITEM).where(SHOPPING_LIST_ITEM.VERSION.gt(after)).fetch { it.toDto() },
+                settings = tx.houseSettings(),
                 deleted = if (full) {
                     emptyList()
                 } else {

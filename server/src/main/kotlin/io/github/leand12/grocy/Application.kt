@@ -32,6 +32,8 @@ import io.github.leand12.grocy.plan.PlanService
 import io.github.leand12.grocy.plan.planRoutes
 import io.github.leand12.grocy.recipes.RecipeService
 import io.github.leand12.grocy.recipes.recipeRoutes
+import io.github.leand12.grocy.settings.SettingsService
+import io.github.leand12.grocy.settings.settingsRoutes
 import io.github.leand12.grocy.shopping.MissingService
 import io.github.leand12.grocy.shopping.ShoppingService
 import io.github.leand12.grocy.shopping.shoppingRoutes
@@ -108,6 +110,7 @@ class Services(
     val sync = SyncService(db, clock)
     val images = ImageService(db, imageStore)
     val off = OffService(openFoodFacts, db, images)
+    val settings = SettingsService(db)
     val cleanup = CleanupService(db, clock, imageStore)
 }
 
@@ -152,6 +155,7 @@ fun Application.module(db: DSLContext, services: Services, trustProxyHeaders: Bo
                 imageRoutes(services.images)
                 offRoutes(services.off)
                 shoppingRoutes(services.shopping, services.missing)
+                settingsRoutes(services.settings)
             }
         }
         authenticate(TOKEN_AUTH) {

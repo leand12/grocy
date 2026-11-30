@@ -80,10 +80,12 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
 ```json
 {"head": 42, "full": false, "users": [...], "units": [...], "categories": [...], "locations": [...],
  "stores": [...], "products": [...], "productUnits": [...], "barcodes": [...], "lots": [...],
- "shoppingLists": [...], "shoppingListItems": [...], "deleted": [{"entity": "shopping_list_item", "id": "…"}]}
+ "shoppingLists": [...], "shoppingListItems": [...], "settings": {"dueSoonDays": 5},
+ "deleted": [{"entity": "shopping_list_item", "id": "…"}]}
 ```
 
 - **O que vem:** as linhas com versão maior do que N e os tombstones também com versão maior do que N. `head` é a versão do snapshot, e passa a ser o cursor do telemóvel.
+- **As definições da casa** vêm sempre inteiras, porque não têm versão (ver [Definições da casa](clientes.md#definições-da-casa)).
 - **Sem leituras sujas:** as versões ficam visíveis pela ordem em que foram dadas, por isso tudo o que tem versão até `head` já está no snapshot, e uma transação por confirmar não aparece.
 - **`full: true`:** vem tudo, e `deleted` vem vazio. O telemóvel substitui o que tem e volta a aplicar a outbox por cima. Acontece:
   - com `since=0`;

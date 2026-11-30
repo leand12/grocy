@@ -1,5 +1,6 @@
 package io.github.leand12.grocy.client.data
 
+import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.sync.Hlc
 import io.github.leand12.grocy.sync.SyncChangesDto
@@ -113,6 +114,6 @@ class LocalChangesTest {
 
     private fun changes(head: Long, vararg items: ShoppingListItemDto) = SyncChangesDto(
         head, false, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
-        emptyList(), items.toList(), emptyList(),
+        emptyList(), items.toList(), SettingsDto(5), emptyList(),
     )
 }

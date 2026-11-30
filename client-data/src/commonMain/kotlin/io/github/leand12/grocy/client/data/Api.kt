@@ -10,6 +10,7 @@ import io.github.leand12.grocy.auth.UserDto
 import io.github.leand12.grocy.auth.WebLoginRequest
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
+import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.ApplyInput
@@ -124,6 +125,9 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
 
     /** Substitui a validade, a data de compra, a loja, o código e a nota do lote: um campo em falta fica vazio. */
     suspend fun updateLot(id: String, input: LotInput): LotDto = call { put(url("/api/v1/stock/lots/$id")) { auth(); json(input) } }.body()
+
+    /** Grava as definições da casa inteiras. */
+    suspend fun putSettings(settings: SettingsDto): SettingsDto = call { put(url("/api/v1/settings")) { auth(); json(settings) } }.body()
 
     private fun HttpRequestBuilder.auth() {
         token()?.let { bearerAuth(it) }

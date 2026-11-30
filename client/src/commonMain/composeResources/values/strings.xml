@@ -92,6 +92,15 @@
     <string name="settings_device">Este dispositivo</string>
     <string name="settings_web_session">Neste browser, a sessão dura 30 dias desde a última utilização.</string>
     <string name="sign_out">Terminar sessão</string>
+    <string name="settings_due_soon">Avisar das validades</string>
+    <plurals name="settings_due_soon_days">
+        <item quantity="one">%1$d dia antes · para toda a casa</item>
+        <item quantity="other">%1$d dias antes · para toda a casa</item>
+    </plurals>
+    <string name="settings_fewer_days">Menos um dia</string>
+    <string name="settings_more_days">Mais um dia</string>
+    <string name="settings_needs_network">mudar precisa de rede</string>
+    <string name="settings_save_failed">Não consegui guardar a definição. Confirma a ligação ao servidor.</string>
 
     <!-- Unidades do sistema, pelo código (docs/modelo-de-dados.md, Unidades) -->
     <string name="unit_g">g</string>

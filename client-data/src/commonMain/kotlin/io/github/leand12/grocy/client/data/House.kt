@@ -5,6 +5,8 @@ import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.settings.DEFAULT_DUE_SOON_DAYS
+import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.LotDto
@@ -14,7 +16,8 @@ import kotlinx.serialization.KSerializer
 
 /**
  * As tabelas sincronizadas de uma casa, tal como vieram dos pulls, indexadas pelo id. [cursor] é o
- * `head` do último pull; 0 quer dizer que a casa ainda não foi descarregada.
+ * `head` do último pull; 0 quer dizer que a casa ainda não foi descarregada. [settings] vêm inteiras
+ * em cada pull.
  */
 data class House(
     val cursor: Long = 0,
@@ -29,6 +32,7 @@ data class House(
     val lots: Map<String, LotDto> = emptyMap(),
     val shoppingLists: Map<String, ShoppingListDto> = emptyMap(),
     val shoppingListItems: Map<String, ShoppingListItemDto> = emptyMap(),
+    val settings: SettingsDto = SettingsDto(DEFAULT_DUE_SOON_DAYS),
 ) {
     /** Uma casa acabada de criar: sem produtos, sem localizações e sem listas (docs/fluxos.md, Primeira utilização). */
     val isEmpty: Boolean get() = products.isEmpty() && locations.isEmpty() && shoppingLists.isEmpty()

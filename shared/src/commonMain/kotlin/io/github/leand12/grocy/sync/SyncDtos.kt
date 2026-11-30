@@ -5,6 +5,7 @@ import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.LotDto
@@ -13,7 +14,8 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * As linhas que mudaram depois de `since` e o que foi apagado, tudo do mesmo snapshot. O telemóvel
- * guarda `head` como cursor. Com `full`, vem tudo, e o telemóvel substitui o que tem.
+ * guarda `head` como cursor. Com `full`, vem tudo, e o telemóvel substitui o que tem. As definições
+ * da casa não têm versão: vêm sempre inteiras.
  */
 @Serializable
 data class SyncChangesDto(
@@ -30,6 +32,7 @@ data class SyncChangesDto(
     val lots: List<LotDto>,
     val shoppingLists: List<ShoppingListDto>,
     val shoppingListItems: List<ShoppingListItemDto>,
+    val settings: SettingsDto,
     val deleted: List<DeletedDto>,
 )
 

@@ -155,10 +155,6 @@ A Despensa mostra os produtos com stock, com pesquisa e filtro por localização
 - **HTTPS obrigatório** nas versões normais da app; HTTP só nas de desenvolvimento. O token do telemóvel não expira, por isso não pode passar em claro.
 - **A password inicial não se muda à força:** obrigar exigia uma coluna e uma regra novas no servidor, e numa casa de 3–4 pessoas não compensa.
 
-## O que falta no servidor
-
-- **Definições da casa:** rotas para ler e gravar `app_setting`, por causa dos dias de aviso. Entram com o cliente.
-
 ## Fica para depois
 
 - **Notificações das validades** ("3 produtos expiram amanhã"), geradas no telemóvel a partir dos lotes.

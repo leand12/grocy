@@ -100,7 +100,12 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 
 ## Definições da casa
 
-`GET` e `PUT /api/v1/settings`, com um objeto tipado (`{"dueSoonDays": 5}`) guardado na tabela `app_setting`. As definições vão inteiras em cada pull, porque são poucas e o "Hoje" precisa delas sem rede. Ainda não estão feitas; entram com o "Hoje".
+`GET` e `PUT /api/v1/settings`, com um objeto tipado (`{"dueSoonDays": 5}`). O código está em `server/src/main/kotlin/…/settings/`.
+- **Guardadas por chave:** cada definição é uma linha de `app_setting` (`due_soon_days`, com o número em `jsonb`). Uma chave que ainda não foi gravada tem o valor por omissão.
+- **Lê-se e grava-se o objeto inteiro,** como os produtos. São da casa, e qualquer pessoa as muda.
+- **Os dias de aviso** vão de 1 a 30, com 5 por omissão (`400 invalid_value` fora disso). Com 0, o "A acabar o prazo" ficava sempre vazio.
+- **Vão inteiras em cada pull** (ver [Pull](lista-de-compras.md#pull)), porque são poucas e o "Hoje" precisa delas sem rede. Não têm versão, por isso não dependem do cursor. No telemóvel, ficam guardadas como mais uma linha do `RowStore`.
+- **No ecrã das Definições,** os dias mudam-se com − e +, e só com rede. Vários toques seguidos gravam uma só vez.
 
 ## Testes
 

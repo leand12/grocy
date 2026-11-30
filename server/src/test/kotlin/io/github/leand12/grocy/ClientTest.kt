@@ -5,6 +5,7 @@ import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.AccountState
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.ClientKind
+import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.InvalidServer
 import io.github.leand12.grocy.client.data.MemorySessionStorage
@@ -13,6 +14,7 @@ import io.github.leand12.grocy.client.data.RoomRowStore
 import io.github.leand12.grocy.client.data.SessionExpired
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.houseDatabase
+import io.github.leand12.grocy.settings.SettingsDto
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.delete
@@ -104,6 +106,17 @@ class ClientTest {
 
         phone.account.signIn(server, "leandro", PASSWORD)
         assertEquals(house.stores, phone.sync.pull().stores)
+    }
+
+    @Test
+    fun `as definições da casa gravam-se e chegam à casa guardada`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        assertEquals(5, phone.sync.pull().settings.dueSoonDays)
+
+        HouseSettings(phone.account, phone.sync).save(SettingsDto(dueSoonDays = 3))
+        assertEquals(3, phone.store.house.value!!.settings.dueSoonDays)
     }
 
     @Test
