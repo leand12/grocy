@@ -11,7 +11,8 @@ Gestão de cozinha inspirada no Grocy, feita de raiz. As decisões estão em `do
 - [docs/plano.md](docs/plano.md): refeições do dia, rotações, alterações pontuais e o plano de uma data;
 - [docs/imagens.md](docs/imagens.md): envio e leitura das imagens, onde ficam os ficheiros e a limpeza;
 - [docs/open-food-facts.md](docs/open-food-facts.md): sugestões e imagens do Open Food Facts para códigos desconhecidos;
-- [docs/fluxos.md](docs/fluxos.md): os percursos dos clientes, a navegação e as decisões de cada percurso.
+- [docs/fluxos.md](docs/fluxos.md): os percursos dos clientes, a navegação e as decisões de cada percurso;
+- [docs/clientes.md](docs/clientes.md): os módulos dos clientes, os dados, a app web servida pelo servidor e o ambiente Android no NixOS.
 
 A estrutura do repositório e a configuração do servidor estão no [README](README.md).
 
@@ -20,9 +21,11 @@ A estrutura do repositório e a configuração do servidor estão no [README](RE
 O shell do Claude não corre dentro do `nix develop`, por isso cada comando tem de passar por ele:
 
 ```bash
-nix develop -c ./gradlew build                                 # shared e server: gera o jOOQ, compila e corre os testes
+nix develop -c ./gradlew build                                 # tudo: gera o jOOQ, compila, corre os testes e faz a app Android e a web
 nix develop -c ./gradlew :server:test --tests '*SchemaTest*'   # só uma classe de testes do servidor
 nix develop -c ./gradlew :shared:jvmTest                       # só os testes do módulo shared
+nix develop -c ./gradlew :client:wasmJsBrowserDistribution     # a app web, que o :server:run serve
+nix develop -c ./gradlew :androidApp:installDebug              # instala a app no telemóvel ligado pelo adb
 ```
 
 - **PostgreSQL:** o build arranca-o sozinho em `127.0.0.1:55433`, com os binários do PATH. Não há Docker.
@@ -44,6 +47,7 @@ nix develop -c ./gradlew :shared:jvmTest                       # só os testes d
 - **JDBC:** bloqueia, por isso as consultas correm dentro de `db.io { }`.
 - **Quantidades e preços no código:** `Quantity`, `Factor` e `Money` do módulo `shared`, e não `BigDecimal` nem `Double`. A conversão para `numeric` está em `catalog/Conversions.kt`.
 - **Testes:** `TestDatabase.fresh()` dá a cada teste uma base nova, já migrada. `rejects(sqlState, sql)` confirma que uma restrição falha.
+- **Cliente:** as strings dos ecrãs ficam nos resources do Compose (`client/src/commonMain/composeResources`), e nunca no código. Os DTOs da API estão no `shared`, e o servidor só os constrói (`*Mapping.kt`).
 
 ## Forma de trabalhar
 

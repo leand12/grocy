@@ -15,21 +15,8 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import org.jooq.DSLContext
 import java.util.UUID
-
-/** Uma sugestão para um código que a casa ainda não conhece; `packQty` vem na unidade base de `dimension`. */
-@Serializable
-data class OffSuggestionDto(
-    val code: String,
-    val name: String?,
-    val brand: String?,
-    val quantity: String?,
-    val dimension: String?,
-    val packQty: String?,
-    val imageUrl: String?,
-)
 
 /**
  * Sugestões do Open Food Facts para códigos desconhecidos (docs/open-food-facts.md). Não cria nada

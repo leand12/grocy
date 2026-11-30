@@ -1,0 +1,50 @@
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+
+plugins {
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.android.kmp.library)
+}
+
+// A app: ecrãs, ViewModels e dados, iguais no Android e na web. O arranque no Android está em
+// androidApp, porque o AGP 9 não aceita o plugin KMP e o da aplicação no mesmo módulo.
+kotlin {
+    jvmToolchain(25)
+    androidLibrary {
+        namespace = "io.github.leand12.grocy.client"
+        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+        androidResources {
+            enable = true
+        }
+    }
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        outputModuleName = "client"
+        browser {
+            commonWebpackConfig {
+                outputFileName = "client.js"
+            }
+        }
+        binaries.executable()
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(project(":shared"))
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.components.resources)
+            implementation(libs.androidx.lifecycle.viewmodel.compose)
+            implementation(libs.androidx.navigation.compose)
+        }
+    }
+}
+
+compose.resources {
+    packageOfResClass = "io.github.leand12.grocy.client.resources"
+}

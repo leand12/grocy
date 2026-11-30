@@ -4,47 +4,8 @@ import io.github.leand12.grocy.catalog.toMoney
 import io.github.leand12.grocy.catalog.toQuantity
 import io.github.leand12.grocy.db.tables.records.ShoppingListItemRecord
 import io.github.leand12.grocy.db.tables.records.ShoppingListRecord
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.jooq.JSONB
-
-// Para escrever, as listas e os itens não têm DTO de entrada: o corpo é um objeto JSON só com os
-// campos que mudam, porque um campo em falta não é o mesmo que um campo a null (ver Changes.kt).
-
-/** `fieldClock`: o HLC da última alteração de cada grupo de campos. */
-@Serializable
-data class ShoppingListDto(
-    val id: String,
-    val name: String,
-    val storeId: String?,
-    val sortOrder: Int,
-    val version: Long,
-    val fieldClock: Map<String, String>,
-)
-
-/** Quantidade na unidade base do produto; `unitId` é a unidade em que foi escrita. */
-@Serializable
-data class ShoppingListItemDto(
-    val id: String,
-    val listId: String,
-    val productId: String?,
-    val freeText: String?,
-    val qty: String?,
-    val unitId: String?,
-    val note: String?,
-    val source: String,
-    val inCart: Boolean,
-    val cartedAt: String?,
-    val cartedBy: String?,
-    val barcodeId: String?,
-    val price: String?,
-    val pricePerQty: String?,
-    val appliedBatchId: String?,
-    val createdBy: String?,
-    val createdAt: String,
-    val version: Long,
-    val fieldClock: Map<String, String>,
-)
 
 internal fun JSONB?.toClock(): Map<String, String> = this?.let { Json.decodeFromString<Map<String, String>>(it.data()) }.orEmpty()
 

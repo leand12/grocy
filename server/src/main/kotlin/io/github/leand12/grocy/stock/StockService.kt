@@ -111,9 +111,10 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         )
         return operate(userId, productId) { product ->
             val barcode = values.barcodeId?.let { tx.barcodeOf(productId, it) }
+            val inputQty = input.qty
             val qty = when {
-                product.stockMode == StockMode.presence -> noQuantity(input.qty)
-                input.qty != null -> tx.toBase(product, input.qty, input.unitId)
+                product.stockMode == StockMode.presence -> noQuantity(inputQty)
+                inputQty != null -> tx.toBase(product, inputQty, input.unitId)
                 else -> tx.onePack(product, barcode)
             }
             create(newLot(product, qty, values.copy(purchasedOn = values.purchasedOn ?: today)), MovementKind.purchase)

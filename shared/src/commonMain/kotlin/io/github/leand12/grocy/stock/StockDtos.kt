@@ -1,8 +1,5 @@
 package io.github.leand12.grocy.stock
 
-import io.github.leand12.grocy.catalog.toMoney
-import io.github.leand12.grocy.catalog.toQuantity
-import io.github.leand12.grocy.db.tables.records.StockLotRecord
 import kotlinx.serialization.Serializable
 
 // Quantidades em texto decimal e na unidade base do produto; preços em euros, também em texto.
@@ -141,19 +138,3 @@ data class MissingDto(val productId: String, val needed: String, val missing: St
 /** `pendingItemIds`: os itens em texto livre, que ficam na lista até serem associados a um produto. */
 @Serializable
 data class ApplyResultDto(val batch: BatchDto, val pendingItemIds: List<String>)
-
-internal fun StockLotRecord.toDto() = LotDto(
-    id = id!!.toString(),
-    productId = productId.toString(),
-    locationId = locationId?.toString(),
-    qty = qty?.toQuantity()?.toString(),
-    dueDate = dueDate?.toString(),
-    openedOn = openedOn?.toString(),
-    purchasedOn = purchasedOn?.toString(),
-    storeId = storeId?.toString(),
-    barcodeId = barcodeId?.toString(),
-    price = price?.toMoney()?.toString(),
-    pricePerQty = pricePerQty?.toQuantity()?.toString(),
-    sourceLotId = sourceLotId?.toString(),
-    note = note,
-)

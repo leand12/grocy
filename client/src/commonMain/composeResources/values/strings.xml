@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Cozinha</string>
+
+    <string name="tab_today">Hoje</string>
+    <string name="tab_pantry">Despensa</string>
+    <string name="tab_list">Lista</string>
+    <string name="tab_plan">Plano</string>
+    <string name="tab_recipes">Receitas</string>
+
+    <string name="empty_title">Ainda vazio</string>
+    <string name="today_empty">Aqui vai aparecer o que passou a data, o que está a acabar e as refeições de hoje.</string>
+    <string name="pantry_empty">Aqui vão aparecer os produtos que há em casa, com as validades.</string>
+    <string name="list_empty">Aqui vão aparecer as listas de compras, que funcionam sem rede.</string>
+    <string name="plan_empty">Aqui vão aparecer as refeições da semana.</string>
+    <string name="recipes_empty">Aqui vão aparecer as receitas e o que falta para as cozinhar.</string>
+</resources>

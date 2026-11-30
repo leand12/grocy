@@ -13,18 +13,11 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
-import kotlinx.serialization.Serializable
 import org.jooq.DSLContext
 import org.jooq.Record
 import org.jooq.Table
 import org.jooq.TableField
 import java.util.UUID
-
-@Serializable
-data class NamedItemDto(val id: String, val name: String, val sortOrder: Int)
-
-@Serializable
-data class NamedItemInput(val name: String, val sortOrder: Int = 0)
 
 /**
  * Categorias, localizações e lojas: só nome (único, sem distinguir maiúsculas) e ordem.

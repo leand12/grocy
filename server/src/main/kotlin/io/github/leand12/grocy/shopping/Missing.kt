@@ -27,7 +27,6 @@ import io.github.leand12.grocy.stock.onePack
 import io.github.leand12.grocy.stock.preferredBarcode
 import io.github.leand12.grocy.units.Quantity
 import io.ktor.http.HttpStatusCode
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jooq.DSLContext
@@ -36,21 +35,6 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
-
-/** `until` é o último dia do horizonte (inclusive); sem ele, são os próximos 7 dias. */
-@Serializable
-data class RefreshInput(val listId: String, val until: String? = null)
-
-@Serializable
-data class RefreshResultDto(val until: String, val created: Int, val updated: Int, val deleted: Int, val lines: List<MissingLineDto>)
-
-/**
- * Um produto que falta. Por quantidade: `missing` é o que o stock não cobre, `covered` o que a lista
- * já cobre e `toBuy` o que fica no item automático, arredondado a embalagens. Por presença, os três
- * são NULL. `itemId` é o item automático, se houver.
- */
-@Serializable
-data class MissingLineDto(val productId: String, val missing: String?, val covered: String?, val toBuy: String?, val itemId: String?)
 
 /**
  * O que falta para as refeições do plano até à próxima ida às compras, para o stock mínimo e para os

@@ -1,5 +1,6 @@
 import org.jooq.codegen.gradle.CodegenTask
 
+// O plugin do jOOQ só se declara aqui: traz o JAXB novo, e o AGP, declarado na raiz, precisa do antigo.
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
@@ -116,5 +117,7 @@ tasks.named<JavaExec>("run") {
     usesService(service)
     environment("DATABASE_JDBC_URL", "jdbc:postgresql://127.0.0.1:$postgresPort/dev?user=postgres")
     environment("IMAGES_DIR", layout.buildDirectory.dir("images").get().asFile.path)
+    // A app web do último build de :client:wasmJsBrowserDistribution; sem esse build, http://localhost:8080 fica vazio.
+    environment("WEB_DIR", rootProject.layout.projectDirectory.dir("client/build/dist/wasmJs/productionExecutable").asFile.path)
     doFirst { service.get().createDatabase("dev") }
 }

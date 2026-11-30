@@ -10,16 +10,12 @@ import io.github.leand12.grocy.io
 import io.github.leand12.grocy.joinWriteQueue
 import io.github.leand12.grocy.notFound
 import io.ktor.http.HttpStatusCode
-import kotlinx.serialization.Serializable
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.jooq.impl.SQLDataType
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.UUID
-
-@Serializable
-data class ImageDto(val id: String, val contentType: String, val byteSize: Int, val width: Int, val height: Int)
 
 /** Uma imagem com o ficheiro. */
 class StoredImage(val contentType: String, val sha256: String, val bytes: ByteArray)

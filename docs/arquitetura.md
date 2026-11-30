@@ -43,18 +43,18 @@ flowchart LR
 
 ## Clientes
 
-- **Percursos:** os percursos que decidem a app, a navegação e as decisões de cada um estão em [fluxos.md](fluxos.md).
+- **Percursos:** os percursos que decidem a app, a navegação e as decisões de cada um estão em [fluxos.md](fluxos.md). Os módulos, os dados e o ambiente estão em [clientes.md](clientes.md).
 - **Compose Multiplatform:**
   - Android já;
   - web (Wasm) já, sabendo que ainda está em Beta;
   - iOS mais tarde.
-- **Código partilhado com o servidor:** `Quantity`, `Money` e a conversão de unidades, no módulo `shared` (Kotlin Multiplatform). Correm igual no telemóvel e no servidor. Hoje o módulo tem `Quantity`, `Factor`, `UnitConverter`, `Money` e o relógio da sincronização (`Hlc`), e só compila para a JVM; os alvos Android, Wasm e iOS entram com a app.
+- **Código partilhado com o servidor:** no módulo `shared` (Kotlin Multiplatform), que compila para a JVM, o Android e o Wasm. Tem o formato do JSON da API, `Quantity`, `Factor`, `UnitConverter`, `Money` e o relógio da sincronização (`Hlc`), que correm igual no telemóvel, no browser e no servidor.
 - **Bibliotecas:**
   - Room KMP para os dados locais do telemóvel;
   - Koin para injeção de dependências;
   - Coil 3 para as imagens;
   - CameraX + ML Kit para ler códigos de barras.
-- **Web:** não guarda dados localmente e escreve diretamente pela API.
+- **Web:** não guarda dados no browser: o que recebe do `/sync` fica em memória, e escreve diretamente pela API.
 
 ## Offline
 

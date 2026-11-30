@@ -4,20 +4,22 @@ Gestão de cozinha (despensa, receitas, plano de refeições, lista de compras),
 [Grocy](https://github.com/grocy/grocy) mas feita de raiz. A arquitetura está em
 [docs/arquitetura.md](docs/arquitetura.md), o modelo de dados em
 [docs/modelo-de-dados.md](docs/modelo-de-dados.md), a autenticação em
-[docs/autenticacao.md](docs/autenticacao.md), a API do catálogo em [docs/catalogo.md](docs/catalogo.md), a do stock em [docs/stock.md](docs/stock.md), a lista de compras com a sincronização em [docs/lista-de-compras.md](docs/lista-de-compras.md), as receitas em [docs/receitas.md](docs/receitas.md), o plano de refeições em [docs/plano.md](docs/plano.md), as imagens em [docs/imagens.md](docs/imagens.md), o Open Food Facts em [docs/open-food-facts.md](docs/open-food-facts.md) e os percursos dos clientes em [docs/fluxos.md](docs/fluxos.md).
+[docs/autenticacao.md](docs/autenticacao.md), a API do catálogo em [docs/catalogo.md](docs/catalogo.md), a do stock em [docs/stock.md](docs/stock.md), a lista de compras com a sincronização em [docs/lista-de-compras.md](docs/lista-de-compras.md), as receitas em [docs/receitas.md](docs/receitas.md), o plano de refeições em [docs/plano.md](docs/plano.md), as imagens em [docs/imagens.md](docs/imagens.md), o Open Food Facts em [docs/open-food-facts.md](docs/open-food-facts.md), os percursos dos clientes em [docs/fluxos.md](docs/fluxos.md) e a forma dos clientes em [docs/clientes.md](docs/clientes.md).
 
 ## Estrutura
 
 | Pasta | Conteúdo |
 |---|---|
-| `shared/` | Código partilhado com os clientes (Kotlin Multiplatform): quantidades, preços, conversão de unidades e o relógio da sincronização |
+| `shared/` | Código partilhado entre o servidor e os clientes (Kotlin Multiplatform): o formato do JSON da API, quantidades, preços, conversão de unidades e o relógio da sincronização |
 | `server/` | Servidor Ktor (JVM 25), PostgreSQL 18 com Flyway e jOOQ |
+| `client/` | A app (Compose Multiplatform), igual no Android e na web |
+| `androidApp/` | O arranque da app no Android |
 | `buildSrc/` | PostgreSQL local usado pelo build (código jOOQ, testes e `run`) |
 | `docs/` | Documentação de desenho |
 
 ## Desenvolvimento
 
-É preciso um JDK 25 e os binários do PostgreSQL 18 (`initdb`, `pg_ctl`) no PATH. Com Nix:
+É preciso um JDK 25, os binários do PostgreSQL 18 (`initdb`, `pg_ctl`), o Node.js, o `wasm-opt` (Binaryen) e o Android SDK. O flake traz tudo:
 
 ```bash
 nix develop
@@ -26,13 +28,17 @@ nix develop
 Dentro dessa shell:
 
 ```bash
-./gradlew build             # gera o código jOOQ, compila e corre os testes do shared e do server
-./gradlew :server:run       # servidor em http://localhost:8080 (Ctrl+C para parar)
+./gradlew build                              # tudo: código jOOQ, testes, a app Android e a app web
+./gradlew :server:run                        # servidor em http://localhost:8080 (Ctrl+C para parar)
+./gradlew :client:wasmJsBrowserDistribution  # build da app web, que o run serve em http://localhost:8080
+./gradlew :androidApp:installDebug           # instala a app no telemóvel ligado pelo adb
 ```
 
 - O build arranca sozinho um PostgreSQL em `127.0.0.1:55433`, com os dados em `server/build/postgres/`, e pára-o no fim. Não é preciso Docker.
 - O código jOOQ é gerado a partir das migrações em `server/src/main/resources/db/migration`, e só é gerado de novo quando elas mudam.
 - O `run` usa a base `dev`, que se mantém até um `./gradlew clean`.
+- Para instalar no telemóvel, liga a depuração USB nas opções de programador e confirma com `adb devices` que ele aparece.
+- O ambiente Android tem algumas adaptações ao NixOS, descritas em [docs/clientes.md](docs/clientes.md#ambiente).
 
 ## Configuração do servidor
 
@@ -46,6 +52,7 @@ Dentro dessa shell:
 | `IMAGES_DIR` | `images` | A pasta das imagens; no Kubernetes, um volume, que tem de entrar nos backups. O `run` do Gradle usa `server/build/images` |
 | `OPEN_FOOD_FACTS_ENABLED` | `true` | `false` desliga as sugestões do Open Food Facts, que enviam para fora os códigos lidos. Ligado, o servidor precisa de acesso à internet |
 | `OPEN_FOOD_FACTS_URL` | `https://world.openfoodfacts.org` | O endereço da API (por exemplo, o de testes do Open Food Facts) |
+| `WEB_DIR` | vazia | A pasta da app web (o build Wasm do módulo `client`). Vazia, o servidor só serve a API. O `run` do Gradle usa `client/build/dist/wasmJs/productionExecutable` |
 
 As migrações são aplicadas no arranque.
 
