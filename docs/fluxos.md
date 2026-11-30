@@ -1,0 +1,167 @@
+# Fluxos dos clientes
+
+Os percursos que decidem a app, no Android e na web, com as decisões e o porquê de cada uma. Os ecrãs vêm depois, a partir dos protótipos. Aqui fica o que acontece em cada passo e as regras que os clientes seguem.
+As regras do servidor estão nos outros docs, e este só as refere.
+
+## Percursos
+
+| # | Percurso | Onde | Porque decide |
+|---|---|---|---|
+| 1 | [Na loja, sem rede](#1-na-loja-sem-rede) | Android | É a única parte offline, e usa-se com pressa e numa só mão |
+| 2 | [Chegar a casa e arrumar](#2-chegar-a-casa-e-arrumar) | Android | É o que mantém o stock certo. Se for chato, ninguém o faz, e o resto da app deixa de servir |
+| 3 | [Ler um código](#3-ler-um-código) | Android | É por aqui que entram os produtos. Decide se o catálogo cresce depressa |
+| 4 | [Gastar no dia a dia](#4-gastar-no-dia-a-dia) | os dois | Decide o ecrã inicial |
+| 5 | [Cozinhar uma receita](#5-cozinhar-uma-receita) | os dois | Junta as receitas, o stock e o desfazer |
+| 6 | [Planear a semana e encher a lista](#6-planear-a-semana-e-encher-a-lista) | sobretudo web | Liga o plano ao "o que falta" |
+| 7 | [Primeira utilização](#7-primeira-utilização) | os dois | Decide como a app se liga a uma casa |
+
+## Navegação
+
+- **Android:** uma barra em baixo com Hoje, Despensa, Lista, Plano e Receitas, e o botão para ler códigos sempre à vista. O catálogo, o histórico e as definições ficam no menu do topo.
+- **Web:** os mesmos cinco destinos numa barra lateral, mais Catálogo (produtos, unidades, categorias, localizações e lojas) e Definições. Em vez do botão para ler códigos, há um campo onde se escreve o código. Serve também para um leitor USB, que escreve como um teclado.
+
+## Regras comuns
+
+- **Desfazer:** a resposta de cada operação de stock traz o batch, por isso a app mostra sempre "Desfazer" logo a seguir. Para mais tarde, há o histórico (ver [Desfazer](stock.md#desfazer)).
+- **Sem confirmações:** arrumar, gastar e cozinhar fazem-se com um toque. O ecrã já mostra o que vai acontecer, e o desfazer faz as vezes da confirmação.
+- **O telemóvel sem rede:**
+  - a lista de compras funciona toda (ver [Offline](arquitetura.md#offline));
+  - o stock vê-se, porque os lotes estão guardados no telemóvel, mas as ações ficam desligadas;
+  - as receitas e o plano dizem "Precisa de rede" e não ficam em cache.
+- **Quantidades:** aparecem na unidade de visualização do produto. As ações rápidas contam unidades ou embalagens (ver [Gastar no dia a dia](#4-gastar-no-dia-a-dia)). Para uma quantidade exata, escreve-se o número e escolhe-se a unidade. Só aparecem as unidades que convertem para o produto.
+
+## 1. Na loja, sem rede
+
+1. Abre-se a lista da loja onde se está. Os itens aparecem agrupados por categoria, pela ordem das categorias.
+2. Um toque risca o item, e ele desce para "No carrinho".
+3. Também se pode ler o código da embalagem. A app procura-o no telemóvel e risca o item desse produto, guardando a marca lida:
+   - se o item estiver noutra lista, passa para esta, porque o lote fica com a loja da lista;
+   - se o produto não estiver em lista nenhuma, é acrescentado já riscado.
+4. Para acrescentar um item, escreve-se o nome. A app sugere produtos e, no fim, "Acrescentar «…» como texto". Sem quantidade, o item conta como uma embalagem.
+5. "Não há aqui" passa o item para outra lista.
+6. Em baixo aparece o estado da sincronização: "3 alterações por enviar" ou "Sincronizado às 18:42". Com rede, vê-se também o que outra pessoa riscou, e quem foi.
+
+**Decisões:**
+- **O preço só se pede ao ler o código:** riscar lendo o código abre um painel com a marca, o último preço nessa loja (já preenchido) e o botão "Riscar". Com um toque simples, risca sem perguntar nada. Pedir sempre o preço atrasava quem está com pressa; nunca o pedir deixava o histórico de preços vazio.
+- **Código desconhecido sem rede:** sem rede não se criam produtos. O item entra como texto livre, já riscado, e o código não fica guardado. Em casa, quando se associar o item a um produto, lê-se outra vez a embalagem, que está ali à mão. Guardar o código na nota seria um remendo.
+- **Uma lista de cada vez,** com um seletor no topo. Quem está numa loja só precisa da lista dela, e uma vista com todas só faz ruído.
+- **Os riscados descem:** vão para a secção "No carrinho", que se pode fechar, para a lista do que falta ir encolhendo.
+
+## 2. Chegar a casa e arrumar
+
+1. Com rede e com itens riscados, a lista mostra o botão "Arrumar 12 itens".
+2. Um toque [aplica](stock.md#aplicar-a-lista) tudo, de todas as listas, com os valores por omissão. Aparece "12 itens arrumados · Desfazer".
+3. A seguir abre "O que entrou", com os lotes criados e a localização e a validade de cada um. Os que ficaram sem validade aparecem destacados, e a data corrige-se ali mesmo.
+4. Os itens em texto livre ficam em "Por associar". Escolhe-se o produto, ou lê-se o código (percurso 3), e arruma-se outra vez.
+5. Se a lista mudou entretanto (`409 list_changed`), a app sincroniza e tenta outra vez. Só pergunta alguma coisa se os itens riscados já não forem os mesmos.
+6. Sem rede, o botão fica desligado e diz "Arrumar precisa de rede".
+
+**Decisões:**
+- **Corrigir depois, em vez de rever antes:** a app aplica logo, e as correções fazem-se em "O que entrou". Um ecrã de revisão antes seria passado à frente quase sempre. As correções a um lote não ficam no histórico (ver [Editar um lote](stock.md#editar-um-lote)).
+- **A validade não é obrigatória:** o lote de um produto sem `defaultDueDays` fica sem data e aparece destacado. O sal não precisa de data, e exigi-la fazia de cada compra um formulário.
+
+## 3. Ler um código
+
+O botão para ler códigos aparece em todos os ecrãs do Android.
+
+1. Lê-se o código. Com rede, a app pergunta ao servidor (`GET /barcodes/{code}`); sem rede, procura no telemóvel.
+2. **Código conhecido:** abre a ficha rápida do produto, com quanto há, os lotes e as validades. As ações são gastar, abrir, comprar, deitar fora, mudar de sítio, acertar e pôr na lista.
+3. **Código desconhecido** (precisa de rede):
+   1. a app pede a sugestão ao [Open Food Facts](open-food-facts.md) e mostra o nome, a marca, a embalagem e a imagem;
+   2. pergunta "Que produto é?". Pesquisa-se nos produtos genéricos, já com o nome sugerido, ou cria-se um novo;
+   3. um produto novo pede só o nome genérico (sem a marca), a dimensão, a localização e os dias de validade. O resto completa-se depois, na web;
+   4. a app cria o código com a marca e a embalagem sugeridas, importa a imagem e volta ao passo 2, já com o produto.
+
+**Decisões:**
+- **Ler primeiro e escolher a ação depois,** com a última ação usada em destaque. O Grocy Android pede o modo (comprar, consumir) antes de ler. Aqui, arrumar cinco compras fora da lista é só ler, tocar, ler, tocar.
+- **O Open Food Facts sem perguntar:** para um código desconhecido, a app pede logo a sugestão. Uma casa que não o queira desliga-o no servidor (`OPEN_FOOD_FACTS_ENABLED`).
+- **Na web não há câmara:** escreve-se o código no campo, ou usa-se um leitor USB.
+
+## 4. Gastar no dia a dia
+
+A app abre no "Hoje", que tem duas partes:
+1. **O que pede atenção.** É calculado a partir dos lotes, por isso também funciona sem rede:
+   - **Passou a data:** lotes com a validade antes de hoje;
+   - **A acabar o prazo:** lotes que expiram nos próximos dias;
+   - **Falta em casa:** produtos abaixo do stock mínimo, e os de "manter sempre em casa" sem nenhum lote. Os arquivados não contam.
+
+   Nos dois primeiros grupos, cada linha tem as ações gastar, deitar fora e abrir. No terceiro, tem "Pôr na lista".
+2. **As refeições de hoje,** que vêm do plano e por isso precisam de rede. Tocar numa receita leva ao percurso 5.
+
+A Despensa mostra os produtos com stock, com pesquisa e filtro por localização. Tocar num produto abre a mesma ficha do percurso 3.
+
+**Decisões:**
+- **O "Hoje" como ecrã inicial:** abrir na Despensa mostrava uma lista com 200 produtos, que não diz o que fazer.
+- **Os dias de aviso** são uma definição da casa, com 5 por omissão, como no Grocy. São da casa e não de cada pessoa, porque a despensa é a mesma para todos.
+- **Os dois tipos de validade:**
+  - se passou a data limite (`use_by`), a ação em destaque é "Deitar fora";
+  - se passou o "consumir de preferência antes de" (`best_before`), a app pergunta "Ainda está bom?" e mostra gastar e deitar fora com o mesmo peso.
+- **O botão rápido gasta o que normalmente se acaba de uma vez:**
+  - num produto contado à unidade, 1 unidade (1 ovo, 1 iogurte);
+  - nos outros, 1 embalagem (o pacote de leite, o frasco), com a definição de embalagem do servidor (ver [Consumir](stock.md#consumir-e-deitar-fora)): o `packQty` do código do lote, ou o lote inteiro se não tiver código;
+  - o botão diz quanto gasta ("Gastar 1 L").
+
+## 5. Cozinhar uma receita
+
+1. Abre-se a receita a partir do "Hoje", com as porções do plano, ou da lista de receitas, com as porções da receita.
+2. Os ingredientes aparecem [escalados](receitas.md#escalar), cada um com o seu estado: chega, não chega (com quanto há), q.b. ou "só ver se há". Mudar as porções recalcula tudo.
+3. Enquanto a receita está aberta, o ecrã não se apaga.
+4. Se faltar algum ingrediente, "Pôr na lista o que falta" acrescenta-o à lista que se escolher.
+5. "Cozinhei" desconta logo e mostra "Descontado · Desfazer".
+6. Se o servidor responder que faltava stock (`missing`), a app avisa ("O stock dizia que não havia 200 g de farinha") e mostra "Acertar" em cada produto, sem obrigar.
+
+**Decisões:**
+- **"Pôr na lista o que falta"** cria itens manuais só com o que falta para esta receita. É diferente do [o que falta](lista-de-compras.md#o-que-falta), que olha para o plano todo.
+- **Cozinhar a partir do plano** é só cozinhar a receita, com as porções da entrada. Marcar a refeição como feita está fora da v1.
+- **Escrever receitas:** o formulário (ingredientes com produto, quantidade, unidade, secção e regra de stock) desenha-se para a web. No telemóvel também funciona, mas lá serve sobretudo para ler e cozinhar.
+
+## 6. Planear a semana e encher a lista
+
+1. O Plano mostra a semana, de segunda a domingo, por dia e por refeição (o [plano resolvido](plano.md#o-plano-de-uma-data)). As refeições alteradas só nesse dia aparecem assinaladas. Desliza-se para mudar de semana.
+2. Tocar numa refeição dá três opções: mudar só neste dia, saltá-la (jantar fora) e, se já tiver sido alterada, voltar à rotação.
+3. A rotação edita-se à parte, numa grelha com as semanas do ciclo (A, B…), os dias e as refeições. Uma rotação nova ("Verão, a partir de 7 de junho") fecha sozinha a anterior.
+4. Na lista, "Atualizar com o que falta" pergunta "Até quando?" e mostra um resumo: "5 novos, 2 atualizados, 1 retirado".
+5. Os itens automáticos aparecem assinalados. Mudar-lhes o produto ou a quantidade passa-os a manuais.
+
+**Decisões:**
+- **"Até quando?":** 7 dias por omissão, como no servidor, com os atalhos "1 semana" e "2 semanas" e um calendário. Com compras semanais, um "dia habitual das compras" dava o mesmo.
+- **"Só neste dia" vem primeiro:** a rotação muda-se na grelha, para não se alterarem todas as semanas B sem querer.
+- **A grelha desenha-se para a web,** porque pode ter 8 semanas × 7 dias × 4 refeições. No telemóvel, mostra um dia de cada vez.
+- **Só as quantidades:** um item automático mostra quanto falta, quanto a lista já cobre e quanto comprar. Dizer para que refeição é ("para a lasanha de quinta") obrigava a mudar o servidor, e fica para depois.
+
+## 7. Primeira utilização
+
+**No Android:**
+1. Escreve-se o endereço do servidor, e a app pergunta-lhe se ainda falta configurá-lo (`GET /setup`).
+2. **Casa nova:** a app pede o código de configuração e explica onde o encontrar (nos logs do servidor). Pede também o nome de utilizador, o nome e a password. Depois do [setup](autenticacao.md#primeiro-utilizador), entra sozinha.
+3. **Casa que já existe:** entra-se com o utilizador e a password. O nome do dispositivo vem preenchido com o modelo do telemóvel ("Pixel 8") e pode mudar-se.
+4. A primeira sincronização descarrega tudo, e a app mostra o progresso.
+5. Numa casa vazia, a app propõe "Preparar a casa", com sugestões que se podem desmarcar:
+   - as refeições do dia (Pequeno-almoço, Almoço, Lanche, Jantar), que o servidor não cria (ver [Refeições do dia](plano.md#refeições-do-dia));
+   - as localizações (Frigorífico, Congelador, Despensa);
+   - as lojas e a primeira lista.
+
+   Este passo pode saltar-se.
+6. No fim, abre o "Hoje".
+
+**Na web:** é igual, mas sem o endereço, porque a app é servida pelo próprio servidor. É isso que permite o cookie `SameSite=Strict` (ver [Cookie da sessão web](autenticacao.md#cookie-da-sessão-web)).
+
+**As outras pessoas:** quem já tem conta cria a conta de outra pessoa em Definições → Pessoas, com uma password inicial que lhe dá. A pessoa muda-a depois, se quiser.
+
+**Token revogado:** a app volta ao ecrã de entrada sem apagar nada, nem o que falta enviar. Depois de se entrar outra vez, envia-o.
+
+**Decisões:**
+- **Uma só casa na v1:** uma pessoa em duas casas tem uma conta em cada uma, e cada casa pode estar noutro endereço (ver [Casas e utilizadores](arquitetura.md#casas-e-utilizadores)). Ligar a app a várias casas fica para depois.
+- **HTTPS obrigatório** nas versões normais da app; HTTP só nas de desenvolvimento. O token do telemóvel não expira, por isso não pode passar em claro.
+- **A password inicial não se muda à força:** obrigar exigia uma coluna e uma regra novas no servidor, e numa casa de 3–4 pessoas não compensa.
+
+## O que falta no servidor
+
+- **Definições da casa:** rotas para ler e gravar `app_setting`, por causa dos dias de aviso. Entram com o cliente.
+
+## Fica para depois
+
+- **Notificações das validades** ("3 produtos expiram amanhã"), geradas no telemóvel a partir dos lotes.
+- **Dia habitual das compras,** para sugerir o "Até quando?".
+- **Para que refeição é** um item automático.
+- **Várias casas na mesma app.**

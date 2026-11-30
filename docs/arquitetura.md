@@ -20,6 +20,7 @@ Aqui é a base de dados que garante a integridade, e a lógica fica no serviço 
 
 - **Uma instância por casa:** cada casa tem o seu pod da aplicação e o seu `Database` do CloudNativePG. O código é single-tenant e não tem `household_id`.
 - **Contas próprias:** uma por pessoa e por casa. Todos os utilizadores de uma casa têm as mesmas permissões. O login externo (OIDC) pode entrar mais tarde sem mexer em `app_user`.
+- **Uma pessoa em duas casas:** tem uma conta em cada uma; nunca há uma conta com duas casas. As casas podem estar em servidores com endereços diferentes. A v1 da app liga-se a uma só casa (ver [fluxos.md](fluxos.md#7-primeira-utilização)).
 - **Tokens:** um por dispositivo, que não expira e se pode revogar. As sessões web expiram. Detalhe em [autenticacao.md](autenticacao.md).
 
 ```mermaid
@@ -42,6 +43,7 @@ flowchart LR
 
 ## Clientes
 
+- **Percursos:** os percursos que decidem a app, a navegação e as decisões de cada um estão em [fluxos.md](fluxos.md).
 - **Compose Multiplatform:**
   - Android já;
   - web (Wasm) já, sabendo que ainda está em Beta;
@@ -76,5 +78,4 @@ O protocolo está em [Sincronização](modelo-de-dados.md#sincronização) e as 
 - **Registry das imagens de contentor:** foi sugerido o GHCR.
 - **Backups:** falta escolher o destino, para a base de dados e para o volume de imagens.
 - **Acesso remoto** ao `atlas`, a partir de fora de casa.
-- **Pessoa em duas casas:** assumiu-se que tem uma conta em cada casa e que a app se liga a várias casas. Falta confirmar.
 - **Licença do projeto.** Enquanto não for GPL, do Grocy Android (GPL-3.0) só se aproveitam ideias, não código.
