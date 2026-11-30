@@ -16,7 +16,7 @@ import java.nio.file.Path
 class WebAppTest {
 
     private fun webDir(): Path = Files.createTempDirectory("grocy-web-").also {
-        Files.writeString(it.resolve("index.html"), "<!doctype html><title>Cozinha</title>")
+        Files.writeString(it.resolve("index.html"), "<!doctype html><title>Grocy</title>")
         Files.writeString(it.resolve("client.js"), "// app")
         Files.write(it.resolve("0123456789abcdef0123.wasm"), byteArrayOf(0, 97, 115, 109))
     }
@@ -25,12 +25,12 @@ class WebAppTest {
     fun `serve a app web na raiz`() = apiTest(webDir = webDir()) {
         val response = client.get("/")
         assertEquals(HttpStatusCode.OK, response.status)
-        assertTrue(response.bodyAsText().contains("<title>Cozinha</title>"))
+        assertTrue(response.bodyAsText().contains("<title>Grocy</title>"))
     }
 
     @Test
     fun `um caminho que não é ficheiro recebe o index html`() = apiTest(webDir = webDir()) {
-        assertTrue(client.get("/plano").bodyAsText().contains("<title>Cozinha</title>"))
+        assertTrue(client.get("/plano").bodyAsText().contains("<title>Grocy</title>"))
     }
 
     @Test

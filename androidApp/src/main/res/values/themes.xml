@@ -1,6 +1,6 @@
 <resources>
     <!-- Só o fundo da janela até o Compose desenhar; as cores da app estão no tema do Compose. -->
-    <style name="Theme.Cozinha" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.Grocy" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
     </style>
 </resources>
