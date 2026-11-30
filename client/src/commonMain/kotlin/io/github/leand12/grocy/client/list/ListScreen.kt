@@ -125,6 +125,7 @@ import io.github.leand12.grocy.client.resources.unknown_field
 import io.github.leand12.grocy.client.resources.unknown_hint
 import io.github.leand12.grocy.client.resources.unknown_text
 import io.github.leand12.grocy.client.resources.unknown_title
+import io.github.leand12.grocy.client.scan.IdentifySheet
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
 import io.github.leand12.grocy.client.ui.MenuActions
@@ -206,6 +207,7 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     when (val result = scan) {
         is ScanResult.Known -> PriceSheet(result, state, vm)
         is ScanResult.Unknown -> UnknownSheet(vm)
+        is ScanResult.Identify -> IdentifySheet(result.code, onIdentified = vm::identified, onDismiss = vm::dismissScan)
         null -> Unit
     }
 

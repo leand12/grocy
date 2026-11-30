@@ -8,12 +8,16 @@ import io.github.leand12.grocy.client.data.AccountState
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.BatchKind
 import io.github.leand12.grocy.client.data.BatchSummary
+import io.github.leand12.grocy.client.data.Catalog
 import io.github.leand12.grocy.client.data.ClientKind
+import io.github.leand12.grocy.client.data.CodeLookup
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.InvalidServer
 import io.github.leand12.grocy.client.data.Meals
 import io.github.leand12.grocy.client.data.MemorySessionStorage
+import io.github.leand12.grocy.client.data.NewProduct
+import io.github.leand12.grocy.client.data.OffLookup
 import io.github.leand12.grocy.client.data.Preparation
 import io.github.leand12.grocy.client.data.RoomRowStore
 import io.github.leand12.grocy.client.data.SessionExpired
@@ -24,6 +28,8 @@ import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.data.total
+import io.github.leand12.grocy.off.OffProduct
+import io.github.leand12.grocy.off.OpenFoodFacts
 import io.github.leand12.grocy.plan.EntriesInput
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.recipes.RecipeDto
@@ -195,6 +201,36 @@ class ClientTest {
     }
 
     @Test
+    fun `um código desconhecido junta-se a um produto, com a sugestão do Open Food Facts`() = apiTest(openFoodFacts = mimosa) {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        phone.sync.pull()
+        val catalog = Catalog(phone.account, phone.store, phone.sync)
+
+        assertEquals(CodeLookup.Unknown("5601234000001"), catalog.lookup(" 5601234000001 ", online = true))
+        val suggestion = (catalog.suggestion("5601234000001") as OffLookup.Found).suggestion
+        val milk = catalog.create(NewProduct("Leite meio-gordo", "volume", null, 90), "5601234000001", suggestion, importImage = true)
+
+        // O produto é genérico; a marca, a embalagem e a imagem ficam no código.
+        val house = phone.store.house.value!!
+        val product = house.products.getValue(milk.productId)
+        assertEquals(Triple("Leite meio-gordo", "l", 90), Triple(product.name, house.units.getValue(product.displayUnitId).code, product.defaultDueDays))
+        val barcode = house.barcodes.getValue(milk.barcodeId)
+        assertEquals(Triple("Mimosa", "1000", true), Triple(barcode.brand, barcode.packQty, barcode.imageId != null))
+
+        // Outra marca, que o Open Food Facts não conhece, no mesmo produto.
+        assertEquals(OffLookup.NotFound, catalog.suggestion("5609999999999"))
+        val other = catalog.addTo(milk.productId, "5609999999999", null, importImage = true)
+        val otherBarcode = phone.store.house.value!!.barcodes.getValue(other.barcodeId)
+        assertEquals(milk.productId to null, otherBarcode.productId to otherBarcode.packQty)
+
+        // Já conhecido: com rede pergunta ao servidor, sem rede procura no telemóvel.
+        assertEquals(milk, catalog.lookup("5601234000001", online = true))
+        assertEquals(other, catalog.lookup("5609999999999", online = false))
+    }
+
+    @Test
     fun `a sessão guardada volta ao arrancar, sem precisar de rede`() = apiTest {
         setup()
         val sessions = MemorySessionStorage()
@@ -252,5 +288,17 @@ class ClientTest {
         val reloaded = Account(browser, ClientKind.Web(server), MemorySessionStorage(), HouseStore(RoomRowStore(houseDatabase())))
         reloaded.restore()
         assertEquals("leandro", (reloaded.current.value as AccountState.SignedIn).user.username)
+    }
+
+    private companion object {
+        const val MILK_IMAGE = "https://images.openfoodfacts.org/images/products/560/123/400/0001/front_pt.jpg"
+
+        /** O Open Food Facts só conhece o leite Mimosa, com imagem. */
+        val mimosa = object : OpenFoodFacts {
+            override fun product(code: String) =
+                if (code == "5601234000001") OffProduct(code, "Leite meio-gordo", "Mimosa", "1 l", "volume", Quantity.parse("1000"), MILK_IMAGE) else null
+
+            override fun image(url: String) = encode("jpg", 40, 30)
+        }
     }
 }

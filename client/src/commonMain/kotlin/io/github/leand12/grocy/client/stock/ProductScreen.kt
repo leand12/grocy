@@ -131,6 +131,7 @@ private enum class ProductSheet { Move, Adjust, Other, PutOnList }
 fun ProductScreen(
     route: ProductRoute,
     onBack: () -> Unit,
+    fab: @Composable () -> Unit,
     vm: ProductViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -146,6 +147,7 @@ fun ProductScreen(
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = fab,
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         if (!state.loaded) return@Scaffold

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.Catalog
+import io.github.leand12.grocy.client.data.CodeLookup
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
@@ -100,7 +102,11 @@ sealed interface ScanResult {
         val lastPrice: LastPrice?,
     ) : ScanResult
 
+    /** Desconhecido e sem rede: fica como texto livre, já riscado. */
     data class Unknown(val code: String) : ScanResult
+
+    /** Desconhecido, com rede: "Que produto é?", e depois o painel do preço (docs/fluxos.md, percurso 3). */
+    data class Identify(val code: String) : ScanResult
 }
 
 private class Inputs(val house: House?, val pending: Int, val sync: SyncStatus, val online: Boolean)
@@ -111,9 +117,10 @@ class ListViewModel(
     private val account: Account,
     private val lists: ShoppingLists,
     sync: Sync,
-    connectivity: Connectivity,
+    private val connectivity: Connectivity,
     private val runner: SyncRunner,
     private val putAway: PutAway,
+    private val catalog: Catalog,
 ) : ViewModel() {
     private val selected = MutableStateFlow<String?>(null)
     private val query = MutableStateFlow("")
@@ -184,14 +191,41 @@ class ListViewModel(
 
     fun createList(name: String) = write { lists.createList(name) }
 
-    /** Um código lido na loja: risca o item desse produto, traz-o de outra lista, ou acrescenta-o já riscado. */
+    /**
+     * Um código lido na loja: risca o item desse produto, traz-o de outra lista, ou acrescenta-o já riscado.
+     * Procura primeiro no telemóvel, que é instantâneo; só um código desconhecido vai ao servidor.
+     */
     fun scanned(code: String) {
         val house = store.house.value ?: return
-        val list = state.value.selected ?: return
         val barcode = house.barcodes.values.firstOrNull { it.code == code }
-        val product = barcode?.let { house.products[it.productId] }
-        if (barcode == null || product == null) {
+        if (barcode != null) return identified(CodeLookup.Known(barcode.productId, barcode.id))
+        if (!connectivity.online.value) {
             scanState.value = ScanResult.Unknown(code)
+            return
+        }
+        viewModelScope.launch {
+            val lookup = try {
+                catalog.lookup(code, online = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                CodeLookup.Unknown(code)
+            }
+            when (lookup) {
+                is CodeLookup.Known -> identified(lookup)
+                is CodeLookup.Unknown -> scanState.value = ScanResult.Identify(lookup.code)
+            }
+        }
+    }
+
+    /** O produto de um código lido: o painel do preço. */
+    fun identified(known: CodeLookup.Known) {
+        val house = store.house.value ?: return
+        val list = state.value.selected ?: return
+        val barcode = house.barcodes[known.barcodeId]
+        val product = house.products[known.productId]
+        if (barcode == null || product == null) {
+            scanState.value = null
             return
         }
         val live = house.shoppingListItems.values.filter { it.appliedBatchId == null && it.productId == product.id }

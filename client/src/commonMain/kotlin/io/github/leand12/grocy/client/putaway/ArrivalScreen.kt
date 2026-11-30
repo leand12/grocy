@@ -5,10 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -57,6 +60,7 @@ import io.github.leand12.grocy.client.resources.arrival_ready
 import io.github.leand12.grocy.client.resources.arrival_set_due
 import io.github.leand12.grocy.client.resources.arrival_title
 import io.github.leand12.grocy.client.resources.associate_none
+import io.github.leand12.grocy.client.resources.associate_scan
 import io.github.leand12.grocy.client.resources.associate_search
 import io.github.leand12.grocy.client.resources.associate_title
 import io.github.leand12.grocy.client.resources.back
@@ -64,6 +68,7 @@ import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.choose
 import io.github.leand12.grocy.client.resources.clear_date
 import io.github.leand12.grocy.client.resources.ic_arrow_back
+import io.github.leand12.grocy.client.resources.ic_barcode_scanner
 import io.github.leand12.grocy.client.resources.put_away_action
 import io.github.leand12.grocy.client.resources.put_away_done
 import io.github.leand12.grocy.client.resources.put_away_failed
@@ -71,6 +76,9 @@ import io.github.leand12.grocy.client.resources.put_away_list_changed
 import io.github.leand12.grocy.client.resources.undo
 import io.github.leand12.grocy.client.resources.undo_conflict
 import io.github.leand12.grocy.client.resources.undo_done
+import io.github.leand12.grocy.client.scan.IdentifySheet
+import io.github.leand12.grocy.client.scan.ScanDialog
+import io.github.leand12.grocy.client.scan.canScanBarcodes
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.stock.LotDto
@@ -96,6 +104,9 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
     val snackbar = remember { SnackbarHostState() }
     var dating by remember { mutableStateOf<LotDto?>(null) }
     var associating by remember { mutableStateOf<WaitingItem?>(null) }
+    // O item que se está a associar lendo a embalagem.
+    var scanningFor by remember { mutableStateOf<String?>(null) }
+    val identifying by vm.identifying.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
@@ -165,7 +176,29 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
     }
 
     dating?.let { lot -> DueDateDialog(lot, onDismiss = { dating = null }, onPick = { vm.setDueDate(lot, it) }) }
-    associating?.let { item -> AssociateSheet(item, onDismiss = { associating = null }, onPick = { vm.associate(item.id, it) }) }
+    associating?.let { item ->
+        AssociateSheet(
+            item,
+            onDismiss = { associating = null },
+            onPick = { vm.associate(item.id, it) },
+            onScan = {
+                associating = null
+                scanningFor = item.id
+            },
+        )
+    }
+    scanningFor?.let { itemId ->
+        ScanDialog(
+            onCode = {
+                scanningFor = null
+                vm.scannedFor(itemId, it)
+            },
+            onDismiss = { scanningFor = null },
+        )
+    }
+    identifying?.let { (itemId, code) ->
+        IdentifySheet(code, onIdentified = { vm.identifiedFor(itemId, it) }, onDismiss = vm::dismissIdentify)
+    }
 }
 
 @Composable
@@ -223,7 +256,7 @@ private fun DueDateDialog(lot: LotDto, onDismiss: () -> Unit, onPick: (String?) 
 /** Escolher o produto de um item em texto livre. Começa pelos produtos com palavras do texto. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AssociateSheet(item: WaitingItem, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun AssociateSheet(item: WaitingItem, onDismiss: () -> Unit, onPick: (String) -> Unit, onScan: () -> Unit) {
     val house by koinInject<HouseStore>().house.collectAsStateWithLifecycle()
     var query by rememberSaveable(item.id) { mutableStateOf(item.name) }
     val words = query.lowercase().split(' ').filter { it.length > 2 }
@@ -234,6 +267,13 @@ private fun AssociateSheet(item: WaitingItem, onDismiss: () -> Unit, onPick: (St
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.associate_title, item.name), style = MaterialTheme.typography.headlineSmall)
+            if (canScanBarcodes) {
+                FilledTonalButton(onScan, Modifier.fillMaxWidth()) {
+                    Icon(painterResource(Res.drawable.ic_barcode_scanner), null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(Res.string.associate_scan))
+                }
+            }
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.associate_search)) }, singleLine = true)
             if (products.isEmpty()) Text(stringResource(Res.string.associate_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
             products.forEach { product ->

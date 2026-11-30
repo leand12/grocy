@@ -64,9 +64,18 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 
 - **No Android,** o CameraX com o leitor do ML Kit, com o modelo incluído na app: lê sem rede e sem os serviços do Google Play. Só lê os formatos das embalagens (EAN, UPC, Code 128, Code 39 e ITF), para não apanhar um QR code por engano.
 - **Escrever o código:** o ecrã de ler tem também um campo para o escrever à mão, para um código estragado. Sem a permissão da câmara, fica só o campo.
-- **Na Lista,** um código conhecido abre o painel do preço, já com o último preço nessa loja, calculado no telemóvel a partir dos lotes (`House.lastPrice`). O preço vai por embalagem da marca lida.
-- **Código desconhecido:** por agora, fica sempre como texto livre riscado, com ou sem rede. A sugestão do Open Food Facts e criar o produto entram com o percurso 3.
-- **Na web** não há câmara (ver [fluxos.md](fluxos.md#3-ler-um-código)).
+- **Em casa** (`Catalog.lookup`), o botão aparece em todos os ecrãs menos na Lista, que tem o seu. Com rede, a app pergunta ao servidor (`GET /barcodes/{code}`), que pode conhecer um código que o telemóvel ainda não recebeu; sem rede, ou se a rede falhar a meio, procura no telemóvel. Um código conhecido abre a ficha do produto, e "Comprar" compra a embalagem lida.
+- **Na Lista,** procura primeiro no telemóvel, que é instantâneo, e só um código desconhecido vai ao servidor. Um código conhecido abre o painel do preço, já com o último preço nessa loja, calculado no telemóvel a partir dos lotes (`House.lastPrice`). O preço vai por embalagem da marca lida.
+- **Em "O que entrou",** "Associar" também lê a embalagem.
+- **Código desconhecido, com rede** (`IdentifySheet`): a app mostra a sugestão do [Open Food Facts](open-food-facts.md) e pergunta "Que produto é?".
+  - A pesquisa começa no nome sugerido e mostra os produtos com mais palavras dele (de 3 letras ou mais).
+  - Escolher um produto junta-lhe o código, com a marca e o `packQty` sugeridos; o `packQty` só fica se a dimensão do produto for a da embalagem, porque vem em g ou ml.
+  - Criar pede só o nome (sem a marca), a dimensão (a da embalagem sugerida, ou unidades), a localização (a primeira, por omissão) e os dias de validade, que são opcionais. A unidade de visualização sai da embalagem: kg ou L a partir de 1000 g ou 1000 ml, senão g ou ml, e un nas unidades. O resto completa-se na web.
+  - A imagem da embalagem importa-se se o Open Food Facts a tiver e se não se desmarcar. Se a importação falhar, o código fica na mesma.
+  - Se outra pessoa juntou o mesmo código entretanto (`409 barcode_taken`), fica o produto dela.
+  - Depois, em casa abre a ficha; na Lista, o painel do preço; em "O que entrou", associa o item.
+- **Código desconhecido, sem rede:** na Lista, fica como texto livre riscado (ver [fluxos.md](fluxos.md#1-na-loja-sem-rede)); em casa, a app diz que é preciso rede.
+- **Na web** não há câmara (ver [fluxos.md](fluxos.md#3-ler-um-código)). O campo para escrever o código entra com o resto da web.
 
 ## Arrumar
 
@@ -138,7 +147,7 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
 ## Testes
 
 - **Lógica:** os ViewModels e os cálculos (o "Hoje", a disponibilidade) testam-se em `commonTest`, com dados falsos.
-- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa e o cookie da web. Não precisa de emulador.
+- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, as refeições de um dia e os códigos desconhecidos (com um Open Food Facts falso). Não precisa de emulador.
 - **Guardar:** o `RoomRowStore` testa-se na JVM com um ficheiro a sério, e a `HouseStore` em `commonTest`, também no Node.js.
 - **Ecrãs:** sem testes de interface por agora.
 - **Wasm:** os testes do `shared` correm também no Node.js, além da JVM.

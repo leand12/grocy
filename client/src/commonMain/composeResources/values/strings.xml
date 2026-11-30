@@ -231,6 +231,38 @@
     <string name="unknown_hint">Ex.: bolachas de aveia</string>
     <string name="unknown_add">Acrescentar riscado</string>
     <string name="already_in_cart">%1$s já está no carrinho.</string>
+    <string name="scan_failed">Não consegui procurar o código. Confirma a ligação ao servidor.</string>
+    <string name="scan_needs_network">A casa ainda não conhece este código, e para criar um produto novo é preciso rede. Tenta outra vez quando houver.</string>
+    <string name="associate_scan">Ler a embalagem</string>
+
+    <!-- Código desconhecido (docs/fluxos.md, percurso 3; docs/open-food-facts.md) -->
+    <string name="identify_title">Código novo</string>
+    <string name="identify_off">Sugestão do Open Food Facts</string>
+    <string name="identify_off_not_found">O Open Food Facts não conhece este código.</string>
+    <string name="identify_off_disabled">O Open Food Facts está desligado nesta casa.</string>
+    <string name="identify_off_unavailable">O Open Food Facts não respondeu. Escolhe o produto na mesma.</string>
+    <string name="identify_question">Que produto é?</string>
+    <string name="identify_question_text">Escolhe o produto genérico. A marca e a embalagem ficam no código.</string>
+    <string name="identify_add_here">acrescentar o código a este produto</string>
+    <string name="identify_create">Criar «%1$s»</string>
+    <string name="identify_create_text">produto novo</string>
+    <string name="identify_image">Importar a imagem do Open Food Facts</string>
+    <string name="identify_failed">Não consegui guardar. Confirma a ligação ao servidor.</string>
+    <string name="new_product_title">Produto novo</string>
+    <string name="new_product_text">%1$s fica no código. O resto completa-se na web.</string>
+    <string name="new_product_text_plain">O resto completa-se na web.</string>
+    <string name="new_product_name">Nome</string>
+    <string name="new_product_name_help">Sem a marca: a marca fica no código.</string>
+    <string name="new_product_dimension">Dimensão</string>
+    <string name="dimension_mass">Massa</string>
+    <string name="dimension_volume">Volume</string>
+    <string name="dimension_count">Unidades</string>
+    <string name="new_product_location">Onde se guarda</string>
+    <string name="new_product_due">Dias de validade</string>
+    <string name="new_product_due_help">Opcional. Contam a partir do dia da compra.</string>
+    <string name="new_product_due_invalid">Escreve um número de dias, ou deixa vazio.</string>
+    <string name="days">dias</string>
+    <string name="new_product_create">Criar e continuar</string>
 
     <!-- Validades e quantidades no stock -->
     <string name="due_none">sem validade</string>

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.ApiFailure
+import io.github.leand12.grocy.client.data.Catalog
+import io.github.leand12.grocy.client.data.CodeLookup
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.PutAway
 import io.github.leand12.grocy.client.data.PutAwayResult
@@ -45,8 +47,12 @@ sealed interface ArrivalEvent {
 }
 
 /** "O que entrou" (docs/fluxos.md, percurso 2): os lotes do último "Arrumar" e o texto livre por associar. */
-class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private val lists: ShoppingLists) : ViewModel() {
+class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private val lists: ShoppingLists, private val catalog: Catalog) : ViewModel() {
     private val busy = MutableStateFlow(false)
+    private val identifyingState = MutableStateFlow<Pair<String, String>?>(null)
+
+    /** O item a associar e o código lido, que a casa ainda não conhece: "Que produto é?". */
+    val identifying: StateFlow<Pair<String, String>?> = identifyingState
     private val eventChannel = Channel<ArrivalEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -84,6 +90,23 @@ class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private 
     fun setDueDate(lot: LotDto, date: String?) = act { putAway.setDueDate(lot, date) }
 
     fun associate(itemId: String, productId: String) = act { lists.setProduct(itemId, productId) }
+
+    /** Associar lendo a embalagem (docs/fluxos.md, percurso 2): um código conhecido associa logo. */
+    fun scannedFor(itemId: String, code: String) = act {
+        when (val lookup = catalog.lookup(code, online = true)) {
+            is CodeLookup.Known -> lists.setProduct(itemId, lookup.productId)
+            is CodeLookup.Unknown -> identifyingState.value = itemId to lookup.code
+        }
+    }
+
+    fun identifiedFor(itemId: String, known: CodeLookup.Known) {
+        identifyingState.value = null
+        associate(itemId, known.productId)
+    }
+
+    fun dismissIdentify() {
+        identifyingState.value = null
+    }
 
     /** Arruma o que ficou: os itens acabados de associar, e outros que entretanto tenham sido riscados. */
     fun applyAgain() = act {
