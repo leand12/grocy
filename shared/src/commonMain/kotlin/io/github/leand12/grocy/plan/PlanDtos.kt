@@ -65,4 +65,10 @@ data class MealPlanCellDto(
     val rotationId: String?,
     val week: Int?,
     val entries: List<MealEntryDto>,
+    /** NULL enquanto ninguém cozinhou para esta refeição (docs/plano.md, Refeições feitas). */
+    val done: MealDoneDto? = null,
 )
+
+/** Quem cozinhou para a refeição, e quando; `batchId` é o "Cozinhei", que se desfaz no histórico. */
+@Serializable
+data class MealDoneDto(val batchId: String, val userId: String?, val cookedAt: String)

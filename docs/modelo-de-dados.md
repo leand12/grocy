@@ -129,7 +129,7 @@ As rotas e as regras das operações estão em [stock.md](stock.md).
 ### Movimentos (`stock_batch`, `stock_movement`)
 
 É o equivalente ao `stock_log` do Grocy.
-- **`stock_batch`:** uma ação do utilizador (aplicar lista, cozinhar uma receita, abrir, transferir, acertar o inventário, deitar fora). Desfaz-se de uma vez, e `undone_at` regista quando.
+- **`stock_batch`:** uma ação do utilizador (aplicar lista, cozinhar uma receita, abrir, transferir, acertar o inventário, deitar fora). Desfaz-se de uma vez, e `undone_at` regista quando. Ao cozinhar para uma refeição do plano, `meal_date` e `meal_slot_id` dizem qual, e a refeição fica feita enquanto o batch não for desfeito: no máximo um por refeição (índice único parcial). Uma refeição do dia apagada deixa `meal_slot_id` a NULL; a data fica, e só a refeição implica a data (ver [Refeições feitas](plano.md#refeições-feitas)).
 - **`stock_movement`:** uma variação num lote, com `qty_before` e `qty_after`.
 
 Para **desfazer** um batch, percorrem-se os movimentos por ordem inversa de `id`. Em cada um, se `lot.qty` ainda é `qty_after`, volta a `qty_before`. Se alguém já mexeu no lote, o desfazer é recusado.
@@ -290,4 +290,4 @@ As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [s
 
 ## Fora da v1
 
-Sub-receitas, códigos de peso variável (prefixo 2, fruta e talho), tara, calorias, etiquetas, produtos-pai, congelar e descongelar (entra com uma migração que só acrescenta), desfazer edições de lotes, marcar uma refeição como feita e rotações em paralelo.
+Sub-receitas, códigos de peso variável (prefixo 2, fruta e talho), tara, calorias, etiquetas, produtos-pai, congelar e descongelar (entra com uma migração que só acrescenta), desfazer edições de lotes e rotações em paralelo.

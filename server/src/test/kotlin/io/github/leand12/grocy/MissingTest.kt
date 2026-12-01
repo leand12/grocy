@@ -20,17 +20,19 @@ import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.ApplyInput
 import io.github.leand12.grocy.stock.ApplyResultDto
+import io.github.leand12.grocy.stock.CookInput
+import io.github.leand12.grocy.stock.CookResultDto
 import io.github.leand12.grocy.stock.ItemVersion
 import io.github.leand12.grocy.stock.PurchaseInput
 import io.ktor.client.call.body
 import io.ktor.client.request.post
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import java.util.UUID
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
-import java.util.UUID
 
 /** Hoje é domingo, 29 de novembro de 2026; por omissão, o horizonte vai até sábado, 5 de dezembro. */
 class MissingTest {
@@ -186,6 +188,26 @@ class MissingTest {
         undo(again)
         val items = get("/shopping-list-items").body<List<ShoppingListItemDto>>().associate { it.id to it.source }
         assertEquals(mapOf(old.id to "manual", newer.id to "auto"), items)
+    }
+
+    @Test
+    fun `uma refeição feita já não conta, até se desfazer o cozinhei`() = loggedInTest {
+        val list = list("Continente")
+        val dinner = post("/meal-slots", NamedItemInput("Jantar")).body<NamedItemDto>().id
+        val flour = product(ProductInput("Farinha", dimension = "mass", displayUnitId = unitId("g")), pack = "1000")
+        val bread = post("/recipes", RecipeInput("Pão", ingredients = listOf(IngredientInput(flour, qty = "500")))).body<RecipeDto>().id
+        put("/meal-plan/$TODAY/$dinner", EntriesInput(listOf(MealEntryInput("recipe", recipeId = bread, servings = "1"))))
+        purchase(PurchaseInput(flour, qty = "500"))
+        assertEquals(emptyList<String>(), refresh(RefreshInput(list)).lines.map { it.productId })
+
+        // Cozinhou-se o jantar de hoje: a farinha acabou, mas o jantar já não a pede.
+        val cooked = post("/recipes/$bread/cook", CookInput(mealDate = TODAY.toString(), slotId = dinner))
+        assertEquals(HttpStatusCode.Created, cooked.status, cooked.bodyAsText())
+        assertEquals(emptyList<String>(), refresh(RefreshInput(list)).lines.map { it.productId })
+
+        // Desfeito o "Cozinhei", a farinha volta e o jantar volta a contar com ela.
+        undo(cooked.body<CookResultDto>().batch!!.id)
+        assertEquals(emptyList<String>(), refresh(RefreshInput(list)).lines.map { it.productId })
     }
 
     @Test

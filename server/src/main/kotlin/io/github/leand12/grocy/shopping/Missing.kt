@@ -120,7 +120,8 @@ private class Refresh(
 
     /** As necessidades das refeições do plano, por produto. */
     private fun planNeeds(): Map<UUID, Needs> {
-        val meals = tx.resolvePlan(today, until)
+        // As refeições feitas já se cozinharam, e o stock já as descontou.
+        val meals = tx.resolvePlan(today, until).filter { it.done == null }
         val recipeIds = meals.flatMap { it.entries }.mapNotNull { it.recipeId }.toSet()
         val baseServings = tx.select(RECIPE.ID, RECIPE.SERVINGS).from(RECIPE).where(RECIPE.ID.`in`(recipeIds))
             .fetchMap({ it.value1()!! }, { it.value2()!!.toQuantity() })

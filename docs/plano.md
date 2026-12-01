@@ -64,11 +64,24 @@ As células e as alterações pontuais têm as mesmas entradas:
 - **Alteração pontual:** se há uma para essa data e refeição, `source` é `override` e vêm as entradas dela. Sem entradas, a refeição foi saltada (jantar fora), e a célula vem na mesma, vazia.
 - **Rotação:** senão, se há uma rotação ativa nessa data (`startsOn ≤ D < endsOn`), vem a célula da semana `((D − startsOn) / 7) mod weekCount` e do dia `isodow(D)`, com `source` = `rotation`, `rotationId` e `week`.
 - **Células vazias:** não vêm.
+- **Feita:** cada célula diz se a refeição já foi feita, em `done` (ver [Refeições feitas](#refeições-feitas)).
 
 ### Alterações pontuais
 
 - **Substituir:** `PUT /meal-plan/{date}/{slotId}` com `{"entries": [...]}` cria a alteração, se ainda não existir, e substitui as entradas. Com `[]`, a refeição fica saltada.
 - **Apagar:** `DELETE` apaga a alteração e volta à rotação (`404 override_not_found` se não havia).
+
+## Refeições feitas
+
+Uma refeição está **feita** quando alguém cozinhou para ela: o "Cozinhei" fica ligado à refeição, e não há outro botão nem outra tabela.
+- **Ligar:** `POST /recipes/{id}/cook` aceita `mealDate` e `slotId`, os dois ou nenhum (`400 invalid_meal`). A receita tem de estar no plano resolvido dessa data e dessa refeição (`400 recipe_not_planned`). O batch guarda-os em `stock_batch.meal_date` e `meal_slot_id` (ver [Cozinhar](receitas.md#cozinhar)).
+- **Uma vez por refeição:** só pode haver um batch por desfazer ligado a cada refeição (`409 meal_already_done`, com quem e quando). Quem quiser cozinhar outra vez cozinha sem a refeição, e esse não marca nada. Um índice único garante-o, mesmo com duas pessoas ao mesmo tempo.
+- **Desfazer** o "Cozinhei" no histórico desmarca a refeição, porque só contam os batches por desfazer.
+- **Qualquer data:** cozinhar hoje o jantar de amanhã, aberto no plano de amanhã, marca o jantar de amanhã.
+- **No plano resolvido:** cada célula traz `done`, com `{batchId, userId, cookedAt}`, ou NULL. A refeição feita fica feita mesmo que o plano mude depois.
+- **O que falta** não conta as refeições feitas, com todas as entradas: a receita e o resto que vinha com ela (ver [O que falta](lista-de-compras.md#o-que-falta)).
+- **Uma refeição do dia apagada:** o batch fica, com `meal_slot_id` a NULL, e deixa de marcar o que quer que seja.
+- **Porquê no batch:** o "feito" é o "Cozinhei" que o desconta, por isso não pode ficar diferente do stock. Uma refeição sem receita (uma nota, ou só produtos) não se marca como feita.
 
 ## Erros
 
@@ -85,4 +98,4 @@ Os erros genéricos (`invalid_reference`, `invalid_servings`, `invalid_quantity`
 
 ## Fica para depois
 
-- **Marcar uma refeição como feita** e **rotações em paralelo** ficam fora da v1 (ver [Fora da v1](modelo-de-dados.md#fora-da-v1)).
+- **Rotações em paralelo** ficam fora da v1 (ver [Fora da v1](modelo-de-dados.md#fora-da-v1)).

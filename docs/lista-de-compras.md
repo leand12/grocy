@@ -100,7 +100,7 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
 **Horizonte:** de hoje até `until`, inclusive (até 61 dias depois de hoje, `400 invalid_range`). Sem `until`, são os próximos 7 dias. A app pode sugerir o dia da próxima ida às compras.
 
 **Necessidades, produto a produto:**
-1. **Refeições:** as do [plano resolvido](plano.md#o-plano-de-uma-data) no horizonte. Numa receita, as quantidades escalam-se para as porções da entrada. Uma entrada de produto conta como `consume`. Os ingredientes `check` e q.b. só têm de haver; os `ignore` não contam.
+1. **Refeições:** as do [plano resolvido](plano.md#o-plano-de-uma-data) no horizonte, menos as [feitas](plano.md#refeições-feitas): já se cozinharam e o stock já as descontou. Numa receita, as quantidades escalam-se para as porções da entrada. Uma entrada de produto conta como `consume`. Os ingredientes `check` e q.b. só têm de haver; os `ignore` não contam.
 2. **Lotes por refeição:** as refeições, por ordem de data, ficam com os lotes ainda válidos nesse dia (validade nesse dia ou depois, ou sem validade), primeiro os que expiram mais cedo. O que não chegar falta. Um lote nunca serve duas refeições.
 3. **Tem de haver:** sem nenhum lote válido nesse dia, falta uma embalagem. Não reserva nada.
 4. **Stock mínimo:** conta o que sobra depois das refeições, em lotes ainda válidos no último dia do horizonte. `keep_in_stock`: tem de haver um lote válido nesse dia. Os produtos arquivados não contam para o stock mínimo nem para `keep_in_stock`, mas contam se estiverem no plano.

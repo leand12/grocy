@@ -60,13 +60,17 @@ O mesmo produto pode aparecer em duas secções (manteiga na massa e no recheio)
 - **O que se desconta:** só os ingredientes `consume` com quantidade, de produtos por quantidade, escalados e somados por produto. `check`, `ignore`, q.b. e produtos por presença não descontam: o tomilho nunca se desconta, mas a quantidade continua visível para quem cozinha.
 - **De que lotes:** pela [ordem de uso](stock.md#ordem-de-uso), com movimentos `consume`. A embalagem começada de um lote fechado fica aberta, como ao [consumir](stock.md#consumir-e-deitar-fora).
 - **Stock que não chega:** desconta o que há e a resposta diz o que faltava, em `missing`: `[{productId, needed, missing}]`, na unidade base. Se se cozinhou, é porque havia: o stock é que estava errado, e a app pode sugerir acertar o inventário.
-- **Nada a descontar:** se não houver nada a descontar (uma salada só com `check`, ou nenhum dos produtos em stock), não se cria batch: a resposta é `200` com `batch` a NULL, e `missing` diz o que faltava.
+- **Nada a descontar:** se não houver nada a descontar (uma salada só com `check`, ou nenhum dos produtos em stock), não se cria batch: a resposta é `200` com `batch` a NULL, e `missing` diz o que faltava. Para uma refeição do plano, o batch cria-se sempre, mesmo sem movimentos, porque é ele que a marca como feita.
+- **Para uma refeição do plano:** com `{"servings", "mealDate", "slotId"}`, o batch fica ligado a essa refeição, que passa a estar feita (ver [Refeições feitas](plano.md#refeições-feitas)).
 
 ## Erros
 
 | Código | Estado | Quando |
 |---|---|---|
 | `invalid_servings` | 400 | porções que não são positivas, com mais de 2 casas decimais ou acima de 9999,99 |
+| `invalid_meal` | 400 | só `mealDate` ou só `slotId`, ao cozinhar |
+| `recipe_not_planned` | 400 | cozinhar para uma refeição que não tem esta receita no plano |
+| `meal_already_done` | 409 | cozinhar para uma refeição que já foi feita; a mensagem diz por quem |
 | `recipe_in_use` | 409 | apagar uma receita que está no plano |
 | `recipe_not_found` | 404 | a receita não existe |
 
@@ -74,5 +78,5 @@ Os erros genéricos (`duplicate`, `invalid_reference`, `invalid_quantity`, `unit
 
 ## Fica para depois
 
-- **Cozinhar a partir do plano:** marcar uma refeição como feita está fora da v1 (ver [Fora da v1](modelo-de-dados.md#fora-da-v1)).
+- **Cozinhar a partir do plano** liga o "Cozinhei" à refeição, que fica feita (ver [Refeições feitas](plano.md#refeições-feitas)).
 - **Sub-receitas:** também fora da v1.
