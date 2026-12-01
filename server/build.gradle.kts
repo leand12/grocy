@@ -122,7 +122,8 @@ tasks.named<JavaExec>("run") {
     val database = providers.gradleProperty("devDatabase").getOrElse("dev")
     usesService(service)
     environment("DATABASE_JDBC_URL", "jdbc:postgresql://127.0.0.1:$postgresPort/$database?user=postgres")
-    environment("IMAGES_DIR", layout.buildDirectory.dir("images").get().asFile.path)
+    // Uma pasta por base: a limpeza apaga os ficheiros sem linha na base, por isso duas bases não a podem partilhar.
+    environment("IMAGES_DIR", layout.buildDirectory.dir("images/$database").get().asFile.path)
     // A app web do último build de :client:wasmJsBrowserDistribution; sem esse build, http://localhost:8080 fica vazio.
     environment("WEB_DIR", rootProject.layout.projectDirectory.dir("client/build/dist/wasmJs/productionExecutable").asFile.path)
     doFirst { service.get().createDatabase(database) }

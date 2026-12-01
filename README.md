@@ -51,7 +51,7 @@ Dentro dessa shell:
 | `PORT` | `8080` | |
 | `TRUST_PROXY_HEADERS` | `false` | `true` atrás do ingress, para o HTTPS e o IP do cliente virem dos cabeçalhos `X-Forwarded-*`. Nunca com o servidor exposto diretamente. |
 | `TIME_ZONE` | `Europe/Lisbon` | O fuso da casa: decide o que é "hoje" nas validades e nas datas de compra e de abertura |
-| `IMAGES_DIR` | `images` | A pasta das imagens; no Kubernetes, um volume, que tem de entrar nos backups. O `run` do Gradle usa `server/build/images` |
+| `IMAGES_DIR` | `images` | A pasta das imagens; no Kubernetes, um volume, que tem de entrar nos backups. O `run` do Gradle usa `server/build/images/<base>`, uma pasta por base, porque a limpeza apaga os ficheiros que a sua base não conhece |
 | `OPEN_FOOD_FACTS_ENABLED` | `true` | `false` desliga as sugestões do Open Food Facts, que enviam para fora os códigos lidos. Ligado, o servidor precisa de acesso à internet |
 | `OPEN_FOOD_FACTS_URL` | `https://world.openfoodfacts.org` | O endereço da API (por exemplo, o de testes do Open Food Facts) |
 | `WEB_DIR` | vazia | A pasta da app web (o build Wasm do módulo `client`). Vazia, o servidor só serve a API. O `run` do Gradle usa `client/build/dist/wasmJs/productionExecutable` |
