@@ -47,6 +47,7 @@ nix develop -c ./gradlew :androidApp:installDebug              # instala a app n
 - **JDBC:** bloqueia, por isso as consultas correm dentro de `db.io { }`.
 - **Quantidades e preços no código:** `Quantity`, `Factor` e `Money` do módulo `shared`, e não `BigDecimal` nem `Double`. A conversão para `numeric` está em `catalog/Conversions.kt`.
 - **Testes:** `TestDatabase.fresh()` dá a cada teste uma base nova, já migrada. `rejects(sqlState, sql)` confirma que uma restrição falha.
+- **Room:** mudar as tabelas do telemóvel sobe `HouseDatabase.VERSION`, leva uma migração e junta o esquema novo de `client-data/schemas` ao commit. Nunca se apaga a base, por causa da outbox (ver [Como a casa fica guardada](docs/clientes.md#como-a-casa-fica-guardada)).
 - **Cliente:** as strings dos ecrãs ficam nos resources do Compose (`client/src/commonMain/composeResources`), e nunca no código. Os DTOs da API estão no `shared`, e o servidor só os constrói (`*Mapping.kt`).
 
 ## Forma de trabalhar

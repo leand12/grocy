@@ -10,6 +10,7 @@ import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.Upsert
+import androidx.room3.migration.Migration
 import androidx.room3.withWriteTransaction
 
 @Entity(tableName = "synced_row", primaryKeys = ["entity", "id"])
@@ -52,13 +53,32 @@ interface RowDao {
     suspend fun removeFromOutbox(opIds: List<String>)
 }
 
-// Até à primeira versão a sério, a base não tem migrações: uma versão nova apaga-a, e o pull seguinte
-// descarrega tudo (fallbackToDestructiveMigration em houseDatabase). Depois disso, a outbox obriga a migrar.
-@Database(entities = [SyncedRowEntity::class, MetaEntity::class, OutboxEntity::class], version = 2, exportSchema = false)
+/**
+ * A base do telemóvel (docs/clientes.md, Migrações). A outbox só existe aqui, por isso uma versão nova
+ * nunca apaga a base: mudar as tabelas sobe [HouseDatabase.VERSION] e leva uma migração, em
+ * `autoMigrations` ou em [HOUSE_MIGRATIONS], e um teste em `HouseMigrationsTest`. O esquema de cada
+ * versão fica em `client-data/schemas`.
+ */
+@Database(entities = [SyncedRowEntity::class, MetaEntity::class, OutboxEntity::class], version = HouseDatabase.VERSION)
 @ConstructedBy(HouseDatabaseConstructor::class)
 abstract class HouseDatabase : RoomDatabase() {
     abstract fun rows(): RowDao
+
+    companion object {
+        const val VERSION = 2
+
+        /** A primeira versão com migrações. As anteriores eram de desenvolvimento, e apagam-se. */
+        const val FIRST_MIGRATED = 2
+    }
 }
+
+/** As migrações escritas à mão, para o que o Room não consegue migrar sozinho. */
+val HOUSE_MIGRATIONS: List<Migration> = emptyList()
+
+/** O mesmo em todas as plataformas: as migrações, e apagar só as versões de desenvolvimento. */
+fun RoomDatabase.Builder<HouseDatabase>.withMigrations(): RoomDatabase.Builder<HouseDatabase> =
+    addMigrations(*HOUSE_MIGRATIONS.toTypedArray())
+        .fallbackToDestructiveMigrationFrom(dropAllTables = true, *(1 until HouseDatabase.FIRST_MIGRATED).toList().toIntArray())
 
 // O Room gera a implementação para cada plataforma.
 @Suppress("KotlinNoActualForExpect")

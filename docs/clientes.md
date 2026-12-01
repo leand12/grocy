@@ -42,7 +42,12 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
   - Um campo novo no servidor não obriga a migrar a base do telemóvel.
   - Se o JSON guardado deixar de ser legível por uma versão nova da app, muda-se o `FORMAT` do `RoomRowStore`: a casa é esquecida e o pull seguinte descarrega tudo.
 - **As alterações por enviar** ficam na tabela `outbox` e aplicam-se por cima da casa do servidor, com as regras do servidor: ganha o HLC maior grupo a grupo, remover ganha a editar, e um item aplicado ao stock fica congelado (`LocalChanges.kt`). Depois de cada pull, o que ainda está na outbox volta a ficar por cima, até o servidor o receber.
-- **Migrações:** até à primeira versão a sério, uma versão nova da base apaga-a, e o pull seguinte descarrega tudo. Depois disso, como a outbox não se pode perder, passam a ser precisas migrações.
+- **Migrações:** a outbox só existe no telemóvel, por isso uma versão nova da app nunca apaga a base.
+  - Mudar as tabelas do Room sobe a versão (`HouseDatabase.VERSION`) e leva uma migração: automática (`autoMigrations` no `@Database`) quando o Room consegue, ou escrita à mão em `HOUSE_MIGRATIONS`.
+  - O esquema de cada versão fica no git, em `client-data/schemas`. O Room escreve-o ao compilar, e é dele que os testes partem.
+  - `HouseMigrationsTest` cria uma base de cada versão, com linhas na casa e na outbox, migra-a até à atual e confirma que o esquema é o esperado e que nada se perdeu. Uma versão nova sem migração faz falhar este teste.
+  - A versão 2 é a primeira com migrações. As anteriores eram de desenvolvimento e apagam-se; o pull seguinte descarrega tudo.
+  - Um campo novo no JSON não é uma mudança nas tabelas: não precisa de migração (ver o `FORMAT`, acima).
 - **Na web,** o `MemoryRowStore` faz o mesmo papel, só em memória.
 - **Os dados de uma casa são uma casa:** entrar noutro servidor esquece a casa guardada. Terminar a sessão, ou ter o token revogado, não apaga nada.
 

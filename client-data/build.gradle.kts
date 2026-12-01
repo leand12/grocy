@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 // Os dados da app, sem ecrãs: a API, a sessão, o que o cliente guarda e a sincronização.
@@ -52,6 +53,9 @@ kotlin {
             implementation(libs.datastore.preferences)
             implementation(libs.tink.android)
         }
+        jvmTest.dependencies {
+            implementation(libs.room.testing)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
@@ -68,4 +72,11 @@ tasks.named<Test>("jvmTest") {
     useJUnitPlatform()
     // O SQLite do Room é uma biblioteca nativa.
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    // Os testes das migrações abrem as versões antigas a partir dos esquemas exportados.
+    systemProperty("room.schemas", "$projectDir/schemas")
+}
+
+// O esquema de cada versão da base fica no git: é a partir dele que se escrevem e testam as migrações.
+room3 {
+    schemaDirectory("$projectDir/schemas")
 }
