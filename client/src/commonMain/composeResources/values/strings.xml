@@ -85,7 +85,7 @@
     <string name="settings">Definições</string>
     <string name="settings_you">Tu</string>
     <string name="settings_house">Casa</string>
-    <string name="settings_device">Este dispositivo</string>
+    <string name="settings_device">Dispositivos</string>
     <string name="settings_web_session">Neste browser, a sessão dura 30 dias desde a última utilização.</string>
     <string name="sign_out">Terminar sessão</string>
     <string name="settings_due_soon">Avisar das validades</string>
@@ -121,6 +121,19 @@
     <string name="password_current">Password atual</string>
     <string name="password_new">Nova password</string>
     <string name="password_changed">Password mudada. As outras sessões terminaram.</string>
+    <string name="devices_needs_network">Os dispositivos onde entraste veem-se com rede.</string>
+    <string name="devices_failed">Não consegui ler os dispositivos.</string>
+    <string name="devices_this">este</string>
+    <string name="devices_phone">Telemóvel</string>
+    <string name="devices_browser">Browser</string>
+    <string name="devices_browser_on">%1$s em %2$s</string>
+    <string name="devices_since">entrou a %1$s</string>
+    <string name="devices_used_today">usado hoje</string>
+    <string name="devices_used_yesterday">usado ontem</string>
+    <string name="devices_used_on">usado a %1$s</string>
+    <string name="devices_revoke_title">Terminar a sessão em %1$s?</string>
+    <string name="devices_revoke_text">Para voltar a usar a app aí, é preciso entrar outra vez. O que estiver guardado nesse dispositivo não se apaga.</string>
+    <string name="devices_revoked">Sessão terminada.</string>
 
     <!-- Unidades do sistema, pelo código (docs/modelo-de-dados.md, Unidades) -->
     <string name="unit_g">g</string>

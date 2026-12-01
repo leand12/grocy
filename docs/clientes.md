@@ -205,7 +205,8 @@ Nas Definições, com as rotas de [utilizadores](autenticacao.md#rotas) (`People
 - **Acrescentar pessoa** pede o nome, o nome de utilizador e a password inicial, que se vê, porque é para a dar à pessoa. Um erro do servidor (nome de utilizador repetido, password curta) fica no formulário, para se corrigir sem escrever tudo outra vez.
 - **Tocar noutra pessoa** desativa ou reativa a conta, depois de confirmar: desativar termina as sessões dela em todos os dispositivos, e reativar não as devolve. Ninguém se desativa a si próprio.
 - **Mudar a password** pede a atual e a nova. As sessões nos outros dispositivos terminam; esta continua.
-- **Os dispositivos e as sessões** (`GET /auth/tokens`) ainda não se veem na app.
+- **Os dispositivos** (`Devices`, com [`GET /auth/tokens`](autenticacao.md#rotas)) são onde a conta de quem entrou está aberta: este primeiro, com "este", e os outros do usado há menos tempo para o usado há mais. Uma sessão web aparece como o browser e o sistema ("Firefox em Linux"), que a app tira do User-Agent guardado como nome; um User-Agent que não reconhece aparece como veio.
+- **Tocar noutro dispositivo** termina a sessão lá, depois de confirmar: quem lá estiver volta à entrada, e o que estiver guardado nesse dispositivo não se apaga. A sessão deste termina-se com "Terminar sessão".
 
 ## Testes
 

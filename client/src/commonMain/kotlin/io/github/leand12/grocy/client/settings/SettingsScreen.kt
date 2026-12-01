@@ -43,18 +43,36 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.auth.TokenDto
 import io.github.leand12.grocy.auth.UserDto
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.AccountState
+import io.github.leand12.grocy.client.data.browserOf
+import io.github.leand12.grocy.client.data.lastUsed
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.cancel
+import io.github.leand12.grocy.client.resources.devices_browser
+import io.github.leand12.grocy.client.resources.devices_browser_on
+import io.github.leand12.grocy.client.resources.devices_failed
+import io.github.leand12.grocy.client.resources.devices_needs_network
+import io.github.leand12.grocy.client.resources.devices_phone
+import io.github.leand12.grocy.client.resources.devices_revoke_text
+import io.github.leand12.grocy.client.resources.devices_revoke_title
+import io.github.leand12.grocy.client.resources.devices_since
+import io.github.leand12.grocy.client.resources.devices_this
+import io.github.leand12.grocy.client.resources.devices_used_on
+import io.github.leand12.grocy.client.resources.devices_used_today
+import io.github.leand12.grocy.client.resources.devices_used_yesterday
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_arrow_back
+import io.github.leand12.grocy.client.resources.ic_computer
 import io.github.leand12.grocy.client.resources.ic_key
 import io.github.leand12.grocy.client.resources.ic_remove
+import io.github.leand12.grocy.client.resources.ic_smartphone
 import io.github.leand12.grocy.client.resources.password_change
 import io.github.leand12.grocy.client.resources.password_change_text
 import io.github.leand12.grocy.client.resources.password_current
@@ -94,8 +112,14 @@ import io.github.leand12.grocy.client.resources.setup_username_help
 import io.github.leand12.grocy.client.resources.sign_out
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.dateText
+import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.settings.DUE_SOON_DAYS_RANGE
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.minus
+import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
@@ -103,12 +127,14 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import kotlin.time.Instant
 
 /** Os formulários ficam estreitos num ecrã largo: lê-se melhor. */
 private val FORM_WIDTH = 720.dp
 
 /**
- * Quem entrou e a password, as definições da casa, as pessoas da casa, o servidor e "Terminar sessão"
+ * Quem entrou e a password, as definições da casa, as pessoas da casa, o servidor, os dispositivos e
+ * "Terminar sessão"
  * (docs/fluxos.md, percursos 4 e 7).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -123,6 +149,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
     var adding by remember { mutableStateOf(false) }
     var changingPassword by remember { mutableStateOf(false) }
     var toggling by remember { mutableStateOf<UserDto?>(null) }
+    var revoking by remember { mutableStateOf<TokenDto?>(null) }
     LaunchedEffect(Unit) { vm.saveFailed.collect { snackbar.showSnackbar(getString(Res.string.settings_save_failed)) } }
     LaunchedEffect(vm) {
         vm.events.collect { event ->
@@ -186,7 +213,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                     adding = true
                 }, onRetry = vm::loadPeople)
                 Section(Res.string.settings_device)
-                ListItem(headlineContent = { Text(account.deviceName ?: stringResource(Res.string.settings_web_session)) })
+                Devices(state, onRevoke = { revoking = it }, onRetry = vm::loadDevices)
+                if (account.deviceName == null) Note(stringResource(Res.string.settings_web_session))
                 OutlinedButton({ scope.launch { account.signOut() } }, Modifier.padding(16.dp)) { Text(stringResource(Res.string.sign_out)) }
             }
         }
@@ -210,7 +238,80 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
             dismissButton = { TextButton({ toggling = null }) { Text(stringResource(Res.string.cancel)) } },
         )
     }
+    revoking?.let { token ->
+        AlertDialog(
+            onDismissRequest = { revoking = null },
+            title = { Text(stringResource(Res.string.devices_revoke_title, deviceLabel(token))) },
+            text = { Text(stringResource(Res.string.devices_revoke_text)) },
+            confirmButton = {
+                TextButton({
+                    revoking = null
+                    vm.revoke(token)
+                }) { Text(stringResource(Res.string.sign_out)) }
+            },
+            dismissButton = { TextButton({ revoking = null }) { Text(stringResource(Res.string.cancel)) } },
+        )
+    }
 }
+
+/**
+ * Onde a conta está aberta: este primeiro, e os outros do usado há menos tempo para o usado há mais.
+ * Tocar noutro termina a sessão lá; a deste termina-se com o botão por baixo.
+ */
+@Composable
+private fun Devices(state: SettingsUi, onRevoke: (TokenDto) -> Unit, onRetry: () -> Unit) {
+    val devices = state.devices
+    when {
+        !state.online -> Note(stringResource(Res.string.devices_needs_network))
+        state.devicesFailed -> Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(Res.string.devices_failed), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onRetry) { Text(stringResource(Res.string.retry)) }
+        }
+        devices == null -> Unit
+        else -> devices.forEach { token ->
+            val kind = stringResource(if (token.kind == "device") Res.string.devices_phone else Res.string.devices_browser)
+            ListItem(
+                headlineContent = { Text(deviceLabel(token), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = { Text("$kind · ${if (token.current) since(token) else lastUsed(token)}") },
+                leadingContent = { Icon(painterResource(if (token.kind == "device") Res.drawable.ic_smartphone else Res.drawable.ic_computer), null) },
+                trailingContent = if (token.current) {
+                    { Tag(stringResource(Res.string.devices_this), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer) }
+                } else {
+                    null
+                },
+                modifier = Modifier.clickable(enabled = !token.current && !state.busy) { onRevoke(token) },
+            )
+        }
+    }
+}
+
+/** O nome dado no login ("Pixel 8a"), ou, numa sessão web, o browser e o sistema tirados do User-Agent. */
+@Composable
+private fun deviceLabel(token: TokenDto): String {
+    if (token.kind == "device") return token.name
+    // Desmontar em variáveis locais deixa o Kotlin saber que não são null depois do teste.
+    val (name, system) = browserOf(token.name)
+    return when {
+        name != null && system != null -> stringResource(Res.string.devices_browser_on, name, system)
+        else -> name ?: system ?: token.name
+    }
+}
+
+@Composable
+private fun since(token: TokenDto): String = stringResource(Res.string.devices_since, dateText(token.createdDate().toString()))
+
+@Composable
+private fun lastUsed(token: TokenDto): String {
+    val date = token.lastUsed().toLocalDateTime(TimeZone.currentSystemDefault()).date
+    val today = today()
+    return when (date) {
+        today -> stringResource(Res.string.devices_used_today)
+        today.minus(DatePeriod(days = 1)) -> stringResource(Res.string.devices_used_yesterday)
+        else -> stringResource(Res.string.devices_used_on, dateText(date.toString()))
+    }
+}
+
+private fun TokenDto.createdDate() = Instant.parse(createdAt).toLocalDateTime(TimeZone.currentSystemDefault()).date
 
 /** As pessoas da casa, pelo nome: tocar noutra pessoa desativa ou reativa a conta dela. */
 @Composable

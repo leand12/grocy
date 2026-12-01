@@ -14,6 +14,7 @@ import io.github.leand12.grocy.client.data.Catalog
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.ClientKind
 import io.github.leand12.grocy.client.data.CodeLookup
+import io.github.leand12.grocy.client.data.Devices
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.InvalidServer
@@ -409,6 +410,34 @@ class ClientTest {
         assertEquals("wrong_password", assertThrows<ApiFailure> { people.changePassword("errada-errada", "nova-password") }.code)
         people.changePassword(PASSWORD, "nova-password")
         assertEquals(2, people.list().size)
+    }
+
+    @Test
+    fun `os dispositivos mostram este primeiro, e terminar a sessão noutro leva-o à entrada`() = apiTest {
+        setup()
+        val tablet = device()
+        tablet.account.signIn(server, "leandro", PASSWORD)
+        val laptop = device()
+        laptop.account.signIn(server, "leandro", PASSWORD)
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val devices = Devices(phone.account)
+
+        // Este primeiro; os outros do usado há menos tempo para o usado há mais.
+        laptop.sync.pull()
+        val listed = devices.list()
+        assertEquals(listOf(true, false, false), listed.map { it.current })
+        assertEquals(listOf(phone, laptop, tablet).map { it.sessions.load()!!.tokenId }, listed.map { it.id })
+        assertEquals(listOf("device"), listed.map { it.kind }.distinct())
+
+        devices.revoke(listed[1].id)
+        assertThrows<SessionExpired> { laptop.sync.pull() }
+        assertEquals(2, devices.list().size)
+        assertEquals("token_not_found", assertThrows<ApiFailure> { devices.revoke(listed[1].id) }.code)
+
+        // Mudar a password deixa só este.
+        People(phone.account).changePassword(PASSWORD, "nova-password")
+        assertEquals(listOf(true), devices.list().map { it.current })
     }
 
     @Test

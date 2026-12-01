@@ -9,6 +9,7 @@ import io.github.leand12.grocy.auth.MeResponse
 import io.github.leand12.grocy.auth.NewUserRequest
 import io.github.leand12.grocy.auth.SetupRequest
 import io.github.leand12.grocy.auth.SetupStatus
+import io.github.leand12.grocy.auth.TokenDto
 import io.github.leand12.grocy.auth.UserDto
 import io.github.leand12.grocy.auth.WebLoginRequest
 import io.github.leand12.grocy.catalog.ArchivedRequest
@@ -122,6 +123,13 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
     /** Revoga os outros tokens da pessoa; o que fez o pedido continua a valer. */
     suspend fun changePassword(request: ChangePasswordRequest) {
         call { put(url("/api/v1/auth/password")) { auth(); json(request) } }
+    }
+
+    /** Os dispositivos e as sessões web ativos de quem entrou, com `current` no deste pedido. */
+    suspend fun tokens(): List<TokenDto> = call { get(url("/api/v1/auth/tokens")) { auth() } }.body()
+
+    suspend fun revokeToken(id: String) {
+        call { delete(url("/api/v1/auth/tokens/$id")) { auth() } }
     }
 
     suspend fun users(): List<UserDto> = call { get(url("/api/v1/users")) { auth() } }.body()
