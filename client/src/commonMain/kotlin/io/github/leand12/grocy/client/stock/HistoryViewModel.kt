@@ -28,7 +28,7 @@ private data class Loaded(val loading: Boolean = true, val failed: Boolean = fal
 /** O histórico (docs/stock.md, Desfazer): o que se fez ao stock, de quem foi, e desfazer. Precisa de rede. */
 class HistoryViewModel(private val stock: Stock, connectivity: Connectivity) : ViewModel() {
     private val loaded = MutableStateFlow(Loaded())
-    val actions = StockActions(stock, viewModelScope, afterChange = ::load)
+    val actions = StockActions(stock, viewModelScope, afterChange = { load() })
 
     val state: StateFlow<HistoryUi> = combine(loaded, connectivity.online, actions.busy) { loaded, online, busy ->
         HistoryUi(loaded.loading, loaded.failed, loaded.batches, loaded.recipes, online, busy)

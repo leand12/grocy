@@ -17,7 +17,7 @@ class Meals(private val account: Account) {
         val api = account.api()
         val cells = api.mealPlan(date.toString(), date.toString())
         val slots = api.mealSlots().associateBy { it.id }
-        val recipes = if (cells.any { cell -> cell.entries.any { it.recipeId != null } }) api.recipes().associate { it.id to it.name } else emptyMap()
+        val recipes = if (cells.any { cell -> cell.entries.any { it.recipeId != null } }) api.recipes(includeArchived = true).associate { it.id to it.name } else emptyMap()
         return DayMeals(slots, cells, recipes)
     }
 }

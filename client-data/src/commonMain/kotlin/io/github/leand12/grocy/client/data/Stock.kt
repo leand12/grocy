@@ -32,7 +32,7 @@ class Stock(private val account: Account, private val sync: Sync) {
     suspend fun history(limit: Int = 50): List<BatchDto> = account.api().batches(limit)
 
     /** O nome das receitas, que não ficam no telemóvel, para o histórico dizer o que se cozinhou. */
-    suspend fun recipeNames(): Map<String, String> = account.api().recipes().associate { it.id to it.name }
+    suspend fun recipeNames(): Map<String, String> = account.api().recipes(includeArchived = true).associate { it.id to it.name }
 
     private suspend fun operate(block: suspend (Api) -> BatchDto): BatchDto {
         val batch = block(account.api())

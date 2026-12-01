@@ -16,26 +16,32 @@ import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.InvalidServer
 import io.github.leand12.grocy.client.data.Meals
 import io.github.leand12.grocy.client.data.MemorySessionStorage
+import io.github.leand12.grocy.client.data.MissingItem
 import io.github.leand12.grocy.client.data.NewProduct
 import io.github.leand12.grocy.client.data.OffLookup
 import io.github.leand12.grocy.client.data.Preparation
+import io.github.leand12.grocy.client.data.Recipes
 import io.github.leand12.grocy.client.data.RoomRowStore
 import io.github.leand12.grocy.client.data.SessionExpired
+import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.houseDatabase
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.quickAmount
+import io.github.leand12.grocy.client.data.shortfall
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.off.OffProduct
 import io.github.leand12.grocy.off.OpenFoodFacts
 import io.github.leand12.grocy.plan.EntriesInput
 import io.github.leand12.grocy.plan.MealEntryInput
+import io.github.leand12.grocy.recipes.IngredientInput
 import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.recipes.RecipeInput
 import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.MissingDto
 import io.github.leand12.grocy.stock.PurchaseInput
 import io.github.leand12.grocy.stock.TransferInput
 import io.github.leand12.grocy.units.Quantity
@@ -228,6 +234,43 @@ class ClientTest {
         // Já conhecido: com rede pergunta ao servidor, sem rede procura no telemóvel.
         assertEquals(milk, catalog.lookup("5601234000001", online = true))
         assertEquals(other, catalog.lookup("5609999999999", online = false))
+    }
+
+    @Test
+    fun `uma receita diz o que falta, põe-no na lista e desconta ao cozinhar`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val api = phone.account.api()
+        val gram = phone.sync.pull().units.values.single { it.code == "g" }
+        val flour = api.createProduct(ProductInput("Farinha", dimension = "mass", displayUnitId = gram.id)).product
+        val salt = api.createProduct(ProductInput("Sal", dimension = "mass", stockMode = "presence", displayUnitId = gram.id)).product
+        val token = phone.sessions.load()!!.token!!
+        val recipe = client.post("/api/v1/recipes") {
+            bearer(token)
+            json(RecipeInput("Pão", servings = "2", ingredients = listOf(IngredientInput(flour.id, qty = "500"), IngredientInput(salt.id))))
+        }.body<RecipeDto>()
+        val list = api.createShoppingList("Mercado")
+        val stock = Stock(phone.account, phone.sync)
+        stock.purchase(PurchaseInput(flour.id, qty = "600"))
+        val recipes = Recipes(phone.account, phone.sync, ShoppingLists(phone.account, phone.store, phone.sync), phone.store)
+
+        // A lista de receitas diz quantos faltam; para 4 porções, a farinha também deixa de chegar.
+        assertEquals(listOf(1), recipes.list().map { it.missing })
+        val forFour = recipes.availability(recipe.id, Quantity.parse("4"))
+        val shortfall = phone.store.house.value!!.shortfall(forFour)
+        assertEquals(listOf(MissingItem(flour.id, Quantity.parse("400")), MissingItem(salt.id, null)), shortfall.add)
+
+        recipes.putOnList(list.id, shortfall.add)
+        phone.sync.sync()
+        val items = phone.store.house.value!!.shoppingListItems.values.filter { it.listId == list.id }
+        assertEquals(setOf(flour.id to "400", salt.id to null), items.map { it.productId to it.qty }.toSet())
+
+        // Cozinhar 4 porções desconta os 600 g que há e diz que faltavam 400 g.
+        val cooked = recipes.cook(recipe.id, Quantity.parse("4"))
+        assertEquals(listOf(MissingDto(flour.id, "1000", "400")), cooked.missing)
+        assertEquals(Quantity.ZERO, phone.store.house.value!!.total(flour.id))
+        assertEquals(BatchKind.Cook, cooked.batch!!.summary().kind)
     }
 
     @Test

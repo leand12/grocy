@@ -68,7 +68,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    StockSnackbars(vm.actions, snackbar)
+    StockSnackbars(vm.actions, snackbar, state.recipes)
     Scaffold(
         topBar = {
             TopAppBar(

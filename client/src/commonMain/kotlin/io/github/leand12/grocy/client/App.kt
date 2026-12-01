@@ -23,11 +23,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.ic_calendar_month
-import io.github.leand12.grocy.client.resources.ic_menu_book
 import io.github.leand12.grocy.client.resources.plan_empty
-import io.github.leand12.grocy.client.resources.recipes_empty
 import io.github.leand12.grocy.client.list.ListScreen
 import io.github.leand12.grocy.client.putaway.ArrivalScreen
+import io.github.leand12.grocy.client.recipes.RecipeRoute
+import io.github.leand12.grocy.client.recipes.RecipeScreen
+import io.github.leand12.grocy.client.recipes.RecipesScreen
 import io.github.leand12.grocy.client.scan.HomeScan
 import io.github.leand12.grocy.client.scan.ScanFab
 import io.github.leand12.grocy.client.settings.SettingsScreen
@@ -80,12 +81,13 @@ fun App() {
         // O botão de ler códigos aparece em todos os ecrãs do Android; a Lista tem o seu, que risca.
         val fab = @Composable { ScanFab { scanning = true } }
         NavHost(navController, startDestination = TodayRoute, modifier = Modifier.padding(padding)) {
-            composable<TodayRoute> { TodayScreen(menu, onProduct = product, fab = fab) }
+            composable<TodayRoute> { TodayScreen(menu, onProduct = product, onRecipe = { id, servings -> navController.navigate(RecipeRoute(id, servings)) }, fab = fab) }
             composable<PantryRoute> { PantryScreen(menu, onProduct = product, fab = fab) }
             composable<ListRoute> { ListScreen(menu, onArrived = { navController.navigate(ArrivalRoute) }) }
             composable<ArrivalRoute> { ArrivalScreen(onBack = back) }
             composable<PlanRoute> { EmptyScreen(Tab.Plan, Res.string.plan_empty, Res.drawable.ic_calendar_month, menu, fab) }
-            composable<RecipesRoute> { EmptyScreen(Tab.Recipes, Res.string.recipes_empty, Res.drawable.ic_menu_book, menu, fab) }
+            composable<RecipesRoute> { RecipesScreen(menu, onRecipe = { navController.navigate(RecipeRoute(it)) }, fab = fab) }
+            composable<RecipeRoute> { entry -> RecipeScreen(entry.toRoute<RecipeRoute>(), onBack = back) }
             composable<ProductRoute> { entry -> ProductScreen(entry.toRoute<ProductRoute>(), onBack = back, fab = fab) }
             composable<HistoryRoute> { HistoryScreen(onBack = back) }
             composable<SettingsRoute> { SettingsScreen(onBack = back) }

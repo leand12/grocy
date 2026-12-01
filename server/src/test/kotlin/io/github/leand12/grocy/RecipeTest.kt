@@ -40,7 +40,7 @@ class RecipeTest {
         )
         assertEquals(listOf("Massa", "Massa", "Massa", null), recipe.ingredients.map { it.section })
         assertEquals(listOf("consume", "consume", "consume", "check"), recipe.ingredients.map { it.stockRule })
-        assertEquals(listOf(RecipeSummaryDto(recipe.id, "Panquecas", "4", 20, null, false)), get("/recipes").body<List<RecipeSummaryDto>>())
+        assertEquals(listOf(RecipeSummaryDto(recipe.id, "Panquecas", "4", 20, null, false, missing = 4)), get("/recipes").body<List<RecipeSummaryDto>>())
 
         // Editar substitui tudo, ingredientes incluídos
         val edited = put("/recipes/${recipe.id}", RecipeInput("Panquecas", servings = "2.5", ingredients = listOf(IngredientInput(flour, qty = "100"))))
@@ -101,6 +101,8 @@ class RecipeTest {
 
         val forFour = availability(recipe, 4)
         assertFalse(forFour.allAvailable)
+        // A lista diz quantos faltam, para as porções da receita: o leite e os ovos
+        assertEquals(listOf(2), get("/recipes").body<List<RecipeSummaryDto>>().map { it.missing })
         assertEquals(
             listOf(Triple("250", "1000", true), Triple("500", "300", false), Triple("2", "0", false), Triple(null, null, true)),
             forFour.ingredients.map { Triple(it.needed, it.inStock, it.enough) },

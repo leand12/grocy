@@ -5,12 +5,16 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.put_list_done
+import io.github.leand12.grocy.client.resources.recipe_cooked
+import io.github.leand12.grocy.client.resources.recipe_listed_done
 import io.github.leand12.grocy.client.resources.stock_already_undone
 import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.client.resources.stock_no_change
@@ -30,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
 import org.koin.compose.koinInject
 
@@ -42,23 +47,31 @@ sealed interface StockEvent {
 
     data class Listed(val listName: String) : StockEvent
 
+    /** "Pôr na lista o que falta" de uma receita. */
+    data class ListedMany(val count: Int, val listName: String) : StockEvent
+
+    /** Cozinhar descontou: "Descontado", com "Desfazer" (docs/fluxos.md, percurso 5). */
+    data class Cooked(val batch: BatchDto, val recipe: String) : StockEvent
+
+    data class Notice(val message: StringResource) : StockEvent
+
     data class Failed(val message: StringResource) : StockEvent
 }
 
 /**
  * Corre as operações de stock de um ecrã, uma de cada vez: sem confirmações, e com o "Desfazer" logo
  * a seguir. [scope] é o do ViewModel, para uma operação não parar a meio ao rodar o ecrã; [afterChange]
- * corre depois de cada operação feita ou desfeita.
+ * corre depois de cada operação feita ([StockEvent.Done]) ou desfeita ([StockEvent.Undone]).
  */
-class StockActions(private val stock: Stock, private val scope: CoroutineScope, private val afterChange: suspend () -> Unit = {}) {
+class StockActions(private val stock: Stock, private val scope: CoroutineScope, private val afterChange: suspend (StockEvent) -> Unit = {}) {
     private val busyState = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = busyState.asStateFlow()
     private val channel = Channel<StockEvent>(Channel.BUFFERED)
     val events: Flow<StockEvent> = channel.receiveAsFlow()
 
-    fun run(operation: suspend Stock.() -> BatchDto) = launch { StockEvent.Done(stock.operation()).also { afterChange() } }
+    fun run(operation: suspend Stock.() -> BatchDto) = launch { StockEvent.Done(stock.operation()).also { afterChange(it) } }
 
-    fun undo(batchId: String) = launch { StockEvent.Undone(stock.undo(batchId)).also { afterChange() } }
+    fun undo(batchId: String) = launch { StockEvent.Undone(stock.undo(batchId)).also { afterChange(it) } }
 
     fun send(event: StockEvent) {
         channel.trySend(event)
@@ -93,18 +106,20 @@ private fun failureMessage(code: String): StringResource = when (code) {
     else -> Res.string.stock_failed
 }
 
-/** Mostra os avisos de [actions]: o que se fez, com "Desfazer", ou porque não deu. */
+/** Mostra os avisos de [actions]: o que se fez, com "Desfazer", ou porque não deu. [recipes] dá nome às receitas cozinhadas. */
 @Composable
-fun StockSnackbars(actions: StockActions, snackbar: SnackbarHostState) {
+fun StockSnackbars(actions: StockActions, snackbar: SnackbarHostState, recipes: Map<String, String> = emptyMap()) {
     val store = koinInject<HouseStore>()
     val account = koinInject<Account>()
+    // O nome da receita chega depois de a ler; o efeito vê sempre o mais recente.
+    val names by rememberUpdatedState(recipes)
     LaunchedEffect(actions) {
         actions.events.collect { event ->
             val house = store.house.value ?: return@collect
             when (event) {
                 is StockEvent.Done -> {
                     val result = snackbar.showSnackbar(
-                        describe(event.batch, house, account.userId),
+                        describe(event.batch, house, account.userId, names),
                         actionLabel = getString(Res.string.undo),
                         duration = SnackbarDuration.Long,
                     )
@@ -112,11 +127,21 @@ fun StockSnackbars(actions: StockActions, snackbar: SnackbarHostState) {
                 }
                 is StockEvent.Undone -> {
                     // "Desfeito: gastaste 1 L…", mas "Desfeito: Ana gastou 1 L…".
-                    val text = describe(event.batch, house, account.userId)
+                    val text = describe(event.batch, house, account.userId, names)
                     val what = if (event.batch.userId == account.userId) text.replaceFirstChar { it.lowercase() } else text
                     snackbar.showSnackbar(getString(Res.string.stock_undone, what))
                 }
                 is StockEvent.Listed -> snackbar.showSnackbar(getString(Res.string.put_list_done, event.listName))
+                is StockEvent.ListedMany -> snackbar.showSnackbar(getPluralString(Res.plurals.recipe_listed_done, event.count, event.count, event.listName))
+                is StockEvent.Cooked -> {
+                    val result = snackbar.showSnackbar(
+                        getString(Res.string.recipe_cooked, event.recipe),
+                        actionLabel = getString(Res.string.undo),
+                        duration = SnackbarDuration.Long,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) actions.undo(event.batch.id)
+                }
+                is StockEvent.Notice -> snackbar.showSnackbar(getString(event.message))
                 is StockEvent.Failed -> snackbar.showSnackbar(getString(event.message))
             }
         }

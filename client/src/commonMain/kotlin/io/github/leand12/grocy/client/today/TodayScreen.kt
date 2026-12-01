@@ -51,6 +51,7 @@ import io.github.leand12.grocy.client.resources.action_spoil
 import io.github.leand12.grocy.client.resources.action_spoil_amount
 import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_check_circle
+import io.github.leand12.grocy.client.resources.ic_chevron_right
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_event_busy
@@ -88,6 +89,7 @@ import io.github.leand12.grocy.client.resources.today_still_good
 import io.github.leand12.grocy.client.resources.today_use_by
 import io.github.leand12.grocy.client.resources.today_yes_consume
 import io.github.leand12.grocy.client.resources.weekdays
+import io.github.leand12.grocy.client.recipes.servingsText
 import io.github.leand12.grocy.client.stock.PutOnListSheet
 import io.github.leand12.grocy.client.stock.StockSnackbars
 import io.github.leand12.grocy.client.ui.EmptyState
@@ -114,7 +116,13 @@ import org.koin.compose.viewmodel.koinViewModel
 /** O "Hoje" (docs/fluxos.md, percurso 4), o ecrã inicial: o que pede atenção e as refeições de hoje. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TodayScreen(menu: MenuActions, onProduct: (String) -> Unit, fab: @Composable () -> Unit, vm: TodayViewModel = koinViewModel()) {
+fun TodayScreen(
+    menu: MenuActions,
+    onProduct: (String) -> Unit,
+    onRecipe: (String, String?) -> Unit,
+    fab: @Composable () -> Unit,
+    vm: TodayViewModel = koinViewModel(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var listing by remember { mutableStateOf<MissingAlert?>(null) }
@@ -136,7 +144,7 @@ fun TodayScreen(menu: MenuActions, onProduct: (String) -> Unit, fab: @Composable
                 attention(state, actionsOn, vm, onProduct, onList = { listing = it })
             }
             item { SectionHeader(stringResource(Res.string.today_meals), state.today?.let { longDate(it) }) }
-            item { Meals(state.meals) }
+            item { Meals(state.meals, onRecipe) }
         }
     }
 
@@ -280,7 +288,7 @@ private fun MissingRow(alert: MissingAlert, onProduct: (String) -> Unit, onList:
 }
 
 @Composable
-private fun Meals(meals: MealsUi) {
+private fun Meals(meals: MealsUi, onRecipe: (String, String?) -> Unit) {
     when (meals) {
         MealsUi.Loading -> Unit
         MealsUi.Offline -> InfoNote(stringResource(Res.string.today_meals_offline), Res.drawable.ic_cloud_off)
@@ -288,13 +296,14 @@ private fun Meals(meals: MealsUi) {
         is MealsUi.Loaded -> if (meals.meals.isEmpty()) {
             InfoNote(stringResource(Res.string.today_meals_none), Res.drawable.ic_event)
         } else {
-            Group(meals.meals) { MealRow(it) }
+            Group(meals.meals) { MealRow(it, onRecipe) }
         }
     }
 }
 
+/** Tocar numa receita abre-a com as porções da refeição (docs/fluxos.md, percurso 5). */
 @Composable
-private fun MealRow(meal: MealLine) {
+private fun MealRow(meal: MealLine, onRecipe: (String, String?) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(meal.slot, Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
@@ -303,18 +312,22 @@ private fun MealRow(meal: MealLine) {
                 Text(stringResource(Res.string.meal_skipped_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             meal.entries.forEach { entry ->
-                Text(entry.title, style = MaterialTheme.typography.bodyLarge)
-                val details = when (entry.kind) {
-                    "recipe" -> entry.servings?.let { servings ->
-                        val count = Quantity.parse(servings)
-                        // Só 1 é singular: "1 porção", mas "1,5 porções".
-                        val quantity = if (count == Quantity.ONE) 1 else 2
-                        pluralStringResource(Res.plurals.meal_servings, quantity, count.display())
+                val recipeId = entry.recipeId
+                Row(
+                    if (recipeId != null) Modifier.fillMaxWidth().clickable { onRecipe(recipeId, entry.servings) } else Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(entry.title, style = MaterialTheme.typography.bodyLarge)
+                        val details = when (entry.kind) {
+                            "recipe" -> entry.servings?.let { servingsText(Quantity.parse(it)) }
+                            "product" -> entry.amount?.text()
+                            else -> stringResource(Res.string.meal_note)
+                        }
+                        if (details != null) Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    "product" -> entry.amount?.text()
-                    else -> stringResource(Res.string.meal_note)
+                    if (recipeId != null) Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (details != null) Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (meal.onlyToday) {

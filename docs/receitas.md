@@ -12,7 +12,7 @@ Todas exigem token e ficam em `/api/v1`.
 
 | Rota | O que faz |
 |---|---|
-| `GET /recipes` | Resumo das receitas (nome, porções, tempo, imagem), sem as arquivadas; `?includeArchived=true` mostra todas |
+| `GET /recipes` | Resumo das receitas (nome, porções, tempo, imagem e quantos ingredientes faltam), sem as arquivadas; `?includeArchived=true` mostra todas |
 | `POST /recipes`, `GET/PUT/DELETE /recipes/{id}` | Uma receita, com os ingredientes |
 | `PUT /recipes/{id}/archived` | Arquivar ou reativar (`{"archived": true}`) |
 | `GET /recipes/{id}/availability?servings=N` | O que é preciso para N porções e se o stock chega |
@@ -51,6 +51,8 @@ Para N porções, cada quantidade passa a `qty × N ÷ porções da receita`, ar
 | `ignore` | chega sempre |
 
 O mesmo produto pode aparecer em duas secções (manteiga na massa e no recheio). As quantidades somam-se, por isso as duas linhas dizem que não chega se o total não chegar.
+
+**Na lista:** cada receita do `GET /recipes` traz `missing`, quantos ingredientes não chegam para as porções dela, com as mesmas regras. É o que a lista de receitas mostra ("tens tudo", "faltam 2"), num só pedido e sem abrir cada uma. As regras ficam só no servidor: a app pede a disponibilidade outra vez quando se mudam as porções.
 
 ## Cozinhar
 

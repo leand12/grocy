@@ -92,7 +92,19 @@ O ecrã inicial (docs/fluxos.md, percurso 4).
   - os produtos arquivados não contam.
 - **Hoje é o dia do telemóvel,** que está na casa. O servidor usa o fuso da casa (`TIME_ZONE`) para as datas que grava.
 - **As ações de cada lote** usam esse lote: gastar tira o que o botão rápido mostra; deitar fora tira o lote inteiro, que é o que se faz a um iogurte estragado; abrir abre uma embalagem. "Pôr na lista" funciona sem rede.
-- **As refeições de hoje** vêm do plano resolvido (`GET /meal-plan`), com os nomes das refeições do dia e das receitas, por isso precisam de rede. Leem-se ao abrir o separador e quando a rede volta. Abrir a receita entra com o percurso 5.
+- **As refeições de hoje** vêm do plano resolvido (`GET /meal-plan`), com os nomes das refeições do dia e das receitas, por isso precisam de rede. Leem-se ao abrir o separador e quando a rede volta. Tocar numa receita abre-a com as porções da refeição (ver [Receitas](#receitas)).
+
+## Receitas
+
+A lista de receitas e a receita aberta (docs/fluxos.md, percurso 5). Não ficam no cliente, por isso precisam de rede.
+- **A disponibilidade vem do servidor:** a lista mostra o `missing` de cada receita ("tens tudo", "faltam 2"), e a receita aberta pede `/availability` para as porções escolhidas (ver [Disponibilidade](receitas.md#disponibilidade)). As regras ficam num só sítio.
+- **As porções** começam nas da receita ou, a partir do "Hoje", nas da refeição do plano, e mudam com − e +, nunca abaixo de 1. As quantidades recalculam-se logo no cliente (`Quantity.scale`, como no servidor); o estado de cada ingrediente chega a seguir, num só pedido para vários toques seguidos.
+- **Cada ingrediente** mostra a quantidade na unidade em que foi escrito ("0,5 L", "1 chávena"), ou "q.b.", e o estado: chega, só há X, não há, há (só ver se há, q.b. ou por presença) ou não conta.
+- **"Cozinhei"** desconta logo e mostra "Descontado · Desfazer". Se o servidor disser que faltava stock (`missing`), aparece "O stock dizia que não havia", com "Acertar" em cada produto; acertar não é obrigatório. Desfazer tira esse aviso.
+- **"Pôr na lista o que falta"** escolhe a lista e acrescenta um item manual por produto que não chega (`House.shortfall`): com o que falta, somando as linhas do mesmo produto, ou sem quantidade em "só ver se há", q.b. e por presença. Um produto que já está numa lista fica onde está, e a receita diz em qual.
+- **A preparação** está em markdown. A app mostra títulos, parágrafos, listas, negrito e o texto das ligações (`MarkdownText`), sem uma biblioteca.
+- **O ecrã não se apaga** enquanto a receita está aberta: no Android, `keepScreenOn` na vista; na web, a Screen Wake Lock API, nos browsers que a têm.
+- **Escrever receitas** fica para a web, com o catálogo.
 
 ## Stock
 
@@ -146,8 +158,8 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
 
 ## Testes
 
-- **Lógica:** os ViewModels e os cálculos (o "Hoje", a disponibilidade) testam-se em `commonTest`, com dados falsos.
-- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, as refeições de um dia e os códigos desconhecidos (com um Open Food Facts falso). Não precisa de emulador.
+- **Lógica:** os cálculos (o "Hoje", as contas do stock, o que falta de uma receita) testam-se em `commonTest`, com dados falsos.
+- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, as refeições de um dia, os códigos desconhecidos (com um Open Food Facts falso) e cozinhar uma receita. Não precisa de emulador.
 - **Guardar:** o `RoomRowStore` testa-se na JVM com um ficheiro a sério, e a `HouseStore` em `commonTest`, também no Node.js.
 - **Ecrãs:** sem testes de interface por agora.
 - **Wasm:** os testes do `shared` correm também no Node.js, além da JVM.

@@ -6,12 +6,15 @@ import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Meals
 import io.github.leand12.grocy.client.data.PutAway
+import io.github.leand12.grocy.client.data.Recipes
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.list.ListViewModel
 import io.github.leand12.grocy.client.putaway.ArrivalViewModel
+import io.github.leand12.grocy.client.recipes.RecipeViewModel
+import io.github.leand12.grocy.client.recipes.RecipesViewModel
 import io.github.leand12.grocy.client.scan.HomeScanViewModel
 import io.github.leand12.grocy.client.scan.IdentifyViewModel
 import io.github.leand12.grocy.client.settings.SettingsViewModel
@@ -49,6 +52,7 @@ fun appModules(platform: Module): List<Module> = listOf(
         single { LastAction() }
         single { Meals(get()) }
         single { Catalog(get(), get(), get()) }
+        single { Recipes(get(), get(), get(), get()) }
         viewModelOf(::StartViewModel)
         viewModelOf(::ListViewModel)
         viewModelOf(::ArrivalViewModel)
@@ -57,6 +61,9 @@ fun appModules(platform: Module): List<Module> = listOf(
         viewModelOf(::HistoryViewModel)
         viewModelOf(::TodayViewModel)
         viewModelOf(::HomeScanViewModel)
+        viewModelOf(::RecipesViewModel)
+        // A rota vem como parâmetro, como na ficha do produto.
+        viewModelOf(::RecipeViewModel)
         // O código vem como parâmetro: koinViewModel { parametersOf(UnknownCode(code)) }.
         viewModelOf(::IdentifyViewModel)
         // A rota vem como parâmetro: koinViewModel { parametersOf(route) }.

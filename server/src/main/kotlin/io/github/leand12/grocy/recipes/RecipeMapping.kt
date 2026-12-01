@@ -5,13 +5,14 @@ import io.github.leand12.grocy.db.tables.records.RecipeIngredientRecord
 import io.github.leand12.grocy.db.tables.records.RecipeRecord
 
 // O jOOQ marca como anuláveis as colunas NOT NULL com valor por omissão; lidas da base vêm sempre preenchidas.
-internal fun RecipeRecord.toSummaryDto() = RecipeSummaryDto(
+internal fun RecipeRecord.toSummaryDto(missing: Int) = RecipeSummaryDto(
     id = id!!.toString(),
     name = name,
     servings = servings!!.toQuantity().toString(),
     prepMinutes = prepMinutes,
     imageId = imageId?.toString(),
     archived = archivedAt != null,
+    missing = missing,
 )
 
 internal fun RecipeRecord.toDto(ingredients: List<RecipeIngredientRecord>) = RecipeDto(

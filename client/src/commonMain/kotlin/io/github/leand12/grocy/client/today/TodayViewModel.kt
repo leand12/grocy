@@ -57,7 +57,7 @@ data class LotAlert(
 data class MissingAlert(val productId: String, val name: String, val presence: Boolean, val has: Amount?, val minimum: Amount?, val onList: String?)
 
 /** Uma entrada de uma refeição: uma receita com porções, um produto com quantidade ou uma nota. */
-data class MealEntryLine(val kind: String, val title: String, val servings: String?, val amount: Amount?)
+data class MealEntryLine(val kind: String, val title: String, val recipeId: String?, val servings: String?, val amount: Amount?)
 
 /** Uma refeição de hoje; sem entradas, foi saltada. [onlyToday]: uma alteração pontual, e não a rotação. */
 data class MealLine(val slot: String, val entries: List<MealEntryLine>, val onlyToday: Boolean)
@@ -221,6 +221,7 @@ class TodayViewModel(
                         "product" -> product?.name.orEmpty()
                         else -> entry.note.orEmpty()
                     },
+                    recipeId = entry.recipeId,
                     servings = entry.servings,
                     amount = product?.let { p -> entry.qty?.let { house.amount(p, Quantity.parse(it)) } },
                 )

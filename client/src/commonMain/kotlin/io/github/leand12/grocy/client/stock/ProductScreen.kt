@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.action_adjust
 import io.github.leand12.grocy.client.resources.action_buy
@@ -113,6 +114,7 @@ import io.github.leand12.grocy.client.ui.dueText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
+import io.github.leand12.grocy.units.Quantity
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -207,7 +209,7 @@ fun ProductScreen(
             vm.moveTo(it)
             sheet = null
         }
-        ProductSheet.Adjust -> AdjustSheet(state, vm, onDismiss = { sheet = null })
+        ProductSheet.Adjust -> AdjustSheet(state.name, state.presence, state.totalInDisplay, state.displayUnit, vm::adjust, vm::adjustPresence, onDismiss = { sheet = null })
         ProductSheet.Other -> OtherSheet(state, vm, onDismiss = { sheet = null })
         ProductSheet.PutOnList -> PutOnListSheet(state.name, state.lists, onDismiss = { sheet = null }) {
             vm.putOnList(it)
@@ -297,30 +299,39 @@ private fun MoveSheet(state: ProductUi, onDismiss: () -> Unit, onPick: (String) 
     }
 }
 
+/** Acertar: diz-se quanto há agora, em [unit], ou se há. [current] começa preenchido. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AdjustSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> Unit) {
+internal fun AdjustSheet(
+    name: String,
+    presence: Boolean,
+    current: Quantity?,
+    unit: UnitDto?,
+    onAdjust: (String) -> Boolean,
+    onPresence: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
-            Text(stringResource(Res.string.adjust_title, state.name), style = MaterialTheme.typography.headlineSmall)
-            if (state.presence) {
+            Text(stringResource(Res.string.adjust_title, name), style = MaterialTheme.typography.headlineSmall)
+            if (presence) {
                 Text(stringResource(Res.string.adjust_presence_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     FilledTonalButton({
-                        vm.adjustPresence(false)
+                        onPresence(false)
                         onDismiss()
                     }) { Text(stringResource(Res.string.stock_absent)) }
                     Button({
-                        vm.adjustPresence(true)
+                        onPresence(true)
                         onDismiss()
                     }) { Text(stringResource(Res.string.stock_present)) }
                 }
                 return@SheetColumn
             }
             Text(stringResource(Res.string.adjust_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            var value by rememberSaveable { mutableStateOf(state.totalInDisplay?.display().orEmpty()) }
+            var value by rememberSaveable { mutableStateOf(current?.display().orEmpty()) }
             var invalid by remember { mutableStateOf(false) }
-            val go = { if (vm.adjust(value)) onDismiss() else invalid = true }
+            val go = { if (onAdjust(value)) onDismiss() else invalid = true }
             OutlinedTextField(
                 value = value,
                 onValueChange = {
@@ -329,7 +340,7 @@ private fun AdjustSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () ->
                 },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(stringResource(Res.string.adjust_field)) },
-                suffix = state.displayUnit?.let { { Text(unitLabel(it)) } },
+                suffix = unit?.let { { Text(unitLabel(it)) } },
                 supportingText = if (invalid) ({ Text(stringResource(Res.string.adjust_invalid)) }) else null,
                 isError = invalid,
                 singleLine = true,
@@ -393,17 +404,22 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
 }
 
 /** Escolher a lista onde pôr um produto, sem quantidade (conta como uma embalagem). */
+@Composable
+internal fun PutOnListSheet(name: String, lists: List<Choice>, onDismiss: () -> Unit, onPick: (String) -> Unit) =
+    ListPickerSheet(stringResource(Res.string.put_list_title), stringResource(Res.string.put_list_text, name), lists, onDismiss, onPick)
+
+/** Escolher uma lista de compras. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PutOnListSheet(name: String, lists: List<Choice>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun ListPickerSheet(title: String, text: String, lists: List<Choice>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
-            Text(stringResource(Res.string.put_list_title), style = MaterialTheme.typography.headlineSmall)
+            Text(title, style = MaterialTheme.typography.headlineSmall)
             if (lists.isEmpty()) {
                 Text(stringResource(Res.string.put_list_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@SheetColumn
             }
-            Text(stringResource(Res.string.put_list_text, name), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
             lists.forEach { list ->
                 ListItem(
                     headlineContent = { Text(list.name) },

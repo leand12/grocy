@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 // Quantidades em texto decimal e na unidade base do produto; `unitId` é a unidade em que foi escrita.
 // Num pedido, `qty` vem na unidade `unitId` (por omissão, a base). Sem `qty`, o ingrediente é q.b.
 
+/** `missing`: quantos ingredientes não chegam, para as porções da receita (docs/receitas.md, Disponibilidade). */
 @Serializable
 data class RecipeSummaryDto(
     val id: String,
@@ -13,6 +14,7 @@ data class RecipeSummaryDto(
     val prepMinutes: Int?,
     val imageId: String?,
     val archived: Boolean,
+    val missing: Int,
 )
 
 @Serializable

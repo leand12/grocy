@@ -1,0 +1,319 @@
+package io.github.leand12.grocy.client.recipes
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.Connectivity
+import io.github.leand12.grocy.client.data.House
+import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.MissingItem
+import io.github.leand12.grocy.client.data.Recipes
+import io.github.leand12.grocy.client.data.Stock
+import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.byPresence
+import io.github.leand12.grocy.client.data.converter
+import io.github.leand12.grocy.client.data.shortfall
+import io.github.leand12.grocy.client.data.total
+import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.recipe_nothing
+import io.github.leand12.grocy.client.resources.stock_failed
+import io.github.leand12.grocy.client.stock.Choice
+import io.github.leand12.grocy.client.stock.StockActions
+import io.github.leand12.grocy.client.stock.StockEvent
+import io.github.leand12.grocy.client.stock.parse
+import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
+import io.github.leand12.grocy.recipes.RecipeDto
+import io.github.leand12.grocy.stock.AdjustInput
+import io.github.leand12.grocy.stock.MissingDto
+import io.github.leand12.grocy.units.Quantity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Uma receita; sem [servings], com as porções dela. Do plano, vem com as porções da refeição. */
+@Serializable
+data class RecipeRoute(val id: String, val servings: String? = null)
+
+/** Como um ingrediente está no stock (docs/receitas.md, Disponibilidade). */
+sealed interface IngredientStatus {
+    /** Chega a quantidade. */
+    data object Enough : IngredientStatus
+
+    /** Há (só ver se há, q.b. ou por presença). */
+    data object Has : IngredientStatus
+
+    data object None : IngredientStatus
+
+    /** Não chega: só há isto. */
+    data class Only(val amount: Amount?) : IngredientStatus
+
+    /** Não conta para o stock. */
+    data object Ignored : IngredientStatus
+}
+
+/** O que diz a regra de stock por baixo do nome, quando não é descontar. */
+enum class RuleNote { Check, Ignore, Presence }
+
+/** [amount] null é q.b. */
+data class IngredientLine(
+    val id: String,
+    val productId: String,
+    val name: String,
+    val amount: Amount?,
+    val section: String?,
+    val note: String?,
+    val rule: RuleNote?,
+    val status: IngredientStatus?,
+)
+
+/** Um produto que o stock dizia que não havia, ao cozinhar, com o que é preciso para o acertar. */
+data class CookedMissing(val productId: String, val name: String, val missing: Amount?, val current: Quantity?, val unit: UnitDto?)
+
+data class RecipeUi(
+    val loading: Boolean = true,
+    val failed: Boolean = false,
+    val online: Boolean = true,
+    val name: String = "",
+    val prepMinutes: Int? = null,
+    val baseServings: Quantity? = null,
+    val servings: Quantity? = null,
+    val ingredients: List<IngredientLine> = emptyList(),
+    /** Quantos ingredientes não chegam; null enquanto a disponibilidade não chega. */
+    val missing: Int? = null,
+    /** O que "Pôr na lista o que falta" acrescenta, pelo nome. */
+    val toBuy: List<String> = emptyList(),
+    /** Os produtos em falta que já estão numa lista: o nome e a lista. */
+    val listed: List<Pair<String, String>> = emptyList(),
+    val instructions: String? = null,
+    val lists: List<Choice> = emptyList(),
+    /** Depois de cozinhar: o que o stock dizia que não havia (vazio se havia tudo). */
+    val cooked: List<CookedMissing>? = null,
+    val busy: Boolean = false,
+)
+
+private class Inputs(val house: House?, val online: Boolean, val busy: Boolean)
+
+/**
+ * Uma receita aberta (docs/fluxos.md, percurso 5): os ingredientes escalados às porções, cada um com o
+ * seu estado, cozinhar e pôr na lista o que falta. A disponibilidade vem do servidor.
+ */
+class RecipeViewModel(
+    private val route: RecipeRoute,
+    private val recipes: Recipes,
+    private val store: HouseStore,
+    stock: Stock,
+    connectivity: Connectivity,
+) : ViewModel() {
+    private val recipe = MutableStateFlow<RecipeDto?>(null)
+    private val failed = MutableStateFlow(false)
+    private val servings = MutableStateFlow(route.servings?.let(Quantity::parse))
+    private val availability = MutableStateFlow<RecipeAvailabilityDto?>(null)
+    private val cooked = MutableStateFlow<List<MissingDto>?>(null)
+    private val cooking = MutableStateFlow(false)
+    private var checking: Job? = null
+
+    val actions = StockActions(stock, viewModelScope) { event ->
+        // Desfazer o "Cozinhei" tira o aviso do que faltava; acertar só muda o que há.
+        if (event is StockEvent.Undone && event.batch.recipeId != null) cooked.value = null
+        check()
+    }
+
+    private val inputs = combine(store.house, connectivity.online, actions.busy, cooking) { house, online, busy, cooking ->
+        Inputs(house, online, busy || cooking)
+    }
+
+    val state: StateFlow<RecipeUi> = combine(inputs, recipe, servings, availability, combine(failed, cooked) { f, c -> f to c }) { inputs, recipe, servings, availability, (failed, cooked) ->
+        build(inputs, recipe, servings, availability, failed, cooked)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecipeUi())
+
+    init {
+        load()
+    }
+
+    fun load() {
+        failed.value = false
+        viewModelScope.launch {
+            try {
+                val loaded = recipes.get(route.id)
+                if (servings.value == null) servings.value = Quantity.parse(loaded.servings)
+                recipe.value = loaded
+                check()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                failed.value = true
+            }
+        }
+    }
+
+    /** Mais ou menos uma porção, nunca abaixo de uma. As quantidades recalculam-se logo; o estado vem a seguir. */
+    fun changeServings(delta: Int) {
+        val current = servings.value ?: return
+        val next = current + Quantity(delta * Quantity.ONE.milli)
+        if (next < Quantity.ONE) return
+        servings.value = next
+        cooked.value = null
+        check(after = 300)
+    }
+
+    /** "Cozinhei": desconta logo, e o "Desfazer" vem no aviso (docs/fluxos.md, Regras comuns). */
+    fun cook() {
+        val current = recipe.value ?: return
+        val portions = servings.value ?: return
+        if (cooking.value) return
+        cooking.value = true
+        viewModelScope.launch {
+            try {
+                val result = recipes.cook(current.id, portions)
+                cooked.value = result.missing
+                val batch = result.batch
+                actions.send(if (batch != null) StockEvent.Cooked(batch, current.name) else StockEvent.Notice(Res.string.recipe_nothing))
+                check()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                actions.send(StockEvent.Failed(Res.string.stock_failed))
+            } finally {
+                cooking.value = false
+            }
+        }
+    }
+
+    /** Acerta um produto que o stock dizia que não havia, para [text] na unidade de visualização. */
+    fun adjust(productId: String, text: String): Boolean {
+        val product = store.house.value?.products?.get(productId) ?: return true
+        val value = parse(text)?.takeIf { it >= Quantity.ZERO } ?: return false
+        actions.run { adjust(AdjustInput(productId, qty = value.toString(), unitId = product.displayUnitId)) }
+        cooked.update { missing -> missing?.filterNot { it.productId == productId } }
+        return true
+    }
+
+    /** Põe na lista o que falta para estas porções, como itens manuais. */
+    fun putOnList(listId: String) {
+        val house = store.house.value ?: return
+        val current = availability.value ?: return
+        val items: List<MissingItem> = house.shortfall(current).add
+        val name = house.shoppingLists[listId]?.name ?: return
+        viewModelScope.launch {
+            val event = try {
+                recipes.putOnList(listId, items)
+                StockEvent.ListedMany(items.size, name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                StockEvent.Failed(Res.string.stock_failed)
+            }
+            actions.send(event)
+        }
+    }
+
+    /** Pergunta ao servidor se o stock chega, para as porções de agora; [after] junta vários toques num só pedido. */
+    private fun check(after: Long = 0) {
+        val portions = servings.value ?: return
+        checking?.cancel()
+        checking = viewModelScope.launch {
+            delay(after.milliseconds)
+            try {
+                availability.value = recipes.availability(route.id, portions)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Fica o estado anterior; o próximo toque pergunta outra vez.
+            }
+        }
+    }
+
+    private fun build(
+        inputs: Inputs,
+        recipe: RecipeDto?,
+        servings: Quantity?,
+        availability: RecipeAvailabilityDto?,
+        failed: Boolean,
+        cooked: List<MissingDto>?,
+    ): RecipeUi {
+        val house = inputs.house
+        if (house == null || recipe == null || servings == null) return RecipeUi(loading = !failed, failed = failed, online = inputs.online)
+        val base = Quantity.parse(recipe.servings)
+        // A disponibilidade só vale para as porções com que foi pedida.
+        val current = availability?.takeIf { Quantity.parse(it.servings) == servings }
+        val lines = current?.ingredients?.associateBy { it.ingredientId }.orEmpty()
+        val ingredients = recipe.ingredients.map { ingredient ->
+            val product = house.products[ingredient.productId]
+            val needed = ingredient.qty?.let { Quantity.parse(it).scale(servings, base) }
+            val line = lines[ingredient.id]
+            IngredientLine(
+                id = ingredient.id,
+                productId = ingredient.productId,
+                name = product?.name.orEmpty(),
+                amount = needed?.let { qty -> product?.let { p -> shown(house, p, qty, ingredient.unitId) } },
+                section = ingredient.section,
+                note = ingredient.note,
+                rule = when {
+                    ingredient.stockRule == "check" -> RuleNote.Check
+                    ingredient.stockRule == "ignore" -> RuleNote.Ignore
+                    product?.byPresence == true -> RuleNote.Presence
+                    else -> null
+                },
+                status = line?.let { status(house, ingredient.productId, it.stockRule, it.needed, it.inStock, it.enough) },
+            )
+        }
+        val shortfall = current?.let { house.shortfall(it) }
+        return RecipeUi(
+            loading = false,
+            online = inputs.online,
+            name = recipe.name,
+            prepMinutes = recipe.prepMinutes,
+            baseServings = base,
+            servings = servings,
+            ingredients = ingredients,
+            missing = current?.ingredients?.count { !it.enough },
+            toBuy = shortfall?.add?.map { house.products[it.productId]?.name.orEmpty() }.orEmpty(),
+            listed = shortfall?.listed?.map { (product, list) -> house.products[product]?.name.orEmpty() to house.shoppingLists[list]?.name.orEmpty() }.orEmpty(),
+            instructions = recipe.instructions,
+            lists = house.shoppingLists.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
+            cooked = cooked?.mapNotNull { missing ->
+                val product = house.products[missing.productId] ?: return@mapNotNull null
+                CookedMissing(
+                    productId = product.id,
+                    name = product.name,
+                    missing = house.amount(product, Quantity.parse(missing.missing)),
+                    current = house.converter(product).fromBase(house.total(product.id), product.displayUnitId),
+                    unit = house.units[product.displayUnitId],
+                )
+            },
+            busy = inputs.busy,
+        )
+    }
+
+    /** A quantidade na unidade em que o ingrediente foi escrito ("1 chávena"); sem ela, na de visualização. */
+    private fun shown(house: House, product: ProductDto, qty: Quantity, unitId: String?): Amount? {
+        val unit = unitId?.let { house.units[it] }
+        val inUnit = unit?.let { house.converter(product).fromBase(qty, it.id) }
+        return if (unit != null && inUnit != null) Amount(inUnit, unit) else house.amount(product, qty)
+    }
+
+    private fun status(house: House, productId: String, rule: String, needed: String?, inStock: String?, enough: Boolean): IngredientStatus {
+        // Só um ingrediente que desconta uma quantidade diz quanto há.
+        val counted = rule == "consume" && needed != null && inStock != null
+        return when {
+            rule == "ignore" -> IngredientStatus.Ignored
+            enough -> if (counted) IngredientStatus.Enough else IngredientStatus.Has
+            counted && Quantity.parse(inStock!!) > Quantity.ZERO -> {
+                val product = house.products[productId]
+                IngredientStatus.Only(product?.let { house.amount(it, Quantity.parse(inStock)) })
+            }
+            else -> IngredientStatus.None
+        }
+    }
+}

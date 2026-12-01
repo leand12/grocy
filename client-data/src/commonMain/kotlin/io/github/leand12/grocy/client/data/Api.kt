@@ -18,6 +18,8 @@ import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.images.ImageDto
 import io.github.leand12.grocy.off.OffSuggestionDto
 import io.github.leand12.grocy.plan.MealPlanCellDto
+import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
+import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
@@ -27,6 +29,8 @@ import io.github.leand12.grocy.stock.ApplyInput
 import io.github.leand12.grocy.stock.ApplyResultDto
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.CookInput
+import io.github.leand12.grocy.stock.CookResultDto
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.LotInput
 import io.github.leand12.grocy.stock.OpenInput
@@ -173,8 +177,17 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
     suspend fun importOffImage(productId: String, barcodeId: String): ImageDto =
         call { post(url("/api/v1/products/$productId/barcodes/$barcodeId/image/open-food-facts")) { auth() } }.body()
 
-    /** Todas, também as arquivadas: servem para dar nome às receitas do plano e do histórico. */
-    suspend fun recipes(): List<RecipeSummaryDto> = call { get(url("/api/v1/recipes")) { auth(); parameter("includeArchived", true) } }.body()
+    /** Com [includeArchived], também as arquivadas: servem para dar nome às receitas do plano e do histórico. */
+    suspend fun recipes(includeArchived: Boolean): List<RecipeSummaryDto> =
+        call { get(url("/api/v1/recipes")) { auth(); parameter("includeArchived", includeArchived) } }.body()
+
+    suspend fun recipe(id: String): RecipeDto = call { get(url("/api/v1/recipes/$id")) { auth() } }.body()
+
+    /** O que é preciso para [servings] porções e se o stock chega (docs/receitas.md, Disponibilidade). */
+    suspend fun recipeAvailability(id: String, servings: String): RecipeAvailabilityDto =
+        call { get(url("/api/v1/recipes/$id/availability")) { auth(); parameter("servings", servings) } }.body()
+
+    suspend fun cook(id: String, input: CookInput): CookResultDto = call { post(url("/api/v1/recipes/$id/cook")) { auth(); json(input) } }.body()
 
     /** O plano resolvido de [from] a [to], inclusive (docs/plano.md, O plano de uma data). */
     suspend fun mealPlan(from: String, to: String): List<MealPlanCellDto> =
