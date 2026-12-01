@@ -8,6 +8,7 @@ import io.github.leand12.grocy.client.catalog.CatalogRoute
 import io.github.leand12.grocy.client.catalog.ProductEditRoute
 import io.github.leand12.grocy.client.plan.RotationRoute
 import io.github.leand12.grocy.client.plan.RotationsRoute
+import io.github.leand12.grocy.client.recipes.RecipeEditRoute
 import io.github.leand12.grocy.client.recipes.RecipeRoute
 import io.github.leand12.grocy.client.stock.ProductRoute
 
@@ -28,6 +29,7 @@ internal fun webPath(entry: NavBackStackEntry): String {
         RotationRoute::class to "rotacao",
         RecipesRoute::class to "receitas",
         RecipeRoute::class to "receita",
+        RecipeEditRoute::class to "receita-editar",
         ProductRoute::class to "produto",
         CatalogRoute::class to "catalogo",
         ProductEditRoute::class to "catalogo-produto",

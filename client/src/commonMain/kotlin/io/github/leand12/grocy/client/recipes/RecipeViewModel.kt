@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -139,6 +140,8 @@ class RecipeViewModel(
 
     init {
         load()
+        // Editada noutro ecrã: lê-se outra vez, com as porções escolhidas.
+        viewModelScope.launch { recipes.edits.drop(1).collect { load() } }
     }
 
     fun load() {

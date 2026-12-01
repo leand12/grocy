@@ -343,6 +343,43 @@ class ClientTest {
     }
 
     @Test
+    fun `uma receita escreve-se, arquiva-se e só se apaga fora do plano`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val api = phone.account.api()
+        val kilo = phone.sync.pull().units.values.single { it.code == "kg" }
+        val flour = api.createProduct(ProductInput("Farinha", dimension = "mass", displayUnitId = kilo.id)).product
+        val dinner = api.createNamed("/meal-slots", NamedItemInput("Jantar"))
+        val recipes = Recipes(phone.account, phone.sync, ShoppingLists(phone.account, phone.store, phone.sync), phone.store)
+
+        // A quantidade vai na unidade em que se escreveu e volta na base; sem quantidade, é q.b.
+        val kneaded = IngredientInput(flour.id, qty = "0.5", unitId = kilo.id)
+        val dusting = IngredientInput(flour.id, section = "Para polvilhar")
+        val bread = recipes.create(RecipeInput("Pão", servings = "2", ingredients = listOf(kneaded, dusting)))
+        assertEquals(listOf(Quantity.parse("500") to kilo.id, null to null), bread.ingredients.map { it.qty?.let(Quantity::parse) to it.unitId })
+
+        // Guardar substitui tudo, com os ingredientes pela ordem nova.
+        val edited = recipes.update(bread.id, RecipeInput("Pão caseiro", servings = "4", prepMinutes = 90, ingredients = listOf(dusting, kneaded)))
+        assertEquals(listOf("Para polvilhar", null), edited.ingredients.map { it.section })
+        assertEquals(Triple("Pão caseiro", Quantity.parse("4"), 2), Triple(edited.name, Quantity.parse(edited.servings), recipes.edits.value))
+
+        // Arquivada, só aparece a pedido.
+        recipes.setArchived(bread.id, true)
+        assertTrue(recipes.list().isEmpty())
+        assertTrue(recipes.list(includeArchived = true).single().archived)
+
+        // No plano não se apaga; fora dele, sim.
+        val plan = Plan(phone.account)
+        val today = LocalDate.parse(TODAY.toString())
+        plan.changeDay(today, dinner.id, listOf(MealEntryInput("recipe", recipeId = bread.id, servings = "4")))
+        assertEquals("recipe_in_use", assertThrows<ApiFailure> { recipes.delete(bread.id) }.code)
+        plan.backToRotation(today, dinner.id)
+        recipes.delete(bread.id)
+        assertTrue(recipes.list(includeArchived = true).isEmpty())
+    }
+
+    @Test
     fun `a sessão guardada volta ao arrancar, sem precisar de rede`() = apiTest {
         setup()
         val sessions = MemorySessionStorage()

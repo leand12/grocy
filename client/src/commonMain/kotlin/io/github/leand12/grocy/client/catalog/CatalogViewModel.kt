@@ -26,6 +26,7 @@ import io.github.leand12.grocy.client.resources.err_product_in_use
 import io.github.leand12.grocy.client.resources.err_redundant_conversion
 import io.github.leand12.grocy.client.resources.err_stock_mode_locked
 import io.github.leand12.grocy.client.resources.err_unit_in_use
+import io.github.leand12.grocy.client.resources.err_unit_not_convertible
 import io.github.leand12.grocy.client.resources.stock_failed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -72,6 +73,7 @@ internal fun catalogError(e: Exception): StringResource = when ((e as? ApiFailur
     "redundant_conversion" -> Res.string.err_redundant_conversion
     "unit_in_use" -> Res.string.err_unit_in_use
     "in_use" -> Res.string.err_in_use
+    "unit_not_convertible" -> Res.string.err_unit_not_convertible
     null -> Res.string.stock_failed
     else -> Res.string.err_invalid_value
 }

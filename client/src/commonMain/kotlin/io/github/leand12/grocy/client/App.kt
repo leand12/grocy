@@ -47,6 +47,8 @@ import io.github.leand12.grocy.client.plan.RotationScreen
 import io.github.leand12.grocy.client.plan.RotationsRoute
 import io.github.leand12.grocy.client.plan.RotationsScreen
 import io.github.leand12.grocy.client.putaway.ArrivalScreen
+import io.github.leand12.grocy.client.recipes.RecipeEditRoute
+import io.github.leand12.grocy.client.recipes.RecipeEditScreen
 import io.github.leand12.grocy.client.recipes.RecipeRoute
 import io.github.leand12.grocy.client.recipes.RecipeScreen
 import io.github.leand12.grocy.client.recipes.RecipesScreen
@@ -89,7 +91,9 @@ fun App() {
 
     val isAt = { route: Any -> backStackEntry?.destination?.hierarchy?.any { it.hasRoute(route::class) } == true }
     val goTo = { route: Any ->
-        navController.navigate(route) {
+        // Tocar no separador onde já se está volta ao início dele; o "Hoje" é o início de tudo.
+        val start = navController.graph.findStartDestination()
+        if (start.hasRoute(route::class) || !navController.popBackStack(route, inclusive = false)) navController.navigate(route) {
             // Voltar a um separador repõe onde se estava nele.
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
@@ -192,8 +196,21 @@ private fun Screens(navController: NavHostController, fab: @Composable () -> Uni
         }
         composable<RotationsRoute> { RotationsScreen(onBack = back, onRotation = { navController.navigate(it) }) }
         composable<RotationRoute> { entry -> RotationScreen(entry.toRoute<RotationRoute>(), onBack = back) }
-        composable<RecipesRoute> { RecipesScreen(menu, onRecipe = { recipe(it, null) }, fab = fab) }
-        composable<RecipeRoute> { entry -> RecipeScreen(entry.toRoute<RecipeRoute>(), onBack = back) }
+        composable<RecipesRoute> { RecipesScreen(menu, onRecipe = { recipe(it, null) }, onNew = { navController.navigate(RecipeEditRoute()) }, fab = fab) }
+        composable<RecipeRoute> { entry ->
+            val route = entry.toRoute<RecipeRoute>()
+            RecipeScreen(route, onBack = back, onEdit = { navController.navigate(RecipeEditRoute(route.id)) })
+        }
+        composable<RecipeEditRoute> { entry ->
+            RecipeEditScreen(
+                entry.toRoute<RecipeEditRoute>(),
+                onBack = back,
+                // A receita acabada de criar abre no lugar do formulário.
+                onCreated = { id -> navController.navigate(RecipeRoute(id)) { popUpTo<RecipeEditRoute> { inclusive = true } } },
+                // Apagada, a receita aberta por trás já não existe.
+                onDeleted = { if (!navController.popBackStack<RecipesRoute>(inclusive = false)) navController.navigate(RecipesRoute) },
+            )
+        }
         composable<ProductRoute> { entry ->
             ProductScreen(entry.toRoute<ProductRoute>(), onBack = back, onEdit = { navController.navigate(ProductEditRoute(it)) }, fab = fab)
         }

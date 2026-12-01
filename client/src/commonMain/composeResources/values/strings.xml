@@ -408,7 +408,7 @@
     <string name="recipes_needs_network_title">As receitas precisam de rede</string>
     <string name="recipes_needs_network_text">Liga-te à rede para ver as receitas e cozinhar.</string>
     <string name="recipes_empty_title">Ainda não há receitas</string>
-    <string name="recipes_empty_text">Escrevem-se na web, com os ingredientes ligados aos produtos.</string>
+    <string name="recipes_empty_text">Escreve a primeira em «Nova receita», com os ingredientes ligados aos produtos.</string>
     <string name="recipes_failed">Não consegui ler as receitas.</string>
     <string name="recipe_failed">Não consegui ler a receita.</string>
     <string name="recipe_minutes">%1$d min</string>
@@ -451,6 +451,35 @@
         <item quantity="one">%1$d item acrescentado à lista %2$s</item>
         <item quantity="other">%1$d itens acrescentados à lista %2$s</item>
     </plurals>
+    <string name="recipes_archived">Também arquivadas</string>
+    <string name="recipe_archived_tag">arquivada</string>
+    <string name="recipe_new">Nova receita</string>
+    <string name="recipe_edit">Editar a receita</string>
+    <string name="recipe_name">Nome</string>
+    <string name="recipe_servings">Porções</string>
+    <string name="recipe_minutes_field">Tempo</string>
+    <string name="recipe_minutes_suffix">min</string>
+    <string name="recipe_source">Endereço de onde veio</string>
+    <string name="recipe_instructions_help">Em markdown: **negrito**, listas com - ou 1., títulos com #.</string>
+    <string name="recipe_add_ingredient">Acrescentar ingrediente</string>
+    <string name="recipe_pick_product">Que produto?</string>
+    <string name="recipe_no_ingredients">Ainda não há ingredientes. Cada um é um produto do catálogo.</string>
+    <string name="ingredient_qty_help">Vazio é q.b.</string>
+    <string name="ingredient_section">Secção</string>
+    <string name="ingredient_section_hint">Ex.: Molho</string>
+    <string name="ingredient_note">Nota</string>
+    <string name="ingredient_note_hint">Ex.: picada</string>
+    <string name="ingredient_remove">Tirar o ingrediente</string>
+    <string name="rule_consume_label">Descontar</string>
+    <string name="rule_check_label">Só ver se há</string>
+    <string name="rule_ignore_label">Não conta</string>
+    <string name="recipe_archive">Arquivar</string>
+    <string name="recipe_unarchive">Reativar</string>
+    <string name="recipe_delete">Apagar a receita</string>
+    <string name="recipe_delete_title">Apagar «%1$s»?</string>
+    <string name="recipe_delete_text">Não se pode desfazer. Se só não a queres ver nas receitas, arquiva-a.</string>
+    <string name="recipe_archived_note">Arquivada: não aparece nas receitas, mas no plano continua.</string>
+    <string name="recipe_edit_offline">Sem rede, as receitas não se escrevem.</string>
 
     <!-- Plano (docs/fluxos.md, percurso 6) -->
     <string name="plan_needs_network_title">O plano precisa de rede</string>
@@ -651,6 +680,10 @@
     <string name="err_unit_in_use">Essa unidade está em uso.</string>
     <string name="err_in_use">Está em uso e não pode ser apagado.</string>
     <string name="err_invalid_value">Há um valor que não serve. Confirma os campos.</string>
+    <string name="err_recipe_in_use">Esta receita está no plano. Arquiva-a em vez de a apagar.</string>
+    <string name="err_invalid_servings">As porções são maiores do que zero, com até 2 casas decimais.</string>
+    <string name="err_unit_not_convertible">Essa unidade não converte para o produto.</string>
+    <string name="err_invalid_recipe_name">Escreve um nome, com até 200 caracteres.</string>
 
     <!-- Histórico (docs/stock.md, Desfazer) -->
     <string name="history">Histórico</string>

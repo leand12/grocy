@@ -48,6 +48,7 @@ import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_check_circle
 import io.github.leand12.grocy.client.resources.ic_cloud_off
+import io.github.leand12.grocy.client.resources.ic_edit
 import io.github.leand12.grocy.client.resources.ic_error
 import io.github.leand12.grocy.client.resources.ic_light_mode
 import io.github.leand12.grocy.client.resources.ic_remove
@@ -58,6 +59,7 @@ import io.github.leand12.grocy.client.resources.recipe_cook
 import io.github.leand12.grocy.client.resources.recipe_cooked_missing_text
 import io.github.leand12.grocy.client.resources.recipe_cooked_missing_title
 import io.github.leand12.grocy.client.resources.recipe_cooked_ok
+import io.github.leand12.grocy.client.resources.recipe_edit
 import io.github.leand12.grocy.client.resources.recipe_failed
 import io.github.leand12.grocy.client.resources.recipe_fewer
 import io.github.leand12.grocy.client.resources.recipe_for
@@ -109,6 +111,7 @@ import org.koin.core.parameter.parametersOf
 fun RecipeScreen(
     route: RecipeRoute,
     onBack: () -> Unit,
+    onEdit: () -> Unit,
     vm: RecipeViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -123,6 +126,9 @@ fun RecipeScreen(
             TopAppBar(
                 title = { Text(stringResource(Res.string.recipe_title)) },
                 navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                actions = {
+                    if (state.online && !state.loading) IconButton(onEdit) { Icon(painterResource(Res.drawable.ic_edit), stringResource(Res.string.recipe_edit)) }
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },

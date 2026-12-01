@@ -1,8 +1,8 @@
 package io.github.leand12.grocy.client.di
 
-import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.catalog.CatalogViewModel
 import io.github.leand12.grocy.client.catalog.ProductEditViewModel
+import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.Catalog
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.HouseSettings
@@ -19,6 +19,7 @@ import io.github.leand12.grocy.client.plan.PlanViewModel
 import io.github.leand12.grocy.client.plan.RotationViewModel
 import io.github.leand12.grocy.client.plan.RotationsViewModel
 import io.github.leand12.grocy.client.putaway.ArrivalViewModel
+import io.github.leand12.grocy.client.recipes.RecipeEditViewModel
 import io.github.leand12.grocy.client.recipes.RecipeViewModel
 import io.github.leand12.grocy.client.recipes.RecipesViewModel
 import io.github.leand12.grocy.client.scan.HomeScanViewModel
@@ -76,6 +77,7 @@ fun appModules(platform: Module): List<Module> = listOf(
         viewModelOf(::ProductEditViewModel)
         // A rota vem como parâmetro, como na ficha do produto.
         viewModelOf(::RecipeViewModel)
+        viewModelOf(::RecipeEditViewModel)
         // O código vem como parâmetro: koinViewModel { parametersOf(UnknownCode(code)) }.
         viewModelOf(::IdentifyViewModel)
         // A rota vem como parâmetro: koinViewModel { parametersOf(route) }.

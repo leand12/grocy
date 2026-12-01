@@ -21,11 +21,13 @@ As regras do servidor estão nos outros docs, e este só as refere.
 - **Ecrã largo** (a web num computador, ou um tablet): os mesmos cinco destinos numa barra lateral, mais Catálogo (produtos, unidades, categorias, localizações, lojas e refeições do dia) e Definições. No topo da barra fica o campo onde se escreve o código. Serve também para um leitor USB, que escreve como um teclado e acaba com Enter.
 - **Em qualquer ecrã,** o catálogo, o histórico e as definições também ficam no menu do topo.
 - **Pela largura, e não pela plataforma:** um tablet Android tem a barra lateral, e a web num telemóvel tem a barra em baixo. O catálogo é o mesmo nos dois.
+- **Os separadores guardam onde se estava:** voltar a um separador repõe o ecrã em que se estava nele. Tocar no separador onde já se está volta ao início dele (de uma receita aberta, à lista das receitas).
 
 ## Regras comuns
 
 - **Desfazer:** a resposta de cada operação de stock traz o batch, por isso a app mostra sempre "Desfazer" logo a seguir. Para mais tarde, há o histórico (ver [Desfazer](stock.md#desfazer)).
 - **Sem confirmações:** arrumar, gastar e cozinhar fazem-se com um toque. O ecrã já mostra o que vai acontecer, e o desfazer faz as vezes da confirmação.
+- **O que não se desfaz pergunta antes:** apagar uma receita perde as instruções e os ingredientes, por isso pede confirmação e lembra que arquivar a esconde sem perder nada.
 - **O telemóvel sem rede:**
   - a lista de compras funciona toda (ver [Offline](arquitetura.md#offline));
   - o stock vê-se, porque os lotes estão guardados no telemóvel, mas as ações ficam desligadas;

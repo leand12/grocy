@@ -104,7 +104,9 @@ A lista de receitas e a receita aberta (docs/fluxos.md, percurso 5). Não ficam 
 - **"Pôr na lista o que falta"** escolhe a lista e acrescenta um item manual por produto que não chega (`House.shortfall`): com o que falta, somando as linhas do mesmo produto, ou sem quantidade em "só ver se há", q.b. e por presença. Um produto que já está numa lista fica onde está, e a receita diz em qual.
 - **A preparação** está em markdown. A app mostra títulos, parágrafos, listas, negrito e o texto das ligações (`MarkdownText`), sem uma biblioteca.
 - **O ecrã não se apaga** enquanto a receita está aberta: no Android, `keepScreenOn` na vista; na web, a Screen Wake Lock API, nos browsers que a têm.
-- **Escrever receitas** fica para a web, com o catálogo.
+- **Escrever receitas:** "Nova receita", no topo da lista, e "Editar", na receita aberta, abrem o mesmo formulário, que é igual no telemóvel e na web (estreito num ecrã largo). Os ingredientes ficam pela ordem do ecrã, com setas para a mudar. Cada um escolhe o produto por nome, entre os não arquivados, e tem a quantidade, a unidade (as que convertem para o produto, a começar na de visualização), a secção, a nota e a regra de stock. Sem quantidade, é q.b. e vai sem unidade. Guardar envia a receita inteira (ver [Receitas e ingredientes](receitas.md#receitas-e-ingredientes)). Numa receita que já existe, as quantidades voltam da base para a unidade em que foram escritas.
+- **Arquivar e apagar** ficam no fundo do formulário. Apagar pergunta antes, porque não se desfaz (ver [Regras comuns](fluxos.md#regras-comuns)). As arquivadas veem-se na lista com "Também arquivadas", para as reativar. Apagar uma receita que está no plano dá "Arquiva-a em vez de a apagar" (`recipe_in_use`).
+- **Depois de escrever:** `Recipes.edits` sobe a cada receita gravada, arquivada ou apagada, e a lista e a receita aberta leem-se outra vez. Uma receita nova abre logo, no lugar do formulário; apagada, volta-se à lista.
 
 ## Plano
 
@@ -185,7 +187,7 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
 ## Testes
 
 - **Lógica:** os cálculos (o "Hoje", as contas do stock, o que falta de uma receita) testam-se em `commonTest`, com dados falsos.
-- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso) e cozinhar uma receita e o catálogo. Não precisa de emulador.
+- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso), cozinhar e escrever uma receita, e o catálogo. Não precisa de emulador.
 - **Guardar:** o `RoomRowStore` testa-se na JVM com um ficheiro a sério, e a `HouseStore` em `commonTest`, também no Node.js.
 - **Ecrãs:** sem testes de interface por agora.
 - **Wasm:** os testes do `shared` correm também no Node.js, além da JVM.

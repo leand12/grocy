@@ -1,0 +1,347 @@
+package io.github.leand12.grocy.client.recipes
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.back
+import io.github.leand12.grocy.client.resources.cancel
+import io.github.leand12.grocy.client.resources.catalog_search
+import io.github.leand12.grocy.client.resources.delete
+import io.github.leand12.grocy.client.resources.ic_add
+import io.github.leand12.grocy.client.resources.ic_arrow_back
+import io.github.leand12.grocy.client.resources.ic_arrow_downward
+import io.github.leand12.grocy.client.resources.ic_arrow_upward
+import io.github.leand12.grocy.client.resources.ic_close
+import io.github.leand12.grocy.client.resources.ic_cloud_off
+import io.github.leand12.grocy.client.resources.ic_info
+import io.github.leand12.grocy.client.resources.ingredient_note
+import io.github.leand12.grocy.client.resources.ingredient_note_hint
+import io.github.leand12.grocy.client.resources.ingredient_qty_help
+import io.github.leand12.grocy.client.resources.ingredient_remove
+import io.github.leand12.grocy.client.resources.ingredient_section
+import io.github.leand12.grocy.client.resources.ingredient_section_hint
+import io.github.leand12.grocy.client.resources.item_quantity
+import io.github.leand12.grocy.client.resources.named_down
+import io.github.leand12.grocy.client.resources.named_up
+import io.github.leand12.grocy.client.resources.recipe_add_ingredient
+import io.github.leand12.grocy.client.resources.recipe_archive
+import io.github.leand12.grocy.client.resources.recipe_archived_note
+import io.github.leand12.grocy.client.resources.recipe_delete
+import io.github.leand12.grocy.client.resources.recipe_delete_text
+import io.github.leand12.grocy.client.resources.recipe_delete_title
+import io.github.leand12.grocy.client.resources.recipe_edit
+import io.github.leand12.grocy.client.resources.recipe_edit_offline
+import io.github.leand12.grocy.client.resources.recipe_failed
+import io.github.leand12.grocy.client.resources.recipe_ingredients
+import io.github.leand12.grocy.client.resources.recipe_instructions_help
+import io.github.leand12.grocy.client.resources.recipe_minutes_field
+import io.github.leand12.grocy.client.resources.recipe_minutes_suffix
+import io.github.leand12.grocy.client.resources.recipe_name
+import io.github.leand12.grocy.client.resources.recipe_new
+import io.github.leand12.grocy.client.resources.recipe_no_ingredients
+import io.github.leand12.grocy.client.resources.recipe_pick_product
+import io.github.leand12.grocy.client.resources.recipe_qb
+import io.github.leand12.grocy.client.resources.recipe_servings
+import io.github.leand12.grocy.client.resources.recipe_source
+import io.github.leand12.grocy.client.resources.recipe_steps
+import io.github.leand12.grocy.client.resources.recipe_unarchive
+import io.github.leand12.grocy.client.resources.rule_check_label
+import io.github.leand12.grocy.client.resources.rule_consume_label
+import io.github.leand12.grocy.client.resources.rule_ignore_label
+import io.github.leand12.grocy.client.resources.save
+import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.unitLabel
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
+
+/** Os formulários ficam estreitos num ecrã largo: lê-se melhor. */
+private val FORM_WIDTH = 720.dp
+
+/**
+ * Escrever uma receita (docs/receitas.md): os campos, os ingredientes pela ordem em que se usam e a
+ * preparação em markdown. [onCreated] abre a receita acabada de criar; [onDeleted] volta às receitas.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RecipeEditScreen(
+    route: RecipeEditRoute,
+    onBack: () -> Unit,
+    onCreated: (String) -> Unit,
+    onDeleted: () -> Unit,
+    vm: RecipeEditViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var picking by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    LaunchedEffect(vm) {
+        vm.events.collect { event ->
+            when (event) {
+                is RecipeEditEvent.Message -> snackbar.showSnackbar(getString(event.message))
+                is RecipeEditEvent.Saved -> onCreated(event.id)
+                RecipeEditEvent.Deleted -> onDeleted()
+            }
+        }
+    }
+    val form = state.form
+    val editable = state.online && !state.busy && !state.loading && !state.failed
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(if (state.isNew) Res.string.recipe_new else Res.string.recipe_edit)) },
+                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                actions = {
+                    Button(vm::save, Modifier.padding(end = 8.dp), enabled = editable && form.name.isNotBlank()) {
+                        Text(stringResource(Res.string.save))
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+        contentWindowInsets = WindowInsets(0),
+    ) { padding ->
+        if (state.failed) {
+            Box(Modifier.padding(padding)) { EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.recipe_failed)) }
+            return@Scaffold
+        }
+        if (state.loading) return@Scaffold
+        Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = FORM_WIDTH).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!state.online) InfoNote(stringResource(Res.string.recipe_edit_offline), Res.drawable.ic_cloud_off, Modifier)
+                if (state.archived) InfoNote(stringResource(Res.string.recipe_archived_note), Res.drawable.ic_info, Modifier)
+                OutlinedTextField(
+                    form.name,
+                    { value -> vm.update { it.copy(name = value) } },
+                    Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.recipe_name)) },
+                    singleLine = true,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        form.servings,
+                        { value -> vm.update { it.copy(servings = value) } },
+                        Modifier.weight(1f),
+                        label = { Text(stringResource(Res.string.recipe_servings)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                    OutlinedTextField(
+                        form.minutes,
+                        { value -> vm.update { it.copy(minutes = value.filter(Char::isDigit)) } },
+                        Modifier.weight(1f),
+                        label = { Text(stringResource(Res.string.recipe_minutes_field)) },
+                        suffix = { Text(stringResource(Res.string.recipe_minutes_suffix)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                }
+                OutlinedTextField(
+                    form.sourceUrl,
+                    { value -> vm.update { it.copy(sourceUrl = value) } },
+                    Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.recipe_source)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                SectionHeader(stringResource(Res.string.recipe_ingredients))
+                if (state.ingredients.isEmpty()) {
+                    Text(stringResource(Res.string.recipe_no_ingredients), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                state.ingredients.forEachIndexed { i, ingredient ->
+                    IngredientCard(ingredient, first = i == 0, last = i == state.ingredients.lastIndex, vm)
+                }
+                OutlinedButton({ picking = true }, enabled = editable) {
+                    Icon(painterResource(Res.drawable.ic_add), null)
+                    Text(stringResource(Res.string.recipe_add_ingredient), Modifier.padding(start = 8.dp))
+                }
+                SectionHeader(stringResource(Res.string.recipe_steps))
+                OutlinedTextField(
+                    form.instructions,
+                    { value -> vm.update { it.copy(instructions = value) } },
+                    Modifier.fillMaxWidth().heightIn(min = 200.dp),
+                    supportingText = { Text(stringResource(Res.string.recipe_instructions_help)) },
+                    minLines = 8,
+                )
+                if (!state.isNew) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(vm::toggleArchived, enabled = editable) {
+                            Text(stringResource(if (state.archived) Res.string.recipe_unarchive else Res.string.recipe_archive))
+                        }
+                        TextButton({ deleting = true }, enabled = editable) { Text(stringResource(Res.string.recipe_delete), color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        }
+    }
+
+    if (deleting) {
+        // Apagar não se desfaz, ao contrário do stock: pergunta-se antes.
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(stringResource(Res.string.recipe_delete_title, form.name)) },
+            text = { Text(stringResource(Res.string.recipe_delete_text)) },
+            confirmButton = {
+                TextButton({
+                    deleting = false
+                    vm.delete()
+                }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton({ deleting = false }) { Text(stringResource(Res.string.cancel)) } },
+        )
+    }
+    if (picking) {
+        ProductPickerSheet(state.products, onDismiss = { picking = false }) { productId ->
+            picking = false
+            vm.addIngredient(productId)
+        }
+    }
+}
+
+/** Um ingrediente: a quantidade e a unidade, a secção e a nota, e o que faz ao stock. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun IngredientCard(ingredient: EditedIngredient, first: Boolean, last: Boolean, vm: RecipeEditViewModel) {
+    val form = ingredient.form
+    val change = { block: (IngredientForm) -> IngredientForm -> vm.updateIngredient(form.key, block) }
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 16.dp, end = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(ingredient.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                IconButton({ vm.moveIngredient(form.key, up = true) }, enabled = !first) {
+                    Icon(painterResource(Res.drawable.ic_arrow_upward), stringResource(Res.string.named_up))
+                }
+                IconButton({ vm.moveIngredient(form.key, up = false) }, enabled = !last) {
+                    Icon(painterResource(Res.drawable.ic_arrow_downward), stringResource(Res.string.named_down))
+                }
+                IconButton({ vm.removeIngredient(form.key) }) { Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.ingredient_remove)) }
+            }
+            Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val unit = ingredient.units.firstOrNull { it.id == form.unitId }
+                OutlinedTextField(
+                    form.qty,
+                    { value -> change { it.copy(qty = value) } },
+                    Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.item_quantity)) },
+                    placeholder = { Text(stringResource(Res.string.recipe_qb)) },
+                    suffix = unit?.takeIf { form.qty.isNotBlank() }?.let { { Text(unitLabel(it)) } },
+                    supportingText = { Text(stringResource(Res.string.ingredient_qty_help)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                if (form.qty.isNotBlank() && ingredient.units.size > 1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ingredient.units.forEach { option ->
+                            FilterChip(option.id == form.unitId, { change { it.copy(unitId = option.id) } }, label = { Text(unitLabel(option)) })
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        form.section,
+                        { value -> change { it.copy(section = value) } },
+                        Modifier.weight(1f),
+                        label = { Text(stringResource(Res.string.ingredient_section)) },
+                        placeholder = { Text(stringResource(Res.string.ingredient_section_hint)) },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        form.note,
+                        { value -> change { it.copy(note = value) } },
+                        Modifier.weight(1f),
+                        label = { Text(stringResource(Res.string.ingredient_note)) },
+                        placeholder = { Text(stringResource(Res.string.ingredient_note_hint)) },
+                        singleLine = true,
+                    )
+                }
+                val rules = listOf("consume" to Res.string.rule_consume_label, "check" to Res.string.rule_check_label, "ignore" to Res.string.rule_ignore_label)
+                RuleButtons(rules, form.stockRule) { rule -> change { it.copy(stockRule = rule) } }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RuleButtons(options: List<Pair<String, StringResource>>, selected: String, onSelect: (String) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        options.forEachIndexed { i, (value, label) ->
+            SegmentedButton(selected == value, onClick = { onSelect(value) }, shape = SegmentedButtonDefaults.itemShape(i, options.size)) { Text(stringResource(label)) }
+        }
+    }
+}
+
+/** O produto de um ingrediente novo: procura-se pelo nome, entre os que não estão arquivados. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProductPickerSheet(products: List<ProductDto>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val found = products.filter { query.isBlank() || query.trim().lowercase() in it.name.lowercase() }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(Res.string.recipe_pick_product), style = MaterialTheme.typography.headlineSmall)
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.catalog_search)) }, singleLine = true)
+        }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(bottom = 16.dp)) {
+            items(found, key = { it.id }) { product ->
+                ListItem(headlineContent = { Text(product.name) }, modifier = Modifier.clickable { onPick(product.id) }.padding(horizontal = 8.dp))
+            }
+        }
+    }
+}

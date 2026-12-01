@@ -28,6 +28,7 @@ import io.github.leand12.grocy.plan.RotationInput
 import io.github.leand12.grocy.plan.RotationSummaryDto
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
+import io.github.leand12.grocy.recipes.RecipeInput
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
@@ -243,6 +244,19 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
         call { get(url("/api/v1/recipes")) { auth(); parameter("includeArchived", includeArchived) } }.body()
 
     suspend fun recipe(id: String): RecipeDto = call { get(url("/api/v1/recipes/$id")) { auth() } }.body()
+
+    suspend fun createRecipe(input: RecipeInput): RecipeDto = call { post(url("/api/v1/recipes")) { auth(); json(input) } }.body()
+
+    /** Substitui a receita inteira, ingredientes incluídos (docs/receitas.md, Receitas e ingredientes). */
+    suspend fun updateRecipe(id: String, input: RecipeInput): RecipeDto = call { put(url("/api/v1/recipes/$id")) { auth(); json(input) } }.body()
+
+    suspend fun setRecipeArchived(id: String, archived: Boolean) {
+        call { put(url("/api/v1/recipes/$id/archived")) { auth(); json(ArchivedRequest(archived)) } }
+    }
+
+    suspend fun deleteRecipe(id: String) {
+        call { delete(url("/api/v1/recipes/$id")) { auth() } }
+    }
 
     /** O que é preciso para [servings] porções e se o stock chega (docs/receitas.md, Disponibilidade). */
     suspend fun recipeAvailability(id: String, servings: String): RecipeAvailabilityDto =

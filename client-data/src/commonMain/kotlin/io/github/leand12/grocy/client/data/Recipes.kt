@@ -2,11 +2,15 @@ package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
+import io.github.leand12.grocy.recipes.RecipeInput
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.stock.CookInput
 import io.github.leand12.grocy.stock.CookResultDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /** Um item que "Pôr na lista o que falta" acrescenta; sem [qty], conta como uma embalagem. [qty] está na unidade base. */
 data class MissingItem(val productId: String, val qty: Quantity?)
@@ -43,10 +47,32 @@ fun House.shortfall(availability: RecipeAvailabilityDto): Shortfall {
  * calcula-a o servidor, e cozinhar é uma operação de stock, que se desfaz no histórico.
  */
 class Recipes(private val account: Account, private val sync: Sync, private val lists: ShoppingLists, private val store: HouseStore) {
+    private val changes = MutableStateFlow(0)
 
-    suspend fun list(): List<RecipeSummaryDto> = account.api().recipes(includeArchived = false)
+    /** Sobe a cada receita escrita, arquivada ou apagada: os ecrãs que as mostram leem-nas outra vez. */
+    val edits: StateFlow<Int> = changes
+
+    /** Sem as arquivadas, a não ser com [includeArchived]. */
+    suspend fun list(includeArchived: Boolean = false): List<RecipeSummaryDto> = account.api().recipes(includeArchived)
 
     suspend fun get(id: String): RecipeDto = account.api().recipe(id)
+
+    /** Devolve a receita criada. */
+    suspend fun create(input: RecipeInput): RecipeDto = account.api().createRecipe(input).also { changes.update { it + 1 } }
+
+    suspend fun update(id: String, input: RecipeInput): RecipeDto = account.api().updateRecipe(id, input).also { changes.update { it + 1 } }
+
+    /** Arquivar esconde a receita da lista; no plano, continua (docs/receitas.md). */
+    suspend fun setArchived(id: String, archived: Boolean) {
+        account.api().setRecipeArchived(id, archived)
+        changes.update { it + 1 }
+    }
+
+    /** Uma receita que está no plano não se apaga (`409 recipe_in_use`). */
+    suspend fun delete(id: String) {
+        account.api().deleteRecipe(id)
+        changes.update { it + 1 }
+    }
 
     suspend fun availability(id: String, servings: Quantity): RecipeAvailabilityDto = account.api().recipeAvailability(id, servings.toString())
 
