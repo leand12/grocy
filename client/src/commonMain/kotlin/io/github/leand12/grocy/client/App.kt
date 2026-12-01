@@ -21,10 +21,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import io.github.leand12.grocy.client.resources.Res
-import io.github.leand12.grocy.client.resources.ic_calendar_month
-import io.github.leand12.grocy.client.resources.plan_empty
 import io.github.leand12.grocy.client.list.ListScreen
+import io.github.leand12.grocy.client.plan.PlanScreen
+import io.github.leand12.grocy.client.plan.RotationRoute
+import io.github.leand12.grocy.client.plan.RotationScreen
+import io.github.leand12.grocy.client.plan.RotationsRoute
+import io.github.leand12.grocy.client.plan.RotationsScreen
 import io.github.leand12.grocy.client.putaway.ArrivalScreen
 import io.github.leand12.grocy.client.recipes.RecipeRoute
 import io.github.leand12.grocy.client.recipes.RecipeScreen
@@ -37,7 +39,6 @@ import io.github.leand12.grocy.client.stock.PantryScreen
 import io.github.leand12.grocy.client.stock.ProductRoute
 import io.github.leand12.grocy.client.stock.ProductScreen
 import io.github.leand12.grocy.client.today.TodayScreen
-import io.github.leand12.grocy.client.ui.EmptyScreen
 import io.github.leand12.grocy.client.ui.MenuActions
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -85,7 +86,17 @@ fun App() {
             composable<PantryRoute> { PantryScreen(menu, onProduct = product, fab = fab) }
             composable<ListRoute> { ListScreen(menu, onArrived = { navController.navigate(ArrivalRoute) }) }
             composable<ArrivalRoute> { ArrivalScreen(onBack = back) }
-            composable<PlanRoute> { EmptyScreen(Tab.Plan, Res.string.plan_empty, Res.drawable.ic_calendar_month, menu, fab) }
+            composable<PlanRoute> {
+                PlanScreen(
+                    menu,
+                    onRecipe = { id, servings -> navController.navigate(RecipeRoute(id, servings)) },
+                    onRotations = { navController.navigate(RotationsRoute) },
+                    onRotation = { navController.navigate(it) },
+                    fab = fab,
+                )
+            }
+            composable<RotationsRoute> { RotationsScreen(onBack = back, onRotation = { navController.navigate(it) }) }
+            composable<RotationRoute> { entry -> RotationScreen(entry.toRoute<RotationRoute>(), onBack = back) }
             composable<RecipesRoute> { RecipesScreen(menu, onRecipe = { navController.navigate(RecipeRoute(it)) }, fab = fab) }
             composable<RecipeRoute> { entry -> RecipeScreen(entry.toRoute<RecipeRoute>(), onBack = back) }
             composable<ProductRoute> { entry -> ProductScreen(entry.toRoute<ProductRoute>(), onBack = back, fab = fab) }

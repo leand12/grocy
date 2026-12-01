@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.list
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,21 +15,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -36,6 +44,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,13 +65,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.already_in_cart
 import io.github.leand12.grocy.client.resources.cancel
+import io.github.leand12.grocy.client.resources.choose
+import io.github.leand12.grocy.client.resources.close
 import io.github.leand12.grocy.client.resources.delete
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_auto_awesome
 import io.github.leand12.grocy.client.resources.ic_barcode_scanner
+import io.github.leand12.grocy.client.resources.ic_close
 import io.github.leand12.grocy.client.resources.ic_cloud_done
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_edit_note
+import io.github.leand12.grocy.client.resources.ic_event_upcoming
 import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_inventory
@@ -70,6 +83,8 @@ import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_swap_horiz
 import io.github.leand12.grocy.client.resources.ic_sync
 import io.github.leand12.grocy.client.resources.item_auto_note
+import io.github.leand12.grocy.client.resources.item_auto_presence
+import io.github.leand12.grocy.client.resources.item_auto_why
 import io.github.leand12.grocy.client.resources.item_free_text_note
 import io.github.leand12.grocy.client.resources.item_move_to
 import io.github.leand12.grocy.client.resources.item_not_here
@@ -103,6 +118,7 @@ import io.github.leand12.grocy.client.resources.list_synced_at
 import io.github.leand12.grocy.client.resources.list_syncing
 import io.github.leand12.grocy.client.resources.list_tick
 import io.github.leand12.grocy.client.resources.list_untick
+import io.github.leand12.grocy.client.resources.nothing
 import io.github.leand12.grocy.client.resources.prepare_list_default
 import io.github.leand12.grocy.client.resources.price_field
 import io.github.leand12.grocy.client.resources.price_invalid
@@ -115,9 +131,24 @@ import io.github.leand12.grocy.client.resources.put_away_action
 import io.github.leand12.grocy.client.resources.put_away_failed
 import io.github.leand12.grocy.client.resources.put_away_list_changed
 import io.github.leand12.grocy.client.resources.put_away_needs_network
+import io.github.leand12.grocy.client.resources.refresh_action
+import io.github.leand12.grocy.client.resources.refresh_created
+import io.github.leand12.grocy.client.resources.refresh_deleted
+import io.github.leand12.grocy.client.resources.refresh_done
+import io.github.leand12.grocy.client.resources.refresh_failed
+import io.github.leand12.grocy.client.resources.refresh_go
+import io.github.leand12.grocy.client.resources.refresh_one_week
+import io.github.leand12.grocy.client.resources.refresh_other
+import io.github.leand12.grocy.client.resources.refresh_text
+import io.github.leand12.grocy.client.resources.refresh_two_weeks
+import io.github.leand12.grocy.client.resources.refresh_until
+import io.github.leand12.grocy.client.resources.refresh_updated
+import io.github.leand12.grocy.client.resources.refresh_where
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.resources.scan_action
 import io.github.leand12.grocy.client.resources.tab_list
+import io.github.leand12.grocy.client.resources.tag_new
+import io.github.leand12.grocy.client.resources.tag_updated
 import io.github.leand12.grocy.client.resources.tick
 import io.github.leand12.grocy.client.resources.tick_without_price
 import io.github.leand12.grocy.client.resources.unknown_add
@@ -131,11 +162,20 @@ import io.github.leand12.grocy.client.scan.canScanBarcodes
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.dateText
+import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.timeText
+import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
+import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.delay
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
+import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
@@ -143,6 +183,8 @@ import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 /** A Lista (docs/fluxos.md, percurso 1): uma lista de cada vez, por categoria, com o carrinho em baixo. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,6 +194,7 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<ItemRow?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    var askingUntil by remember { mutableStateOf(false) }
     val scan by vm.scan.collectAsStateWithLifecycle()
 
     // Enquanto a lista está aberta, vê-se o que os outros riscaram.
@@ -166,6 +209,7 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
             when (event) {
                 ListEvent.Arrived -> onArrived()
                 ListEvent.SaveFailed -> snackbar.showSnackbar(getString(Res.string.list_save_failed))
+                ListEvent.RefreshFailed -> snackbar.showSnackbar(getString(Res.string.refresh_failed))
                 ListEvent.PutAwayFailed -> snackbar.showSnackbar(getString(Res.string.put_away_failed))
                 ListEvent.ListChanged -> snackbar.showSnackbar(getString(Res.string.put_away_list_changed))
                 is ListEvent.AlreadyInCart -> snackbar.showSnackbar(getString(Res.string.already_in_cart, event.name))
@@ -190,7 +234,7 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
             when {
                 !state.loaded -> Unit
                 state.tabs.isEmpty() -> NoLists(vm)
-                else -> Lists(state, vm, onEdit = { editing = it })
+                else -> Lists(state, vm, onEdit = { editing = it }, onRefresh = { askingUntil = true })
             }
         }
     }
@@ -211,6 +255,16 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
         null -> Unit
     }
 
+    if (askingUntil) {
+        RefreshSheet(
+            state.selected?.name.orEmpty(),
+            onDismiss = { askingUntil = false },
+        ) {
+            askingUntil = false
+            vm.refreshMissing(it)
+        }
+    }
+
     editing?.let { item ->
         // A versão atual do item: pode ter mudado com um pull enquanto o painel está aberto.
         val current = (state.groups.flatMap { it.items } + state.cart).firstOrNull { it.id == item.id }
@@ -219,7 +273,7 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
 }
 
 @Composable
-private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit) {
+private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, onRefresh: () -> Unit) {
     var cartOpen by rememberSaveable { mutableStateOf(true) }
     if (state.tabs.size > 1) {
         PrimaryScrollableTabRow(selectedTabIndex = state.tabs.indexOf(state.selected).coerceAtLeast(0), edgePadding = 8.dp) {
@@ -253,6 +307,8 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit) {
                 )
             }
         }
+        if (state.query.isBlank()) item(key = "refresh") { RefreshRow(state, onRefresh) }
+        state.refreshed?.let { refreshed -> item(key = "refreshed") { RefreshedCard(refreshed, vm::dismissRefresh) } }
         if (state.groups.isEmpty() && state.cart.isEmpty() && state.query.isBlank()) {
             item { Empty(stringResource(Res.string.list_empty_title), stringResource(Res.string.list_empty_text)) }
         }
@@ -328,6 +384,11 @@ private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit
                 color = if (item.inCart) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
             Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        when (item.highlight) {
+            Highlight.New -> Highlighted(stringResource(Res.string.tag_new))
+            Highlight.Updated -> Highlighted(stringResource(Res.string.tag_updated))
+            null -> Unit
         }
         if (item.auto) Tag(Res.drawable.ic_auto_awesome, stringResource(Res.string.list_auto))
     }
@@ -464,7 +525,7 @@ private fun ItemSheet(item: ItemRow, state: ListUi, vm: ListViewModel, onDismiss
             Text(item.name, style = MaterialTheme.typography.headlineSmall)
             when {
                 item.productId == null -> Note(stringResource(Res.string.item_free_text_note))
-                item.auto -> Note(stringResource(Res.string.item_auto_note))
+                item.auto -> Note(autoNote(item.why))
             }
             if (item.productId != null) {
                 OutlinedTextField(
@@ -578,5 +639,117 @@ private fun Tag(icon: DrawableResource, text: String) {
         Icon(painterResource(icon), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
         Spacer(Modifier.size(4.dp))
         Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** "Atualizar com o que falta" (docs/fluxos.md, percurso 6). Precisa de rede. */
+@Composable
+private fun RefreshRow(state: ListUi, onRefresh: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        AssistChip(
+            onClick = onRefresh,
+            label = { Text(stringResource(Res.string.refresh_action)) },
+            leadingIcon = { Icon(painterResource(Res.drawable.ic_event_upcoming), null, Modifier.size(18.dp)) },
+            enabled = state.online && !state.refreshing,
+        )
+    }
+}
+
+/** O resumo do último "Atualizar com o que falta": até quando, e quantos itens novos, atualizados e retirados. */
+@Composable
+private fun RefreshedCard(refreshed: Refreshed, onClose: () -> Unit) {
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(Res.string.refresh_done, longDateText(LocalDate.parse(refreshed.until)).replaceFirstChar { it.lowercase() }), style = MaterialTheme.typography.titleSmall)
+                val counts = listOf(
+                    pluralStringResource(Res.plurals.refresh_created, refreshed.created, refreshed.created),
+                    pluralStringResource(Res.plurals.refresh_updated, refreshed.updated, refreshed.updated),
+                    pluralStringResource(Res.plurals.refresh_deleted, refreshed.deleted, refreshed.deleted),
+                )
+                Text(counts.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
+            }
+            IconButton(onClose) { Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.close)) }
+        }
+    }
+}
+
+/** Porque um item automático tem esta quantidade, se este dispositivo o atualizou; senão, de onde veio. */
+@Composable
+private fun autoNote(why: AutoWhy?): String = when {
+    why == null -> stringResource(Res.string.item_auto_note)
+    why.toBuy == null -> stringResource(Res.string.item_auto_presence)
+    else -> stringResource(
+        Res.string.item_auto_why,
+        why.missing?.text().orEmpty(),
+        why.covered?.takeIf { it.value > Quantity.ZERO }?.text() ?: stringResource(Res.string.nothing),
+        why.toBuy.text(),
+    )
+}
+
+@Composable
+private fun Highlighted(text: String) {
+    Text(
+        text,
+        Modifier.padding(end = 4.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+    )
+}
+
+/**
+ * "Até quando?" (docs/fluxos.md, percurso 6): 1 semana por omissão, como no servidor, 2 semanas, ou outro
+ * dia até 61 dias depois de hoje. Os itens novos vão para [listName].
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalTime::class)
+@Composable
+private fun RefreshSheet(listName: String, onDismiss: () -> Unit, onRefresh: (LocalDate) -> Unit) {
+    val today = today()
+    val oneWeek = today.plus(DatePeriod(days = 7))
+    val twoWeeks = today.plus(DatePeriod(days = 14))
+    var until by remember { mutableStateOf(oneWeek) }
+    var choosing by remember { mutableStateOf(false) }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(Res.string.refresh_action), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(Res.string.refresh_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(Res.string.refresh_until), style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(until == oneWeek, { until = oneWeek }, label = { Text(stringResource(Res.string.refresh_one_week, dateText(oneWeek.toString()))) })
+                FilterChip(until == twoWeeks, { until = twoWeeks }, label = { Text(stringResource(Res.string.refresh_two_weeks, dateText(twoWeeks.toString()))) })
+                val other = until != oneWeek && until != twoWeeks
+                FilterChip(other, { choosing = true }, label = { Text(if (other) dateText(until.toString()) else stringResource(Res.string.refresh_other)) })
+            }
+            Text(stringResource(Res.string.refresh_where, listName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
+                Button({ onRefresh(until) }) { Text(stringResource(Res.string.refresh_go)) }
+            }
+        }
+    }
+    if (choosing) {
+        fun LocalDate.millis() = atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds()
+        val last = today.plus(DatePeriod(days = 61))
+        val picker = rememberDatePickerState(
+            initialSelectedDateMillis = until.millis(),
+            selectableDates = object : SelectableDates {
+                // O servidor aceita até 61 dias depois de hoje (docs/lista-de-compras.md, O que falta).
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in today.millis()..last.millis()
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { choosing = false },
+            confirmButton = {
+                TextButton({
+                    picker.selectedDateMillis?.let { until = Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date }
+                    choosing = false
+                }) { Text(stringResource(Res.string.choose)) }
+            },
+            dismissButton = { TextButton({ choosing = false }) { Text(stringResource(Res.string.cancel)) } },
+        ) { DatePicker(picker) }
     }
 }

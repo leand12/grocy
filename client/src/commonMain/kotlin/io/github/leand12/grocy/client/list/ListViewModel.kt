@@ -21,6 +21,7 @@ import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.lastPrice
 import io.github.leand12.grocy.client.data.toBase
 import io.github.leand12.grocy.money.Money
+import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
@@ -31,7 +32,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
 data class ListTab(val id: String, val name: String, val open: Int)
 
@@ -49,7 +52,23 @@ data class ItemRow(
     val price: String?,
     /** Quem riscou: null se não está riscado, "" se fui eu. */
     val cartedBy: String?,
+    /** Como mudou no último "Atualizar com o que falta". */
+    val highlight: Highlight? = null,
+    /** Porque um item automático tem esta quantidade, se se souber. */
+    val why: AutoWhy? = null,
 )
+
+/** Como um item mudou no último "Atualizar com o que falta". */
+enum class Highlight { New, Updated }
+
+/**
+ * Porque um item automático tem esta quantidade (docs/fluxos.md, percurso 6): quanto falta, quanto a lista
+ * já cobre e quanto comprar. Por presença, os três são null. Só se sabe depois de atualizar neste dispositivo.
+ */
+data class AutoWhy(val missing: Amount?, val covered: Amount?, val toBuy: Amount?)
+
+/** O resumo do último "Atualizar com o que falta". */
+data class Refreshed(val until: String, val created: Int, val updated: Int, val deleted: Int)
 
 /** Os itens de uma categoria; [category] null é "Sem categoria", que fica no fim. */
 data class ItemGroup(val category: String?, val items: List<ItemRow>)
@@ -72,6 +91,10 @@ data class ListUi(
     val tickedEverywhere: Int = 0,
     /** "Arrumar" está a correr. */
     val putting: Boolean = false,
+    /** "Atualizar com o que falta" está a correr. */
+    val refreshing: Boolean = false,
+    /** O resumo do último, até se fechar. */
+    val refreshed: Refreshed? = null,
 )
 
 /** O que o ecrã tem de mostrar ou fazer uma vez: um aviso, ou abrir "O que entrou". */
@@ -82,6 +105,7 @@ sealed interface ListEvent {
     data object ListChanged : ListEvent
     data object Arrived : ListEvent
     data class AlreadyInCart(val name: String) : ListEvent
+    data object RefreshFailed : ListEvent
 }
 
 /** O que ler um código abre na lista (docs/fluxos.md, percurso 1). */
@@ -111,6 +135,14 @@ sealed interface ScanResult {
 
 private class Inputs(val house: House?, val pending: Int, val sync: SyncStatus, val online: Boolean)
 
+/** O último "Atualizar com o que falta": a resposta (para dizer porquê de cada item automático) e o que mudou. */
+private data class RefreshState(
+    val running: Boolean = false,
+    val result: RefreshResultDto? = null,
+    val highlights: Map<String, Highlight> = emptyMap(),
+    val showCard: Boolean = false,
+)
+
 /** O ecrã da Lista (docs/fluxos.md, percurso 1). */
 class ListViewModel(
     private val store: HouseStore,
@@ -126,6 +158,7 @@ class ListViewModel(
     private val query = MutableStateFlow("")
     private val putting = MutableStateFlow(false)
     private val scanState = MutableStateFlow<ScanResult?>(null)
+    private val refreshState = MutableStateFlow(RefreshState())
 
     /** O painel aberto por ler um código, ou null. */
     val scan: StateFlow<ScanResult?> = scanState
@@ -136,8 +169,8 @@ class ListViewModel(
         Inputs(house, pending, status, online)
     }
 
-    val state: StateFlow<ListUi> = combine(inputs, selected, query, putting) { inputs, selected, query, putting ->
-        build(inputs, selected, query).copy(putting = putting)
+    val state: StateFlow<ListUi> = combine(inputs, selected, query, putting, refreshState) { inputs, selected, query, putting, refresh ->
+        build(inputs, selected, query, refresh).copy(putting = putting)
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListUi())
 
@@ -302,6 +335,40 @@ class ListViewModel(
         }
     }
 
+    /**
+     * "Atualizar com o que falta" até [until] (docs/fluxos.md, percurso 6). Os itens novos vão para esta
+     * lista; os que são novos ou mudaram ficam assinalados até se fechar o resumo.
+     */
+    fun refreshMissing(until: LocalDate) {
+        if (refreshState.value.running) return
+        val listId = selectedId()
+        refreshState.update { it.copy(running = true) }
+        viewModelScope.launch {
+            val before = autoItems().associate { it.id to it.qty }
+            try {
+                val result = lists.refresh(listId, until)
+                val highlights = autoItems().mapNotNull { item ->
+                    when {
+                        item.id !in before -> item.id to Highlight.New
+                        before[item.id] != item.qty -> item.id to Highlight.Updated
+                        else -> null
+                    }
+                }.toMap()
+                refreshState.value = RefreshState(result = result, highlights = highlights, showCard = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                refreshState.update { it.copy(running = false) }
+                eventChannel.send(ListEvent.RefreshFailed)
+            }
+        }
+    }
+
+    /** Fecha o resumo e tira os destaques; o porquê de cada item automático fica. */
+    fun dismissRefresh() = refreshState.update { it.copy(showCard = false, highlights = emptyMap()) }
+
+    private fun autoItems() = store.house.value?.shoppingListItems?.values.orEmpty().filter { it.source == "auto" && it.appliedBatchId == null }
+
     /** Ao abrir a Lista e de tempos a tempos enquanto está aberta, para ver o que os outros riscaram. */
     fun refresh() = runner.request()
 
@@ -319,14 +386,14 @@ class ListViewModel(
         }
     }
 
-    private fun build(inputs: Inputs, selectedId: String?, query: String): ListUi {
+    private fun build(inputs: Inputs, selectedId: String?, query: String, refresh: RefreshState): ListUi {
         val house = inputs.house ?: return ListUi()
         val live = house.shoppingListItems.values.filter { it.appliedBatchId == null }
         val tabs = house.shoppingLists.values
             .sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
             .map { list -> ListTab(list.id, list.name, live.count { it.listId == list.id && !it.inCart }) }
         val selected = tabs.firstOrNull { it.id == selectedId } ?: tabs.firstOrNull()
-        val rows = live.filter { it.listId == selected?.id }.map { row(house, it) }
+        val rows = live.filter { it.listId == selected?.id }.map { row(house, it, refresh) }
         val categories = house.categories.values.associateBy { it.id }
         val groups = rows.filterNot { it.inCart }
             .groupBy { row -> row.productId?.let { house.products[it]?.categoryId }?.let { categories[it] } }
@@ -346,12 +413,16 @@ class ListViewModel(
             pending = inputs.pending,
             sync = inputs.sync,
             tickedEverywhere = live.count { it.inCart },
+            refreshing = refresh.running,
+            refreshed = refresh.result?.takeIf { refresh.showCard }?.let { Refreshed(it.until, it.created, it.updated, it.deleted) },
         )
     }
 
-    private fun row(house: House, item: ShoppingListItemDto): ItemRow {
+    private fun row(house: House, item: ShoppingListItemDto, refresh: RefreshState): ItemRow {
         val product = item.productId?.let { house.products[it] }
         val me = account.userId
+        val line = refresh.result?.lines?.firstOrNull { it.itemId == item.id }?.takeIf { item.source == "auto" }
+        fun shown(qty: String?) = product?.let { p -> qty?.let { house.amount(p, Quantity.parse(it)) } }
         return ItemRow(
             id = item.id,
             listId = item.listId,
@@ -368,6 +439,8 @@ class ListViewModel(
                 item.cartedBy == me -> ""
                 else -> item.cartedBy?.let { house.users[it]?.displayName }
             },
+            highlight = refresh.highlights[item.id],
+            why = line?.let { AutoWhy(shown(it.missing), shown(it.covered), shown(it.toBuy)) },
         )
     }
 

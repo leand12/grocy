@@ -1,6 +1,9 @@
 package io.github.leand12.grocy.client.data
 
+import io.github.leand12.grocy.shopping.RefreshInput
+import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.sync.SyncOp
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
@@ -76,6 +79,17 @@ class ShoppingLists(
     suspend fun delete(itemId: String) = write(ITEM_ENTITY, itemId, delete = true) {}
 
     suspend fun createList(name: String) = write(LIST_ENTITY, Uuid.random().toString(), create = true) { put("name", name.trim()) }
+
+    /**
+     * "Atualizar com o que falta" até [until] (docs/lista-de-compras.md, O que falta). Precisa de rede. Antes,
+     * envia a outbox: o servidor tem de ver o que a lista já cobre. Os itens novos vão para [listId].
+     */
+    suspend fun refresh(listId: String, until: LocalDate): RefreshResultDto {
+        sync.sync()
+        val result = account.api().refresh(RefreshInput(listId, until.toString()))
+        sync.pull()
+        return result
+    }
 
     private fun JsonObjectBuilder.price(price: PriceFields) {
         put("barcodeId", price.barcodeId)

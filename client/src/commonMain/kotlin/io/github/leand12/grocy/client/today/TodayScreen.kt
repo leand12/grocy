@@ -51,7 +51,6 @@ import io.github.leand12.grocy.client.resources.action_spoil
 import io.github.leand12.grocy.client.resources.action_spoil_amount
 import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_check_circle
-import io.github.leand12.grocy.client.resources.ic_chevron_right
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_event_busy
@@ -59,7 +58,6 @@ import io.github.leand12.grocy.client.resources.ic_hourglass_bottom
 import io.github.leand12.grocy.client.resources.ic_production_quantity_limits
 import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_today
-import io.github.leand12.grocy.client.resources.meal_note
 import io.github.leand12.grocy.client.resources.meal_only_today
 import io.github.leand12.grocy.client.resources.meal_servings
 import io.github.leand12.grocy.client.resources.meal_skipped
@@ -88,8 +86,7 @@ import io.github.leand12.grocy.client.resources.today_offline
 import io.github.leand12.grocy.client.resources.today_still_good
 import io.github.leand12.grocy.client.resources.today_use_by
 import io.github.leand12.grocy.client.resources.today_yes_consume
-import io.github.leand12.grocy.client.resources.weekdays
-import io.github.leand12.grocy.client.recipes.servingsText
+import io.github.leand12.grocy.client.plan.MealEntries
 import io.github.leand12.grocy.client.stock.PutOnListSheet
 import io.github.leand12.grocy.client.stock.StockSnackbars
 import io.github.leand12.grocy.client.ui.EmptyState
@@ -98,18 +95,14 @@ import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
-import io.github.leand12.grocy.client.ui.dateText
-import io.github.leand12.grocy.client.ui.display
+import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.dueText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
-import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.isoDayNumber
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
-import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -143,7 +136,7 @@ fun TodayScreen(
             } else {
                 attention(state, actionsOn, vm, onProduct, onList = { listing = it })
             }
-            item { SectionHeader(stringResource(Res.string.today_meals), state.today?.let { longDate(it) }) }
+            item { SectionHeader(stringResource(Res.string.today_meals), state.today?.let { longDateText(it) }) }
             item { Meals(state.meals, onRecipe) }
         }
     }
@@ -311,36 +304,10 @@ private fun MealRow(meal: MealLine, onRecipe: (String, String?) -> Unit) {
                 Text(stringResource(Res.string.meal_skipped), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stringResource(Res.string.meal_skipped_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            meal.entries.forEach { entry ->
-                val recipeId = entry.recipeId
-                Row(
-                    if (recipeId != null) Modifier.fillMaxWidth().clickable { onRecipe(recipeId, entry.servings) } else Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(entry.title, style = MaterialTheme.typography.bodyLarge)
-                        val details = when (entry.kind) {
-                            "recipe" -> entry.servings?.let { servingsText(Quantity.parse(it)) }
-                            "product" -> entry.amount?.text()
-                            else -> stringResource(Res.string.meal_note)
-                        }
-                        if (details != null) Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (recipeId != null) Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            MealEntries(meal.entries, onRecipe = onRecipe)
         }
         if (meal.onlyToday) {
             Tag(stringResource(Res.string.meal_only_today), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
         }
     }
-}
-
-/** "Segunda, 30 nov". */
-@Composable
-private fun longDate(date: LocalDate): String {
-    val days = stringArrayResource(Res.array.weekdays)
-    val day = days.getOrNull(date.dayOfWeek.isoDayNumber - 1)
-    val short = dateText(date.toString())
-    return if (day != null) "$day, $short" else short
 }

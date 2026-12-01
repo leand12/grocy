@@ -7,10 +7,6 @@
     <string name="tab_plan">Plano</string>
     <string name="tab_recipes">Receitas</string>
 
-    <string name="empty_title">Ainda vazio</string>
-    <string name="list_empty">Aqui vão aparecer as listas de compras, que funcionam sem rede.</string>
-    <string name="plan_empty">Aqui vão aparecer as refeições da semana.</string>
-
     <string name="more_options">Mais opções</string>
     <string name="back">Voltar</string>
 
@@ -453,6 +449,115 @@
         <item quantity="one">%1$d item acrescentado à lista %2$s</item>
         <item quantity="other">%1$d itens acrescentados à lista %2$s</item>
     </plurals>
+
+    <!-- Plano (docs/fluxos.md, percurso 6) -->
+    <string name="plan_needs_network_title">O plano precisa de rede</string>
+    <string name="plan_needs_network_text">Liga-te à rede para ver e mudar as refeições.</string>
+    <string name="plan_no_slots_title">Ainda não há refeições do dia</string>
+    <string name="plan_no_slots_text">As refeições do dia (almoço, jantar…) preparam-se ao entrar numa casa nova.</string>
+    <string name="plan_failed">Não consegui ler o plano.</string>
+    <string name="plan_week_range">%1$s – %2$s</string>
+    <string name="plan_week_rotation">Semana %1$s · %2$s</string>
+    <string name="plan_no_rotation">Sem rotação</string>
+    <string name="plan_this_week">esta semana</string>
+    <string name="plan_previous_week">Semana anterior</string>
+    <string name="plan_next_week">Semana seguinte</string>
+    <string name="plan_today">hoje</string>
+    <string name="plan_rotations">Rotações</string>
+    <string name="meal_nothing">Nada planeado</string>
+    <string name="meal_open_recipe">Abrir a receita</string>
+    <string name="meal_change_day">Mudar só neste dia</string>
+    <string name="meal_change_day_text">As outras semanas ficam como estão</string>
+    <string name="meal_skip">Saltar esta refeição</string>
+    <string name="meal_skip_text">Jantar fora, por exemplo</string>
+    <string name="meal_revert">Voltar à rotação</string>
+    <string name="meal_revert_text">Repõe o que a rotação tem para este dia</string>
+    <string name="meal_see_rotation">Ver a rotação</string>
+    <string name="meal_see_rotation_text">Para mudar todas as semanas %1$s</string>
+    <string name="meal_from_rotation">vem da rotação</string>
+    <string name="meal_changed_day">alterada só neste dia</string>
+    <string name="pick_title_day">%1$s · só %2$s</string>
+    <string name="pick_title_cell">%1$s · %2$s, semana %3$s</string>
+    <string name="pick_text_day">Muda só este dia. A rotação fica igual.</string>
+    <string name="pick_text_cell">Muda em todas as semanas %1$s da rotação.</string>
+    <string name="pick_recipes">Receitas</string>
+    <string name="pick_no_recipes">Ainda não há receitas.</string>
+    <string name="pick_note">Ou uma nota</string>
+    <string name="pick_note_hint">Ex.: jantar em casa da avó</string>
+    <string name="pick_save_note">Guardar a nota</string>
+    <string name="pick_clear">Esvaziar</string>
+    <string name="plan_saved_day">Mudado só neste dia.</string>
+    <string name="plan_skipped">Saltada só neste dia.</string>
+    <string name="plan_reverted">Voltou à rotação.</string>
+    <string name="plan_saved_cell">Mudado em todas as semanas %1$s.</string>
+    <string name="plan_save_failed">Não consegui guardar. Confirma a ligação ao servidor.</string>
+    <string-array name="weekdays_short">
+        <item>Seg</item>
+        <item>Ter</item>
+        <item>Qua</item>
+        <item>Qui</item>
+        <item>Sex</item>
+        <item>Sáb</item>
+        <item>Dom</item>
+    </string-array>
+
+    <!-- Rotações (docs/plano.md, Rotações) -->
+    <string name="rotations_empty_title">Ainda não há rotações</string>
+    <string name="rotations_empty_text">Uma rotação repete as refeições de 1 a 8 semanas (A, B…), a partir de uma segunda-feira.</string>
+    <string name="rotation_new">Nova rotação</string>
+    <string name="rotation_edit">Editar a rotação</string>
+    <string name="rotation_active">ativa</string>
+    <plurals name="rotation_weeks">
+        <item quantity="one">ciclo de %1$d semana</item>
+        <item quantity="other">ciclo de %1$d semanas</item>
+    </plurals>
+    <string name="rotation_since">desde %1$s</string>
+    <string name="rotation_until">até %1$s</string>
+    <string name="rotation_week">Semana %1$s</string>
+    <string name="rotation_cell_empty">vazio</string>
+    <string name="rotation_note">Mudar uma refeição aqui muda-a em todas as semanas %1$s. Para mudar só um dia, usa o Plano.</string>
+    <string name="rotation_name">Nome</string>
+    <string name="rotation_name_hint">Ex.: Inverno</string>
+    <string name="rotation_weeks_label">Semanas do ciclo</string>
+    <string name="rotation_fewer_weeks">Menos uma semana</string>
+    <string name="rotation_more_weeks">Mais uma semana</string>
+    <string name="rotation_starts">Começa na segunda-feira</string>
+    <string name="rotation_ends">O último dia</string>
+    <string name="rotation_no_end">Sem fim</string>
+    <string name="rotation_new_note">Se houver uma rotação sem fim, acaba quando esta começa.</string>
+    <string name="rotation_delete">Apagar a rotação</string>
+    <string name="rotation_create">Criar</string>
+    <string name="rotation_overlap">Há outra rotação nessas datas.</string>
+    <string name="rotation_weeks_in_use">Há refeições nas semanas que saem. Esvazia-as primeiro.</string>
+
+    <!-- Atualizar com o que falta (docs/lista-de-compras.md, O que falta) -->
+    <string name="refresh_action">Atualizar com o que falta</string>
+    <string name="refresh_text">Junta à lista o que falta para as refeições do plano, para o stock mínimo e para o que é para haver sempre, de hoje até ao dia que escolheres.</string>
+    <string name="refresh_until">Até quando?</string>
+    <string name="refresh_one_week">1 semana · até %1$s</string>
+    <string name="refresh_two_weeks">2 semanas · até %1$s</string>
+    <string name="refresh_other">Outra data</string>
+    <string name="refresh_where">Os itens novos vão para %1$s. Os que já existem ficam onde estão.</string>
+    <string name="refresh_go">Atualizar</string>
+    <string name="refresh_done">Atualizado até %1$s</string>
+    <plurals name="refresh_created">
+        <item quantity="one">%1$d novo</item>
+        <item quantity="other">%1$d novos</item>
+    </plurals>
+    <plurals name="refresh_updated">
+        <item quantity="one">%1$d atualizado</item>
+        <item quantity="other">%1$d atualizados</item>
+    </plurals>
+    <plurals name="refresh_deleted">
+        <item quantity="one">%1$d retirado</item>
+        <item quantity="other">%1$d retirados</item>
+    </plurals>
+    <string name="refresh_failed">Não consegui atualizar. Confirma a ligação ao servidor.</string>
+    <string name="tag_new">novo</string>
+    <string name="tag_updated">atualizado</string>
+    <string name="item_auto_why">Automático: falta %1$s, a lista já cobre %2$s, a comprar %3$s. Mudar a quantidade passa-o a manual.</string>
+    <string name="item_auto_presence">Automático: não há em casa, e é para haver. Mudar a quantidade passa-o a manual.</string>
+    <string name="nothing">nada</string>
 
     <!-- Histórico (docs/stock.md, Desfazer) -->
     <string name="history">Histórico</string>

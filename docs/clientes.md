@@ -106,6 +106,18 @@ A lista de receitas e a receita aberta (docs/fluxos.md, percurso 5). Não ficam 
 - **O ecrã não se apaga** enquanto a receita está aberta: no Android, `keepScreenOn` na vista; na web, a Screen Wake Lock API, nos browsers que a têm.
 - **Escrever receitas** fica para a web, com o catálogo.
 
+## Plano
+
+O plano da semana, as rotações e "Atualizar com o que falta" (docs/fluxos.md, percurso 6). O plano não fica no cliente, por isso precisa de rede (`Plan`).
+- **A semana** vai de segunda a domingo, e cada semana é uma página: desliza-se, ou usam-se as setas, e cada página lê o seu plano resolvido (`GET /meal-plan`) quando aparece. O topo diz a semana do ciclo e a rotação ("Semana A · Inverno"), calculadas no cliente a partir das rotações (`weekOf`, como no servidor).
+- **Cada dia mostra todas as refeições do dia,** também as que não têm nada planeado, para se poder planear uma só para esse dia. As alterações só nesse dia aparecem assinaladas, e hoje vem destacado.
+- **Tocar numa refeição** dá as opções, com "Mudar só neste dia" primeiro: abrir a receita, saltar (uma alteração pontual sem entradas), voltar à rotação (só numa refeição alterada) e ver a rotação, aberta na semana do ciclo e no dia.
+- **Escolher a refeição:** uma receita, com as porções a começar nas da receita, ou uma nota. Os produtos como entrada do plano veem-se, mas escolhem-se na web.
+- **A rotação** edita-se um dia de cada vez, no Android e na web: a semana do ciclo (A, B…), o dia, e cada refeição, que muda em todas as voltas do ciclo e se pode esvaziar. A grelha com todas as semanas entra com o resto da web.
+- **As rotações** criam-se com o nome, as semanas do ciclo (1 a 8) e a segunda-feira em que começam; uma nova fecha a que estava ativa sem fim. Ao editar, escolhe-se também o último dia, e a app envia o dia seguinte, porque o `endsOn` é exclusivo.
+- **"Atualizar com o que falta"** está na Lista e pergunta "Até quando?" (1 semana, 2 semanas, ou outro dia até 61 dias depois de hoje). No telemóvel, envia primeiro a outbox, para o servidor ver o que a lista já cobre, e depois faz um pull. Mostra quantos itens ficaram novos, atualizados e retirados, e assinala os novos e os que mudaram, até se fechar o resumo.
+- **Porque um item automático tem aquela quantidade** ("falta 1,1 kg, a lista já cobre 37,5 g, a comprar 2 kg") vem da resposta do último "Atualizar" neste dispositivo, e fica só em memória. O servidor não o guarda, por isso noutro dispositivo, ou depois de abrir a app outra vez, o item diz só que é automático.
+
 ## Stock
 
 A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
@@ -159,7 +171,7 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
 ## Testes
 
 - **Lógica:** os cálculos (o "Hoje", as contas do stock, o que falta de uma receita) testam-se em `commonTest`, com dados falsos.
-- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, as refeições de um dia, os códigos desconhecidos (com um Open Food Facts falso) e cozinhar uma receita. Não precisa de emulador.
+- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso) e cozinhar uma receita. Não precisa de emulador.
 - **Guardar:** o `RoomRowStore` testa-se na JVM com um ficheiro a sério, e a `HouseStore` em `commonTest`, também no Node.js.
 - **Ecrãs:** sem testes de interface por agora.
 - **Wasm:** os testes do `shared` correm também no Node.js, além da JVM.

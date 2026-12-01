@@ -14,7 +14,7 @@ import io.github.leand12.grocy.client.data.CodeLookup
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.InvalidServer
-import io.github.leand12.grocy.client.data.Meals
+import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.MemorySessionStorage
 import io.github.leand12.grocy.client.data.MissingItem
 import io.github.leand12.grocy.client.data.NewProduct
@@ -27,6 +27,8 @@ import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.houseDatabase
+import io.github.leand12.grocy.client.data.isActiveOn
+import io.github.leand12.grocy.client.data.weekOf
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.shortfall
@@ -34,8 +36,8 @@ import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.off.OffProduct
 import io.github.leand12.grocy.off.OpenFoodFacts
-import io.github.leand12.grocy.plan.EntriesInput
 import io.github.leand12.grocy.plan.MealEntryInput
+import io.github.leand12.grocy.plan.RotationInput
 import io.github.leand12.grocy.recipes.IngredientInput
 import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.recipes.RecipeInput
@@ -50,8 +52,9 @@ import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.post
-import io.ktor.client.request.put
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import io.ktor.http.HttpStatusCode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -188,7 +191,7 @@ class ClientTest {
     }
 
     @Test
-    fun `as refeições de um dia vêm com o nome das refeições e das receitas`() = apiTest {
+    fun `o plano junta a rotação e as alterações pontuais, com o nome das refeições e das receitas`() = apiTest {
         val token = firstUserToken()
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
@@ -196,14 +199,51 @@ class ClientTest {
         val lunch = api.createNamed("/meal-slots", NamedItemInput("Almoço"))
         val dinner = api.createNamed("/meal-slots", NamedItemInput("Jantar", sortOrder = 1))
         val recipe = client.post("/api/v1/recipes") { bearer(token); json(RecipeInput("Arroz de tomate", servings = "2")) }.body<RecipeDto>()
-        client.put("/api/v1/meal-plan/$TODAY/${lunch.id}") { bearer(token); json(EntriesInput(listOf(MealEntryInput("recipe", recipeId = recipe.id, servings = "4")))) }
-        client.put("/api/v1/meal-plan/$TODAY/${dinner.id}") { bearer(token); json(EntriesInput(emptyList())) }
+        val plan = Plan(phone.account)
+        val today = LocalDate.parse(TODAY.toString())
 
-        val day = Meals(phone.account).of(LocalDate.parse(TODAY.toString()))
-        assertEquals(listOf("Almoço", "Jantar"), day.cells.map { day.slots.getValue(it.slotId).name })
+        // Uma rotação de duas semanas que começou na segunda passada: hoje, domingo, é a semana A.
+        val winter = plan.createRotation(RotationInput("Inverno", weekCount = 2, startsOn = "2026-11-23"))
+        plan.changeCell(winter.id, week = 0, weekday = 7, slotId = dinner.id, entries = listOf(MealEntryInput("recipe", recipeId = recipe.id, servings = "4")))
+        val summary = plan.rotations().single()
+        assertTrue(summary.isActiveOn(today))
+        assertEquals(listOf(0, 1, 0), listOf(0, 7, 14).map { summary.weekOf(today.plus(DatePeriod(days = it))) })
+
+        // O almoço muda só hoje.
+        plan.changeDay(today, lunch.id, listOf(MealEntryInput("note", note = "Em casa da avó")))
+        var day = plan.days(today, today)
+        assertEquals(listOf("Almoço" to "override", "Jantar" to "rotation"), day.cells.map { day.slot(it.slotId)!!.name to it.source })
         assertEquals(mapOf(recipe.id to "Arroz de tomate"), day.recipes)
-        // O jantar foi saltado: vem na mesma, sem entradas.
-        assertTrue(day.cells.last().entries.isEmpty())
+
+        // O jantar fica saltado, e o almoço volta à rotação, que não tem nada para ele.
+        plan.changeDay(today, dinner.id, emptyList())
+        plan.backToRotation(today, lunch.id)
+        day = plan.days(today, today)
+        assertEquals(listOf("Jantar" to "override"), day.cells.map { day.slot(it.slotId)!!.name to it.source })
+        assertTrue(day.cells.single().entries.isEmpty())
+    }
+
+    @Test
+    fun `atualizar com o que falta envia primeiro o que está por enviar`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val api = phone.account.api()
+        val millilitre = phone.sync.pull().units.values.single { it.code == "ml" }
+        val milk = api.createProduct(ProductInput("Leite", dimension = "volume", displayUnitId = millilitre.id, minStock = "2000")).product
+        val list = api.createShoppingList("Mercado")
+        phone.sync.pull()
+        val lists = ShoppingLists(phone.account, phone.store, phone.sync)
+
+        // Um item manual, feito sem rede: ainda está na outbox, mas já cobre 500 ml.
+        lists.addItem(list.id, productId = milk.id, qty = "500", unitId = millilitre.id)
+        assertEquals(1, phone.store.pendingCount.value)
+
+        val result = lists.refresh(list.id, LocalDate.parse(TODAY.toString()).plus(DatePeriod(days = 7)))
+        assertEquals(Triple(1, "1500", "500"), Triple(result.created, result.lines.single().toBuy, result.lines.single().covered))
+        val auto = phone.store.house.value!!.shoppingListItems.values.single { it.source == "auto" }
+        assertEquals(milk.id to "1500", auto.productId to auto.qty)
+        assertEquals(0, phone.store.pendingCount.value)
     }
 
     @Test

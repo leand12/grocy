@@ -29,18 +29,21 @@ import io.github.leand12.grocy.client.resources.due_until
 import io.github.leand12.grocy.client.resources.due_yesterday
 import io.github.leand12.grocy.client.resources.when_date
 import io.github.leand12.grocy.client.resources.when_today
+import io.github.leand12.grocy.client.resources.weekdays
 import io.github.leand12.grocy.client.resources.when_yesterday
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -100,6 +103,15 @@ fun Tag(text: String, background: Color, content: Color, icon: DrawableResource?
         }
         Text(text, style = MaterialTheme.typography.labelSmall, color = content, fontWeight = FontWeight.Medium)
     }
+}
+
+/** "Segunda, 30 nov": o dia da semana e a data. */
+@Composable
+fun longDateText(date: LocalDate): String {
+    // Como os meses, os nomes dos dias chegam depois do primeiro desenho na web.
+    val day = stringArrayResource(Res.array.weekdays).getOrNull(date.dayOfWeek.isoDayNumber - 1)
+    val short = dateText(date.toString())
+    return if (day != null) "$day, $short" else short
 }
 
 /** Quando foi: "hoje, 08:05", "ontem, 19:10" ou "28 nov, 19:10". */

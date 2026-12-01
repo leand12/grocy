@@ -4,10 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Connectivity
-import io.github.leand12.grocy.client.data.DayMeals
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
-import io.github.leand12.grocy.client.data.Meals
+import io.github.leand12.grocy.client.data.Plan
+import io.github.leand12.grocy.client.data.PlanDays
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.amount
@@ -17,6 +17,8 @@ import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.total
+import io.github.leand12.grocy.client.plan.MealEntryLine
+import io.github.leand12.grocy.client.plan.entryLines
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.client.stock.Choice
@@ -56,9 +58,6 @@ data class LotAlert(
 /** Um produto que falta: abaixo do mínimo, ou de "manter sempre em casa" sem nenhum lote. */
 data class MissingAlert(val productId: String, val name: String, val presence: Boolean, val has: Amount?, val minimum: Amount?, val onList: String?)
 
-/** Uma entrada de uma refeição: uma receita com porções, um produto com quantidade ou uma nota. */
-data class MealEntryLine(val kind: String, val title: String, val recipeId: String?, val servings: String?, val amount: Amount?)
-
 /** Uma refeição de hoje; sem entradas, foi saltada. [onlyToday]: uma alteração pontual, e não a rotação. */
 data class MealLine(val slot: String, val entries: List<MealEntryLine>, val onlyToday: Boolean)
 
@@ -87,7 +86,7 @@ data class TodayUi(
 private sealed interface Fetched {
     data object Loading : Fetched
     data object Failed : Fetched
-    data class Done(val date: LocalDate, val meals: DayMeals) : Fetched
+    data class Done(val date: LocalDate, val meals: PlanDays) : Fetched
 }
 
 /** O "Hoje" (docs/fluxos.md, percurso 4): o que pede atenção, calculado dos lotes, e as refeições de hoje, que vêm do plano. */
@@ -95,7 +94,7 @@ class TodayViewModel(
     private val store: HouseStore,
     stock: Stock,
     private val lists: ShoppingLists,
-    private val meals: Meals,
+    private val plan: Plan,
     private val connectivity: Connectivity,
 ) : ViewModel() {
     val actions = StockActions(stock, viewModelScope)
@@ -115,7 +114,7 @@ class TodayViewModel(
         viewModelScope.launch {
             fetched.value = try {
                 val date = today()
-                Fetched.Done(date, meals.of(date))
+                Fetched.Done(date, plan.days(date, date))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -209,24 +208,7 @@ class TodayViewModel(
         )
     }
 
-    private fun meals(house: House, day: DayMeals): List<MealLine> = day.cells.map { cell ->
-        MealLine(
-            slot = day.slots[cell.slotId]?.name.orEmpty(),
-            entries = cell.entries.map { entry ->
-                val product = entry.productId?.let { house.products[it] }
-                MealEntryLine(
-                    kind = entry.kind,
-                    title = when (entry.kind) {
-                        "recipe" -> entry.recipeId?.let { day.recipes[it] }.orEmpty()
-                        "product" -> product?.name.orEmpty()
-                        else -> entry.note.orEmpty()
-                    },
-                    recipeId = entry.recipeId,
-                    servings = entry.servings,
-                    amount = product?.let { p -> entry.qty?.let { house.amount(p, Quantity.parse(it)) } },
-                )
-            },
-            onlyToday = cell.source == "override",
-        )
+    private fun meals(house: House, day: PlanDays): List<MealLine> = day.cells.map { cell ->
+        MealLine(slot = day.slot(cell.slotId)?.name.orEmpty(), entries = house.entryLines(cell.entries, day.recipes), onlyToday = cell.source == "override")
     }
 }

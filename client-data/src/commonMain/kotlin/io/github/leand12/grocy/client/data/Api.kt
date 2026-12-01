@@ -17,12 +17,19 @@ import io.github.leand12.grocy.catalog.ProductDetailDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.images.ImageDto
 import io.github.leand12.grocy.off.OffSuggestionDto
+import io.github.leand12.grocy.plan.EntriesInput
 import io.github.leand12.grocy.plan.MealPlanCellDto
+import io.github.leand12.grocy.plan.RotationCellDto
+import io.github.leand12.grocy.plan.RotationDto
+import io.github.leand12.grocy.plan.RotationInput
+import io.github.leand12.grocy.plan.RotationSummaryDto
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
+import io.github.leand12.grocy.shopping.RefreshInput
+import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.ApplyInput
@@ -192,6 +199,35 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
     /** O plano resolvido de [from] a [to], inclusive (docs/plano.md, O plano de uma data). */
     suspend fun mealPlan(from: String, to: String): List<MealPlanCellDto> =
         call { get(url("/api/v1/meal-plan")) { auth(); parameter("from", from); parameter("to", to) } }.body()
+
+    /** Muda uma refeição só numa data; sem entradas, fica saltada. */
+    suspend fun putOverride(date: String, slotId: String, input: EntriesInput): MealPlanCellDto =
+        call { put(url("/api/v1/meal-plan/$date/$slotId")) { auth(); json(input) } }.body()
+
+    /** Apaga a alteração pontual: a refeição volta à rotação. */
+    suspend fun deleteOverride(date: String, slotId: String) {
+        call { delete(url("/api/v1/meal-plan/$date/$slotId")) { auth() } }
+    }
+
+    suspend fun rotations(): List<RotationSummaryDto> = call { get(url("/api/v1/meal-rotations")) { auth() } }.body()
+
+    suspend fun rotation(id: String): RotationDto = call { get(url("/api/v1/meal-rotations/$id")) { auth() } }.body()
+
+    suspend fun createRotation(input: RotationInput): RotationDto = call { post(url("/api/v1/meal-rotations")) { auth(); json(input) } }.body()
+
+    suspend fun updateRotation(id: String, input: RotationInput): RotationDto =
+        call { put(url("/api/v1/meal-rotations/$id")) { auth(); json(input) } }.body()
+
+    suspend fun deleteRotation(id: String) {
+        call { delete(url("/api/v1/meal-rotations/$id")) { auth() } }
+    }
+
+    /** Substitui as entradas de uma célula da rotação; [week] começa em 0 (a semana A) e [weekday] em 1 (segunda). */
+    suspend fun putCell(rotationId: String, week: Int, weekday: Int, slotId: String, input: EntriesInput): RotationCellDto =
+        call { put(url("/api/v1/meal-rotations/$rotationId/cells/$week/$weekday/$slotId")) { auth(); json(input) } }.body()
+
+    /** "Atualizar com o que falta" (docs/lista-de-compras.md, O que falta). */
+    suspend fun refresh(input: RefreshInput): RefreshResultDto = call { post(url("/api/v1/shopping-lists/refresh")) { auth(); json(input) } }.body()
 
     private fun HttpRequestBuilder.auth() {
         token()?.let { bearerAuth(it) }

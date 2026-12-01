@@ -4,7 +4,7 @@ import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.Catalog
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
-import io.github.leand12.grocy.client.data.Meals
+import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PutAway
 import io.github.leand12.grocy.client.data.Recipes
 import io.github.leand12.grocy.client.data.ShoppingLists
@@ -12,6 +12,9 @@ import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.list.ListViewModel
+import io.github.leand12.grocy.client.plan.PlanViewModel
+import io.github.leand12.grocy.client.plan.RotationViewModel
+import io.github.leand12.grocy.client.plan.RotationsViewModel
 import io.github.leand12.grocy.client.putaway.ArrivalViewModel
 import io.github.leand12.grocy.client.recipes.RecipeViewModel
 import io.github.leand12.grocy.client.recipes.RecipesViewModel
@@ -50,7 +53,7 @@ fun appModules(platform: Module): List<Module> = listOf(
         single { HouseSettings(get(), get()) }
         single { Stock(get(), get()) }
         single { LastAction() }
-        single { Meals(get()) }
+        single { Plan(get()) }
         single { Catalog(get(), get(), get()) }
         single { Recipes(get(), get(), get(), get()) }
         viewModelOf(::StartViewModel)
@@ -62,6 +65,9 @@ fun appModules(platform: Module): List<Module> = listOf(
         viewModelOf(::TodayViewModel)
         viewModelOf(::HomeScanViewModel)
         viewModelOf(::RecipesViewModel)
+        viewModelOf(::PlanViewModel)
+        viewModelOf(::RotationsViewModel)
+        viewModelOf(::RotationViewModel)
         // A rota vem como parâmetro, como na ficha do produto.
         viewModelOf(::RecipeViewModel)
         // O código vem como parâmetro: koinViewModel { parametersOf(UnknownCode(code)) }.
