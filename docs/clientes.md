@@ -184,10 +184,19 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
 - **Vão inteiras em cada pull** (ver [Pull](lista-de-compras.md#pull)), porque são poucas e o "Hoje" precisa delas sem rede. Não têm versão, por isso não dependem do cursor. No telemóvel, ficam guardadas como mais uma linha do `RowStore`.
 - **No ecrã das Definições,** os dias mudam-se com − e +, e só com rede. Vários toques seguidos gravam uma só vez.
 
+## Pessoas e password
+
+Nas Definições, com as rotas de [utilizadores](autenticacao.md#rotas) (`People`). Não ficam no cliente, por isso precisam de rede (docs/fluxos.md, percurso 7).
+- **As pessoas da casa** aparecem pelo nome, com as desativadas no fim e "tu" em quem entrou.
+- **Acrescentar pessoa** pede o nome, o nome de utilizador e a password inicial, que se vê, porque é para a dar à pessoa. Um erro do servidor (nome de utilizador repetido, password curta) fica no formulário, para se corrigir sem escrever tudo outra vez.
+- **Tocar noutra pessoa** desativa ou reativa a conta, depois de confirmar: desativar termina as sessões dela em todos os dispositivos, e reativar não as devolve. Ninguém se desativa a si próprio.
+- **Mudar a password** pede a atual e a nova. As sessões nos outros dispositivos terminam; esta continua.
+- **Os dispositivos e as sessões** (`GET /auth/tokens`) ainda não se veem na app.
+
 ## Testes
 
 - **Lógica:** os cálculos (o "Hoje", as contas do stock, o que falta de uma receita) testam-se em `commonTest`, com dados falsos.
-- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso), cozinhar e escrever uma receita, e o catálogo. Não precisa de emulador.
+- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso), cozinhar e escrever uma receita, os produtos no plano, as pessoas e a password, e o catálogo. Não precisa de emulador.
 - **Guardar:** o `RoomRowStore` testa-se na JVM com um ficheiro a sério, e a `HouseStore` em `commonTest`, também no Node.js.
 - **Ecrãs:** sem testes de interface por agora.
 - **Wasm:** os testes do `shared` correm também no Node.js, além da JVM.

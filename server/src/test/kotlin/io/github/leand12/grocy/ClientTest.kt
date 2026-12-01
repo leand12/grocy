@@ -22,6 +22,7 @@ import io.github.leand12.grocy.client.data.MissingItem
 import io.github.leand12.grocy.client.data.NamedKind
 import io.github.leand12.grocy.client.data.NewProduct
 import io.github.leand12.grocy.client.data.OffLookup
+import io.github.leand12.grocy.client.data.People
 import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.Preparation
 import io.github.leand12.grocy.client.data.Recipes
@@ -342,6 +343,30 @@ class ClientTest {
         assertEquals(listOf(MissingDto(flour.id, "1000", "400")), cooked.missing)
         assertEquals(Quantity.ZERO, phone.store.house.value!!.total(flour.id))
         assertEquals(BatchKind.Cook, cooked.batch!!.summary().kind)
+    }
+
+    @Test
+    fun `quem tem conta cria a de outra pessoa, desativa-a e muda a sua password`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val people = People(phone.account)
+
+        // O nome de utilizador vai como se escreveu; o servidor passa-o a minúsculas.
+        val ana = people.create(" Ana ", "Ana Silva", "password-inicial")
+        assertEquals(listOf("Ana Silva", "Leandro"), people.list().map { it.displayName })
+        assertEquals("cannot_disable_self", assertThrows<ApiFailure> { people.setDisabled((phone.account.current.value as AccountState.SignedIn).user.id, true) }.code)
+
+        // Desativada, fica no fim da lista e já não entra.
+        assertTrue(people.setDisabled(ana.id, true).disabled)
+        assertEquals(listOf("Leandro" to false, "Ana Silva" to true), people.list().map { it.displayName to it.disabled })
+        val other = device()
+        assertEquals("invalid_credentials", assertThrows<ApiFailure> { other.account.signIn(server, "ana", "password-inicial") }.code)
+
+        // Mudar a password: a errada não serve, e esta sessão continua depois de a mudar.
+        assertEquals("wrong_password", assertThrows<ApiFailure> { people.changePassword("errada-errada", "nova-password") }.code)
+        people.changePassword(PASSWORD, "nova-password")
+        assertEquals(2, people.list().size)
     }
 
     @Test

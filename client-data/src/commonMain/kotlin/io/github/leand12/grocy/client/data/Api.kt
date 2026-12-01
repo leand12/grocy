@@ -1,9 +1,12 @@
 package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.ApiError
+import io.github.leand12.grocy.auth.ChangePasswordRequest
 import io.github.leand12.grocy.auth.DeviceLoginRequest
 import io.github.leand12.grocy.auth.DeviceLoginResponse
+import io.github.leand12.grocy.auth.DisabledRequest
 import io.github.leand12.grocy.auth.MeResponse
+import io.github.leand12.grocy.auth.NewUserRequest
 import io.github.leand12.grocy.auth.SetupRequest
 import io.github.leand12.grocy.auth.SetupStatus
 import io.github.leand12.grocy.auth.UserDto
@@ -31,9 +34,9 @@ import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.recipes.RecipeInput
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.settings.SettingsDto
-import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.RefreshInput
 import io.github.leand12.grocy.shopping.RefreshResultDto
+import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.ApplyInput
@@ -115,6 +118,18 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
     suspend fun logout() {
         call { post(url("/api/v1/auth/logout")) { auth() } }
     }
+
+    /** Revoga os outros tokens da pessoa; o que fez o pedido continua a valer. */
+    suspend fun changePassword(request: ChangePasswordRequest) {
+        call { put(url("/api/v1/auth/password")) { auth(); json(request) } }
+    }
+
+    suspend fun users(): List<UserDto> = call { get(url("/api/v1/users")) { auth() } }.body()
+
+    suspend fun createUser(request: NewUserRequest): UserDto = call { post(url("/api/v1/users")) { auth(); json(request) } }.body()
+
+    suspend fun setUserDisabled(id: String, disabled: Boolean): UserDto =
+        call { put(url("/api/v1/users/$id/disabled")) { auth(); json(DisabledRequest(disabled)) } }.body()
 
     suspend fun pull(since: Long): SyncChangesDto = call { get(url("/sync")) { auth(); parameter("since", since) } }.body()
 

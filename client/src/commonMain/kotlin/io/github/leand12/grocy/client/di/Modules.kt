@@ -7,6 +7,7 @@ import io.github.leand12.grocy.client.data.Catalog
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.People
 import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PutAway
 import io.github.leand12.grocy.client.data.Recipes
@@ -60,6 +61,7 @@ fun appModules(platform: Module): List<Module> = listOf(
         single { Plan(get()) }
         single { Catalog(get(), get(), get()) }
         single { Recipes(get(), get(), get(), get()) }
+        single { People(get()) }
         single { CatalogEditor(get(), get()) }
         viewModelOf(::StartViewModel)
         viewModelOf(::ListViewModel)

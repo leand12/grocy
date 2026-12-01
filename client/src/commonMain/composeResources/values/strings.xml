@@ -76,6 +76,9 @@
     <string name="error_invalid_username">O nome de utilizador tem de ter 2 a 32 caracteres: minúsculas, números, ponto, hífen ou _.</string>
     <string name="error_invalid_display_name">Escreve o teu nome, com até 100 caracteres.</string>
     <string name="error_username_taken">Esse nome de utilizador já existe.</string>
+    <string name="error_person_display_name">Escreve o nome, com até 100 caracteres.</string>
+    <string name="error_wrong_password">A password atual não está certa.</string>
+    <string name="error_cannot_disable_self">Não podes desativar a tua própria conta.</string>
     <string name="error_generic">Algo correu mal (%1$s).</string>
 
     <!-- Definições -->
@@ -94,6 +97,30 @@
     <string name="settings_more_days">Mais um dia</string>
     <string name="settings_needs_network">mudar precisa de rede</string>
     <string name="settings_save_failed">Não consegui guardar a definição. Confirma a ligação ao servidor.</string>
+    <string name="settings_people">Pessoas</string>
+    <string name="people_needs_network">As pessoas da casa veem-se com rede.</string>
+    <string name="people_failed">Não consegui ler as pessoas da casa.</string>
+    <string name="people_you">tu</string>
+    <string name="people_disabled_tag">desativada</string>
+    <string name="people_add">Acrescentar pessoa</string>
+    <string name="people_new_title">Nova pessoa</string>
+    <string name="people_new_text">Dá-lhe a password inicial. Depois, pode mudá-la nas Definições.</string>
+    <string name="people_display_name">Nome</string>
+    <string name="people_password">Password inicial</string>
+    <string name="people_created">Conta criada para %1$s.</string>
+    <string name="people_disable">Desativar a conta</string>
+    <string name="people_enable">Reativar a conta</string>
+    <string name="people_disable_title">Desativar a conta de %1$s?</string>
+    <string name="people_disable_text">As sessões desta conta terminam em todos os dispositivos, e ninguém entra com ela até ser reativada.</string>
+    <string name="people_enable_title">Reativar a conta de %1$s?</string>
+    <string name="people_enable_text">Volta a poder entrar, com a password que tinha. As sessões antigas não voltam.</string>
+    <string name="people_disabled_done">Conta de %1$s desativada.</string>
+    <string name="people_enabled_done">Conta de %1$s reativada.</string>
+    <string name="password_change">Mudar a password</string>
+    <string name="password_change_text">As tuas sessões nos outros dispositivos terminam; esta continua.</string>
+    <string name="password_current">Password atual</string>
+    <string name="password_new">Nova password</string>
+    <string name="password_changed">Password mudada. As outras sessões terminaram.</string>
 
     <!-- Unidades do sistema, pelo código (docs/modelo-de-dados.md, Unidades) -->
     <string name="unit_g">g</string>
