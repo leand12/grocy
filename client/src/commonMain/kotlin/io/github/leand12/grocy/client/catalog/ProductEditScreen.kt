@@ -244,11 +244,10 @@ fun ProductEditScreen(
                 RadioChoices(listOf("use_by" to stringResource(Res.string.due_use_by), "best_before" to stringResource(Res.string.due_best_before)), form.dueKind) { kind ->
                     vm.update { it.copy(dueKind = kind) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DaysField(form.dueDays, Res.string.product_due_days, Res.string.new_product_due_help, Modifier.weight(1f)) { value -> vm.update { it.copy(dueDays = value) } }
-                    DaysField(form.dueAfterOpen, Res.string.product_due_after_open, Res.string.product_due_after_open_help, Modifier.weight(1f)) { value ->
-                        vm.update { it.copy(dueAfterOpen = value) }
-                    }
+                // Um por baixo do outro: lado a lado, as etiquetas partiam-se no telemóvel.
+                DaysField(form.dueDays, Res.string.product_due_days, Res.string.new_product_due_help, Modifier.fillMaxWidth()) { value -> vm.update { it.copy(dueDays = value) } }
+                DaysField(form.dueAfterOpen, Res.string.product_due_after_open, Res.string.product_due_after_open_help, Modifier.fillMaxWidth()) { value ->
+                    vm.update { it.copy(dueAfterOpen = value) }
                 }
                 if (state.isNew) {
                     InfoNote(stringResource(Res.string.product_conversions_new), Res.drawable.ic_info, Modifier)
