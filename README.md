@@ -51,10 +51,10 @@ Dentro dessa shell:
 | `PORT` | `8080` | |
 | `TRUST_PROXY_HEADERS` | `false` | `true` atrás do ingress, para o HTTPS e o IP do cliente virem dos cabeçalhos `X-Forwarded-*`. Nunca com o servidor exposto diretamente. |
 | `TIME_ZONE` | `Europe/Lisbon` | O fuso da casa: decide o que é "hoje" nas validades e nas datas de compra e de abertura |
-| `IMAGES_DIR` | `images` | A pasta das imagens; no Kubernetes, um volume, que tem de entrar nos backups. O `run` do Gradle usa `server/build/images/<base>`, uma pasta por base, porque a limpeza apaga os ficheiros que a sua base não conhece |
+| `IMAGES_DIR` | `images` | A pasta das imagens; no Kubernetes, um volume (na imagem, `/data/images`). O `run` do Gradle usa `server/build/images/<base>`, uma pasta por base, porque a limpeza apaga os ficheiros que a sua base não conhece |
 | `OPEN_FOOD_FACTS_ENABLED` | `true` | `false` desliga as sugestões do Open Food Facts, que enviam para fora os códigos lidos. Ligado, o servidor precisa de acesso à internet |
 | `OPEN_FOOD_FACTS_URL` | `https://world.openfoodfacts.org` | O endereço da API (por exemplo, o de testes do Open Food Facts) |
-| `WEB_DIR` | vazia | A pasta da app web (o build Wasm do módulo `client`). Vazia, o servidor só serve a API. O `run` do Gradle usa `client/build/dist/wasmJs/productionExecutable` |
+| `WEB_DIR` | vazia | A pasta da app web (o build Wasm do módulo `client`; na imagem, `/app/web`). Vazia, o servidor só serve a API. O `run` do Gradle usa `client/build/dist/wasmJs/productionExecutable` |
 
 As migrações são aplicadas no arranque.
 
@@ -73,3 +73,27 @@ curl -X POST http://localhost:8080/api/v1/setup -H 'Content-Type: application/js
 ```
 
 Os detalhes estão em [docs/autenticacao.md](docs/autenticacao.md).
+
+## Deploy
+
+A app corre no `atlas` (k3s), em `https://grocy.ruojide.dev`. Os manifestos estão no repositório `leand12/ruojide`, em `apps/grocy`, e o Flux aplica-os. As decisões estão em [docs/arquitetura.md](docs/arquitetura.md#infraestrutura).
+
+1. **Enviar a imagem** para o GHCR. É preciso um token do GitHub com `write:packages`, e não pode haver alterações por gravar, porque a etiqueta é o commit:
+
+   ```bash
+   GHCR_USER=leand12 GHCR_TOKEN=… ./gradlew :server:jib
+   ```
+
+   Da primeira vez, o pacote fica privado: muda-se para público nas definições do pacote, no GitHub, para o cluster o descarregar sem credenciais. Para só montar a imagem, sem a enviar, há o `./gradlew :server:jibBuildTar`.
+2. **Mudar a etiqueta** (`image: ghcr.io/leand12/grocy:<commit>`) em `apps/grocy/deployment.yaml`, no `ruojide`, e fazer push. O Flux aplica-a num minuto; as migrações correm no arranque.
+3. **Da primeira vez,** o código de configuração aparece no log:
+
+   ```bash
+   kubectl logs -n grocy deploy/grocy | grep Código
+   ```
+
+**Acesso de fora de casa:** o `atlas` e o telemóvel estão no mesmo tailnet do Tailscale, e o DNS de `grocy.ruojide.dev` aponta para o IP do `atlas` no tailnet (`tailscale ip -4`, no `atlas`).
+
+## Licença
+
+[MIT](LICENSE).

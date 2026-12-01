@@ -18,7 +18,7 @@ Aqui é a base de dados que garante a integridade, e a lógica fica no serviço 
 
 ## Casas e utilizadores
 
-- **Uma instância por casa:** cada casa tem o seu pod da aplicação e o seu `Database` do CloudNativePG. O código é single-tenant e não tem `household_id`.
+- **Uma instância por casa:** cada casa tem o seu pod da aplicação e a sua `Cluster` do CloudNativePG. O código é single-tenant e não tem `household_id`.
 - **Contas próprias:** uma por pessoa e por casa. Todos os utilizadores de uma casa têm as mesmas permissões. O login externo (OIDC) pode entrar mais tarde sem mexer em `app_user`.
 - **Uma pessoa em duas casas:** tem uma conta em cada uma; nunca há uma conta com duas casas. As casas podem estar em servidores com endereços diferentes. A v1 da app liga-se a uma só casa (ver [fluxos.md](fluxos.md#7-primeira-utilização)).
 - **Tokens:** um por dispositivo, que não expira e se pode revogar. As sessões web expiram. Detalhe em [autenticacao.md](autenticacao.md).
@@ -70,12 +70,15 @@ O protocolo está em [Sincronização](modelo-de-dados.md#sincronização) e as 
 
 - **Cluster:** k3s de um só nó, em NixOS, no host `atlas`, com etcd embutido.
 - **Armazenamento:** só há a storage class `local-path`.
-- **Deploy:** Flux (GitOps).
-- **PostgreSQL:** gerido pelo CloudNativePG. O servidor recebe a ligação pela chave `jdbc-uri` do secret (ver [README](../README.md#configuração-do-servidor)).
+- **Deploy:** Flux (GitOps). Os manifestos estão noutro repositório, o `leand12/ruojide`, em `apps/grocy`.
+- **Imagem:** feita pelo Jib a partir do Gradle (`./gradlew :server:jib`), sem Docker. Leva o servidor e a app web, e vai para o GHCR (`ghcr.io/leand12/grocy`), público. A etiqueta é o commit, e o manifesto fixa-a: atualizar é mudar a etiqueta no `ruojide`. Os passos estão no [README](../README.md#deploy).
+- **PostgreSQL:** gerido pelo CloudNativePG, com uma `Cluster` de uma instância por casa. O servidor recebe a ligação pela chave `jdbc-uri` do secret que o operador cria (ver [README](../README.md#configuração-do-servidor)).
+- **Endereço:** `grocy.ruojide.dev`, pelo Traefik do k3s e com o certificado `*.ruojide.dev` do Let's Encrypt, que já serve as outras apps. Substitui o Grocy original, que corria nesse endereço.
+- **Acesso remoto:** o Tailscale, instalado no `atlas` (NixOS) e no telemóvel. O nome aponta para o IP do `atlas` no tailnet, por isso só se chega à app de dentro do tailnet, e o certificado continua a ser o mesmo. Nada fica exposto à internet.
+- **Sem backups, por agora:** perder o disco do `atlas` é perder a casa, e por enquanto isso é aceitável. Quando houver, têm de cobrir a base e o volume das imagens.
+- **Licença:** MIT. Do Grocy Android (GPL-3.0) continuam a aproveitar-se só ideias, não código.
 
 ## Em aberto
 
-- **Registry das imagens de contentor:** foi sugerido o GHCR.
-- **Backups:** falta escolher o destino, para a base de dados e para o volume de imagens.
-- **Acesso remoto** ao `atlas`, a partir de fora de casa.
-- **Licença do projeto.** Enquanto não for GPL, do Grocy Android (GPL-3.0) só se aproveitam ideias, não código.
+- **CI:** um GitHub Actions que corra o build em cada push e publique a imagem. Até lá, a imagem envia-se a partir do computador de quem desenvolve.
+- **Backups:** o destino, para a base de dados e para o volume das imagens.
