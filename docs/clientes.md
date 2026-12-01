@@ -75,7 +75,7 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
   - Se outra pessoa juntou o mesmo código entretanto (`409 barcode_taken`), fica o produto dela.
   - Depois, em casa abre a ficha; na Lista, o painel do preço; em "O que entrou", associa o item.
 - **Código desconhecido, sem rede:** na Lista, fica como texto livre riscado (ver [fluxos.md](fluxos.md#1-na-loja-sem-rede)); em casa, a app diz que é preciso rede.
-- **Na web** não há câmara (ver [fluxos.md](fluxos.md#3-ler-um-código)). O campo para escrever o código entra com o resto da web.
+- **Na web** não há câmara (ver [fluxos.md](fluxos.md#3-ler-um-código)): escreve-se o código no campo da barra lateral, ou no que o botão de ler abre num ecrã estreito (`CodeField`), e segue-se como em casa.
 
 ## Arrumar
 
@@ -141,6 +141,8 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
   - um ficheiro que existe é servido;
   - outro caminho recebe o `index.html`, para a navegação da app funcionar ao recarregar a página;
   - um caminho de `/api` ou `/sync` que não existe responde `404 route_not_found`, em JSON.
+- **O histórico do browser:** a navegação está ligada ao histórico (`bindToNavigation`), por isso "Para trás" e "Para a frente" andam pelos ecrãs da app. O endereço diz só o ecrã (`#despensa`, `#produto`); recarregar a página volta ao "Hoje", porque a sessão é que conta e as receitas e o plano vêm da rede.
+- **Barra lateral:** a partir de 840 dp de largura, em vez da barra em baixo (ver [Navegação](fluxos.md#navegação)).
 - **Cache:** os `.wasm` têm um hash no nome e ficam em cache um ano. O `index.html` e o `client.js` mantêm o nome e são confirmados a cada visita, para ninguém ficar com uma versão antiga depois de um deploy.
 
 ## Bibliotecas

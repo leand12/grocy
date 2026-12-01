@@ -17,8 +17,10 @@ As regras do servidor estão nos outros docs, e este só as refere.
 
 ## Navegação
 
-- **Android:** uma barra em baixo com Hoje, Despensa, Lista, Plano e Receitas, e o botão para ler códigos sempre à vista. O catálogo, o histórico e as definições ficam no menu do topo.
-- **Web:** os mesmos cinco destinos numa barra lateral, mais Catálogo (produtos, unidades, categorias, localizações e lojas) e Definições. Em vez do botão para ler códigos, há um campo onde se escreve o código. Serve também para um leitor USB, que escreve como um teclado.
+- **Ecrã estreito** (o telemóvel, ou a web num telemóvel): uma barra em baixo com Hoje, Despensa, Lista, Plano e Receitas, e o botão para ler códigos sempre à vista. Na web, que não tem câmara, o botão abre só o campo onde se escreve o código.
+- **Ecrã largo** (a web num computador, ou um tablet): os mesmos cinco destinos numa barra lateral, mais Catálogo (produtos, unidades, categorias, localizações, lojas e refeições do dia) e Definições. No topo da barra fica o campo onde se escreve o código. Serve também para um leitor USB, que escreve como um teclado e acaba com Enter.
+- **Em qualquer ecrã,** o catálogo, o histórico e as definições também ficam no menu do topo.
+- **Pela largura, e não pela plataforma:** um tablet Android tem a barra lateral, e a web num telemóvel tem a barra em baixo. O catálogo é o mesmo nos dois.
 
 ## Regras comuns
 

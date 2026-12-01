@@ -205,6 +205,8 @@
 
     <!-- Ler um código (docs/fluxos.md, percursos 1 e 3) -->
     <string name="scan_action">Ler um código</string>
+    <string name="code_field">Ler um código</string>
+    <string name="code_field_hint">Escreve o código, ou usa um leitor USB.</string>
     <string name="scan_hint">Aponta a câmara para o código de barras.</string>
     <string name="scan_type">Ou escreve o código</string>
     <string name="scan_use">Usar</string>

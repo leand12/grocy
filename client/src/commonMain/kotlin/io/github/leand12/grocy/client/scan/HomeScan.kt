@@ -41,7 +41,6 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.viewmodel.koinViewModel
 
 /** Onde está a leitura de um código em casa. */
 sealed interface HomeScanState {
@@ -96,10 +95,9 @@ class HomeScanViewModel(private val catalog: Catalog, private val connectivity: 
     }
 }
 
-/** O botão de ler códigos, nos ecrãs do Android (docs/fluxos.md, Navegação). Na web não aparece. */
+/** O botão de ler códigos (docs/fluxos.md, Navegação). */
 @Composable
 fun ScanFab(onClick: () -> Unit) {
-    if (!canScanBarcodes) return
     FloatingActionButton(onClick) { Icon(painterResource(Res.drawable.ic_barcode_scanner), stringResource(Res.string.scan_action)) }
 }
 
@@ -109,17 +107,16 @@ fun ScanFab(onClick: () -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScan(scanning: Boolean, onClose: () -> Unit, onProduct: (CodeLookup.Known) -> Unit, vm: HomeScanViewModel = koinViewModel()) {
+fun HomeScan(scanning: Boolean, onClose: () -> Unit, onProduct: (CodeLookup.Known) -> Unit, vm: HomeScanViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(vm) { vm.products.collect(onProduct) }
     if (scanning) {
-        ScanDialog(
-            onCode = {
-                onClose()
-                vm.read(it)
-            },
-            onDismiss = onClose,
-        )
+        val read = { code: String ->
+            onClose()
+            vm.read(code)
+        }
+        // Na web não há câmara: o botão abre só o campo.
+        if (canScanBarcodes) ScanDialog(onCode = read, onDismiss = onClose) else CodeDialog(onCode = read, onDismiss = onClose)
     }
     when (val current = state) {
         is HomeScanState.Identify -> IdentifySheet(current.code, onIdentified = vm::identified, onDismiss = vm::dismiss)
