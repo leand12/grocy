@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -45,9 +46,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.plan.doneText
+import io.github.leand12.grocy.client.plan.mealLabel
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.action_adjust
 import io.github.leand12.grocy.client.resources.back
+import io.github.leand12.grocy.client.resources.cancel
+import io.github.leand12.grocy.client.resources.cook_again
+import io.github.leand12.grocy.client.resources.cook_again_text
+import io.github.leand12.grocy.client.resources.cook_again_title
+import io.github.leand12.grocy.client.resources.cook_apart
+import io.github.leand12.grocy.client.resources.cook_for_meal
+import io.github.leand12.grocy.client.resources.cook_which_text
+import io.github.leand12.grocy.client.resources.cook_which_title
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_arrow_back
@@ -55,6 +66,7 @@ import io.github.leand12.grocy.client.resources.ic_check_circle
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_edit
 import io.github.leand12.grocy.client.resources.ic_error
+import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_light_mode
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.ic_shopping_cart
@@ -70,6 +82,8 @@ import io.github.leand12.grocy.client.resources.recipe_fewer
 import io.github.leand12.grocy.client.resources.recipe_for
 import io.github.leand12.grocy.client.resources.recipe_ingredients
 import io.github.leand12.grocy.client.resources.recipe_listed
+import io.github.leand12.grocy.client.resources.recipe_meal_done
+import io.github.leand12.grocy.client.resources.recipe_meal_pending
 import io.github.leand12.grocy.client.resources.recipe_minutes
 import io.github.leand12.grocy.client.resources.recipe_missing_count
 import io.github.leand12.grocy.client.resources.recipe_more
@@ -124,6 +138,8 @@ fun RecipeScreen(
     val snackbar = remember { SnackbarHostState() }
     var adjusting by remember { mutableStateOf<CookedMissing?>(null) }
     var listing by remember { mutableStateOf(false) }
+    // As perguntas antes de cozinhar: se é para a refeição de hoje, ou se é para cozinhar outra vez.
+    var asking by remember { mutableStateOf<RecipeMeal?>(null) }
     StockSnackbars(vm.actions, snackbar, recipes = mapOf(route.id to state.name))
     KeepScreenOn()
 
@@ -179,7 +195,15 @@ fun RecipeScreen(
                     }
                     item {
                         FlowRow(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(vm::cook, enabled = !state.busy) {
+                            val meal = state.meal
+                            val cook = {
+                                when {
+                                    meal == null -> vm.cook(forMeal = false)
+                                    meal.done == null && meal.fromRoute -> vm.cook(forMeal = true)
+                                    else -> asking = meal
+                                }
+                            }
+                            Button(cook, enabled = !state.busy) {
                                 Icon(painterResource(Res.drawable.ic_skillet), null, Modifier.size(18.dp))
                                 Spacer(Modifier.size(8.dp))
                                 Text(stringResource(Res.string.recipe_cook))
@@ -199,6 +223,7 @@ fun RecipeScreen(
                             InfoNote(text, Res.drawable.ic_shopping_cart)
                         }
                     }
+                    state.meal?.let { meal -> item { MealNote(meal) } }
                     item { InfoNote(stringResource(Res.string.recipe_screen_on), Res.drawable.ic_light_mode) }
                     state.instructions?.takeIf { it.isNotBlank() }?.let { instructions ->
                         item { SectionHeader(stringResource(Res.string.recipe_steps)) }
@@ -222,6 +247,55 @@ fun RecipeScreen(
             vm.putOnList(it)
             listing = false
         }
+    }
+    asking?.let { meal ->
+        val label = mealLabel(meal.slot, meal.date)
+        val done = meal.done
+        if (done != null) {
+            // Já feita: cozinhar outra vez desconta, mas não conta para a refeição.
+            AlertDialog(
+                onDismissRequest = { asking = null },
+                title = { Text(stringResource(Res.string.cook_again_title)) },
+                text = { Text(stringResource(Res.string.cook_again_text, stringResource(Res.string.recipe_meal_done, label, doneText(done)))) },
+                confirmButton = {
+                    TextButton({
+                        asking = null
+                        vm.cook(forMeal = false)
+                    }) { Text(stringResource(Res.string.cook_again)) }
+                },
+                dismissButton = { TextButton({ asking = null }) { Text(stringResource(Res.string.cancel)) } },
+            )
+        } else {
+            // Aberta pela lista, mas está no plano de hoje: é para essa refeição?
+            AlertDialog(
+                onDismissRequest = { asking = null },
+                title = { Text(stringResource(Res.string.cook_which_title)) },
+                text = { Text(stringResource(Res.string.cook_which_text, label)) },
+                confirmButton = {
+                    TextButton({
+                        asking = null
+                        vm.cook(forMeal = true)
+                    }) { Text(stringResource(Res.string.cook_for_meal)) }
+                },
+                dismissButton = {
+                    TextButton({
+                        asking = null
+                        vm.cook(forMeal = false)
+                    }) { Text(stringResource(Res.string.cook_apart)) }
+                },
+            )
+        }
+    }
+}
+
+/** A refeição do plano: quem a fez, ou, aberta a partir dela, que o "Cozinhei" a marca como feita. */
+@Composable
+private fun MealNote(meal: RecipeMeal) {
+    val label = mealLabel(meal.slot, meal.date)
+    val done = meal.done
+    when {
+        done != null -> InfoNote(stringResource(Res.string.recipe_meal_done, label, doneText(done)), Res.drawable.ic_check_circle)
+        meal.fromRoute -> InfoNote(stringResource(Res.string.recipe_meal_pending, label), Res.drawable.ic_event)
     }
 }
 

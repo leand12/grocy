@@ -41,6 +41,7 @@ import io.github.leand12.grocy.client.catalog.CatalogScreen
 import io.github.leand12.grocy.client.catalog.ProductEditRoute
 import io.github.leand12.grocy.client.catalog.ProductEditScreen
 import io.github.leand12.grocy.client.data.Account
+import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.list.ListScreen
 import io.github.leand12.grocy.client.plan.PlanScreen
 import io.github.leand12.grocy.client.plan.RotationRoute
@@ -188,7 +189,7 @@ private fun Screens(navController: NavHostController, fab: @Composable () -> Uni
     )
     val back: () -> Unit = { navController.popBackStack() }
     val product = { id: String -> navController.navigate(ProductRoute(id)) }
-    val recipe = { id: String, servings: String? -> navController.navigate(RecipeRoute(id, servings)) }
+    val recipe = { id: String, servings: String?, meal: MealRef? -> navController.navigate(RecipeRoute(id, servings, meal?.date, meal?.slotId)) }
     NavHost(navController, startDestination = TodayRoute, modifier = modifier) {
         composable<TodayRoute> { TodayScreen(menu, onProduct = product, onRecipe = recipe, fab = fab) }
         composable<PantryRoute> { PantryScreen(menu, onProduct = product, fab = fab) }
@@ -205,7 +206,7 @@ private fun Screens(navController: NavHostController, fab: @Composable () -> Uni
         }
         composable<RotationsRoute> { RotationsScreen(onBack = back, onRotation = { navController.navigate(it) }) }
         composable<RotationRoute> { entry -> RotationScreen(entry.toRoute<RotationRoute>(), onBack = back) }
-        composable<RecipesRoute> { RecipesScreen(menu, onRecipe = { recipe(it, null) }, onNew = { navController.navigate(RecipeEditRoute()) }, fab = fab) }
+        composable<RecipesRoute> { RecipesScreen(menu, onRecipe = { recipe(it, null, null) }, onNew = { navController.navigate(RecipeEditRoute()) }, fab = fab) }
         composable<RecipeRoute> { entry ->
             val route = entry.toRoute<RecipeRoute>()
             RecipeScreen(route, onBack = back, onEdit = { navController.navigate(RecipeEditRoute(route.id)) })
@@ -223,7 +224,10 @@ private fun Screens(navController: NavHostController, fab: @Composable () -> Uni
         composable<ProductRoute> { entry ->
             ProductScreen(entry.toRoute<ProductRoute>(), onBack = back, onEdit = { navController.navigate(ProductEditRoute(it)) }, fab = fab)
         }
-        composable<CatalogRoute> { CatalogScreen(onBack = back, onProduct = { navController.navigate(ProductEditRoute(it)) }) }
+        composable<CatalogRoute> {
+            // Um produto abre a ficha, que tem "Editar"; "Novo produto" abre o formulário.
+            CatalogScreen(onBack = back, onProduct = { id -> navController.navigate(if (id == null) ProductEditRoute() else ProductRoute(id)) })
+        }
         composable<ProductEditRoute> { entry ->
             ProductEditScreen(
                 entry.toRoute<ProductEditRoute>(),

@@ -102,6 +102,7 @@ A lista de receitas e a receita aberta (docs/fluxos.md, percurso 5). Não ficam 
 - **Cada ingrediente** mostra a quantidade na unidade em que foi escrito ("0,5 L", "1 chávena"), ou "q.b.", e o estado: chega, só há X, não há, há (só ver se há, q.b. ou por presença) ou não conta.
 - **"Cozinhei"** desconta logo e mostra "Descontado · Desfazer". Se o servidor disser que faltava stock (`missing`), aparece "O stock dizia que não havia", com "Acertar" em cada produto; acertar não é obrigatório. Desfazer tira esse aviso.
 - **"Pôr na lista o que falta"** escolhe a lista e acrescenta um item manual por produto que não chega (`House.shortfall`): com o que falta, somando as linhas do mesmo produto, ou sem quantidade em "só ver se há", q.b. e por presença. Um produto que já está numa lista fica onde está, e a receita diz em qual.
+- **A refeição do plano:** aberta a partir do "Hoje" ou do Plano, a receita sabe a data e a refeição (`RecipeRoute`), diz que o "Cozinhei" a marca como feita e envia-as ao cozinhar. Aberta pela lista, procura no plano de hoje uma refeição por fazer com esta receita; se houver, o "Cozinhei" pergunta "É para esta refeição?". Se a refeição já foi feita, a receita diz quem a fez e a que horas, e cozinhar pergunta antes e vai sem a refeição. Um `409 meal_already_done` (duas pessoas ao mesmo tempo) lê outra vez a refeição e mostra quem a fez.
 - **A preparação** está em markdown. A app mostra títulos, parágrafos, listas, negrito e o texto das ligações (`MarkdownText`), sem uma biblioteca.
 - **O ecrã não se apaga** enquanto a receita está aberta: no Android, `keepScreenOn` na vista; na web, a Screen Wake Lock API, nos browsers que a têm.
 - **Escrever receitas:** "Nova receita", no topo da lista, e "Editar", na receita aberta, abrem o mesmo formulário, que é igual no telemóvel e na web (estreito num ecrã largo). Os ingredientes ficam pela ordem do ecrã, com setas para a mudar. Cada um escolhe o produto por nome, entre os não arquivados, e tem a quantidade, a unidade (as que convertem para o produto, a começar na de visualização), a secção, a nota e a regra de stock. Sem quantidade, é q.b. e vai sem unidade. Guardar envia a receita inteira (ver [Receitas e ingredientes](receitas.md#receitas-e-ingredientes)). Numa receita que já existe, as quantidades voltam da base para a unidade em que foram escritas.
@@ -113,6 +114,7 @@ A lista de receitas e a receita aberta (docs/fluxos.md, percurso 5). Não ficam 
 O plano da semana, as rotações e "Atualizar com o que falta" (docs/fluxos.md, percurso 6). O plano não fica no cliente, por isso precisa de rede (`Plan`).
 - **A semana** vai de segunda a domingo, e cada semana é uma página: desliza-se, ou usam-se as setas, e cada página lê o seu plano resolvido (`GET /meal-plan`) quando aparece. O topo diz a semana do ciclo e a rotação ("Semana A · Inverno"), calculadas no cliente a partir das rotações (`weekOf`, como no servidor).
 - **Cada dia mostra todas as refeições do dia,** também as que não têm nada planeado, para se poder planear uma só para esse dia. As alterações só nesse dia aparecem assinaladas, e hoje vem destacado.
+- **As refeições feitas** dizem quem as fez e a que horas ("Ana cozinhou às 13:10", "Cozinhaste às 13:10"), no Plano, no painel de cada refeição e no "Hoje" (`MealPlanCellDto.done`, ver [Refeições feitas](plano.md#refeições-feitas)).
 - **Tocar numa refeição** dá as opções, com "Mudar só neste dia" primeiro: abrir a receita, saltar (uma alteração pontual sem entradas), voltar à rotação (só numa refeição alterada) e ver a rotação, aberta na semana do ciclo e no dia.
 - **Escolher a refeição:** uma receita, com as porções a começar nas da receita, um produto (o iogurte ao lanche), procurado pelo nome e com a quantidade numa unidade que converta para ele, ou uma nota. O produto precisa da quantidade (ver [Entradas](plano.md#entradas)).
 - **A rotação,** quando o ecrã dela tem pelo menos 720 dp de largura, é uma grelha com todas as semanas do ciclo, uma por bloco, com os dias em colunas e as refeições em linhas. Mais estreito, edita-se um dia de cada vez: a semana do ciclo (A, B…), o dia e as refeições. Nos dois, cada refeição muda em todas as voltas do ciclo e pode esvaziar-se.
@@ -130,7 +132,7 @@ Os produtos, as unidades, as categorias, as localizações, as lojas e as refei�
 - **As unidades da casa** são embalagens (sem dimensão) ou têm uma dimensão e quanto valem na unidade base. As do sistema veem-se, mas não se mudam.
 - **As listas com nome** mudam de ordem com as setas; a app grava a posição de cada uma que mudou.
 - **Os erros do servidor** aparecem em palavras, pelo código (`duplicate`, `dimension_locked`, `barcode_taken`…).
-- **A ficha do produto** tem "Editar", que abre este formulário.
+- **Tocar num produto** abre a ficha, e o "Editar" da ficha abre este formulário. Um produto novo abre o formulário logo a seguir, para lhe juntar os códigos.
 
 ## Imagens
 
@@ -154,6 +156,7 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
   - mudar de sítio leva uma embalagem do primeiro lote que não está no destino; num produto por presença, leva tudo;
   - acertar diz quanto há, na unidade de visualização;
   - "Gastar outra quantidade" aceita as unidades que convertem para o produto, e avisa se pedir mais do que há.
+  - "Comprar outra quantidade" aceita as mesmas unidades, e leva a validade (por omissão, hoje mais os dias de validade do produto, ou sem validade) e o sítio (por omissão, o do produto). Serve para o que não tem código, como os legumes da horta, e aparece também sem stock.
 - **A última ação usada** aparece primeiro e em destaque. Fica só em memória: ao abrir a app outra vez, volta a ser "Gastar".
 - **O aviso com "Desfazer" e o histórico** descrevem o batch a partir dos movimentos (`BatchDto.summary`): a operação, o produto, quanto mudou e, ao mudar de sítio, para onde. Um batch de quem está a usar a app diz "Gastaste…", e o de outra pessoa "Ana gastou…". Arrumar a lista, que mexe em vários produtos, diz só quantos.
 - **O histórico** precisa de rede: mostra os últimos 50 batches, também os desfeitos, marcados como tal. As receitas não ficam no cliente, por isso o histórico pede-lhes o nome quando há alguma cozinhada.

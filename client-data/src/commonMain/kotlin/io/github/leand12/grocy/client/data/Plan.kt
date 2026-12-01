@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.plan.EntriesInput
+import io.github.leand12.grocy.plan.MealDoneDto
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.plan.MealPlanCellDto
 import io.github.leand12.grocy.plan.RotationCellDto
@@ -20,6 +21,16 @@ data class PlanDays(val slots: List<NamedItemDto>, val cells: List<MealPlanCellD
     fun slot(id: String): NamedItemDto? = slots.firstOrNull { it.id == id }
 }
 
+/** Uma refeição do plano: a data e a refeição do dia, para que se cozinha (docs/plano.md, Refeições feitas). */
+data class MealRef(val date: String, val slotId: String)
+
+/** Quem fez uma refeição: [by] é o nome, ou null se foi quem entrou; [at] é a hora em ISO 8601. */
+data class DoneMeal(val by: String?, val at: String)
+
+/** [done] como se mostra; [me] é o id de quem entrou. Uma pessoa apagada fica sem nome (""). */
+fun House.doneMeal(done: MealDoneDto?, me: String?): DoneMeal? =
+    done?.let { DoneMeal(if (it.userId != null && it.userId == me) null else it.userId?.let { id -> users[id]?.displayName }.orEmpty(), it.cookedAt) }
+
 /** A rotação ativa em [date] (`startsOn ≤ date < endsOn`), se for esta. */
 fun RotationSummaryDto.isActiveOn(date: LocalDate): Boolean =
     LocalDate.parse(startsOn) <= date && (endsOn?.let { date < LocalDate.parse(it) } ?: true)
@@ -32,6 +43,8 @@ fun RotationSummaryDto.weekOf(date: LocalDate): Int = (LocalDate.parse(startsOn)
  * rotações. Não fica no telemóvel, por isso precisa de rede (docs/fluxos.md, Regras comuns).
  */
 class Plan(private val account: Account) {
+    /** Quem entrou, para dizer "cozinhaste" em vez do nome. */
+    val me: String? get() = account.userId
 
     /** De [from] a [to], inclusive. */
     suspend fun days(from: LocalDate, to: LocalDate): PlanDays {

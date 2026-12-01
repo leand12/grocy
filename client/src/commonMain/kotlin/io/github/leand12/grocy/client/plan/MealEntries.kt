@@ -11,17 +11,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.DoneMeal
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.recipes.servingsText
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.ic_check_circle
 import io.github.leand12.grocy.client.resources.ic_chevron_right
+import io.github.leand12.grocy.client.resources.meal_done_by
+import io.github.leand12.grocy.client.resources.meal_done_you
 import io.github.leand12.grocy.client.resources.meal_note
+import io.github.leand12.grocy.client.resources.meal_on
+import io.github.leand12.grocy.client.resources.meal_today
+import io.github.leand12.grocy.client.resources.someone
+import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.text
+import io.github.leand12.grocy.client.ui.timeText
+import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.plan.MealEntryDto
 import io.github.leand12.grocy.units.Quantity
+import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 /** Uma entrada de uma refeição: uma receita com porções, um produto com quantidade ou uma nota. */
 data class MealEntryLine(val kind: String, val title: String, val recipeId: String?, val servings: String?, val amount: Amount?)
@@ -66,4 +80,24 @@ fun MealEntries(entries: List<MealEntryLine>, modifier: Modifier = Modifier, onR
             }
         }
     }
+}
+
+/** "Ana cozinhou às 13:10" ou "cozinhaste às 13:10" (docs/plano.md, Refeições feitas). */
+@OptIn(ExperimentalTime::class)
+@Composable
+fun doneText(done: DoneMeal): String {
+    val time = timeText(Instant.parse(done.at).toEpochMilliseconds())
+    return done.by?.let { stringResource(Res.string.meal_done_by, it.ifEmpty { stringResource(Res.string.someone) }, time) }
+        ?: stringResource(Res.string.meal_done_you, time)
+}
+
+/** "Jantar de hoje" ou "Jantar de 2 dez". */
+@Composable
+fun mealLabel(slot: String, date: LocalDate): String =
+    if (date == today()) stringResource(Res.string.meal_today, slot) else stringResource(Res.string.meal_on, slot, dateText(date.toString()))
+
+/** A marca de uma refeição feita, nas linhas do Plano e do "Hoje". */
+@Composable
+fun DoneTag(done: DoneMeal) {
+    Tag(doneText(done).replaceFirstChar { it.uppercase() }, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Res.drawable.ic_check_circle)
 }

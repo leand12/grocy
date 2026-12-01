@@ -348,6 +348,13 @@
     <string name="other_title">Gastar: %1$s</string>
     <string name="other_text">Há %1$s. Tira-se dos lotes abertos primeiro, e depois dos que expiram mais cedo.</string>
     <string name="other_unit">Unidade</string>
+    <string name="action_purchase_other">Comprar outra quantidade</string>
+    <string name="purchase_title">Comprar: %1$s</string>
+    <string name="purchase_text">Também para o que não tem código, como os legumes da horta.</string>
+    <string name="purchase_due">Validade</string>
+    <string name="purchase_no_due">Sem validade</string>
+    <string name="purchase_location">Onde fica</string>
+    <string name="purchase_action">Comprar</string>
     <string name="other_invalid">Escreve uma quantidade maior do que zero.</string>
     <string name="other_too_much">Só há %1$s.</string>
     <string name="put_list_title">Pôr na lista</string>
@@ -421,6 +428,20 @@
         <item quantity="other">%1$s porções</item>
     </plurals>
     <string name="meal_only_today">só neste dia</string>
+    <string name="meal_done_by">%1$s cozinhou às %2$s</string>
+    <string name="meal_done_you">cozinhaste às %1$s</string>
+    <string name="meal_today">%1$s de hoje</string>
+    <string name="meal_on">%1$s de %2$s</string>
+    <string name="recipe_meal_done">%1$s: %2$s.</string>
+    <string name="recipe_meal_pending">Ao carregar em Cozinhei, fica feita esta refeição: %1$s.</string>
+    <string name="cook_again_title">Cozinhar outra vez?</string>
+    <string name="cook_again_text">%1$s Cozinhar outra vez desconta do stock de novo, mas não conta para esta refeição.</string>
+    <string name="cook_again">Cozinhar outra vez</string>
+    <string name="cook_which_title">É para esta refeição?</string>
+    <string name="cook_which_text">Esta receita está no plano: %1$s. Se é para ela, fica feita e deixa de contar para o que falta.</string>
+    <string name="cook_for_meal">Sim, é para ela</string>
+    <string name="cook_apart">Não, é à parte</string>
+    <string name="recipe_meal_taken">Alguém cozinhou para esta refeição entretanto.</string>
     <string-array name="weekdays">
         <item>Segunda</item>
         <item>Terça</item>

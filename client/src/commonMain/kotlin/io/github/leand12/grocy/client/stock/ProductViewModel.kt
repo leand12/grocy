@@ -18,9 +18,9 @@ import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.onePack
 import io.github.leand12.grocy.client.data.packOf
 import io.github.leand12.grocy.client.data.preferredBarcode
-import io.github.leand12.grocy.client.data.shownImageId
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
+import io.github.leand12.grocy.client.data.shownImageId
 import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.stock_failed
@@ -40,6 +40,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlinx.serialization.Serializable
 
 /** A ficha de um produto; [barcodeId] é o código lido, quando se chegou cá a ler a embalagem. */
@@ -95,6 +98,9 @@ data class ProductUi(
     val displayUnit: UnitDto? = null,
     /** Quanto há, na unidade de visualização, para começar o "Acertar". */
     val totalInDisplay: Quantity? = null,
+    /** Para "Comprar outra quantidade": a validade por omissão (hoje mais os dias do produto) e o sítio do produto. */
+    val defaultDueDate: LocalDate? = null,
+    val defaultLocationId: String? = null,
     val online: Boolean = true,
     val busy: Boolean = false,
 )
@@ -187,6 +193,19 @@ class ProductViewModel(
         return OtherCheck.Ok
     }
 
+    /**
+     * Compra [text] em [unitId], com a validade e o sítio escolhidos: serve também para o que não tem
+     * código, como os legumes da horta. Sem [dueDate], o servidor usa a do produto, se tiver.
+     */
+    fun purchaseOther(text: String, unitId: String, dueDate: LocalDate?, locationId: String?): Boolean {
+        val (house, product) = current() ?: return true
+        val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
+        house.converter(product).toBase(value, unitId)?.takeIf { it > Quantity.ZERO } ?: return false
+        val input = PurchaseInput(product.id, qty = value.toString(), unitId = unitId, dueDate = dueDate?.toString(), locationId = locationId)
+        actions.run { purchase(input) }
+        return true
+    }
+
     /** Sem quantidade: conta como uma embalagem. Funciona sem rede, como o resto da lista. */
     fun putOnList(listId: String) {
         val (house, product) = current() ?: return
@@ -277,6 +296,8 @@ class ProductViewModel(
             units = house.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name })),
             displayUnit = house.units[product.displayUnitId],
             totalInDisplay = converter.fromBase(total, product.displayUnitId),
+            defaultDueDate = product.defaultDueDays?.let { today.plus(DatePeriod(days = it)) },
+            defaultLocationId = product.defaultLocationId,
             online = inputs.online,
             busy = inputs.busy,
         )

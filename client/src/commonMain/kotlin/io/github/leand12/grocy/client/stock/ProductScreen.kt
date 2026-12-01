@@ -17,10 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -38,6 +42,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +73,7 @@ import io.github.leand12.grocy.client.resources.action_on_list
 import io.github.leand12.grocy.client.resources.action_open
 import io.github.leand12.grocy.client.resources.action_open_amount
 import io.github.leand12.grocy.client.resources.action_other
+import io.github.leand12.grocy.client.resources.action_purchase_other
 import io.github.leand12.grocy.client.resources.action_put_on_list
 import io.github.leand12.grocy.client.resources.action_spoil
 import io.github.leand12.grocy.client.resources.action_spoil_amount
@@ -77,12 +84,14 @@ import io.github.leand12.grocy.client.resources.adjust_text
 import io.github.leand12.grocy.client.resources.adjust_title
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.cancel
+import io.github.leand12.grocy.client.resources.choose
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_delete
 import io.github.leand12.grocy.client.resources.ic_edit
+import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_lock_open
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.ic_remove_shopping_cart
@@ -105,6 +114,12 @@ import io.github.leand12.grocy.client.resources.product_minimum
 import io.github.leand12.grocy.client.resources.product_no_lots
 import io.github.leand12.grocy.client.resources.product_offline
 import io.github.leand12.grocy.client.resources.product_opened
+import io.github.leand12.grocy.client.resources.purchase_action
+import io.github.leand12.grocy.client.resources.purchase_due
+import io.github.leand12.grocy.client.resources.purchase_location
+import io.github.leand12.grocy.client.resources.purchase_no_due
+import io.github.leand12.grocy.client.resources.purchase_text
+import io.github.leand12.grocy.client.resources.purchase_title
 import io.github.leand12.grocy.client.resources.put_list_none
 import io.github.leand12.grocy.client.resources.put_list_text
 import io.github.leand12.grocy.client.resources.put_list_title
@@ -118,18 +133,25 @@ import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.dueText
+import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
 import io.github.leand12.grocy.units.Quantity
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 /** Os painéis da ficha. */
-private enum class ProductSheet { Move, Adjust, Other, PutOnList }
+private enum class ProductSheet { Move, Adjust, Other, Purchase, PutOnList }
 
 /**
  * A ficha rápida de um produto (docs/fluxos.md, percursos 3 e 4): quanto há, as ações e os lotes.
@@ -184,8 +206,14 @@ fun ProductScreen(
             }
             if (!state.presence) {
                 item {
-                    TextButton({ sheet = ProductSheet.Other }, Modifier.padding(horizontal = 8.dp), enabled = state.online && state.inStock && !state.busy) {
-                        Text(stringResource(Res.string.action_other))
+                    Row(Modifier.padding(horizontal = 8.dp)) {
+                        TextButton({ sheet = ProductSheet.Other }, enabled = state.online && state.inStock && !state.busy) {
+                            Text(stringResource(Res.string.action_other))
+                        }
+                        // Também sem stock: é assim que entram os legumes da horta.
+                        TextButton({ sheet = ProductSheet.Purchase }, enabled = state.online && !state.busy) {
+                            Text(stringResource(Res.string.action_purchase_other))
+                        }
                     }
                 }
             }
@@ -220,6 +248,7 @@ fun ProductScreen(
         }
         ProductSheet.Adjust -> AdjustSheet(state.name, state.presence, state.totalInDisplay, state.displayUnit, vm::adjust, vm::adjustPresence, onDismiss = { sheet = null })
         ProductSheet.Other -> OtherSheet(state, vm, onDismiss = { sheet = null })
+        ProductSheet.Purchase -> PurchaseSheet(state, vm, onDismiss = { sheet = null })
         ProductSheet.PutOnList -> PutOnListSheet(state.name, state.lists, onDismiss = { sheet = null }) {
             vm.putOnList(it)
             sheet = null
@@ -416,6 +445,84 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
                 TextButton({ go(true) }) { Text(stringResource(Res.string.action_spoil)) }
                 Button({ go(false) }) { Text(stringResource(Res.string.action_consume)) }
             }
+        }
+    }
+}
+
+/**
+ * Comprar outra quantidade (docs/fluxos.md, percurso 3): quanto, numa unidade do produto, a validade
+ * (por omissão, hoje mais os dias do produto) e onde fica (por omissão, o sítio do produto).
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalTime::class)
+@Composable
+private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> Unit) {
+    var unitId by rememberSaveable { mutableStateOf(state.displayUnit?.id ?: state.units.firstOrNull()?.id) }
+    var value by rememberSaveable { mutableStateOf("") }
+    var due by rememberSaveable { mutableStateOf(state.defaultDueDate?.toString()) }
+    var locationId by rememberSaveable { mutableStateOf(state.defaultLocationId) }
+    var picking by remember { mutableStateOf(false) }
+    var invalid by remember { mutableStateOf(false) }
+    val go = {
+        if (vm.purchaseOther(value, unitId ?: "", due?.let(LocalDate::parse), locationId)) onDismiss() else invalid = true
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetColumn {
+                Text(stringResource(Res.string.purchase_title, state.name), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(Res.string.purchase_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(Res.string.other_unit), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.units.forEach { unit -> FilterChip(unit.id == unitId, { unitId = unit.id }, label = { Text(unitLabel(unit)) }) }
+                }
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = {
+                        value = it
+                        invalid = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.item_quantity)) },
+                    suffix = state.units.firstOrNull { it.id == unitId }?.let { { Text(unitLabel(it)) } },
+                    supportingText = if (invalid) ({ Text(stringResource(Res.string.other_invalid)) }) else null,
+                    isError = invalid,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { go() }),
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.purchase_due)) },
+                    supportingContent = { Text(due?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.purchase_no_due)) },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_event), null) },
+                    colors = SheetItemColors,
+                    modifier = Modifier.clickable { picking = true },
+                )
+                if (state.places.isNotEmpty()) {
+                    Text(stringResource(Res.string.purchase_location), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.places.forEach { place -> FilterChip(place.id == locationId, { locationId = place.id }, label = { Text(place.name) }) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
+                    Button(go, enabled = value.isNotBlank() && unitId != null) { Text(stringResource(Res.string.purchase_action)) }
+                }
+            }
+        }
+    }
+    if (picking) {
+        val picker = rememberDatePickerState(initialSelectedDateMillis = due?.let { LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() })
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton({
+                    // O calendário trabalha em milissegundos UTC à meia-noite.
+                    due = picker.selectedDateMillis?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString() } ?: due
+                    picking = false
+                }) { Text(stringResource(Res.string.choose)) }
+            },
+            dismissButton = { TextButton({ picking = false }) { Text(stringResource(Res.string.cancel)) } },
+        ) {
+            DatePicker(picker, title = { Text(stringResource(Res.string.purchase_due), Modifier.padding(start = 24.dp, top = 16.dp)) })
         }
     }
 }

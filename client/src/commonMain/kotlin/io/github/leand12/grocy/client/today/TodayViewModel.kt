@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Connectivity
+import io.github.leand12.grocy.client.data.DoneMeal
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PlanDays
 import io.github.leand12.grocy.client.data.ShoppingLists
@@ -13,6 +15,7 @@ import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.attention
 import io.github.leand12.grocy.client.data.byPresence
+import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
@@ -59,7 +62,8 @@ data class LotAlert(
 data class MissingAlert(val productId: String, val name: String, val presence: Boolean, val has: Amount?, val minimum: Amount?, val onList: String?)
 
 /** Uma refeição de hoje; sem entradas, foi saltada. [onlyToday]: uma alteração pontual, e não a rotação. */
-data class MealLine(val slot: String, val entries: List<MealEntryLine>, val onlyToday: Boolean)
+/** Uma refeição de hoje; [meal] é para abrir a receita ligada a ela, e [done] diz quem a fez. */
+data class MealLine(val slot: String, val entries: List<MealEntryLine>, val onlyToday: Boolean, val meal: MealRef, val done: DoneMeal?)
 
 sealed interface MealsUi {
     data object Loading : MealsUi
@@ -209,6 +213,12 @@ class TodayViewModel(
     }
 
     private fun meals(house: House, day: PlanDays): List<MealLine> = day.cells.map { cell ->
-        MealLine(slot = day.slot(cell.slotId)?.name.orEmpty(), entries = house.entryLines(cell.entries, day.recipes), onlyToday = cell.source == "override")
+        MealLine(
+            slot = day.slot(cell.slotId)?.name.orEmpty(),
+            entries = house.entryLines(cell.entries, day.recipes),
+            onlyToday = cell.source == "override",
+            meal = MealRef(cell.date, cell.slotId),
+            done = house.doneMeal(cell.done, plan.me),
+        )
     }
 }

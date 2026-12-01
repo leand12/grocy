@@ -3,6 +3,7 @@ package io.github.leand12.grocy.client.plan
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -42,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.data.weekOf
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.ic_calendar_month
@@ -118,7 +120,7 @@ internal fun weekLetter(week: Int): String = ('A' + week).toString()
 @Composable
 fun PlanScreen(
     menu: MenuActions,
-    onRecipe: (String, String?) -> Unit,
+    onRecipe: (String, String?, MealRef?) -> Unit,
     onRotations: () -> Unit,
     onRotation: (RotationRoute) -> Unit,
     fab: @Composable () -> Unit,
@@ -172,7 +174,7 @@ fun PlanScreen(
             onDismiss = { selected = null },
             onRecipe = { id, servings ->
                 selected = null
-                onRecipe(id, servings)
+                onRecipe(id, servings, MealRef(date.toString(), meal.slotId))
             },
             onChange = {
                 selected = null
@@ -282,6 +284,7 @@ internal fun MealLine(meal: DayMeal, onClick: () -> Unit) {
                 meal.entries.isEmpty() -> Text(stringResource(Res.string.meal_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> MealEntries(meal.entries)
             }
+            meal.done?.let { Box(Modifier.padding(top = 4.dp)) { DoneTag(it) } }
         }
         if (meal.source == "override") {
             Tag(stringResource(Res.string.meal_only_today), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
@@ -313,6 +316,7 @@ private fun MealSheet(
             }
             val what = meal.entries.joinToString(", ") { it.title }
             Text(listOf(what, where).filter { it.isNotEmpty() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            meal.done?.let { Text(doneText(it).replaceFirstChar { c -> c.uppercase() }, color = MaterialTheme.colorScheme.primary) }
             meal.entries.firstOrNull { it.recipeId != null }?.let { recipe ->
                 Option(Res.drawable.ic_menu_book, stringResource(Res.string.meal_open_recipe), null) { onRecipe(recipe.recipeId!!, recipe.servings) }
             }

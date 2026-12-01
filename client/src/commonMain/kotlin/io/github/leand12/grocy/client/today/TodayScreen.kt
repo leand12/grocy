@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.today
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -41,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.data.MealRef
+import io.github.leand12.grocy.client.plan.DoneTag
 import io.github.leand12.grocy.client.plan.MealEntries
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.action_consume_amount
@@ -113,7 +116,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun TodayScreen(
     menu: MenuActions,
     onProduct: (String) -> Unit,
-    onRecipe: (String, String?) -> Unit,
+    onRecipe: (String, String?, MealRef?) -> Unit,
     fab: @Composable () -> Unit,
     vm: TodayViewModel = koinViewModel(),
 ) {
@@ -285,7 +288,7 @@ private fun MissingRow(alert: MissingAlert, onProduct: (String) -> Unit, onList:
 }
 
 @Composable
-private fun Meals(meals: MealsUi, onRecipe: (String, String?) -> Unit) {
+private fun Meals(meals: MealsUi, onRecipe: (String, String?, MealRef?) -> Unit) {
     when (meals) {
         MealsUi.Loading -> Unit
         MealsUi.Offline -> InfoNote(stringResource(Res.string.today_meals_offline), Res.drawable.ic_cloud_off)
@@ -298,9 +301,9 @@ private fun Meals(meals: MealsUi, onRecipe: (String, String?) -> Unit) {
     }
 }
 
-/** Tocar numa receita abre-a com as porções da refeição (docs/fluxos.md, percurso 5). */
+/** Tocar numa receita abre-a com as porções e a refeição (docs/fluxos.md, percurso 5); a feita diz quem a fez. */
 @Composable
-private fun MealRow(meal: MealLine, onRecipe: (String, String?) -> Unit) {
+private fun MealRow(meal: MealLine, onRecipe: (String, String?, MealRef?) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(meal.slot, Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
@@ -308,7 +311,8 @@ private fun MealRow(meal: MealLine, onRecipe: (String, String?) -> Unit) {
                 Text(stringResource(Res.string.meal_skipped), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stringResource(Res.string.meal_skipped_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            MealEntries(meal.entries, onRecipe = onRecipe)
+            MealEntries(meal.entries, onRecipe = { id, servings -> onRecipe(id, servings, meal.meal) })
+            meal.done?.let { Box(Modifier.padding(top = 4.dp)) { DoneTag(it) } }
         }
         if (meal.onlyToday) {
             Tag(stringResource(Res.string.meal_only_today), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)

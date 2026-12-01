@@ -69,7 +69,7 @@ As regras do servidor estão nos outros docs, e este só as refere.
 O botão para ler códigos aparece em todos os ecrãs do Android.
 
 1. Lê-se o código. Com rede, a app pergunta ao servidor (`GET /barcodes/{code}`); sem rede, procura no telemóvel.
-2. **Código conhecido:** abre a ficha rápida do produto, com quanto há, os lotes e as validades. As ações são gastar, abrir, comprar, deitar fora, mudar de sítio, acertar e pôr na lista.
+2. **Código conhecido:** abre a ficha rápida do produto, com quanto há, os lotes e as validades. As ações são gastar, abrir, comprar, deitar fora, mudar de sítio, acertar e pôr na lista. "Gastar outra quantidade" e "Comprar outra quantidade" pedem quanto, numa unidade do produto; comprar pede também a validade e o sítio.
 3. **Código desconhecido** (precisa de rede):
    1. a app pede a sugestão ao [Open Food Facts](open-food-facts.md) e mostra o nome, a marca, a embalagem e a imagem;
    2. pergunta "Que produto é?". Pesquisa-se nos produtos genéricos, já com o nome sugerido, ou cria-se um novo;
@@ -92,9 +92,11 @@ A app abre no "Hoje", que tem duas partes:
    Nos dois primeiros grupos, cada linha tem as ações gastar, deitar fora e abrir. No terceiro, tem "Pôr na lista".
 2. **As refeições de hoje,** que vêm do plano e por isso precisam de rede. Tocar numa receita leva ao percurso 5.
 
-A Despensa mostra os produtos com stock, com pesquisa e filtro por localização. Tocar num produto abre a mesma ficha do percurso 3.
+A Despensa mostra os produtos com stock, com pesquisa e filtro por localização. Tocar num produto abre a mesma ficha do percurso 3. No catálogo, tocar num produto também abre a ficha, e "Editar" abre o formulário.
 
 **Decisões:**
+- **Produtos sem código** (a fruta, os legumes da horta) criam-se no catálogo e entram em casa pela ficha, com "Comprar outra quantidade": 2 kg de courgettes de uma vez, com a validade. Sem stock, só aparecem na Despensa com "Também sem stock".
+- **O catálogo abre a ficha, e não o formulário:** o que se faz mais vezes a um produto é ver quanto há e mexer no stock. Editar fica a um toque, no "Editar" da ficha.
 - **O "Hoje" como ecrã inicial:** abrir na Despensa mostrava uma lista com 200 produtos, que não diz o que fazer.
 - **Os dias de aviso** são uma definição da casa, com 5 por omissão, como no Grocy. São da casa e não de cada pessoa, porque a despensa é a mesma para todos.
 - **Os dois tipos de validade:**
@@ -107,21 +109,23 @@ A Despensa mostra os produtos com stock, com pesquisa e filtro por localização
 
 ## 5. Cozinhar uma receita
 
-1. Abre-se a receita a partir do "Hoje", com as porções do plano, ou da lista de receitas, com as porções da receita.
+1. Abre-se a receita a partir do "Hoje" ou do Plano, com as porções e a refeição do plano, ou da lista de receitas, com as porções da receita.
 2. Os ingredientes aparecem [escalados](receitas.md#escalar), cada um com o seu estado: chega, não chega (com quanto há), q.b. ou "só ver se há". Mudar as porções recalcula tudo.
 3. Enquanto a receita está aberta, o ecrã não se apaga.
 4. Se faltar algum ingrediente, "Pôr na lista o que falta" acrescenta-o à lista que se escolher.
-5. "Cozinhei" desconta logo e mostra "Descontado · Desfazer".
+5. "Cozinhei" desconta logo e mostra "Descontado · Desfazer". Aberta a partir de uma refeição, a receita fica ligada a ela, que passa a estar [feita](plano.md#refeições-feitas). Aberta pela lista, se estiver no plano de hoje numa refeição por fazer, a app pergunta "É o almoço de hoje?".
 6. Se o servidor responder que faltava stock (`missing`), a app avisa ("O stock dizia que não havia 200 g de farinha") e mostra "Acertar" em cada produto, sem obrigar.
+7. Se a refeição já foi feita, a receita diz por quem e quando ("A Ana fez o almoço às 13:10"), e "Cozinhei" pergunta antes de cozinhar outra vez. Essa vez desconta, mas não marca nada.
 
 **Decisões:**
 - **"Pôr na lista o que falta"** cria itens manuais só com o que falta para esta receita. É diferente do [o que falta](lista-de-compras.md#o-que-falta), que olha para o plano todo.
-- **Cozinhar a partir do plano** é só cozinhar a receita, com as porções da entrada. Marcar a refeição como feita está fora da v1.
+- **O "feito" vem do "Cozinhei":** não há outro botão. Desfazer o "Cozinhei" desmarca a refeição, e uma refeição feita deixa de contar para o [o que falta](lista-de-compras.md#o-que-falta). Assim, uma receita cozinhada hoje não volta à lista.
+- **Duas pessoas a cozinhar a mesma refeição:** a segunda é avisada antes. Se as duas carregarem ao mesmo tempo, o servidor só liga uma (`409 meal_already_done`), e a app mostra o mesmo aviso.
 - **Escrever receitas:** o formulário (ingredientes com produto, quantidade, unidade, secção e regra de stock) desenha-se para a web. No telemóvel também funciona, mas lá serve sobretudo para ler e cozinhar.
 
 ## 6. Planear a semana e encher a lista
 
-1. O Plano mostra a semana, de segunda a domingo, por dia e por refeição (o [plano resolvido](plano.md#o-plano-de-uma-data)). As refeições alteradas só nesse dia aparecem assinaladas. Desliza-se para mudar de semana.
+1. O Plano mostra a semana, de segunda a domingo, por dia e por refeição (o [plano resolvido](plano.md#o-plano-de-uma-data)). As refeições alteradas só nesse dia aparecem assinaladas, e as feitas dizem quem as fez. Desliza-se para mudar de semana.
 2. Tocar numa refeição dá três opções: mudar só neste dia, saltá-la (jantar fora) e, se já tiver sido alterada, voltar à rotação.
 3. A rotação edita-se à parte, numa grelha com as semanas do ciclo (A, B…), os dias e as refeições. Uma rotação nova ("Verão, a partir de 7 de junho") fecha sozinha a anterior.
 4. Na lista, "Atualizar com o que falta" pergunta "Até quando?" e mostra um resumo: "5 novos, 2 atualizados, 1 retirado".

@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.client.data.Connectivity
+import io.github.leand12.grocy.client.data.DoneMeal
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PlanDays
+import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.isActiveOn
 import io.github.leand12.grocy.client.data.weekOf
 import io.github.leand12.grocy.client.resources.Res
@@ -42,7 +44,8 @@ fun mondayOf(date: LocalDate): LocalDate = date.minus(DatePeriod(days = date.day
  * Uma refeição num dia. [source] é `override` (alterada só neste dia; sem entradas, saltada),
  * `rotation`, ou null se não há nada planeado.
  */
-data class DayMeal(val slotId: String, val slot: String, val entries: List<MealEntryLine>, val source: String?) {
+/** [done]: quem cozinhou para ela, se já foi feita. */
+data class DayMeal(val slotId: String, val slot: String, val entries: List<MealEntryLine>, val source: String?, val done: DoneMeal? = null) {
     val skipped: Boolean get() = source == "override" && entries.isEmpty()
 }
 
@@ -117,7 +120,7 @@ class PlanViewModel(private val plan: Plan, store: HouseStore, private val conne
                                         meals = week.days.slots.map { slot ->
                                             val cell = cells.firstOrNull { it.slotId == slot.id }
                                             val entries = house?.entryLines(cell?.entries.orEmpty(), week.days.recipes).orEmpty()
-                                            DayMeal(slot.id, slot.name, entries, cell?.source)
+                                            DayMeal(slot.id, slot.name, entries, cell?.source, house?.doneMeal(cell?.done, plan.me))
                                         },
                                     )
                                 },

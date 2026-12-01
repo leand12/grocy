@@ -17,6 +17,7 @@ import io.github.leand12.grocy.client.data.CodeLookup
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.InvalidServer
+import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.data.MemorySessionStorage
 import io.github.leand12.grocy.client.data.MissingItem
 import io.github.leand12.grocy.client.data.NamedKind
@@ -33,6 +34,7 @@ import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.converter
+import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.houseDatabase
 import io.github.leand12.grocy.client.data.isActiveOn
 import io.github.leand12.grocy.client.data.lotsInUse
@@ -430,6 +432,29 @@ class ClientTest {
         assertEquals(Quantity.parse("1500"), Quantity.parse(entry.qty!!))
         val house = phone.store.house.value!!
         assertEquals(Amount(Quantity.parse("1.5"), litre), house.amount(house.products.getValue(yogurt.id), Quantity.parse(entry.qty!!)))
+    }
+
+    @Test
+    fun `cozinhar para a refeição de hoje marca-a como feita por quem entrou`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        phone.sync.pull()
+        val dinner = phone.account.api().createNamed("/meal-slots", NamedItemInput("Jantar"))
+        val recipes = Recipes(phone.account, phone.sync, ShoppingLists(phone.account, phone.store, phone.sync), phone.store)
+        val soup = recipes.create(RecipeInput("Sopa", servings = "2"))
+        val plan = Plan(phone.account)
+        val today = LocalDate.parse(TODAY.toString())
+        plan.changeDay(today, dinner.id, listOf(MealEntryInput("recipe", recipeId = soup.id, servings = "2")))
+
+        // Sem nada a descontar, o batch cria-se na mesma, e a refeição fica feita por quem entrou.
+        val cooked = recipes.cook(soup.id, Quantity.parse("2"), MealRef(today.toString(), dinner.id))
+        val cell = plan.days(today, today).cells.single()
+        assertEquals(cooked.batch!!.id, cell.done!!.batchId)
+        assertEquals(null, phone.store.house.value!!.doneMeal(cell.done, plan.me)!!.by)
+
+        // Outra vez para o mesmo jantar, não.
+        assertEquals("meal_already_done", assertThrows<ApiFailure> { recipes.cook(soup.id, Quantity.parse("2"), MealRef(today.toString(), dinner.id)) }.code)
     }
 
     @Test

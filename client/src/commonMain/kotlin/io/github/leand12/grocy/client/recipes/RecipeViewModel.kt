@@ -5,24 +5,31 @@ import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.Connectivity
+import io.github.leand12.grocy.client.data.DoneMeal
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.data.MissingItem
+import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.Recipes
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.converter
+import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.shortfall
 import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.recipe_meal_taken
 import io.github.leand12.grocy.client.resources.recipe_nothing
 import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.client.stock.Choice
 import io.github.leand12.grocy.client.stock.StockActions
 import io.github.leand12.grocy.client.stock.StockEvent
 import io.github.leand12.grocy.client.stock.parse
+import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.stock.AdjustInput
@@ -39,12 +46,19 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Uma receita; sem [servings], com as porções dela. Do plano, vem com as porções da refeição. */
 @Serializable
-data class RecipeRoute(val id: String, val servings: String? = null)
+data class RecipeRoute(val id: String, val servings: String? = null, val mealDate: String? = null, val slotId: String? = null)
+
+/**
+ * A refeição do plano para que se cozinha (docs/plano.md, Refeições feitas). [fromRoute]: a receita
+ * abriu-se a partir dela; senão, é a de hoje por fazer com esta receita, e a app pergunta se é para ela.
+ */
+data class RecipeMeal(val ref: MealRef, val slot: String, val date: LocalDate, val done: DoneMeal?, val fromRoute: Boolean)
 
 /** Como um ingrediente está no stock (docs/receitas.md, Disponibilidade). */
 sealed interface IngredientStatus {
@@ -101,6 +115,7 @@ data class RecipeUi(
     val lists: List<Choice> = emptyList(),
     /** Depois de cozinhar: o que o stock dizia que não havia (vazio se havia tudo). */
     val cooked: List<CookedMissing>? = null,
+    val meal: RecipeMeal? = null,
     val busy: Boolean = false,
 )
 
@@ -114,9 +129,11 @@ class RecipeViewModel(
     private val route: RecipeRoute,
     private val recipes: Recipes,
     private val store: HouseStore,
+    private val plan: Plan,
     stock: Stock,
     connectivity: Connectivity,
 ) : ViewModel() {
+    private val meal = MutableStateFlow<RecipeMeal?>(null)
     private val recipe = MutableStateFlow<RecipeDto?>(null)
     private val failed = MutableStateFlow(false)
     private val servings = MutableStateFlow(route.servings?.let(Quantity::parse))
@@ -127,7 +144,11 @@ class RecipeViewModel(
 
     val actions = StockActions(stock, viewModelScope) { event ->
         // Desfazer o "Cozinhei" tira o aviso do que faltava; acertar só muda o que há.
-        if (event is StockEvent.Undone && event.batch.recipeId != null) cooked.value = null
+        if (event is StockEvent.Undone && event.batch.recipeId != null) {
+            cooked.value = null
+            // Desfazer o "Cozinhei" de uma refeição desmarca-a.
+            findMeal()
+        }
         check()
     }
 
@@ -135,8 +156,8 @@ class RecipeViewModel(
         Inputs(house, online, busy || cooking)
     }
 
-    val state: StateFlow<RecipeUi> = combine(inputs, recipe, servings, availability, combine(failed, cooked) { f, c -> f to c }) { inputs, recipe, servings, availability, (failed, cooked) ->
-        build(inputs, recipe, servings, availability, failed, cooked)
+    val state: StateFlow<RecipeUi> = combine(inputs, recipe, servings, availability, combine(failed, cooked, meal) { f, c, m -> Triple(f, c, m) }) { inputs, recipe, servings, availability, (failed, cooked, meal) ->
+        build(inputs, recipe, servings, availability, failed, cooked).copy(meal = meal)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecipeUi())
 
     init {
@@ -153,6 +174,7 @@ class RecipeViewModel(
                 if (servings.value == null) servings.value = Quantity.parse(loaded.servings)
                 recipe.value = loaded
                 check()
+                findMeal()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -171,25 +193,61 @@ class RecipeViewModel(
         check(after = 300)
     }
 
-    /** "Cozinhei": desconta logo, e o "Desfazer" vem no aviso (docs/fluxos.md, Regras comuns). */
-    fun cook() {
+    /**
+     * "Cozinhei": desconta logo, e o "Desfazer" vem no aviso (docs/fluxos.md, Regras comuns). Com
+     * [forMeal], liga-se à refeição do plano, que fica feita; o ecrã pergunta antes quando é preciso.
+     */
+    fun cook(forMeal: Boolean) {
         val current = recipe.value ?: return
         val portions = servings.value ?: return
         if (cooking.value) return
         cooking.value = true
+        val ref = if (forMeal) meal.value?.ref else null
         viewModelScope.launch {
             try {
-                val result = recipes.cook(current.id, portions)
+                val result = recipes.cook(current.id, portions, ref)
                 cooked.value = result.missing
                 val batch = result.batch
                 actions.send(if (batch != null) StockEvent.Cooked(batch, current.name) else StockEvent.Notice(Res.string.recipe_nothing))
                 check()
+                if (ref != null) findMeal()
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: ApiFailure) {
+                // Outra pessoa cozinhou para a refeição entretanto: o ecrã passa a dizer quem.
+                if (e.code == "meal_already_done") {
+                    findMeal()
+                    actions.send(StockEvent.Notice(Res.string.recipe_meal_taken))
+                } else {
+                    actions.send(StockEvent.Failed(Res.string.stock_failed))
+                }
             } catch (_: Exception) {
                 actions.send(StockEvent.Failed(Res.string.stock_failed))
             } finally {
                 cooking.value = false
+            }
+        }
+    }
+
+    /** A refeição da rota, ou a de hoje por fazer com esta receita; sem rede ou sem plano, fica sem refeição. */
+    private fun findMeal() {
+        viewModelScope.launch {
+            meal.value = try {
+                val date = route.mealDate?.let(LocalDate::parse) ?: today()
+                val days = plan.days(date, date)
+                val cell = if (route.slotId != null) {
+                    days.cells.firstOrNull { it.slotId == route.slotId }
+                } else {
+                    days.cells.firstOrNull { cell -> cell.done == null && cell.entries.any { it.recipeId == route.id } }
+                }
+                cell?.let {
+                    val house = store.load()
+                    RecipeMeal(MealRef(it.date, it.slotId), days.slot(it.slotId)?.name.orEmpty(), date, house.doneMeal(it.done, plan.me), route.slotId != null)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                meal.value
             }
         }
     }
