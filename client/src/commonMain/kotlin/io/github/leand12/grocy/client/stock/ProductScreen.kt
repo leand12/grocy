@@ -78,6 +78,7 @@ import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_delete
+import io.github.leand12.grocy.client.resources.ic_edit
 import io.github.leand12.grocy.client.resources.ic_lock_open
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.ic_remove_shopping_cart
@@ -93,6 +94,7 @@ import io.github.leand12.grocy.client.resources.other_text
 import io.github.leand12.grocy.client.resources.other_title
 import io.github.leand12.grocy.client.resources.other_too_much
 import io.github.leand12.grocy.client.resources.other_unit
+import io.github.leand12.grocy.client.resources.product_edit
 import io.github.leand12.grocy.client.resources.product_keep
 import io.github.leand12.grocy.client.resources.product_lots
 import io.github.leand12.grocy.client.resources.product_minimum
@@ -133,6 +135,7 @@ private enum class ProductSheet { Move, Adjust, Other, PutOnList }
 fun ProductScreen(
     route: ProductRoute,
     onBack: () -> Unit,
+    onEdit: (String) -> Unit,
     fab: @Composable () -> Unit,
     vm: ProductViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
@@ -146,6 +149,7 @@ fun ProductScreen(
             TopAppBar(
                 title = { Text(state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                actions = { IconButton({ onEdit(route.id) }) { Icon(painterResource(Res.drawable.ic_edit), stringResource(Res.string.product_edit)) } },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },

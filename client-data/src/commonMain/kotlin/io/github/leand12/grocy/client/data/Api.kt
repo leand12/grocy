@@ -8,6 +8,7 @@ import io.github.leand12.grocy.auth.SetupRequest
 import io.github.leand12.grocy.auth.SetupStatus
 import io.github.leand12.grocy.auth.UserDto
 import io.github.leand12.grocy.auth.WebLoginRequest
+import io.github.leand12.grocy.catalog.ArchivedRequest
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.BarcodeLookupDto
@@ -15,6 +16,8 @@ import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductDetailDto
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.ProductUnitInput
+import io.github.leand12.grocy.catalog.UnitInput
 import io.github.leand12.grocy.images.ImageDto
 import io.github.leand12.grocy.off.OffSuggestionDto
 import io.github.leand12.grocy.plan.EntriesInput
@@ -176,6 +179,57 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
 
     suspend fun createBarcode(productId: String, input: BarcodeInput): BarcodeDto =
         call { post(url("/api/v1/products/$productId/barcodes")) { auth(); json(input) } }.body()
+
+    // O catálogo (docs/catalogo.md). As edições não precisam da resposta: um pull traz o resultado.
+    suspend fun updateProduct(id: String, input: ProductInput) {
+        call { put(url("/api/v1/products/$id")) { auth(); json(input) } }
+    }
+
+    suspend fun setProductArchived(id: String, archived: Boolean) {
+        call { put(url("/api/v1/products/$id/archived")) { auth(); json(ArchivedRequest(archived)) } }
+    }
+
+    suspend fun deleteProduct(id: String) {
+        call { delete(url("/api/v1/products/$id")) { auth() } }
+    }
+
+    suspend fun updateBarcode(productId: String, barcodeId: String, input: BarcodeInput) {
+        call { put(url("/api/v1/products/$productId/barcodes/$barcodeId")) { auth(); json(input) } }
+    }
+
+    suspend fun deleteBarcode(productId: String, barcodeId: String) {
+        call { delete(url("/api/v1/products/$productId/barcodes/$barcodeId")) { auth() } }
+    }
+
+    /** Cria ou substitui a conversão do produto para [unitId] (docs/catalogo.md, Conversões). */
+    suspend fun putConversion(productId: String, unitId: String, input: ProductUnitInput) {
+        call { put(url("/api/v1/products/$productId/units/$unitId")) { auth(); json(input) } }
+    }
+
+    suspend fun deleteConversion(productId: String, unitId: String) {
+        call { delete(url("/api/v1/products/$productId/units/$unitId")) { auth() } }
+    }
+
+    suspend fun createUnit(input: UnitInput) {
+        call { post(url("/api/v1/units")) { auth(); json(input) } }
+    }
+
+    suspend fun updateUnit(id: String, input: UnitInput) {
+        call { put(url("/api/v1/units/$id")) { auth(); json(input) } }
+    }
+
+    suspend fun deleteUnit(id: String) {
+        call { delete(url("/api/v1/units/$id")) { auth() } }
+    }
+
+    /** [path] é `/meal-slots`, `/locations`, `/stores` ou `/categories`. */
+    suspend fun updateNamed(path: String, id: String, input: NamedItemInput) {
+        call { put(url("/api/v1$path/$id")) { auth(); json(input) } }
+    }
+
+    suspend fun deleteNamed(path: String, id: String) {
+        call { delete(url("/api/v1$path/$id")) { auth() } }
+    }
 
     /** A sugestão do Open Food Facts para um código que a casa não conhece (docs/open-food-facts.md). */
     suspend fun offSuggestion(code: String): OffSuggestionDto =

@@ -36,6 +36,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import io.github.leand12.grocy.client.catalog.CatalogRoute
+import io.github.leand12.grocy.client.catalog.CatalogScreen
+import io.github.leand12.grocy.client.catalog.ProductEditRoute
+import io.github.leand12.grocy.client.catalog.ProductEditScreen
 import io.github.leand12.grocy.client.list.ListScreen
 import io.github.leand12.grocy.client.plan.PlanScreen
 import io.github.leand12.grocy.client.plan.RotationRoute
@@ -48,6 +52,8 @@ import io.github.leand12.grocy.client.recipes.RecipeScreen
 import io.github.leand12.grocy.client.recipes.RecipesScreen
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.app_name
+import io.github.leand12.grocy.client.resources.catalog
+import io.github.leand12.grocy.client.resources.ic_inventory_2
 import io.github.leand12.grocy.client.resources.ic_settings
 import io.github.leand12.grocy.client.resources.settings
 import io.github.leand12.grocy.client.scan.CodeField
@@ -124,7 +130,7 @@ fun App() {
     }
 }
 
-/** A barra lateral: o campo do código, os cinco separadores e, em baixo, as Definições. */
+/** A barra lateral: o campo do código, os cinco separadores e, em baixo, o Catálogo e as Definições. */
 @Composable
 private fun Sidebar(isAt: (Any) -> Boolean, goTo: (Any) -> Unit, onCode: (String) -> Unit) {
     PermanentDrawerSheet(Modifier.width(280.dp)) {
@@ -143,6 +149,12 @@ private fun Sidebar(isAt: (Any) -> Boolean, goTo: (Any) -> Unit, onCode: (String
             Spacer(Modifier.weight(1f))
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             NavigationDrawerItem(
+                label = { Text(stringResource(Res.string.catalog)) },
+                selected = isAt(CatalogRoute),
+                onClick = { goTo(CatalogRoute) },
+                icon = { Icon(painterResource(Res.drawable.ic_inventory_2), contentDescription = null) },
+            )
+            NavigationDrawerItem(
                 label = { Text(stringResource(Res.string.settings)) },
                 selected = isAt(SettingsRoute),
                 onClick = { goTo(SettingsRoute) },
@@ -158,6 +170,7 @@ private fun Sidebar(isAt: (Any) -> Boolean, goTo: (Any) -> Unit, onCode: (String
 private fun Screens(navController: NavHostController, fab: @Composable () -> Unit, modifier: Modifier) {
     val menu = MenuActions(
         onHistory = { navController.navigate(HistoryRoute) { launchSingleTop = true } },
+        onCatalog = { navController.navigate(CatalogRoute) { launchSingleTop = true } },
         onSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
     )
     val back: () -> Unit = { navController.popBackStack() }
@@ -181,7 +194,18 @@ private fun Screens(navController: NavHostController, fab: @Composable () -> Uni
         composable<RotationRoute> { entry -> RotationScreen(entry.toRoute<RotationRoute>(), onBack = back) }
         composable<RecipesRoute> { RecipesScreen(menu, onRecipe = { recipe(it, null) }, fab = fab) }
         composable<RecipeRoute> { entry -> RecipeScreen(entry.toRoute<RecipeRoute>(), onBack = back) }
-        composable<ProductRoute> { entry -> ProductScreen(entry.toRoute<ProductRoute>(), onBack = back, fab = fab) }
+        composable<ProductRoute> { entry ->
+            ProductScreen(entry.toRoute<ProductRoute>(), onBack = back, onEdit = { navController.navigate(ProductEditRoute(it)) }, fab = fab)
+        }
+        composable<CatalogRoute> { CatalogScreen(onBack = back, onProduct = { navController.navigate(ProductEditRoute(it)) }) }
+        composable<ProductEditRoute> { entry ->
+            ProductEditScreen(
+                entry.toRoute<ProductEditRoute>(),
+                onBack = back,
+                // O produto acabado de criar abre no lugar do formulário novo, para lhe juntar os códigos.
+                onCreated = { id -> navController.navigate(ProductEditRoute(id)) { popUpTo<ProductEditRoute> { inclusive = true } } },
+            )
+        }
         composable<HistoryRoute> { HistoryScreen(onBack = back) }
         composable<SettingsRoute> { SettingsScreen(onBack = back) }
     }

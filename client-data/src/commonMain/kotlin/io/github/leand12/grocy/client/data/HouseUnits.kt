@@ -13,12 +13,15 @@ import io.github.leand12.grocy.units.UnitDef
 data class Amount(val value: Quantity, val unit: UnitDto)
 
 /** Converte entre a unidade base de [product] e as outras, com as regras do modelo de dados (Unidades). */
-fun House.converter(product: ProductDto): UnitConverter {
+fun House.converter(product: ProductDto): UnitConverter = converter(product.dimension, product.id)
+
+/** O mesmo, para um produto ainda por criar ([productId] null): só as unidades da mesma dimensão convertem. */
+fun House.converter(dimension: String, productId: String?): UnitConverter {
     val defs = units.values.map { UnitDef(it.id, it.dimension?.toDimension(), it.toBase?.let(Factor::parse), it.isBase) }
     val conversions = productUnits.values
-        .filter { it.productId == product.id }
+        .filter { productId != null && it.productId == productId }
         .map { Conversion(it.unitId, Quantity.parse(it.unitQty), Quantity.parse(it.baseQty)) }
-    return UnitConverter(product.dimension.toDimension(), defs, conversions)
+    return UnitConverter(dimension.toDimension(), defs, conversions)
 }
 
 /**

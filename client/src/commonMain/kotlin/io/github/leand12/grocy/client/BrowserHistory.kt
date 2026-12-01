@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import io.github.leand12.grocy.client.catalog.CatalogRoute
+import io.github.leand12.grocy.client.catalog.ProductEditRoute
 import io.github.leand12.grocy.client.plan.RotationRoute
 import io.github.leand12.grocy.client.plan.RotationsRoute
 import io.github.leand12.grocy.client.recipes.RecipeRoute
@@ -27,6 +29,8 @@ internal fun webPath(entry: NavBackStackEntry): String {
         RecipesRoute::class to "receitas",
         RecipeRoute::class to "receita",
         ProductRoute::class to "produto",
+        CatalogRoute::class to "catalogo",
+        ProductEditRoute::class to "catalogo-produto",
         HistoryRoute::class to "historico",
         SettingsRoute::class to "definicoes",
     ).firstOrNull { (route, _) -> destination.hasRoute(route) }?.second ?: "hoje"

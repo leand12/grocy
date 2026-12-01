@@ -3,12 +3,14 @@ package io.github.leand12.grocy
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.AccountState
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.BatchKind
 import io.github.leand12.grocy.client.data.BatchSummary
 import io.github.leand12.grocy.client.data.Catalog
+import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.ClientKind
 import io.github.leand12.grocy.client.data.CodeLookup
 import io.github.leand12.grocy.client.data.HouseSettings
@@ -17,6 +19,7 @@ import io.github.leand12.grocy.client.data.InvalidServer
 import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.MemorySessionStorage
 import io.github.leand12.grocy.client.data.MissingItem
+import io.github.leand12.grocy.client.data.NamedKind
 import io.github.leand12.grocy.client.data.NewProduct
 import io.github.leand12.grocy.client.data.OffLookup
 import io.github.leand12.grocy.client.data.Preparation
@@ -26,6 +29,7 @@ import io.github.leand12.grocy.client.data.SessionExpired
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
+import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.data.houseDatabase
 import io.github.leand12.grocy.client.data.isActiveOn
 import io.github.leand12.grocy.client.data.weekOf
@@ -244,6 +248,31 @@ class ClientTest {
         val auto = phone.store.house.value!!.shoppingListItems.values.single { it.source == "auto" }
         assertEquals(milk.id to "1500", auto.productId to auto.qty)
         assertEquals(0, phone.store.pendingCount.value)
+    }
+
+    @Test
+    fun `o catálogo muda-se pela API e a casa guardada fica igual`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val units = phone.sync.pull().units.values
+        val editor = CatalogEditor(phone.account, phone.sync)
+
+        val eggs = editor.createProduct(ProductInput("Ovos", dimension = "count", displayUnitId = units.single { it.code == "pc" }.id))
+        editor.saveBarcode(eggs, null, BarcodeInput("5601234000028", brand = "Quinta do Monte", packQty = "12"))
+        editor.saveConversion(eggs, units.single { it.code == "g" }.id, ProductUnitInput("60", "1"))
+        editor.setArchived(eggs, true)
+        val house = phone.store.house.value!!
+        assertTrue(house.products.getValue(eggs).archived)
+        assertEquals(listOf("12"), house.barcodes.values.filter { it.productId == eggs }.map { it.packQty })
+        assertEquals(Quantity.parse("120"), house.converter(house.products.getValue(eggs)).fromBase(Quantity.parse("2"), units.single { it.code == "g" }.id))
+
+        // As setas mudam a ordem: cada localização fica com a sua posição.
+        editor.saveNamed(NamedKind.Location, null, NamedItemInput("Frigorífico", 0))
+        editor.saveNamed(NamedKind.Location, null, NamedItemInput("Despensa", 1))
+        val locations = phone.store.house.value!!.locations.values.sortedBy { it.sortOrder }
+        editor.reorder(NamedKind.Location, locations.reversed())
+        assertEquals(listOf("Despensa", "Frigorífico"), phone.store.house.value!!.locations.values.sortedBy { it.sortOrder }.map { it.name })
     }
 
     @Test

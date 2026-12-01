@@ -118,6 +118,18 @@ O plano da semana, as rotações e "Atualizar com o que falta" (docs/fluxos.md, 
 - **"Atualizar com o que falta"** está na Lista e pergunta "Até quando?" (1 semana, 2 semanas, ou outro dia até 61 dias depois de hoje). No telemóvel, envia primeiro a outbox, para o servidor ver o que a lista já cobre, e depois faz um pull. Mostra quantos itens ficaram novos, atualizados e retirados, e assinala os novos e os que mudaram, até se fechar o resumo.
 - **Porque um item automático tem aquela quantidade** ("falta 1,1 kg, a lista já cobre 37,5 g, a comprar 2 kg") vem da resposta do último "Atualizar" neste dispositivo, e fica só em memória. O servidor não o guarda, por isso noutro dispositivo, ou depois de abrir a app outra vez, o item diz só que é automático.
 
+## Catálogo
+
+Os produtos, as unidades, as categorias, as localizações, as lojas e as refeições do dia (docs/catalogo.md). Está na barra lateral e no menu do topo, e é o mesmo no Android e na web, com os formulários estreitos num ecrã largo.
+- **Vê-se sem rede,** a partir da casa guardada; as refeições do dia, que não vêm no pull, leem-se pela API. Mudar precisa de rede (`CatalogEditor`), e um pull traz o resultado.
+- **O formulário do produto** tem os campos do servidor, com o mínimo escrito na unidade de visualização. As unidades em que se pode mostrar são as que convertem para ele. Um produto novo começa à unidade, e mudar a dimensão passa a unidade de visualização para a base da nova.
+- **Depois de criado,** o formulário passa a ser o do produto, para lhe juntar os códigos de barras (com o conteúdo da embalagem na unidade de visualização) e as conversões ("60 g = 1 un", "1 pacote = 500 g"). Com mais de um código, escolhe-se o preferido.
+- **Arquivar e apagar:** apagar um produto em uso é recusado (`409 product_in_use`), e a app sugere arquivá-lo.
+- **As unidades da casa** são embalagens (sem dimensão) ou têm uma dimensão e quanto valem na unidade base. As do sistema veem-se, mas não se mudam.
+- **As listas com nome** mudam de ordem com as setas; a app grava a posição de cada uma que mudou.
+- **Os erros do servidor** aparecem em palavras, pelo código (`duplicate`, `dimension_locked`, `barcode_taken`…).
+- **A ficha do produto** tem "Editar", que abre este formulário.
+
 ## Stock
 
 A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
@@ -173,7 +185,7 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
 ## Testes
 
 - **Lógica:** os cálculos (o "Hoje", as contas do stock, o que falta de uma receita) testam-se em `commonTest`, com dados falsos.
-- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso) e cozinhar uma receita. Não precisa de emulador.
+- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso) e cozinhar uma receita e o catálogo. Não precisa de emulador.
 - **Guardar:** o `RoomRowStore` testa-se na JVM com um ficheiro a sério, e a `HouseStore` em `commonTest`, também no Node.js.
 - **Ecrãs:** sem testes de interface por agora.
 - **Wasm:** os testes do `shared` correm também no Node.js, além da JVM.

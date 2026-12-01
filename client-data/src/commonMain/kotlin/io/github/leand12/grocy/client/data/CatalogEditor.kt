@@ -1,0 +1,61 @@
+package io.github.leand12.grocy.client.data
+
+import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.NamedItemDto
+import io.github.leand12.grocy.catalog.NamedItemInput
+import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.ProductUnitInput
+import io.github.leand12.grocy.catalog.UnitInput
+
+/** As listas com nome do catálogo, pelo caminho da API. As refeições do dia não vêm no pull. */
+enum class NamedKind(val path: String) { Category("/categories"), Location("/locations"), Store("/stores"), MealSlot("/meal-slots") }
+
+/**
+ * Editar o catálogo (docs/catalogo.md): produtos, códigos, conversões, unidades e as listas com nome.
+ * Vai à API, por isso precisa de rede, e um pull traz o resultado.
+ */
+class CatalogEditor(private val account: Account, private val sync: Sync) {
+
+    /** Devolve o id do produto novo. */
+    suspend fun createProduct(input: ProductInput): String = write { it.createProduct(input).product.id }
+
+    suspend fun updateProduct(id: String, input: ProductInput) = write { it.updateProduct(id, input) }
+
+    suspend fun setArchived(id: String, archived: Boolean) = write { it.setProductArchived(id, archived) }
+
+    suspend fun deleteProduct(id: String) = write { it.deleteProduct(id) }
+
+    /** Sem [barcodeId], cria um código novo. */
+    suspend fun saveBarcode(productId: String, barcodeId: String?, input: BarcodeInput) = write {
+        if (barcodeId == null) it.createBarcode(productId, input) else it.updateBarcode(productId, barcodeId, input)
+    }
+
+    suspend fun deleteBarcode(productId: String, barcodeId: String) = write { it.deleteBarcode(productId, barcodeId) }
+
+    suspend fun saveConversion(productId: String, unitId: String, input: ProductUnitInput) = write { it.putConversion(productId, unitId, input) }
+
+    suspend fun deleteConversion(productId: String, unitId: String) = write { it.deleteConversion(productId, unitId) }
+
+    /** Sem [id], cria uma unidade da casa. */
+    suspend fun saveUnit(id: String?, input: UnitInput) = write { if (id == null) it.createUnit(input) else it.updateUnit(id, input) }
+
+    suspend fun deleteUnit(id: String) = write { it.deleteUnit(id) }
+
+    suspend fun mealSlots(): List<NamedItemDto> = account.api().mealSlots().sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+
+    /** Sem [id], cria; um item novo vai para o fim da lista ([sortOrder]). */
+    suspend fun saveNamed(kind: NamedKind, id: String?, input: NamedItemInput) = write {
+        if (id == null) it.createNamed(kind.path, input) else it.updateNamed(kind.path, id, input)
+    }
+
+    suspend fun deleteNamed(kind: NamedKind, id: String) = write { it.deleteNamed(kind.path, id) }
+
+    /** Grava a ordem de [items]: cada um fica com a sua posição, e só se grava o que mudou. */
+    suspend fun reorder(kind: NamedKind, items: List<NamedItemDto>) = write { api ->
+        items.forEachIndexed { position, item ->
+            if (item.sortOrder != position) api.updateNamed(kind.path, item.id, NamedItemInput(item.name, position))
+        }
+    }
+
+    private suspend fun <T> write(block: suspend (Api) -> T): T = block(account.api()).also { sync.pull() }
+}
