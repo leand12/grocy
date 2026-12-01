@@ -514,6 +514,9 @@
     <string name="pick_recipes">Receitas</string>
     <string name="pick_no_recipes">Ainda não há receitas.</string>
     <string name="pick_note">Ou uma nota</string>
+    <string name="pick_product">Ou um produto</string>
+    <string name="pick_no_products">Nenhum produto com esse nome.</string>
+    <string name="pick_other_product">Outro</string>
     <string name="pick_note_hint">Ex.: jantar em casa da avó</string>
     <string name="pick_save_note">Guardar a nota</string>
     <string name="pick_clear">Esvaziar</string>
@@ -547,6 +550,7 @@
     <string name="rotation_week">Semana %1$s</string>
     <string name="rotation_cell_empty">vazio</string>
     <string name="rotation_note">Mudar uma refeição aqui muda-a em todas as semanas %1$s. Para mudar só um dia, usa o Plano.</string>
+    <string name="rotation_grid_note">Cada refeição muda em todas as voltas do ciclo. Para mudar só um dia, usa o Plano.</string>
     <string name="rotation_name">Nome</string>
     <string name="rotation_name_hint">Ex.: Inverno</string>
     <string name="rotation_weeks_label">Semanas do ciclo</string>

@@ -21,7 +21,7 @@ As regras do servidor estão nos outros docs, e este só as refere.
 - **Ecrã largo** (a web num computador, ou um tablet): os mesmos cinco destinos numa barra lateral, mais Catálogo (produtos, unidades, categorias, localizações, lojas e refeições do dia) e Definições. No topo da barra fica o campo onde se escreve o código. Serve também para um leitor USB, que escreve como um teclado e acaba com Enter.
 - **Em qualquer ecrã,** o catálogo, o histórico e as definições também ficam no menu do topo.
 - **Pela largura, e não pela plataforma:** um tablet Android tem a barra lateral, e a web num telemóvel tem a barra em baixo. O catálogo é o mesmo nos dois.
-- **Os separadores guardam onde se estava:** voltar a um separador repõe o ecrã em que se estava nele. Tocar no separador onde já se está volta ao início dele (de uma receita aberta, à lista das receitas).
+- **Os separadores guardam onde se estava:** voltar a um separador repõe o ecrã em que se estava nele. Tocar no separador onde já se está volta ao início dele (de uma receita aberta, à lista das receitas). Um ecrã interior (uma receita, a rotação) deixa marcado o separador a que pertence.
 
 ## Regras comuns
 
@@ -130,7 +130,7 @@ A Despensa mostra os produtos com stock, com pesquisa e filtro por localização
 **Decisões:**
 - **"Até quando?":** 7 dias por omissão, como no servidor, com os atalhos "1 semana" e "2 semanas" e um calendário. Com compras semanais, um "dia habitual das compras" dava o mesmo.
 - **"Só neste dia" vem primeiro:** a rotação muda-se na grelha, para não se alterarem todas as semanas B sem querer.
-- **A grelha desenha-se para a web,** porque pode ter 8 semanas × 7 dias × 4 refeições. No telemóvel, mostra um dia de cada vez.
+- **A grelha precisa de largura,** porque pode ter 8 semanas × 7 dias × 4 refeições. Num ecrã largo mostra as semanas todas; num estreito (o telemóvel), um dia de cada vez.
 - **Só as quantidades:** um item automático mostra quanto falta, quanto a lista já cobre e quanto comprar. Dizer para que refeição é ("para a lasanha de quinta") obrigava a mudar o servidor, e fica para depois.
 
 ## 7. Primeira utilização

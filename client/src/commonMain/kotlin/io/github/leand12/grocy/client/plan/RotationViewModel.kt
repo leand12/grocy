@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 
+/** Uma célula da rotação: a semana do ciclo (0 é a A), o dia ISO e a refeição. */
+data class CellKey(val week: Int, val weekday: Int, val slotId: String)
+
 data class RotationUi(
     val loading: Boolean = true,
     val failed: Boolean = false,
@@ -33,6 +36,9 @@ data class RotationUi(
     val weekday: Int = 1,
     /** As refeições do dia escolhido, na semana escolhida. */
     val meals: List<DayMeal> = emptyList(),
+    /** Para a grelha num ecrã largo: as refeições do dia e as entradas de todas as células. */
+    val slots: List<NamedItemDto> = emptyList(),
+    val cells: Map<CellKey, List<MealEntryLine>> = emptyMap(),
     val recipes: List<RecipeSummaryDto> = emptyList(),
     val busy: Boolean = false,
 )
@@ -46,8 +52,8 @@ sealed interface RotationEvent {
 private class Loaded(val rotation: RotationDto, val slots: List<NamedItemDto>, val names: Map<String, String>)
 
 /**
- * Uma rotação (docs/fluxos.md, percurso 6), um dia de cada vez: escolhe-se a semana do ciclo e o dia,
- * e muda-se cada refeição para todas as voltas do ciclo.
+ * Uma rotação (docs/fluxos.md, percurso 6): num ecrã estreito, um dia de cada vez, escolhendo a semana
+ * do ciclo e o dia; num largo, a grelha toda. Cada refeição muda-se para todas as voltas do ciclo.
  */
 class RotationViewModel(private val route: RotationRoute, private val plan: Plan, store: HouseStore, connectivity: Connectivity) : ViewModel() {
     private val loaded = MutableStateFlow<Loaded?>(null)
@@ -70,7 +76,10 @@ class RotationViewModel(private val route: RotationRoute, private val plan: Plan
             val entries = house?.entryLines(cell?.entries.orEmpty(), loaded.names).orEmpty()
             DayMeal(slot.id, slot.name, entries, if (entries.isEmpty()) null else "rotation")
         }.orEmpty()
-        RotationUi(loaded == null && !failed, failed, online, loaded?.rotation, week, weekday, meals, recipes, busy)
+        val cells = loaded?.let { l ->
+            l.rotation.cells.associate { cell -> CellKey(cell.week, cell.weekday, cell.slotId) to house?.entryLines(cell.entries, l.names).orEmpty() }
+        }.orEmpty()
+        RotationUi(loaded == null && !failed, failed, online, loaded?.rotation, week, weekday, meals, loaded?.slots.orEmpty(), cells, recipes, busy)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RotationUi())
 
     init {

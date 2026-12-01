@@ -3,6 +3,8 @@ package io.github.leand12.grocy.client.plan
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -32,29 +35,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.recipes.servingsText
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.catalog_search
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_remove
+import io.github.leand12.grocy.client.resources.item_quantity
 import io.github.leand12.grocy.client.resources.pick_clear
+import io.github.leand12.grocy.client.resources.pick_no_products
 import io.github.leand12.grocy.client.resources.pick_no_recipes
 import io.github.leand12.grocy.client.resources.pick_note
 import io.github.leand12.grocy.client.resources.pick_note_hint
+import io.github.leand12.grocy.client.resources.pick_other_product
+import io.github.leand12.grocy.client.resources.pick_product
 import io.github.leand12.grocy.client.resources.pick_recipes
 import io.github.leand12.grocy.client.resources.pick_save_note
 import io.github.leand12.grocy.client.resources.recipe_fewer
 import io.github.leand12.grocy.client.resources.recipe_more
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetItemColors
+import io.github.leand12.grocy.client.stock.parse
+import io.github.leand12.grocy.client.ui.unitLabel
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.units.Quantity
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 
 /**
- * O que comer numa refeição: uma receita, com as porções (começam nas da receita), ou uma nota. Com
+ * O que comer numa refeição: uma receita, com as porções (começam nas da receita), um produto, com a
+ * quantidade, ou uma nota. Com
  * [onClear], a refeição pode ficar vazia (numa célula da rotação). [onPick] recebe as entradas novas.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -104,6 +120,7 @@ fun PickSheet(
                     Text(stringResource(Res.string.save))
                 }
             }
+            ProductPick(onPick)
             val saveNote = { if (note.isNotBlank()) onPick(listOf(MealEntryInput("note", note = note.trim()))) }
             OutlinedTextField(
                 value = note,
@@ -121,4 +138,68 @@ fun PickSheet(
             }
         }
     }
+}
+
+/**
+ * Um produto como refeição (o iogurte ao lanche): procura-se pelo nome e escreve-se a quantidade, numa
+ * unidade que converta para ele. A quantidade é obrigatória (docs/plano.md, Entradas).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProductPick(onPick: (List<MealEntryInput>) -> Unit) {
+    val house by koinInject<HouseStore>().house.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    var qty by rememberSaveable { mutableStateOf("") }
+    var unitId by rememberSaveable { mutableStateOf<String?>(null) }
+    val current = house ?: return
+    val product = chosen?.let { current.products[it] }
+    Text(stringResource(Res.string.pick_product), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    if (product == null) {
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.catalog_search)) }, singleLine = true)
+        if (query.isNotBlank()) {
+            val words = query.trim().lowercase()
+            val found = current.products.values.filter { !it.archived && words in it.name.lowercase() }.sortedBy { it.name.lowercase() }.take(6)
+            if (found.isEmpty()) Text(stringResource(Res.string.pick_no_products), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            found.forEach { option ->
+                ListItem(
+                    headlineContent = { Text(option.name) },
+                    colors = SheetItemColors,
+                    modifier = Modifier.clickable {
+                        chosen = option.id
+                        unitId = option.displayUnitId
+                        qty = ""
+                    },
+                )
+            }
+        }
+        return
+    }
+    val converter = current.converter(product)
+    val units = current.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+    ListItem(
+        headlineContent = { Text(product.name) },
+        trailingContent = { TextButton({ chosen = null }) { Text(stringResource(Res.string.pick_other_product)) } },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    )
+    OutlinedTextField(
+        qty,
+        { qty = it },
+        Modifier.fillMaxWidth(),
+        label = { Text(stringResource(Res.string.item_quantity)) },
+        suffix = units.firstOrNull { it.id == unitId }?.let { { Text(unitLabel(it)) } },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+    if (units.size > 1) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            units.forEach { unit -> FilterChip(unit.id == unitId, { unitId = unit.id }, label = { Text(unitLabel(unit)) }) }
+        }
+    }
+    val amount = parse(qty)?.takeIf { it > Quantity.ZERO }
+    Button(
+        { amount?.let { onPick(listOf(MealEntryInput("product", productId = product.id, qty = it.toString(), unitId = unitId))) } },
+        Modifier.fillMaxWidth(),
+        enabled = amount != null,
+    ) { Text(stringResource(Res.string.save)) }
 }

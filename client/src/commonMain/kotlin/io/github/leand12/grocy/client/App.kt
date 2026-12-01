@@ -21,6 +21,7 @@ import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,12 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import io.github.leand12.grocy.client.catalog.CatalogRoute
@@ -84,12 +83,15 @@ private val WIDE = 840.dp
 @Composable
 fun App() {
     val navController = rememberNavController()
-    val backStackEntry by navController.currentBackStackEntryAsState()
+    val backStack by navController.currentBackStack.collectAsState()
     var scanning by remember { mutableStateOf(false) }
     val homeScan = koinViewModel<HomeScanViewModel>()
     BrowserHistory(navController)
 
-    val isAt = { route: Any -> backStackEntry?.destination?.hierarchy?.any { it.hasRoute(route::class) } == true }
+    // Um ecrã interior (uma receita, a rotação) pertence ao separador que está por baixo dele.
+    val places = Tab.entries.map { it.route } + listOf(CatalogRoute, SettingsRoute)
+    val place = backStack.lastOrNull { entry -> places.any { entry.destination.hasRoute(it::class) } }
+    val isAt = { route: Any -> place?.destination?.hasRoute(route::class) == true }
     val goTo = { route: Any ->
         // Tocar no separador onde já se está volta ao início dele; o "Hoje" é o início de tudo.
         val start = navController.graph.findStartDestination()

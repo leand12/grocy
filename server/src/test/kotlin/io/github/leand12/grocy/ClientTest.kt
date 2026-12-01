@@ -6,6 +6,7 @@ import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.AccountState
+import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.BatchKind
 import io.github.leand12.grocy.client.data.BatchSummary
@@ -16,12 +17,12 @@ import io.github.leand12.grocy.client.data.CodeLookup
 import io.github.leand12.grocy.client.data.HouseSettings
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.InvalidServer
-import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.MemorySessionStorage
 import io.github.leand12.grocy.client.data.MissingItem
 import io.github.leand12.grocy.client.data.NamedKind
 import io.github.leand12.grocy.client.data.NewProduct
 import io.github.leand12.grocy.client.data.OffLookup
+import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.Preparation
 import io.github.leand12.grocy.client.data.Recipes
 import io.github.leand12.grocy.client.data.RoomRowStore
@@ -29,15 +30,16 @@ import io.github.leand12.grocy.client.data.SessionExpired
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
+import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.data.houseDatabase
 import io.github.leand12.grocy.client.data.isActiveOn
-import io.github.leand12.grocy.client.data.weekOf
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.shortfall
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.data.total
+import io.github.leand12.grocy.client.data.weekOf
 import io.github.leand12.grocy.off.OffProduct
 import io.github.leand12.grocy.off.OpenFoodFacts
 import io.github.leand12.grocy.plan.MealEntryInput
@@ -51,15 +53,15 @@ import io.github.leand12.grocy.stock.MissingDto
 import io.github.leand12.grocy.stock.PurchaseInput
 import io.github.leand12.grocy.stock.TransferInput
 import io.github.leand12.grocy.units.Quantity
+import io.ktor.client.call.body
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
-import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.post
+import io.ktor.http.HttpStatusCode
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
-import io.ktor.http.HttpStatusCode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -340,6 +342,29 @@ class ClientTest {
         assertEquals(listOf(MissingDto(flour.id, "1000", "400")), cooked.missing)
         assertEquals(Quantity.ZERO, phone.store.house.value!!.total(flour.id))
         assertEquals(BatchKind.Cook, cooked.batch!!.summary().kind)
+    }
+
+    @Test
+    fun `um produto entra no plano com a quantidade na unidade escolhida`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val api = phone.account.api()
+        val units = phone.sync.pull().units.values
+        val litre = units.single { it.code == "l" }
+        val yogurt = api.createProduct(ProductInput("Iogurte líquido", dimension = "volume", displayUnitId = litre.id)).product
+        val snack = api.createNamed("/meal-slots", NamedItemInput("Lanche"))
+        phone.sync.pull()
+        val plan = Plan(phone.account)
+        val today = LocalDate.parse(TODAY.toString())
+
+        // 1,5 L fica na base (ml) e mostra-se na unidade do produto.
+        plan.changeDay(today, snack.id, listOf(MealEntryInput("product", productId = yogurt.id, qty = "1.5", unitId = litre.id)))
+        val day = plan.days(today, today)
+        val entry = day.cells.single().entries.single()
+        assertEquals(Quantity.parse("1500"), Quantity.parse(entry.qty!!))
+        val house = phone.store.house.value!!
+        assertEquals(Amount(Quantity.parse("1.5"), litre), house.amount(house.products.getValue(yogurt.id), Quantity.parse(entry.qty!!)))
     }
 
     @Test
