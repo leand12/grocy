@@ -22,9 +22,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,6 +74,7 @@ import io.github.leand12.grocy.client.resources.new_product_text_plain
 import io.github.leand12.grocy.client.resources.new_product_title
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.SegmentedChoices
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -192,15 +190,7 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel) {
     )
     Text(stringResource(Res.string.new_product_dimension), style = MaterialTheme.typography.labelLarge)
     val dimensions = listOf("mass" to Res.string.dimension_mass, "volume" to Res.string.dimension_volume, "count" to Res.string.dimension_count)
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        dimensions.forEachIndexed { i, (dimension, label) ->
-            SegmentedButton(
-                selected = state.dimension == dimension,
-                onClick = { vm.setDimension(dimension) },
-                shape = SegmentedButtonDefaults.itemShape(i, dimensions.size),
-            ) { Text(stringResource(label)) }
-        }
-    }
+    SegmentedChoices(dimensions.map { (dimension, label) -> dimension to stringResource(label) }, state.dimension, onSelect = vm::setDimension)
     if (state.locations.isNotEmpty()) {
         Text(stringResource(Res.string.new_product_location), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

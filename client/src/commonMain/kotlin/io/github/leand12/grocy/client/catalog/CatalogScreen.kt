@@ -25,9 +25,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
@@ -103,6 +100,7 @@ import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ProductThumb
+import io.github.leand12.grocy.client.ui.RadioChoices
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
@@ -366,11 +364,7 @@ private fun UnitSheet(unit: UnitDto?, onDismiss: () -> Unit, onSave: (UnitInput)
                 OutlinedTextField(abbreviation, { abbreviation = it }, Modifier.weight(1f), label = { Text(stringResource(Res.string.unit_abbreviation)) }, singleLine = true)
             }
             Text(stringResource(Res.string.unit_kind), style = MaterialTheme.typography.labelLarge)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                kinds.forEachIndexed { i, (value, label) ->
-                    SegmentedButton(dimension == value, onClick = { dimension = value }, shape = SegmentedButtonDefaults.itemShape(i, kinds.size)) { Text(stringResource(label)) }
-                }
-            }
+            RadioChoices(kinds.map { (value, label) -> value to stringResource(label) }, dimension) { dimension = it }
             if (dimension == null) {
                 Text(stringResource(Res.string.unit_kind_pack_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {

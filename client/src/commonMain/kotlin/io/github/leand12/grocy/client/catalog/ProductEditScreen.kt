@@ -27,9 +27,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -69,6 +66,8 @@ import io.github.leand12.grocy.client.resources.days
 import io.github.leand12.grocy.client.resources.dimension_count
 import io.github.leand12.grocy.client.resources.dimension_mass
 import io.github.leand12.grocy.client.resources.dimension_volume
+import io.github.leand12.grocy.client.resources.due_best_before
+import io.github.leand12.grocy.client.resources.due_use_by
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_cloud_off
@@ -109,13 +108,13 @@ import io.github.leand12.grocy.client.resources.product_new
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_unarchive
 import io.github.leand12.grocy.client.resources.save
-import io.github.leand12.grocy.client.resources.today_best_before
-import io.github.leand12.grocy.client.resources.today_use_by
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.RadioChoices
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.SegmentedChoices
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.text
@@ -209,9 +208,15 @@ fun ProductEditScreen(
                     }
                 }
                 Label(Res.string.new_product_dimension)
-                Segments(listOf("mass" to Res.string.dimension_mass, "volume" to Res.string.dimension_volume, "count" to Res.string.dimension_count), form.dimension, vm::setDimension)
+                SegmentedChoices(
+                    listOf("mass" to stringResource(Res.string.dimension_mass), "volume" to stringResource(Res.string.dimension_volume), "count" to stringResource(Res.string.dimension_count)),
+                    form.dimension,
+                    onSelect = vm::setDimension,
+                )
                 Label(Res.string.product_mode)
-                Segments(listOf("quantity" to Res.string.mode_quantity, "presence" to Res.string.mode_presence), form.stockMode) { mode -> vm.update { it.copy(stockMode = mode) } }
+                RadioChoices(listOf("quantity" to stringResource(Res.string.mode_quantity), "presence" to stringResource(Res.string.mode_presence)), form.stockMode) { mode ->
+                    vm.update { it.copy(stockMode = mode) }
+                }
                 Label(Res.string.product_display_unit)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.displayUnits.forEach { unit ->
@@ -236,7 +241,9 @@ fun ProductEditScreen(
                     }
                 }
                 Label(Res.string.product_due)
-                Segments(listOf("best_before" to Res.string.today_best_before, "use_by" to Res.string.today_use_by), form.dueKind) { kind -> vm.update { it.copy(dueKind = kind) } }
+                RadioChoices(listOf("use_by" to stringResource(Res.string.due_use_by), "best_before" to stringResource(Res.string.due_best_before)), form.dueKind) { kind ->
+                    vm.update { it.copy(dueKind = kind) }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DaysField(form.dueDays, Res.string.product_due_days, Res.string.new_product_due_help, Modifier.weight(1f)) { value -> vm.update { it.copy(dueDays = value) } }
                     DaysField(form.dueAfterOpen, Res.string.product_due_after_open, Res.string.product_due_after_open_help, Modifier.weight(1f)) { value ->
@@ -323,16 +330,6 @@ fun ProductEditScreen(
 @Composable
 private fun Label(text: StringResource) {
     Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun Segments(options: List<Pair<String, StringResource>>, selected: String, onSelect: (String) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { i, (value, label) ->
-            SegmentedButton(selected == value, onClick = { onSelect(value) }, shape = SegmentedButtonDefaults.itemShape(i, options.size)) { Text(stringResource(label)) }
-        }
-    }
 }
 
 @Composable

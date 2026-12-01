@@ -1,15 +1,20 @@
 package io.github.leand12.grocy.client.plan
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.DoneMeal
 import io.github.leand12.grocy.client.data.House
@@ -100,4 +105,34 @@ fun mealLabel(slot: String, date: LocalDate): String =
 @Composable
 fun DoneTag(done: DoneMeal) {
     Tag(doneText(done).replaceFirstChar { it.uppercase() }, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Res.drawable.ic_check_circle)
+}
+
+/** Abaixo desta largura, o nome da refeição vai para cima das entradas, que ficam com a largura toda. */
+private val STACKED_WIDTH = 600.dp
+
+/** A coluna do nome da refeição, num ecrã largo: cabe "Pequeno-almoço" sem o partir. */
+private val SLOT_COLUMN = 128.dp
+
+/**
+ * Uma refeição do dia (no Plano e no "Hoje"): o nome e o que tem. Num ecrã estreito o nome fica em cima,
+ * para um nome comprido não se partir a meio; num largo, fica numa coluna à esquerda.
+ */
+@Composable
+fun SlotRow(slot: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val stacked = maxWidth < STACKED_WIDTH
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!stacked) SlotName(slot, Modifier.width(SLOT_COLUMN).padding(end = 8.dp))
+            Column(Modifier.weight(1f)) {
+                if (stacked) SlotName(slot, Modifier.padding(bottom = 2.dp))
+                content()
+            }
+            trailing?.invoke()
+        }
+    }
+}
+
+@Composable
+private fun SlotName(slot: String, modifier: Modifier) {
+    Text(slot, modifier, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

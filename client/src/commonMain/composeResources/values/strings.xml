@@ -704,6 +704,8 @@
     <string name="product_min_stock_help">Abaixo disto, aparece em «Falta em casa». Vazio, não há mínimo.</string>
     <string name="product_keep_switch">Manter sempre em casa</string>
     <string name="product_due">Validade</string>
+    <string name="due_use_by">Consumir até …</string>
+    <string name="due_best_before">Consumir de preferência antes de …</string>
     <string name="product_due_days">Dias de validade</string>
     <string name="product_due_after_open">Dias depois de aberto</string>
     <string name="product_due_after_open_help">Opcional. Ao abrir, a validade passa a ser esta, se for mais cedo.</string>

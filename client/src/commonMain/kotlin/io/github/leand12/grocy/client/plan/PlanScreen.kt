@@ -273,22 +273,17 @@ private fun DayCard(day: PlanDay, onMeal: (LocalDate, DayMeal) -> Unit) {
 /** Uma refeição de um dia: o que está planeado, saltada, ou nada; a alteração só neste dia assinalada. */
 @Composable
 internal fun MealLine(meal: DayMeal, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(meal.slot, Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f)) {
-            when {
-                meal.skipped -> {
-                    Text(stringResource(Res.string.meal_skipped), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(stringResource(Res.string.meal_skipped_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                meal.entries.isEmpty() -> Text(stringResource(Res.string.meal_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> MealEntries(meal.entries)
+    val onlyToday = @Composable { Tag(stringResource(Res.string.meal_only_today), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer) }
+    SlotRow(meal.slot, Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), trailing = onlyToday.takeIf { meal.source == "override" }) {
+        when {
+            meal.skipped -> {
+                Text(stringResource(Res.string.meal_skipped), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(Res.string.meal_skipped_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            meal.done?.let { Box(Modifier.padding(top = 4.dp)) { DoneTag(it) } }
+            meal.entries.isEmpty() -> Text(stringResource(Res.string.meal_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> MealEntries(meal.entries)
         }
-        if (meal.source == "override") {
-            Tag(stringResource(Res.string.meal_only_today), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
-        }
+        meal.done?.let { Box(Modifier.padding(top = 4.dp)) { DoneTag(it) } }
     }
 }
 

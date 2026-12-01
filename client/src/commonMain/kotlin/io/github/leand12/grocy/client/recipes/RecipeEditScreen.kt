@@ -31,9 +31,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -105,6 +102,7 @@ import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.SegmentedChoices
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -320,18 +318,8 @@ private fun IngredientCard(ingredient: EditedIngredient, first: Boolean, last: B
                     )
                 }
                 val rules = listOf("consume" to Res.string.rule_consume_label, "check" to Res.string.rule_check_label, "ignore" to Res.string.rule_ignore_label)
-                RuleButtons(rules, form.stockRule) { rule -> change { it.copy(stockRule = rule) } }
+                SegmentedChoices(rules.map { (rule, label) -> rule to stringResource(label) }, form.stockRule) { rule -> change { it.copy(stockRule = rule) } }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RuleButtons(options: List<Pair<String, StringResource>>, selected: String, onSelect: (String) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { i, (value, label) ->
-            SegmentedButton(selected == value, onClick = { onSelect(value) }, shape = SegmentedButtonDefaults.itemShape(i, options.size)) { Text(stringResource(label)) }
         }
     }
 }

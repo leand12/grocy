@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.plan.DoneTag
 import io.github.leand12.grocy.client.plan.MealEntries
+import io.github.leand12.grocy.client.plan.SlotRow
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.action_consume_amount
 import io.github.leand12.grocy.client.resources.action_finished
@@ -304,18 +305,13 @@ private fun Meals(meals: MealsUi, onRecipe: (String, String?, MealRef?) -> Unit)
 /** Tocar numa receita abre-a com as porções e a refeição (docs/fluxos.md, percurso 5); a feita diz quem a fez. */
 @Composable
 private fun MealRow(meal: MealLine, onRecipe: (String, String?, MealRef?) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(meal.slot, Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f)) {
-            if (meal.entries.isEmpty()) {
-                Text(stringResource(Res.string.meal_skipped), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(Res.string.meal_skipped_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            MealEntries(meal.entries, onRecipe = { id, servings -> onRecipe(id, servings, meal.meal) })
-            meal.done?.let { Box(Modifier.padding(top = 4.dp)) { DoneTag(it) } }
+    val onlyToday = @Composable { Tag(stringResource(Res.string.meal_only_today), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer) }
+    SlotRow(meal.slot, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), trailing = onlyToday.takeIf { meal.onlyToday }) {
+        if (meal.entries.isEmpty()) {
+            Text(stringResource(Res.string.meal_skipped), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(Res.string.meal_skipped_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (meal.onlyToday) {
-            Tag(stringResource(Res.string.meal_only_today), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
-        }
+        MealEntries(meal.entries, onRecipe = { id, servings -> onRecipe(id, servings, meal.meal) })
+        meal.done?.let { Box(Modifier.padding(top = 4.dp)) { DoneTag(it) } }
     }
 }

@@ -25,9 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -71,6 +68,7 @@ import io.github.leand12.grocy.client.resources.weekdays
 import io.github.leand12.grocy.client.resources.weekdays_short
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.SegmentedChoices
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.units.Quantity
@@ -153,15 +151,10 @@ fun RotationScreen(
                             }
                         } else {
                             if (rotation.weekCount > 1) {
-                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                                    repeat(rotation.weekCount) { week ->
-                                        SegmentedButton(
-                                            selected = state.week == week,
-                                            onClick = { vm.select(week = week) },
-                                            shape = SegmentedButtonDefaults.itemShape(week, rotation.weekCount),
-                                        ) { Text(if (rotation.weekCount <= 4) stringResource(Res.string.rotation_week, weekLetter(week)) else weekLetter(week)) }
-                                    }
+                                val weeks = (0 until rotation.weekCount).map { week ->
+                                    week to if (rotation.weekCount <= 4) stringResource(Res.string.rotation_week, weekLetter(week)) else weekLetter(week)
                                 }
+                                SegmentedChoices(weeks, state.week, Modifier.padding(horizontal = 16.dp)) { vm.select(week = it) }
                             }
                             val short = stringArrayResource(Res.array.weekdays_short)
                             Row(
