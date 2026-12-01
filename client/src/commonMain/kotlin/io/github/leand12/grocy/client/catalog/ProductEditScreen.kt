@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ import io.github.leand12.grocy.client.resources.barcode_brand
 import io.github.leand12.grocy.client.resources.barcode_code
 import io.github.leand12.grocy.client.resources.barcode_delete
 import io.github.leand12.grocy.client.resources.barcode_edit
+import io.github.leand12.grocy.client.resources.barcode_image
 import io.github.leand12.grocy.client.resources.barcode_label
 import io.github.leand12.grocy.client.resources.barcode_label_hint
 import io.github.leand12.grocy.client.resources.barcode_pack
@@ -94,6 +96,8 @@ import io.github.leand12.grocy.client.resources.product_due_days
 import io.github.leand12.grocy.client.resources.product_edit
 import io.github.leand12.grocy.client.resources.product_favorite
 import io.github.leand12.grocy.client.resources.product_favorite_help
+import io.github.leand12.grocy.client.resources.product_image
+import io.github.leand12.grocy.client.resources.product_image_help
 import io.github.leand12.grocy.client.resources.product_keep_switch
 import io.github.leand12.grocy.client.resources.product_location
 import io.github.leand12.grocy.client.resources.product_min_stock
@@ -109,8 +113,10 @@ import io.github.leand12.grocy.client.resources.today_best_before
 import io.github.leand12.grocy.client.resources.today_use_by
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
+import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
@@ -240,6 +246,15 @@ fun ProductEditScreen(
                 if (state.isNew) {
                     InfoNote(stringResource(Res.string.product_conversions_new), Res.drawable.ic_info, Modifier)
                 } else {
+                    SectionHeader(stringResource(Res.string.product_image))
+                    ImageField(
+                        state.imageId,
+                        editable,
+                        onPicked = { vm.setImage(null, it) },
+                        onRemove = { vm.setImage(null, null) },
+                        onFailed = vm::imageFailed,
+                    )
+                    Text(stringResource(Res.string.product_image_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Codes(state, editable, onEdit = { barcode = it }, onAdd = { newBarcode = true }, onFavorite = { id -> vm.update { it.copy(favoriteBarcodeId = id) } })
                     Conversions(state, editable, onEdit = { conversion = it }, onAdd = { newConversion = true })
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,6 +273,11 @@ fun ProductEditScreen(
         BarcodeSheet(
             line,
             state.displayUnit,
+            // A imagem muda com o pull, depois de enviada: lê-se do estado, e não da linha aberta.
+            imageId = line?.let { open -> state.barcodes.firstOrNull { it.barcode.id == open.barcode.id }?.barcode?.imageId },
+            imageEnabled = editable,
+            onImage = { bytes -> line?.let { vm.setImage(it.barcode.id, bytes) } },
+            onImageFailed = vm::imageFailed,
             onDismiss = {
                 barcode = null
                 newBarcode = false
@@ -339,6 +359,7 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
         ListItem(
             headlineContent = { Text(line.barcode.code) },
             supportingContent = if (details.isEmpty()) null else ({ Text(details) }),
+            leadingContent = { Thumb(line.barcode.imageId, line.barcode.brand ?: line.barcode.code) },
             colors = SheetItemColors,
             modifier = Modifier.clickable(enabled = editable) { onEdit(line) },
         )
@@ -381,6 +402,10 @@ private fun ColumnScope.Conversions(state: ProductEditUi, editable: Boolean, onE
 private fun BarcodeSheet(
     line: BarcodeLine?,
     displayUnit: UnitDto?,
+    imageId: String?,
+    imageEnabled: Boolean,
+    onImage: (ByteArray?) -> Unit,
+    onImageFailed: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String) -> Unit,
     onDelete: (() -> Unit)?,
@@ -389,29 +414,37 @@ private fun BarcodeSheet(
     var brand by rememberSaveable { mutableStateOf(line?.barcode?.brand.orEmpty()) }
     var label by rememberSaveable { mutableStateOf(line?.barcode?.label.orEmpty()) }
     var pack by rememberSaveable { mutableStateOf(line?.packInDisplay?.display().orEmpty()) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        SheetColumn {
-            Text(stringResource(Res.string.barcode_edit), style = MaterialTheme.typography.headlineSmall)
-            OutlinedTextField(code, { code = it.filterNot(Char::isWhitespace) }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.barcode_code)) }, singleLine = true)
-            OutlinedTextField(brand, { brand = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.barcode_brand)) }, singleLine = true)
-            OutlinedTextField(
-                label,
-                { label = it },
-                Modifier.fillMaxWidth(),
-                label = { Text(stringResource(Res.string.barcode_label)) },
-                placeholder = { Text(stringResource(Res.string.barcode_label_hint)) },
-                singleLine = true,
-            )
-            OutlinedTextField(
-                pack,
-                { pack = it },
-                Modifier.fillMaxWidth(),
-                label = { Text(stringResource(Res.string.barcode_pack)) },
-                suffix = displayUnit?.let { { Text(unitLabel(it)) } },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            )
-            SheetButtons(onDismiss, { onSave(code, brand, label, pack) }, code.isNotBlank(), onDelete, Res.string.barcode_delete)
+    // Com a imagem, o painel fica alto: abre inteiro e desliza.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetColumn {
+                Text(stringResource(Res.string.barcode_edit), style = MaterialTheme.typography.headlineSmall)
+                OutlinedTextField(code, { code = it.filterNot(Char::isWhitespace) }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.barcode_code)) }, singleLine = true)
+                OutlinedTextField(brand, { brand = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.barcode_brand)) }, singleLine = true)
+                OutlinedTextField(
+                    label,
+                    { label = it },
+                    Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.barcode_label)) },
+                    placeholder = { Text(stringResource(Res.string.barcode_label_hint)) },
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    pack,
+                    { pack = it },
+                    Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.barcode_pack)) },
+                    suffix = displayUnit?.let { { Text(unitLabel(it)) } },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                // Só num código que já existe: a imagem grava-se logo, à parte do "Guardar".
+                if (line != null) {
+                    Label(Res.string.barcode_image)
+                    ImageField(imageId, imageEnabled, onPicked = onImage, onRemove = { onImage(null) }, onFailed = onImageFailed)
+                }
+                SheetButtons(onDismiss, { onSave(code, brand, label, pack) }, code.isNotBlank(), onDelete, Res.string.barcode_delete)
+            }
         }
     }
 }

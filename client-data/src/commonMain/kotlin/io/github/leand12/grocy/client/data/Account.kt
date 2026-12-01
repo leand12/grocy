@@ -5,6 +5,8 @@ import io.github.leand12.grocy.auth.SetupRequest
 import io.github.leand12.grocy.auth.UserDto
 import io.github.leand12.grocy.auth.WebLoginRequest
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.client.request.bearerAuth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,10 +67,27 @@ class Account(
     private val store: HouseStore,
 ) {
     private val http = Api.client(http)
+
     private val state = MutableStateFlow<AccountState>(AccountState.Loading)
     val current: StateFlow<AccountState> = state.asStateFlow()
 
     private var session: StoredSession? = null
+
+    /**
+     * Para as imagens (o Coil): o mesmo cliente, com o token nos pedidos para a casa onde se entrou e
+     * só nesses. Na web vai o cookie, porque a app está na mesma origem (docs/imagens.md).
+     */
+    val imageHttp: HttpClient = http.config {
+        install(
+            createClientPlugin("SessionToken") {
+                onRequest { request, _ ->
+                    val server = (state.value as? AccountState.SignedIn)?.server ?: return@onRequest
+                    val token = session?.token ?: return@onRequest
+                    if (request.url.buildString().startsWith("$server/")) request.bearerAuth(token)
+                }
+            },
+        )
+    }
 
     val isWeb: Boolean get() = kind is ClientKind.Web
 
@@ -80,6 +99,9 @@ class Account(
 
     /** Quem entrou, ou null. */
     val userId: String? get() = (state.value as? AccountState.SignedIn)?.user?.id
+
+    /** O endereço de uma imagem da casa onde se entrou, que não muda: o mesmo id é sempre o mesmo ficheiro. */
+    fun imageUrl(id: String): String = "${currentServer()}/api/v1/images/$id"
 
     /** A API da casa onde se entrou ou, antes disso, a de [server]. */
     fun api(server: String = currentServer()): Api = Api(http, server) { session?.token }

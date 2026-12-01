@@ -82,6 +82,8 @@ import io.github.leand12.grocy.client.resources.recipe_delete_title
 import io.github.leand12.grocy.client.resources.recipe_edit
 import io.github.leand12.grocy.client.resources.recipe_edit_offline
 import io.github.leand12.grocy.client.resources.recipe_failed
+import io.github.leand12.grocy.client.resources.recipe_image
+import io.github.leand12.grocy.client.resources.recipe_image_new
 import io.github.leand12.grocy.client.resources.recipe_ingredients
 import io.github.leand12.grocy.client.resources.recipe_instructions_help
 import io.github.leand12.grocy.client.resources.recipe_minutes_field
@@ -100,6 +102,7 @@ import io.github.leand12.grocy.client.resources.rule_consume_label
 import io.github.leand12.grocy.client.resources.rule_ignore_label
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.unitLabel
@@ -200,6 +203,12 @@ fun RecipeEditScreen(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
+                SectionHeader(stringResource(Res.string.recipe_image))
+                if (state.isNew) {
+                    Text(stringResource(Res.string.recipe_image_new), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    ImageField(state.imageId, editable, onPicked = vm::setImage, onRemove = { vm.setImage(null) }, onFailed = vm::imageFailed)
+                }
                 SectionHeader(stringResource(Res.string.recipe_ingredients))
                 if (state.ingredients.isEmpty()) {
                     Text(stringResource(Res.string.recipe_no_ingredients), color = MaterialTheme.colorScheme.onSurfaceVariant)

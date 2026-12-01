@@ -17,6 +17,9 @@ import io.github.leand12.grocy.client.resources.err_invalid_quantity
 import io.github.leand12.grocy.client.resources.err_invalid_recipe_name
 import io.github.leand12.grocy.client.resources.err_invalid_servings
 import io.github.leand12.grocy.client.resources.err_recipe_in_use
+import io.github.leand12.grocy.client.resources.image_failed
+import io.github.leand12.grocy.client.resources.image_removed
+import io.github.leand12.grocy.client.resources.image_saved
 import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.recipes.IngredientInput
 import io.github.leand12.grocy.recipes.RecipeDto
@@ -72,6 +75,7 @@ data class RecipeEditUi(
     val form: RecipeForm = RecipeForm(),
     val ingredients: List<EditedIngredient> = emptyList(),
     val archived: Boolean = false,
+    val imageId: String? = null,
     /** Os produtos para um ingrediente novo, sem os arquivados. */
     val products: List<ProductDto> = emptyList(),
     val online: Boolean = true,
@@ -117,6 +121,7 @@ class RecipeEditViewModel(
             form = form,
             ingredients = house?.let { h -> form.ingredients.map { line(h, it) } }.orEmpty(),
             archived = loaded?.archived ?: false,
+            imageId = loaded?.imageId,
             products = house?.products?.values.orEmpty().filter { !it.archived }.sortedBy { it.name.lowercase() },
             online = online,
             busy = busy,
@@ -194,6 +199,18 @@ class RecipeEditViewModel(
             if (id == null) RecipeEditEvent.Saved(saved.id) else RecipeEditEvent.Message(Res.string.catalog_saved)
         }
     }
+
+    /** A fotografia grava-se logo, à parte do "Guardar"; sem [bytes], remove-se. */
+    fun setImage(bytes: ByteArray?) {
+        val id = route.id ?: return
+        act {
+            val imageId = recipes.setImage(id, bytes)
+            loaded.update { it?.copy(imageId = imageId) }
+            RecipeEditEvent.Message(if (bytes == null) Res.string.image_removed else Res.string.image_saved)
+        }
+    }
+
+    fun imageFailed() = message(Res.string.image_failed)
 
     fun toggleArchived() {
         val id = route.id ?: return

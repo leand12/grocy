@@ -97,6 +97,7 @@ data class RecipeUi(
     /** Os produtos em falta que já estão numa lista: o nome e a lista. */
     val listed: List<Pair<String, String>> = emptyList(),
     val instructions: String? = null,
+    val imageId: String? = null,
     val lists: List<Choice> = emptyList(),
     /** Depois de cozinhar: o que o stock dizia que não havia (vazio se havia tudo). */
     val cooked: List<CookedMissing>? = null,
@@ -284,6 +285,7 @@ class RecipeViewModel(
             toBuy = shortfall?.add?.map { house.products[it.productId]?.name.orEmpty() }.orEmpty(),
             listed = shortfall?.listed?.map { (product, list) -> house.products[product]?.name.orEmpty() to house.shoppingLists[list]?.name.orEmpty() }.orEmpty(),
             instructions = recipe.instructions,
+            imageId = recipe.imageId,
             lists = house.shoppingLists.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
             cooked = cooked?.mapNotNull { missing ->
                 val product = house.products[missing.productId] ?: return@mapNotNull null

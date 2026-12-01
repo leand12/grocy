@@ -22,9 +22,9 @@ class PantryTest {
         UnitDto("pc", "pc", "unidade", null, "un", "count", "1", true, true, 3),
     ).associateBy { it.id }
 
-    private fun product(id: String, dimension: String = "volume", unit: String = "l", minStock: String? = null, presence: Boolean = false, keep: Boolean = false, archived: Boolean = false, favorite: String? = null) =
+    private fun product(id: String, dimension: String = "volume", unit: String = "l", minStock: String? = null, presence: Boolean = false, keep: Boolean = false, archived: Boolean = false, favorite: String? = null, image: String? = null) =
         ProductDto(
-            id, id, null, null, dimension, if (presence) "presence" else "quantity", unit, null, minStock, keep, "best_before", null, null, null, favorite, archived,
+            id, id, null, null, dimension, if (presence) "presence" else "quantity", unit, null, minStock, keep, "best_before", null, null, image, favorite, archived,
         )
 
     private fun lot(
@@ -39,7 +39,7 @@ class PantryTest {
         source: String? = null,
     ) = LotDto(id, product, location, qty, due, opened, purchased, null, barcode, null, null, source, null)
 
-    private fun barcode(id: String, product: String = "leite", pack: String? = null) = BarcodeDto(id, product, "560$id", null, null, pack, null)
+    private fun barcode(id: String, product: String = "leite", pack: String? = null, image: String? = null) = BarcodeDto(id, product, "560$id", null, null, pack, image)
 
     private fun house(products: List<ProductDto>, lots: List<LotDto> = emptyList(), barcodes: List<BarcodeDto> = emptyList(), dueSoonDays: Int = 5) = House(
         units = units,
@@ -97,6 +97,24 @@ class PantryTest {
         // Num empate, o mais antigo.
         assertEquals(Quantity.parse("1000"), house(listOf(milk), barcodes = codes).onePack(milk))
         assertEquals(Quantity.parse("1000"), house(listOf(milk)).onePack(milk))
+    }
+
+    @Test
+    fun `a imagem mostrada é a do produto ou a da embalagem preferida`() {
+        val house = house(
+            listOf(product("laranjas", image = "foto-laranjas"), product("leite"), product("arroz", favorite = "arroz-1kg"), product("sal")),
+            lots = listOf(lot("l1", barcode = "leite-1l"), lot("l2", barcode = "leite-1l"), lot("l3", barcode = "leite-6l")),
+            barcodes = listOf(
+                barcode("leite-6l", image = "foto-pack"),
+                barcode("leite-1l", image = "foto-pacote"),
+                barcode("arroz-1kg", "arroz"),
+                barcode("arroz-5kg", "arroz", image = "foto-saco"),
+            ),
+        )
+        // O leite mostra o código mais comprado; o arroz, o favorito, mesmo sem imagem; o sal não tem nenhuma.
+        val expected = mapOf("laranjas" to "foto-laranjas", "leite" to "foto-pacote")
+        assertEquals(expected, house.shownImages())
+        assertEquals(listOf("foto-laranjas", "foto-pacote", null, null), listOf("laranjas", "leite", "arroz", "sal").map { house.shownImageId(house.products.getValue(it)) })
     }
 
     @Test

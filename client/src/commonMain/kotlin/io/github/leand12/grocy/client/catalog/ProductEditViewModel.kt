@@ -19,6 +19,9 @@ import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
 import io.github.leand12.grocy.client.resources.catalog_saved
 import io.github.leand12.grocy.client.resources.err_invalid_quantity
+import io.github.leand12.grocy.client.resources.image_failed
+import io.github.leand12.grocy.client.resources.image_removed
+import io.github.leand12.grocy.client.resources.image_saved
 import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
@@ -66,6 +69,8 @@ data class ProductEditUi(
     val isNew: Boolean = true,
     val form: ProductForm = ProductForm(),
     val archived: Boolean = false,
+    /** A imagem do próprio produto, e não a mostrada: a das embalagens está em cada código. */
+    val imageId: String? = null,
     val categories: List<NamedItemDto> = emptyList(),
     val locations: List<NamedItemDto> = emptyList(),
     /** As unidades em que o produto se pode mostrar: as que convertem para ele. */
@@ -195,6 +200,18 @@ class ProductEditViewModel(
         }
     }
 
+    /** A imagem do produto ou, com [barcodeId], a da embalagem; sem [bytes], remove-se. */
+    fun setImage(barcodeId: String?, bytes: ByteArray?) {
+        val id = route.id ?: return
+        act {
+            editor.setImage(id, barcodeId, bytes)
+            ProductEditEvent.Message(if (bytes == null) Res.string.image_removed else Res.string.image_saved)
+        }
+    }
+
+    /** A imagem escolhida não se conseguiu ler. */
+    fun imageFailed() = message(Res.string.image_failed)
+
     fun deleteConversion(unitId: String) {
         val id = route.id ?: return
         act {
@@ -260,6 +277,7 @@ class ProductEditViewModel(
             isNew = product == null,
             form = form,
             archived = product?.archived ?: false,
+            imageId = product?.imageId,
             categories = ordered(house.categories.values),
             locations = ordered(house.locations.values),
             displayUnits = units.filter { converter.isConvertible(it.id) },

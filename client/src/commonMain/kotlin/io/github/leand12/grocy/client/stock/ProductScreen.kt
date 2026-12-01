@@ -1,7 +1,9 @@
 package io.github.leand12.grocy.client.stock
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -43,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -110,6 +114,7 @@ import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.dueText
@@ -225,27 +230,35 @@ fun ProductScreen(
 
 @Composable
 private fun Header(state: ProductUi) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        val headline = when {
-            !state.inStock -> stringResource(Res.string.stock_absent)
-            state.presence -> stringResource(Res.string.stock_present)
-            else -> state.total?.text().orEmpty()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f)) {
+            val headline = when {
+                !state.inStock -> stringResource(Res.string.stock_absent)
+                state.presence -> stringResource(Res.string.stock_present)
+                else -> state.total?.text().orEmpty()
+            }
+            Text(headline, style = MaterialTheme.typography.headlineLarge)
+            val details = buildList {
+                state.opened?.let { add(stringResource(Res.string.product_opened, it.text())) }
+                state.minimum?.let { add(stringResource(Res.string.product_minimum, it.text())) }
+                if (state.presence && state.keepInStock) add(stringResource(Res.string.product_keep))
+            }.ifEmpty { listOfNotNull(state.category) }
+            if (details.isNotEmpty()) {
+                Text(details.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            state.code?.let { code ->
+                Text(
+                    listOfNotNull(state.brand, state.pack?.text(), code).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        Text(headline, style = MaterialTheme.typography.headlineLarge)
-        val details = buildList {
-            state.opened?.let { add(stringResource(Res.string.product_opened, it.text())) }
-            state.minimum?.let { add(stringResource(Res.string.product_minimum, it.text())) }
-            if (state.presence && state.keepInStock) add(stringResource(Res.string.product_keep))
-        }.ifEmpty { listOfNotNull(state.category) }
-        if (details.isNotEmpty()) {
-            Text(details.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        state.code?.let { code ->
-            Text(
-                listOfNotNull(state.brand, state.pack?.text(), code).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        // A imagem da embalagem, inteira: as fotografias das embalagens não se cortam.
+        state.imageId?.let { imageId ->
+            Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                RemoteImage(imageId, Modifier.fillMaxSize())
+            }
         }
     }
 }

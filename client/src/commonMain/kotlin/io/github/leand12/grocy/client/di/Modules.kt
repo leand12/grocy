@@ -32,6 +32,7 @@ import io.github.leand12.grocy.client.stock.LastAction
 import io.github.leand12.grocy.client.stock.PantryViewModel
 import io.github.leand12.grocy.client.stock.ProductViewModel
 import io.github.leand12.grocy.client.today.TodayViewModel
+import io.github.leand12.grocy.client.ui.ProductImages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,6 +63,7 @@ fun appModules(platform: Module): List<Module> = listOf(
         single { Catalog(get(), get(), get()) }
         single { Recipes(get(), get(), get(), get()) }
         single { People(get()) }
+        single { ProductImages(get(), get()) }
         single { CatalogEditor(get(), get()) }
         viewModelOf(::StartViewModel)
         viewModelOf(::ListViewModel)

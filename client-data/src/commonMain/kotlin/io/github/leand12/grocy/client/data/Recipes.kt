@@ -68,6 +68,19 @@ class Recipes(private val account: Account, private val sync: Sync, private val 
         changes.update { it + 1 }
     }
 
+    /** A fotografia da receita; sem [bytes], tira-se. Devolve o id da imagem nova, ou null. */
+    suspend fun setImage(id: String, bytes: ByteArray?): String? {
+        val api = account.api()
+        val imageId = if (bytes == null) {
+            api.deleteImage("/recipes/$id")
+            null
+        } else {
+            api.putImage("/recipes/$id", bytes).id
+        }
+        changes.update { it + 1 }
+        return imageId
+    }
+
     /** Uma receita que está no plano não se apaga (`409 recipe_in_use`). */
     suspend fun delete(id: String) {
         account.api().deleteRecipe(id)

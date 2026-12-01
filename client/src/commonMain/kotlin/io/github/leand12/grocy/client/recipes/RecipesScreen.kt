@@ -44,6 +44,7 @@ import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.units.Quantity
@@ -106,6 +107,7 @@ private fun RecipeLine(recipe: RecipeSummaryDto, onClick: () -> Unit) {
     val details = listOfNotNull(recipe.prepMinutes?.let { stringResource(Res.string.recipe_minutes, it) }, servingsText(Quantity.parse(recipe.servings)))
     ListItem(
         headlineContent = { Text(recipe.name) },
+        leadingContent = { Thumb(recipe.imageId, recipe.name) },
         supportingContent = { Text(details.joinToString(" · ")) },
         trailingContent = {
             if (recipe.archived) {

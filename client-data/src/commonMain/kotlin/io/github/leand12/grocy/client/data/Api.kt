@@ -254,6 +254,20 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
     suspend fun importOffImage(productId: String, barcodeId: String): ImageDto =
         call { post(url("/api/v1/products/$productId/barcodes/$barcodeId/image/open-food-facts")) { auth() } }.body()
 
+    /** [path] é o do registo: `/products/{id}`, `/products/{id}/barcodes/{barcodeId}` ou `/recipes/{id}`. O corpo é o ficheiro. */
+    suspend fun putImage(path: String, bytes: ByteArray): ImageDto = call {
+        put(url("/api/v1$path/image")) {
+            auth()
+            // O servidor lê o tipo dos primeiros bytes (docs/imagens.md); as apps enviam JPEG.
+            contentType(ContentType.Image.JPEG)
+            setBody(bytes)
+        }
+    }.body()
+
+    suspend fun deleteImage(path: String) {
+        call { delete(url("/api/v1$path/image")) { auth() } }
+    }
+
     /** Com [includeArchived], também as arquivadas: servem para dar nome às receitas do plano e do histórico. */
     suspend fun recipes(includeArchived: Boolean): List<RecipeSummaryDto> =
         call { get(url("/api/v1/recipes")) { auth(); parameter("includeArchived", includeArchived) } }.body()

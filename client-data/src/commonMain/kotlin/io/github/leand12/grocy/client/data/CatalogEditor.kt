@@ -36,6 +36,15 @@ class CatalogEditor(private val account: Account, private val sync: Sync) {
 
     suspend fun deleteConversion(productId: String, unitId: String) = write { it.deleteConversion(productId, unitId) }
 
+    /**
+     * A imagem do produto, para os que não têm código (a fruta), ou, com [barcodeId], a da embalagem
+     * (docs/imagens.md). [bytes] já vem reduzido; sem ele, tira-se a imagem.
+     */
+    suspend fun setImage(productId: String, barcodeId: String?, bytes: ByteArray?) {
+        val path = if (barcodeId == null) "/products/$productId" else "/products/$productId/barcodes/$barcodeId"
+        write { api -> if (bytes == null) api.deleteImage(path) else api.putImage(path, bytes) }
+    }
+
     /** Sem [id], cria uma unidade da casa. */
     suspend fun saveUnit(id: String?, input: UnitInput) = write { if (id == null) it.createUnit(input) else it.updateUnit(id, input) }
 

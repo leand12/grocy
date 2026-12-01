@@ -161,6 +161,7 @@ import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
@@ -376,6 +377,7 @@ private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit
     val tickLabel = stringResource(if (item.inCart) Res.string.list_untick else Res.string.list_tick, item.name)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(item.inCart, onCheckedChange = { vm.toggle(item) }, modifier = Modifier.semantics { contentDescription = tickLabel })
+        ProductThumb(item.productId, item.name, Modifier.padding(start = 4.dp))
         Column(Modifier.weight(1f).clickable { onEdit(item) }.padding(vertical = 8.dp, horizontal = 4.dp)) {
             Text(
                 item.name,

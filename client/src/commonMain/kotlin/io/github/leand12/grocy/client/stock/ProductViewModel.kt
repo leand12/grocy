@@ -18,6 +18,7 @@ import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.onePack
 import io.github.leand12.grocy.client.data.packOf
 import io.github.leand12.grocy.client.data.preferredBarcode
+import io.github.leand12.grocy.client.data.shownImageId
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.total
@@ -77,6 +78,8 @@ data class ProductUi(
     val brand: String? = null,
     val pack: Amount? = null,
     val code: String? = null,
+    /** A imagem da embalagem lida ou, sem ela, a imagem mostrada do produto. */
+    val imageId: String? = null,
     /** Pela ordem em que aparecem; com [highlight], a primeira é a última usada. */
     val actions: List<ActionButton> = emptyList(),
     val highlight: Boolean = false,
@@ -252,6 +255,7 @@ class ProductViewModel(
             brand = barcode?.brand,
             pack = barcode?.packQty?.let { house.amount(product, Quantity.parse(it)) },
             code = barcode?.code,
+            imageId = route.barcodeId?.let { house.barcodes[it]?.imageId } ?: house.shownImageId(product),
             actions = ordered,
             highlight = favorite >= 0,
             onList = onList?.let { house.shoppingLists[it.listId]?.name },

@@ -59,11 +59,32 @@ fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? {
 }
 
 /** O código favorito ou, sem favorito, o mais comprado; num empate, o mais antigo (docs/stock.md, Quantidades). */
-fun House.preferredBarcode(product: ProductDto): BarcodeDto? {
+fun House.preferredBarcode(product: ProductDto): BarcodeDto? =
+    preferredBarcode(product, purchases(), barcodes.values.filter { it.productId == product.id })
+
+/**
+ * A imagem que se mostra de um produto (docs/modelo-de-dados.md, Produtos): a dele, se tiver (a fruta);
+ * senão, a da embalagem do código favorito ou do mais comprado.
+ */
+fun House.shownImageId(product: ProductDto): String? = product.imageId ?: preferredBarcode(product)?.imageId
+
+/** [shownImageId] de todos os produtos que têm imagem, de uma vez, para as listas. */
+fun House.shownImages(): Map<String, String> {
+    val bought = purchases()
+    val byProduct = barcodes.values.groupBy { it.productId }
+    return products.values.mapNotNull { product ->
+        val imageId = product.imageId ?: preferredBarcode(product, bought, byProduct[product.id].orEmpty())?.imageId
+        imageId?.let { product.id to it }
+    }.toMap()
+}
+
+/** Quantas vezes se comprou cada código: os lotes que entraram, e não os que vieram de outro. */
+private fun House.purchases(): Map<String?, Int> = lots.values.filter { it.sourceLotId == null }.groupingBy { it.barcodeId }.eachCount()
+
+private fun House.preferredBarcode(product: ProductDto, bought: Map<String?, Int>, own: Collection<BarcodeDto>): BarcodeDto? {
     product.favoriteBarcodeId?.let { id -> barcodes[id]?.let { return it } }
-    val bought = lots.values.filter { it.sourceLotId == null }.groupingBy { it.barcodeId }.eachCount()
     // Os ids são UUIDv7, que crescem com o tempo: o mais pequeno é o mais antigo.
-    return barcodes.values.filter { it.productId == product.id }.minWithOrNull(compareBy<BarcodeDto> { -(bought[it.id] ?: 0) }.thenBy { it.id })
+    return own.minWithOrNull(compareBy<BarcodeDto> { -(bought[it.id] ?: 0) }.thenBy { it.id })
 }
 
 /** O que comprar sem quantidade compra: a embalagem do código lido, a do preferido, ou 1 unidade de visualização. */

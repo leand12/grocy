@@ -491,6 +491,8 @@
     <string name="recipe_add_ingredient">Acrescentar ingrediente</string>
     <string name="recipe_pick_product">Que produto?</string>
     <string name="recipe_no_ingredients">Ainda não há ingredientes. Cada um é um produto do catálogo.</string>
+    <string name="recipe_image">Fotografia</string>
+    <string name="recipe_image_new">A fotografia junta-se depois de criar a receita.</string>
     <string name="ingredient_qty_help">Vazio é q.b.</string>
     <string name="ingredient_section">Secção</string>
     <string name="ingredient_section_hint">Ex.: Molho</string>
@@ -640,6 +642,12 @@
     <string name="catalog_nothing">Ainda não há nada aqui.</string>
     <string name="catalog_saved">Guardado.</string>
     <string name="catalog_deleted">Apagado.</string>
+    <string name="image_pick">Escolher imagem</string>
+    <string name="image_photo">Tirar fotografia</string>
+    <string name="image_remove">Remover imagem</string>
+    <string name="image_saved">Imagem guardada.</string>
+    <string name="image_removed">Imagem removida.</string>
+    <string name="image_failed">Não consegui ler essa imagem.</string>
     <string name="named_new_category">Nova categoria</string>
     <string name="named_new_location">Nova localização</string>
     <string name="named_new_store">Nova loja</string>
@@ -680,11 +688,13 @@
     <string name="product_due_after_open_help">Opcional. Ao abrir, a validade passa a ser esta, se for mais cedo.</string>
     <string name="product_favorite">Código preferido</string>
     <string name="product_favorite_help">É a embalagem que conta como «uma embalagem» sem código lido.</string>
+    <string name="product_image">Imagem</string>
+    <string name="product_image_help">Para os produtos sem código, como a fruta. Os outros mostram a imagem da embalagem preferida.</string>
     <string name="product_barcodes">Códigos de barras</string>
     <string name="product_add_barcode">Acrescentar código</string>
     <string name="product_conversions">Conversões</string>
     <string name="product_add_conversion">Acrescentar conversão</string>
-    <string name="product_conversions_new">Os códigos e as conversões acrescentam-se depois de criar o produto.</string>
+    <string name="product_conversions_new">Os códigos, as conversões e a imagem acrescentam-se depois de criar o produto.</string>
     <string name="product_archive">Arquivar</string>
     <string name="product_unarchive">Reativar</string>
     <string name="product_delete">Apagar o produto</string>
@@ -696,6 +706,7 @@
     <string name="barcode_label_hint">Ex.: pacote de 6</string>
     <string name="barcode_pack">Conteúdo da embalagem</string>
     <string name="barcode_delete">Apagar o código</string>
+    <string name="barcode_image">Imagem da embalagem</string>
     <string name="conversion_new">Nova conversão</string>
     <string name="conversion_text">Quanto é, em %1$s?</string>
     <string name="conversion_delete">Apagar a conversão</string>
@@ -711,6 +722,8 @@
     <string name="err_unit_in_use">Essa unidade está em uso.</string>
     <string name="err_in_use">Está em uso e não pode ser apagado.</string>
     <string name="err_invalid_value">Há um valor que não serve. Confirma os campos.</string>
+    <string name="err_unsupported_image">A imagem tem de ser JPEG, PNG ou WebP.</string>
+    <string name="err_image_too_large">A imagem é grande demais: até 2 MB e 4096 px de lado.</string>
     <string name="err_recipe_in_use">Esta receita está no plano. Arquiva-a em vez de a apagar.</string>
     <string name="err_invalid_servings">As porções são maiores do que zero, com até 2 casas decimais.</string>
     <string name="err_unit_not_convertible">Essa unidade não converte para o produto.</string>

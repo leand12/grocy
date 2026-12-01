@@ -17,6 +17,7 @@ import io.github.leand12.grocy.client.resources.catalog_saved
 import io.github.leand12.grocy.client.resources.err_barcode_taken
 import io.github.leand12.grocy.client.resources.err_dimension_locked
 import io.github.leand12.grocy.client.resources.err_duplicate
+import io.github.leand12.grocy.client.resources.err_image_too_large
 import io.github.leand12.grocy.client.resources.err_in_use
 import io.github.leand12.grocy.client.resources.err_invalid_barcode
 import io.github.leand12.grocy.client.resources.err_invalid_name
@@ -27,6 +28,7 @@ import io.github.leand12.grocy.client.resources.err_redundant_conversion
 import io.github.leand12.grocy.client.resources.err_stock_mode_locked
 import io.github.leand12.grocy.client.resources.err_unit_in_use
 import io.github.leand12.grocy.client.resources.err_unit_not_convertible
+import io.github.leand12.grocy.client.resources.err_unsupported_image
 import io.github.leand12.grocy.client.resources.stock_failed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -74,6 +76,8 @@ internal fun catalogError(e: Exception): StringResource = when ((e as? ApiFailur
     "unit_in_use" -> Res.string.err_unit_in_use
     "in_use" -> Res.string.err_in_use
     "unit_not_convertible" -> Res.string.err_unit_not_convertible
+    "unsupported_image" -> Res.string.err_unsupported_image
+    "image_too_large" -> Res.string.err_image_too_large
     null -> Res.string.stock_failed
     else -> Res.string.err_invalid_value
 }

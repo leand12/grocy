@@ -38,6 +38,7 @@ import io.github.leand12.grocy.client.data.isActiveOn
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.shortfall
+import io.github.leand12.grocy.client.data.shownImageId
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.client.data.weekOf
@@ -58,11 +59,13 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.cookies.AcceptAllCookiesStorage
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.delete
+import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.http.HttpStatusCode
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -343,6 +346,43 @@ class ClientTest {
         assertEquals(listOf(MissingDto(flour.id, "1000", "400")), cooked.missing)
         assertEquals(Quantity.ZERO, phone.store.house.value!!.total(flour.id))
         assertEquals(BatchKind.Cook, cooked.batch!!.summary().kind)
+    }
+
+    @Test
+    fun `as imagens enviam-se, a mostrada segue as regras e lê-se com o token`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        val units = phone.sync.pull().units.values
+        val editor = CatalogEditor(phone.account, phone.sync)
+        val milk = editor.createProduct(ProductInput("Leite", dimension = "volume", displayUnitId = units.single { it.code == "l" }.id))
+        editor.saveBarcode(milk, null, BarcodeInput("5601234000011", brand = "Mimosa"))
+        val barcode = phone.store.house.value!!.barcodes.values.single { it.productId == milk }
+        val pack = encode("jpg", 30, 40)
+        val fruit = encode("png", 20, 20)
+
+        // A da embalagem mostra-se até o produto ter a sua; tirando a do produto, volta a da embalagem.
+        editor.setImage(milk, barcode.id, pack)
+        val packId = phone.store.house.value!!.barcodes.getValue(barcode.id).imageId!!
+        assertEquals(packId, phone.store.house.value!!.let { it.shownImageId(it.products.getValue(milk)) })
+        editor.setImage(milk, null, fruit)
+        val own = phone.store.house.value!!.products.getValue(milk).imageId!!
+        assertEquals(own, phone.store.house.value!!.let { it.shownImageId(it.products.getValue(milk)) })
+        editor.setImage(milk, null, null)
+        assertEquals(packId, phone.store.house.value!!.let { it.shownImageId(it.products.getValue(milk)) })
+
+        // O Coil lê-a com o cliente da conta, que leva o token.
+        val response = phone.account.imageHttp.get(phone.account.imageUrl(packId))
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertArrayEquals(pack, response.body<ByteArray>())
+
+        // A da receita.
+        val recipes = Recipes(phone.account, phone.sync, ShoppingLists(phone.account, phone.store, phone.sync), phone.store)
+        val bread = recipes.create(RecipeInput("Pão"))
+        val photo = recipes.setImage(bread.id, pack)
+        assertEquals(photo, recipes.get(bread.id).imageId)
+        assertEquals(null, recipes.setImage(bread.id, null))
+        assertEquals(null, recipes.get(bread.id).imageId)
     }
 
     @Test

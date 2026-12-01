@@ -45,6 +45,7 @@ import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.text
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -116,6 +117,7 @@ private fun PantryLine(row: PantryRow, onClick: () -> Unit) {
     }
     ListItem(
         headlineContent = { Text(row.name) },
+        leadingContent = { ProductThumb(row.productId, row.name) },
         supportingContent = { Text(details.joinToString(" · ")) },
         trailingContent = row.nextDue?.let { { DueTag(it, row.tone) } },
         modifier = Modifier.clickable(onClick = onClick),

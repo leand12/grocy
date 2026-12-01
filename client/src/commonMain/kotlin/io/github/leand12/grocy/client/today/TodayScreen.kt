@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.plan.MealEntries
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.action_consume_amount
 import io.github.leand12.grocy.client.resources.action_finished
@@ -86,17 +87,17 @@ import io.github.leand12.grocy.client.resources.today_offline
 import io.github.leand12.grocy.client.resources.today_still_good
 import io.github.leand12.grocy.client.resources.today_use_by
 import io.github.leand12.grocy.client.resources.today_yes_consume
-import io.github.leand12.grocy.client.plan.MealEntries
 import io.github.leand12.grocy.client.stock.PutOnListSheet
 import io.github.leand12.grocy.client.stock.StockSnackbars
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
-import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.dueText
+import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import kotlinx.datetime.LocalDate
@@ -197,20 +198,23 @@ private fun <T> Group(rows: List<T>, row: @Composable (T) -> Unit) {
     }
 }
 
-/** O nome (que abre a ficha), o que é, o tipo de validade e as ações. */
+/** A miniatura e o nome (que abrem a ficha), o que é, o tipo de validade e as ações. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AlertRow(name: String, details: String, kind: String?, onProduct: () -> Unit, actions: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(name, Modifier.clickable(onClick = onProduct), style = MaterialTheme.typography.titleMedium)
-        Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (kind != null) Text(kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(
-            Modifier.padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) { actions() }
+private fun AlertRow(productId: String, name: String, details: String, kind: String?, onProduct: () -> Unit, actions: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        ProductThumb(productId, name, Modifier.clickable(onClick = onProduct))
+        Column(Modifier.weight(1f)) {
+            Text(name, Modifier.clickable(onClick = onProduct), style = MaterialTheme.typography.titleMedium)
+            Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (kind != null) Text(kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) { actions() }
+        }
     }
 }
 
@@ -228,7 +232,7 @@ private fun lotDetails(alert: LotAlert, today: LocalDate?): String {
 @Composable
 private fun ExpiredRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayViewModel, onProduct: (String) -> Unit) {
     val kind = stringResource(if (alert.useBy) Res.string.today_use_by else Res.string.today_best_before)
-    AlertRow(alert.name, lotDetails(alert, state.today), kind, onProduct = { onProduct(alert.productId) }) {
+    AlertRow(alert.productId, alert.name, lotDetails(alert, state.today), kind, onProduct = { onProduct(alert.productId) }) {
         val consume = if (alert.presence) stringResource(Res.string.action_finished) else alert.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) }.orEmpty()
         if (alert.useBy) {
             val spoil = alert.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
@@ -246,7 +250,7 @@ private fun ExpiredRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayVi
 @Composable
 private fun SoonRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayViewModel, onProduct: (String) -> Unit) {
     val kind = if (alert.useBy) stringResource(Res.string.today_use_by) else null
-    AlertRow(alert.name, lotDetails(alert, state.today), kind, onProduct = { onProduct(alert.productId) }) {
+    AlertRow(alert.productId, alert.name, lotDetails(alert, state.today), kind, onProduct = { onProduct(alert.productId) }) {
         val consume = if (alert.presence) stringResource(Res.string.action_finished) else alert.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) }.orEmpty()
         FilledTonalButton({ vm.consume(alert) }, enabled = on) { Text(consume) }
         if (!alert.opened) OutlinedButton({ vm.open(alert) }, enabled = on) { Text(stringResource(Res.string.action_open)) }
@@ -261,7 +265,7 @@ private fun MissingRow(alert: MissingAlert, onProduct: (String) -> Unit, onList:
         alert.has != null && alert.minimum != null -> stringResource(Res.string.today_low, alert.has.text(), alert.minimum.text())
         else -> stringResource(Res.string.today_none_minimum, alert.minimum?.text().orEmpty())
     }
-    AlertRow(alert.name, details, null, onProduct = { onProduct(alert.productId) }) {
+    AlertRow(alert.productId, alert.name, details, null, onProduct = { onProduct(alert.productId) }) {
         if (alert.onList != null) {
             Tag(
                 stringResource(Res.string.action_on_list, alert.onList),

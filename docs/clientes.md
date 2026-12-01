@@ -132,6 +132,16 @@ Os produtos, as unidades, as categorias, as localizações, as lojas e as refei�
 - **Os erros do servidor** aparecem em palavras, pelo código (`duplicate`, `dimension_locked`, `barcode_taken`…).
 - **A ficha do produto** tem "Editar", que abre este formulário.
 
+## Imagens
+
+As imagens dos produtos, das embalagens e das receitas (docs/imagens.md). O Coil 3 descarrega-as com o cliente HTTP da conta (`Account.imageHttp`), que leva o token só nos pedidos para a casa onde se entrou; na web vai o cookie.
+- **Onde se veem:** uma miniatura à esquerda na Despensa, no "Hoje", na Lista de compras, no catálogo e nas receitas, e a imagem grande na ficha do produto (ao lado do total) e no topo da receita. Sem imagem, a miniatura mostra a inicial do nome, para as linhas ficarem alinhadas.
+- **A imagem de um produto** é a dele (a fruta) ou, sem ela, a da embalagem do código favorito ou do mais comprado (`House.shownImageId`). As listas calculam-nas todas de uma vez quando a casa muda (`ProductImages`), e não linha a linha. Na ficha, a embalagem lida tem precedência.
+- **Sem rede:** no telemóvel ficam as que já se viram, na cache em disco do Coil. Como o mesmo id é sempre o mesmo ficheiro, a cache nunca fica desatualizada. Não se descarregam todas depois do pull, para não gastar dados nem espaço. Na web, guarda-as o browser, pelo `Cache-Control` do servidor.
+- **Enviar:** no formulário do produto (a imagem do produto), no painel de cada código (a da embalagem) e no editor de receitas (a fotografia), só depois de criados. Cada botão grava logo, à parte do "Guardar".
+- **De onde vem:** no Android, o seletor de fotografias do sistema, que não pede permissões, ou a câmara, que escreve num ficheiro da cache partilhado por um `FileProvider`. Como a app declara a permissão da câmara (para ler códigos), a câmara só abre com ela dada. Na web, um ficheiro; no telemóvel, o browser já oferece a câmara.
+- **Reduzir antes de enviar:** o lado maior fica em 1600 px, em JPEG com qualidade 85, e direita como a fotografia foi tirada: no Android pelo `ImageDecoder` (no Android 8 a orientação perde-se), na web pelo `createImageBitmap` num canvas. Uma fotografia fica com umas centenas de KB, longe dos 2 MB do servidor.
+
 ## Stock
 
 A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
@@ -196,7 +206,7 @@ Nas Definições, com as rotas de [utilizadores](autenticacao.md#rotas) (`People
 ## Testes
 
 - **Lógica:** os cálculos (o "Hoje", as contas do stock, o que falta de uma receita) testam-se em `commonTest`, com dados falsos.
-- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso), cozinhar e escrever uma receita, os produtos no plano, as pessoas e a password, e o catálogo. Não precisa de emulador.
+- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso), cozinhar e escrever uma receita, os produtos no plano, as pessoas e a password, as imagens, e o catálogo. Não precisa de emulador.
 - **Guardar:** o `RoomRowStore` testa-se na JVM com um ficheiro a sério, e a `HouseStore` em `commonTest`, também no Node.js.
 - **Ecrãs:** sem testes de interface por agora.
 - **Wasm:** os testes do `shared` correm também no Node.js, além da JVM.

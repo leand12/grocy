@@ -35,10 +35,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import coil3.compose.setSingletonImageLoaderFactory
 import io.github.leand12.grocy.client.catalog.CatalogRoute
 import io.github.leand12.grocy.client.catalog.CatalogScreen
 import io.github.leand12.grocy.client.catalog.ProductEditRoute
 import io.github.leand12.grocy.client.catalog.ProductEditScreen
+import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.list.ListScreen
 import io.github.leand12.grocy.client.plan.PlanScreen
 import io.github.leand12.grocy.client.plan.RotationRoute
@@ -69,8 +71,10 @@ import io.github.leand12.grocy.client.stock.ProductRoute
 import io.github.leand12.grocy.client.stock.ProductScreen
 import io.github.leand12.grocy.client.today.TodayScreen
 import io.github.leand12.grocy.client.ui.MenuActions
+import io.github.leand12.grocy.client.ui.imageLoader
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /** A partir desta largura, a navegação passa para uma barra lateral (docs/fluxos.md, Navegação). */
@@ -86,6 +90,9 @@ fun App() {
     val backStack by navController.currentBackStack.collectAsState()
     var scanning by remember { mutableStateOf(false) }
     val homeScan = koinViewModel<HomeScanViewModel>()
+    val account = koinInject<Account>()
+    // As imagens da casa vão com a sessão de quem entrou (docs/imagens.md).
+    setSingletonImageLoaderFactory { context -> imageLoader(context, account) }
     BrowserHistory(navController)
 
     // Um ecrã interior (uma receita, a rotação) pertence ao separador que está por baixo dele.

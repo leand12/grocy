@@ -102,6 +102,7 @@ import io.github.leand12.grocy.client.resources.unit_new
 import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
@@ -256,6 +257,7 @@ private fun Products(state: CatalogUi, vm: CatalogViewModel, onProduct: (String?
             )
             ListItem(
                 headlineContent = { Text(product.name) },
+                leadingContent = { ProductThumb(product.id, product.name) },
                 supportingContent = if (details.isEmpty()) null else ({ Text(details.joinToString(" · ")) }),
                 trailingContent = if (product.archived) {
                     { Tag(stringResource(Res.string.catalog_archived_tag), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant) }
