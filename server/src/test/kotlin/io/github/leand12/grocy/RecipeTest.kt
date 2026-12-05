@@ -1,0 +1,239 @@
+package io.github.leand12.grocy
+
+import io.github.leand12.grocy.catalog.ArchivedRequest
+import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.recipes.IngredientInput
+import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
+import io.github.leand12.grocy.recipes.RecipeDto
+import io.github.leand12.grocy.recipes.RecipeInput
+import io.github.leand12.grocy.recipes.RecipeSummaryDto
+import io.github.leand12.grocy.stock.BatchDto
+import io.github.leand12.grocy.stock.CookInput
+import io.github.leand12.grocy.stock.CookResultDto
+import io.github.leand12.grocy.stock.MissingDto
+import io.github.leand12.grocy.stock.PurchaseInput
+import io.github.leand12.grocy.stock.StockSummaryDto
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.util.UUID
+
+class RecipeTest {
+
+    @Test
+    fun `criar e editar receitas com os ingredientes`() = recipeTest {
+        val recipe = createRecipe(pancakes())
+        assertEquals(listOf("4", "20"), listOf(recipe.servings, recipe.prepMinutes.toString()))
+        assertEquals(
+            listOf(Triple(flour, "250", null), Triple(milk, "500", unitId("l")), Triple(eggs, "2", null), Triple(thyme, null, null)),
+            recipe.ingredients.map { Triple(it.productId, it.qty, it.unitId) },
+        )
+        assertEquals(listOf("Massa", "Massa", "Massa", null), recipe.ingredients.map { it.section })
+        assertEquals(listOf("consume", "consume", "consume", "check"), recipe.ingredients.map { it.stockRule })
+        assertEquals(listOf(RecipeSummaryDto(recipe.id, "Panquecas", "4", 20, null, false)), get("/recipes").body<List<RecipeSummaryDto>>())
+
+        // Editar substitui tudo, ingredientes incluídos
+        val edited = put("/recipes/${recipe.id}", RecipeInput("Panquecas", servings = "2.5", ingredients = listOf(IngredientInput(flour, qty = "100"))))
+            .body<RecipeDto>()
+        assertEquals(Triple("2.5", null, listOf("100")), Triple(edited.servings, edited.prepMinutes, edited.ingredients.map { it.qty }))
+
+        assertError(HttpStatusCode.Conflict, "duplicate", post("/recipes", RecipeInput("panquecas")))
+        for (servings in listOf("0", "1.234", "-1", "10000")) {
+            assertError(HttpStatusCode.BadRequest, "invalid_servings", post("/recipes", RecipeInput("Crepes", servings = servings)))
+        }
+        val bad = listOf(
+            "unit_not_convertible" to IngredientInput(flour, qty = "2", unitId = unitId("pc")),
+            "invalid_quantity" to IngredientInput(flour, unitId = unitId("g")),
+            "invalid_quantity" to IngredientInput(flour, qty = "0"),
+            "invalid_reference" to IngredientInput(UUID.randomUUID().toString(), qty = "1"),
+            "invalid_value" to IngredientInput(flour, stockRule = "usar"),
+        )
+        for ((code, ingredient) in bad) {
+            assertError(HttpStatusCode.BadRequest, code, post("/recipes", RecipeInput("Crepes", ingredients = listOf(ingredient))))
+        }
+        assertError(HttpStatusCode.BadRequest, "invalid_value", post("/recipes", RecipeInput("Crepes", prepMinutes = -1)))
+        assertError(HttpStatusCode.NotFound, "recipe_not_found", get("/recipes/${UUID.randomUUID()}"))
+    }
+
+    @Test
+    fun `arquivar e apagar receitas`() = recipeTest {
+        val recipe = createRecipe(pancakes()).id
+        assertTrue(put("/recipes/$recipe/archived", ArchivedRequest(true)).body<RecipeDto>().archived)
+        assertEquals(emptyList<RecipeSummaryDto>(), get("/recipes").body<List<RecipeSummaryDto>>())
+        assertEquals(1, get("/recipes?includeArchived=true").body<List<RecipeSummaryDto>>().size)
+
+        // No plano não se apaga
+        db.sql("INSERT INTO meal_slot (id, name) VALUES ('$SLOT', 'Jantar')")
+        db.sql("INSERT INTO meal_rotation (id, name, week_count, starts_on) VALUES ('$ROTATION', 'Inverno', 1, DATE '2026-11-30')")
+        db.sql(
+            """
+            INSERT INTO meal_rotation_entry (rotation_id, week_count, week_index, weekday, slot_id, kind, recipe_id, servings)
+            VALUES ('$ROTATION', 1, 0, 1, '$SLOT', 'recipe', '$recipe', 4)
+            """,
+        )
+        assertError(HttpStatusCode.Conflict, "recipe_in_use", delete("/recipes/$recipe"))
+
+        // Fora do plano apaga-se, e quem a cozinhou fica no histórico sem ela
+        db.sql("DELETE FROM meal_rotation_entry")
+        purchase(PurchaseInput(flour, qty = "1000"))
+        val cooked = cook(recipe, CookInput()).batch!!
+        assertEquals(HttpStatusCode.NoContent, delete("/recipes/$recipe").status)
+        assertNull(get("/stock/batches").body<List<BatchDto>>().single { it.id == cooked.id }.recipeId)
+        assertError(HttpStatusCode.NotFound, "recipe_not_found", delete("/recipes/$recipe"))
+    }
+
+    @Test
+    fun `a disponibilidade diz o que é preciso para N porções e se o stock chega`() = recipeTest {
+        val recipe = createRecipe(pancakes()).id
+        purchase(PurchaseInput(flour, qty = "1000"))
+        purchase(PurchaseInput(milk, qty = "300"))
+        purchase(PurchaseInput(thyme))
+
+        val forFour = availability(recipe, 4)
+        assertFalse(forFour.allAvailable)
+        assertEquals(
+            listOf(Triple("250", "1000", true), Triple("500", "300", false), Triple("2", "0", false), Triple(null, null, true)),
+            forFour.ingredients.map { Triple(it.needed, it.inStock, it.enough) },
+        )
+
+        // Para duas porções, o leite chega; faltam os ovos
+        assertEquals(listOf(true, true, false, true), availability(recipe, 2).ingredients.map { it.enough })
+        purchase(PurchaseInput(eggs, qty = "1"))
+        assertTrue(availability(recipe, 2).allAvailable)
+
+        // O mesmo produto em duas secções soma-se
+        val cake = createRecipe(
+            RecipeInput(
+                "Bolo",
+                ingredients = listOf(IngredientInput(flour, qty = "600", section = "Massa"), IngredientInput(flour, qty = "600", section = "Cobertura")),
+            ),
+        ).id
+        assertEquals(listOf(false, false), availability(cake, 1).ingredients.map { it.enough })
+        assertError(HttpStatusCode.BadRequest, "invalid_servings", get("/recipes/$recipe/availability?servings=0"))
+    }
+
+    @Test
+    fun `cozinhar desconta os ingredientes e diz o que faltava`() = recipeTest {
+        val recipe = createRecipe(pancakes()).id
+        purchase(PurchaseInput(flour, qty = "1000"))
+        purchase(PurchaseInput(milk, qty = "2000", barcodeId = mimosa))
+        purchase(PurchaseInput(eggs, qty = "1"))
+        purchase(PurchaseInput(thyme))
+
+        val result = cook(recipe, CookInput())
+        val batch = result.batch!!
+        assertEquals(recipe, batch.recipeId)
+        // Os ovos não chegavam: desconta o que havia e avisa
+        assertEquals(listOf(MissingDto(eggs, "2", "1")), result.missing)
+        val summary = get("/stock").body<List<StockSummaryDto>>().associateBy { it.productId }
+        assertEquals("750", summary.getValue(flour).qty)
+        // O leite começado ficou aberto, e o tomilho (por presença) não se desconta
+        assertEquals("1500" to "500", summary.getValue(milk).let { it.qty to it.openedQty })
+        assertEquals(setOf(flour, milk, thyme), summary.keys)
+
+        // Desfaz-se como qualquer outro batch
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/stock/batches/${batch.id}/undo") { bearer(token) }.status)
+        assertEquals("1000", get("/stock").body<List<StockSummaryDto>>().single { it.productId == flour }.qty)
+
+        // Meia receita
+        cook(recipe, CookInput(servings = "2"))
+        assertEquals("875", get("/stock").body<List<StockSummaryDto>>().single { it.productId == flour }.qty)
+    }
+
+    @Test
+    fun `cozinhar sem nada a descontar não cria um batch`() = recipeTest {
+        val salad = createRecipe(RecipeInput("Salada", ingredients = listOf(IngredientInput(thyme, qty = "2"), IngredientInput(flour, stockRule = "check")))).id
+        val nothing = post("/recipes/$salad/cook", CookInput())
+        assertEquals(HttpStatusCode.OK, nothing.status)
+        assertEquals(CookResultDto(null, emptyList()), nothing.body<CookResultDto>())
+
+        // Sem stock nenhum, também não há batch, mas diz o que faltava
+        val recipe = createRecipe(pancakes()).id
+        val empty = post("/recipes/$recipe/cook", CookInput()).body<CookResultDto>()
+        assertNull(empty.batch)
+        assertEquals(listOf(flour, milk, eggs).sorted(), empty.missing.map { it.productId }.sorted())
+
+        assertError(HttpStatusCode.BadRequest, "invalid_servings", post("/recipes/$recipe/cook", CookInput(servings = "0")))
+        assertError(HttpStatusCode.NotFound, "recipe_not_found", post("/recipes/${UUID.randomUUID()}/cook", CookInput()))
+    }
+
+    @Test
+    fun `as receitas exigem autenticação`() = apiTest {
+        firstUserToken()
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/recipes").status)
+    }
+
+    private companion object {
+        const val SLOT = "01900000-0000-7000-8000-000000000080"
+        const val ROTATION = "01900000-0000-7000-8000-000000000081"
+    }
+}
+
+/** Testes com quatro produtos: farinha (g), leite (l, 3 dias depois de aberto), ovos (un) e tomilho (por presença). */
+private fun recipeTest(block: suspend RecipeApi.() -> Unit) = loggedInTest {
+    val flour = createProduct(ProductInput("Farinha", dimension = "mass", displayUnitId = unitId("g"))).product.id
+    val milk = createProduct(ProductInput("Leite", dimension = "volume", displayUnitId = unitId("l"), defaultDueDaysAfterOpen = 3)).product.id
+    val mimosa = post("/products/$milk/barcodes", BarcodeInput("5601234000001", packQty = "1000")).body<BarcodeDto>().id
+    val eggs = createProduct(ProductInput("Ovos", dimension = "count", displayUnitId = unitId("pc"))).product.id
+    val thyme = createProduct(ProductInput("Tomilho", dimension = "mass", stockMode = "presence", displayUnitId = unitId("g"))).product.id
+    RecipeApi(this, flour, milk, mimosa, eggs, thyme).block()
+}
+
+private class RecipeApi(api: LoggedInApi, val flour: String, val milk: String, val mimosa: String, val eggs: String, val thyme: String) {
+    val client = api.client
+    val db = api.db
+    val token = api.token
+    val api = api
+
+    suspend inline fun <reified T> post(path: String, body: T): HttpResponse = api.post(path, body)
+
+    suspend inline fun <reified T> put(path: String, body: T): HttpResponse = api.put(path, body)
+
+    suspend fun get(path: String): HttpResponse = api.get(path)
+
+    suspend fun delete(path: String): HttpResponse = api.delete(path)
+
+    suspend fun unitId(code: String) = api.unitId(code)
+
+    /** Panquecas para 4: farinha, leite e ovos descontam-se; o tomilho só se verifica. */
+    suspend fun pancakes() = RecipeInput(
+        "Panquecas",
+        servings = "4",
+        prepMinutes = 20,
+        ingredients = listOf(
+            IngredientInput(flour, qty = "250", section = "Massa"),
+            IngredientInput(milk, qty = "0.5", unitId = unitId("l"), section = "Massa"),
+            IngredientInput(eggs, qty = "2", section = " Massa "),
+            IngredientInput(thyme, stockRule = "check", note = "a gosto"),
+        ),
+    )
+
+    suspend fun createRecipe(input: RecipeInput): RecipeDto {
+        val response = post("/recipes", input)
+        assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
+        return response.body()
+    }
+
+    suspend fun purchase(input: PurchaseInput) =
+        post("/stock/purchase", input).also { assertEquals(HttpStatusCode.Created, it.status, it.bodyAsText()) }
+
+    suspend fun cook(recipe: String, input: CookInput): CookResultDto {
+        val response = post("/recipes/$recipe/cook", input)
+        assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
+        return response.body()
+    }
+
+    suspend fun availability(recipe: String, servings: Int): RecipeAvailabilityDto =
+        get("/recipes/$recipe/availability?servings=$servings").body()
+
+}

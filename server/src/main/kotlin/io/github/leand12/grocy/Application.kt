@@ -1,0 +1,162 @@
+package io.github.leand12.grocy
+
+import io.github.leand12.grocy.auth.AuthService
+import io.github.leand12.grocy.auth.LOGIN_RATE_LIMIT
+import io.github.leand12.grocy.auth.PasswordHasher
+import io.github.leand12.grocy.auth.SetupService
+import io.github.leand12.grocy.auth.TOKEN_AUTH
+import io.github.leand12.grocy.auth.Tokens
+import io.github.leand12.grocy.auth.UserService
+import io.github.leand12.grocy.auth.authRoutes
+import io.github.leand12.grocy.auth.installAuthentication
+import io.github.leand12.grocy.auth.userRoutes
+import io.github.leand12.grocy.catalog.NamedListService
+import io.github.leand12.grocy.catalog.ProductService
+import io.github.leand12.grocy.catalog.UnitService
+import io.github.leand12.grocy.catalog.namedListRoutes
+import io.github.leand12.grocy.catalog.productRoutes
+import io.github.leand12.grocy.catalog.unitRoutes
+import io.github.leand12.grocy.db.tables.references.CATEGORY
+import io.github.leand12.grocy.db.tables.references.LOCATION
+import io.github.leand12.grocy.db.tables.references.MEAL_SLOT
+import io.github.leand12.grocy.db.tables.references.STORE
+import io.github.leand12.grocy.images.FileImageStore
+import io.github.leand12.grocy.images.ImageService
+import io.github.leand12.grocy.images.ImageStore
+import io.github.leand12.grocy.images.imageRoutes
+import io.github.leand12.grocy.off.HttpOpenFoodFacts
+import io.github.leand12.grocy.off.OffService
+import io.github.leand12.grocy.off.OpenFoodFacts
+import io.github.leand12.grocy.off.offRoutes
+import io.github.leand12.grocy.plan.PlanService
+import io.github.leand12.grocy.plan.planRoutes
+import io.github.leand12.grocy.recipes.RecipeService
+import io.github.leand12.grocy.recipes.recipeRoutes
+import io.github.leand12.grocy.shopping.MissingService
+import io.github.leand12.grocy.shopping.ShoppingService
+import io.github.leand12.grocy.shopping.shoppingRoutes
+import io.github.leand12.grocy.stock.StockService
+import io.github.leand12.grocy.stock.stockRoutes
+import io.github.leand12.grocy.sync.SyncService
+import io.github.leand12.grocy.sync.syncRoutes
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.application.install
+import io.ktor.server.application.log
+import io.ktor.server.auth.authenticate
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.forwardedheaders.XForwardedHeaders
+import io.ktor.server.plugins.origin
+import io.ktor.server.plugins.ratelimit.RateLimit
+import io.ktor.server.response.respond
+import io.ktor.server.routing.get
+import io.ktor.server.routing.route
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import org.jooq.DSLContext
+import java.time.Clock
+import kotlin.time.Duration.Companion.minutes
+
+fun main() {
+    val config = AppConfig.fromEnv()
+    val dataSource = Database.connect(config.database)
+    Database.migrate(dataSource)
+
+    embeddedServer(Netty, port = config.port) {
+        monitor.subscribe(ApplicationStopped) { dataSource.close() }
+        val db = Database.dsl(dataSource)
+        val services = Services(
+            db,
+            clock = Clock.system(config.timeZone),
+            imageStore = FileImageStore(config.imagesDir),
+            openFoodFacts = config.openFoodFactsUrl?.let(::HttpOpenFoodFacts),
+        )
+        module(db, services, config.trustProxyHeaders)
+        // Fora de module(): os testes arrancam a aplicação sem a limpeza.
+        scheduleCleanup(services.cleanup)
+    }.start(wait = true)
+}
+
+class Services(
+    db: DSLContext,
+    passwords: PasswordHasher = PasswordHasher(),
+    setupCode: String = Tokens.setupCode(),
+    clock: Clock = Clock.system(DEFAULT_TIME_ZONE),
+    imageStore: ImageStore,
+    openFoodFacts: OpenFoodFacts? = null,
+) {
+    val users = UserService(db, passwords)
+    val auth = AuthService(db, passwords)
+    val setup = SetupService(users, setupCode)
+
+    val categories = NamedListService(db, CATEGORY, CATEGORY.ID, CATEGORY.NAME, CATEGORY.SORT_ORDER, "category_not_found")
+    val locations = NamedListService(db, LOCATION, LOCATION.ID, LOCATION.NAME, LOCATION.SORT_ORDER, "location_not_found")
+    val stores = NamedListService(db, STORE, STORE.ID, STORE.NAME, STORE.SORT_ORDER, "store_not_found")
+    val mealSlots = NamedListService(db, MEAL_SLOT, MEAL_SLOT.ID, MEAL_SLOT.NAME, MEAL_SLOT.SORT_ORDER, "meal_slot_not_found")
+    val units = UnitService(db)
+    val products = ProductService(db)
+    val stock = StockService(db, clock)
+    val recipes = RecipeService(db)
+    val plan = PlanService(db)
+    val shopping = ShoppingService(db, clock)
+    val missing = MissingService(db, clock)
+    val sync = SyncService(db, clock)
+    val images = ImageService(db, imageStore)
+    val off = OffService(openFoodFacts, db, images)
+    val cleanup = CleanupService(db, clock, imageStore)
+}
+
+fun Application.module(db: DSLContext, services: Services, trustProxyHeaders: Boolean = false) {
+    // Só atrás de um proxy de confiança (o ingress): com isto, o esquema e o IP vêm dos cabeçalhos X-Forwarded-*.
+    if (trustProxyHeaders) install(XForwardedHeaders)
+    install(ContentNegotiation) { json() }
+    installErrorHandling()
+    installAuthentication(services.auth)
+    install(RateLimit) {
+        register(LOGIN_RATE_LIMIT) {
+            rateLimiter(limit = 10, refillPeriod = 1.minutes)
+            requestKey { call -> call.request.origin.remoteHost }
+        }
+    }
+
+    launch {
+        if (services.setup.required()) {
+            log.warn("Ainda não há utilizadores. Código para criar o primeiro: {}", services.setup.code)
+        }
+    }
+
+    routing {
+        get("/health") {
+            db.io { it.selectOne().fetch() }
+            call.respond(Health(status = "ok"))
+        }
+        route("/api/v1") {
+            authRoutes(services.auth, services.users, services.setup)
+            authenticate(TOKEN_AUTH) {
+                userRoutes(services.users)
+                namedListRoutes("/categories", services.categories)
+                namedListRoutes("/locations", services.locations)
+                namedListRoutes("/stores", services.stores)
+                unitRoutes(services.units)
+                productRoutes(services.products)
+                stockRoutes(services.stock)
+                recipeRoutes(services.recipes, services.stock)
+                namedListRoutes("/meal-slots", services.mealSlots)
+                planRoutes(services.plan)
+                imageRoutes(services.images)
+                offRoutes(services.off)
+                shoppingRoutes(services.shopping, services.missing)
+            }
+        }
+        authenticate(TOKEN_AUTH) {
+            syncRoutes(services.sync)
+        }
+    }
+}
+
+@Serializable
+data class Health(val status: String)
