@@ -86,12 +86,12 @@ Ficam para depois:
 ## Fase 5: servidor, stock
 
 - `stock/StockService.kt`:
-  - um pai tira dos lotes da família (`lotsInUse`, `lotId` da família); comprar num pai cria o lote no pai;
-  - bloquear o topo da família (`lockProducts`), também em cozinhar e aplicar;
+  - consumir, abrir, transferir e acertar sobre um pai tiram dos lotes da família (`servedBy`, `lotsInUse`), e o `lotId` pode ser de qualquer variedade; comprar num pai, ou acertar para cima, cria o lote no pai;
+  - `lockFamilies` bloqueia o topo da família, também em cozinhar, aplicar e desfazer. Cozinhar ainda tira só dos lotes do próprio produto: a família e as escolhas entram na fase 6;
   - `editLot` com `productId` (`not_in_family`), a validar o código do produto novo e a bloquear o topo;
-  - `preferredBarcode` com o mais comprado da família num pai.
+  - `preferredBarcode`: um pai sem códigos seus usa o mais comprado da família.
 - `stock/StockDtos.kt`: `LotInput.productId`.
-- Testes: `StockTest`.
+- Testes: `StockTest` (as operações sobre um pai e reclassificar um lote).
 
 ## Fase 6: servidor, receitas e o que falta
 

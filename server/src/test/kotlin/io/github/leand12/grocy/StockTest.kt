@@ -36,6 +36,60 @@ import java.util.UUID
 class StockTest {
 
     @Test
+    fun `as operações sobre um pai tiram da família`() = loggedInTest {
+        val grams = unitId("g")
+        val potato = createProduct(ProductInput("Batata", dimension = "mass", displayUnitId = grams)).product.id
+        val purple = createProduct(ProductInput("Batata roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val white = createProduct(ProductInput("Batata branca", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val bag = barcode(white, "5601234000009", packQty = "2000")
+
+        // Comprar o pai cria o lote no pai: a batata da horta. Sem códigos seus, uma embalagem é a da família.
+        val garden = purchase(PurchaseInput(potato, dueDate = TODAY.plusDays(20).toString())).lots.single()
+        assertEquals(Triple(potato, "2000", null), Triple(garden.productId, garden.qty, garden.barcodeId))
+        val purpleLot = purchase(PurchaseInput(purple, qty = "1000", dueDate = TODAY.plusDays(5).toString())).lots.single().id
+        val whiteLot = purchase(PurchaseInput(white, barcodeId = bag, dueDate = TODAY.plusDays(10).toString())).lots.single().id
+
+        // O pai gasta pela ordem de uso da família: a roxa expira primeiro
+        val used = consume(ConsumeInput(potato, qty = "1500"))
+        assertEquals(mapOf(purpleLot to "0", whiteLot to "1500"), used.lots.associate { it.id to it.qty })
+
+        // Uma variedade só tira dos lotes dela; o pai aceita um lote de qualquer variedade
+        assertError(HttpStatusCode.Conflict, "not_enough_stock", post("/stock/consume", ConsumeInput(purple, qty = "1")))
+        assertEquals("1000", consume(ConsumeInput(potato, qty = "500", lotId = whiteLot)).lots.single().qty)
+        assertError(HttpStatusCode.NotFound, "lot_not_found", post("/stock/consume", ConsumeInput(purple, lotId = whiteLot)))
+
+        // Acertar o pai acerta a família (2000 da horta e 1000 da branca), e o que sobe fica no pai
+        val up = adjust(AdjustInput(potato, qty = "4000")).lots.single()
+        assertEquals(potato to "1000", up.productId to up.qty)
+        val down = adjust(AdjustInput(potato, qty = "3500"))
+        assertEquals(mapOf(whiteLot to "500"), down.lots.associate { it.id to it.qty })
+    }
+
+    @Test
+    fun `reclassificar um lote dentro da família`() = loggedInTest {
+        val grams = unitId("g")
+        val potato = createProduct(ProductInput("Batata", dimension = "mass", displayUnitId = grams)).product.id
+        val purple = createProduct(ProductInput("Batata roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val rice = createProduct(ProductInput("Arroz", dimension = "mass", displayUnitId = grams)).product.id
+        val sack = barcode(potato, "5601234000010", packQty = "3000")
+        val lot = purchase(PurchaseInput(potato, barcodeId = sack, dueDate = TODAY.plusDays(20).toString())).lots.single()
+
+        // Afinal era roxa: a quantidade e a validade ficam; o código do pai não serve à variedade
+        val keep = LotInput(dueDate = lot.dueDate, purchasedOn = lot.purchasedOn)
+        assertError(HttpStatusCode.BadRequest, "invalid_reference", put("/stock/lots/${lot.id}", keep.copy(productId = purple, barcodeId = sack)))
+        val moved = put("/stock/lots/${lot.id}", keep.copy(productId = purple)).body<LotDto>()
+        assertEquals(Triple(purple, "3000", lot.dueDate), Triple(moved.productId, moved.qty, moved.dueDate))
+
+        // Fora da família, não; sem productId, o produto fica o mesmo
+        assertError(HttpStatusCode.BadRequest, "not_in_family", put("/stock/lots/${lot.id}", keep.copy(productId = rice)))
+        assertEquals(purple, put("/stock/lots/${lot.id}", keep).body<LotDto>().productId)
+
+        // De volta ao pai, com o código dele
+        val back = put("/stock/lots/${lot.id}", keep.copy(productId = potato, barcodeId = sack)).body<LotDto>()
+        assertEquals(potato to sack, back.productId to back.barcodeId)
+    }
+
+    @Test
     fun `as regras herdadas dão a validade e o sítio, e abrir muda de sítio`() = loggedInTest {
         val pantry = named("/locations", "Despensa")
         val fridge = named("/locations", "Frigorífico")

@@ -107,7 +107,10 @@ data class AdjustInput(
     val note: String? = null,
 )
 
-/** Representação completa: um campo em falta fica vazio. */
+/**
+ * Representação completa: um campo em falta fica vazio. Sem `productId`, o produto fica o mesmo; com
+ * ele, o lote reclassifica-se dentro da família (docs/stock.md, Editar um lote).
+ */
 @Serializable
 data class LotInput(
     val dueDate: String? = null,
@@ -115,6 +118,7 @@ data class LotInput(
     val storeId: String? = null,
     val barcodeId: String? = null,
     val note: String? = null,
+    val productId: String? = null,
 )
 
 @Serializable
