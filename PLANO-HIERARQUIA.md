@@ -112,16 +112,16 @@ Ficam para depois:
 
 ## Fase 8: clientes, ecrãs
 
-- **Painel do lote:** reclassificar dentro da família.
-- **Ficha:** a de um pai com os lotes da família; a de uma variedade com a ligação ao pai.
-- **Despensa:** secções pela raiz, filtro por categoria (com tudo o que está por baixo), pesquisa nas categorias, e o pai numa linha que se abre.
-- **Lista:** agrupar pela raiz; ler o código de uma variedade num item do pai.
-- **Catálogo:**
-  - as categorias em árvore e o formulário da categoria;
-  - no produto, "Variedade de", a categoria com o caminho, os valores herdados com três estados e a origem, e as sugestões ao criar.
-- **`IdentifySheet`:** a categoria ou o pai, e os valores herdados.
-- **Receita:** escolher a variedade de um ingrediente genérico.
-- **Erros:** `invalid_parent`, `invalid_category`, `invalid_rule`, `category_cycle` e `not_in_family`.
+Feita em seis partes, cada uma com o seu commit, e confirmada no browser numa base à parte (`servidor-hierarquia` no `.claude/launch.json`, base `casa_hierarquia`):
+- **Ficha e painel do lote:** a ficha de um pai com os lotes da família e o nome de cada variedade; a de uma variedade liga ao pai; reclassificar no painel de edição do lote, com as marcas do produto escolhido.
+- **Lista:** agrupar pela categoria raiz; ler o código de uma variedade risca o item do pai e passa-o para ela.
+- **Despensa:** secções pela raiz, filtro por categoria de qualquer nível, pesquisa nas categorias e nas variedades, e o pai numa linha que se abre.
+- **Receita:** num ingrediente genérico, de que variedade tira, e escolher outra (`choices`).
+- **Catálogo:** as categorias em árvore e o formulário delas; no produto, "Variedade de", a categoria pelo caminho, os valores herdados com três estados e a origem, e as sugestões da categoria num produto novo.
+- **Produto novo de um código:** a categoria ou o pai, e a localização e os dias a herdar.
+- **Erros:** `invalid_parent`, `invalid_category`, `invalid_rule`, `category_cycle` e `not_in_family` em palavras.
+
+Ficou de fora: no formulário de uma variedade, as conversões do pai não aparecem na lista das conversões (convertem, mas só se veem as próprias).
 
 ## Depois do merge
 
