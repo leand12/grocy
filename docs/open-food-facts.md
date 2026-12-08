@@ -25,7 +25,7 @@ O Open Food Facts diz "Leite Meio-Gordo Mimosa 1 L"; aqui há um produto genéri
 ## A sugestão
 
 `{code, name, brand, quantity, dimension, packQty, imageUrl}`:
-- **`name`:** o nome em português, se houver; senão, o nome principal.
+- **`name`:** o nome em português; sem ele, o inglês; sem nenhum dos dois, o da língua principal do produto (o `product_name`). A app só existe em pt-PT, por isso a ordem é fixa. Se um dia houver mais línguas, a primeira passa a ser a da app.
 - **`brand`:** a primeira das marcas.
 - **`quantity`:** o texto da embalagem, tal como o Open Food Facts o escreve ("1 l", "6 x 125 g").
 - **`dimension` e `packQty`:** vêm do `product_quantity`, só se a unidade for `g` ou `ml`, que são as unidades base (`mass` ou `volume`). Noutra unidade, ou sem ela, ficam a NULL. O número lê-se como texto decimal, sem passar por vírgula flutuante.
