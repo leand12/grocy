@@ -712,7 +712,13 @@ private fun LotEditSheet(state: ProductUi, lot: LotLine, onDismiss: () -> Unit, 
                     Text(stringResource(Res.string.lot_brand), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(barcodeId == null, { barcodeId = null }, label = { Text(stringResource(Res.string.product_none)) })
-                        brands.forEach { brand -> FilterChip(brand.id == barcodeId, { barcodeId = brand.id }, label = { Text(brand.name) }) }
+                        // A marca e o conteúdo ("Super Bock · 20 cl"); se ainda houver dois iguais, os últimos algarismos do código.
+                        val labels = brands.associate { brand -> brand.id to listOfNotNull(brand.name, brand.pack?.text()).joinToString(" · ") }
+                        brands.forEach { brand ->
+                            val label = labels.getValue(brand.id)
+                            val shown = if (labels.values.count { it == label } > 1) "$label · …${brand.code.takeLast(4)}" else label
+                            FilterChip(brand.id == barcodeId, { barcodeId = brand.id }, label = { Text(shown) })
+                        }
                     }
                 }
                 OutlinedTextField(

@@ -102,7 +102,7 @@ import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.SectionHeader
-import io.github.leand12.grocy.client.ui.SegmentedChoices
+import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -318,7 +318,7 @@ private fun IngredientCard(ingredient: EditedIngredient, first: Boolean, last: B
                     )
                 }
                 val rules = listOf("consume" to Res.string.rule_consume_label, "check" to Res.string.rule_check_label, "ignore" to Res.string.rule_ignore_label)
-                SegmentedChoices(rules.map { (rule, label) -> rule to stringResource(label) }, form.stockRule) { rule -> change { it.copy(stockRule = rule) } }
+                ChipChoices(rules.map { (rule, label) -> rule to stringResource(label) }, form.stockRule) { rule -> change { it.copy(stockRule = rule) } }
             }
         }
     }

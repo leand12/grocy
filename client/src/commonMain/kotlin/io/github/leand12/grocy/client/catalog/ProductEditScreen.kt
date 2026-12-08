@@ -116,9 +116,8 @@ import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
-import io.github.leand12.grocy.client.ui.RadioChoices
+import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.SectionHeader
-import io.github.leand12.grocy.client.ui.SegmentedChoices
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.text
@@ -218,13 +217,13 @@ fun ProductEditScreen(
                         }
                     }
                     Label(Res.string.new_product_dimension)
-                    SegmentedChoices(
+                    ChipChoices(
                         listOf("mass" to stringResource(Res.string.dimension_mass), "volume" to stringResource(Res.string.dimension_volume), "count" to stringResource(Res.string.dimension_count)),
                         form.dimension,
                         onSelect = vm::setDimension,
                     )
                     Label(Res.string.product_mode)
-                    RadioChoices(listOf("quantity" to stringResource(Res.string.mode_quantity), "presence" to stringResource(Res.string.mode_presence)), form.stockMode) { mode ->
+                    ChipChoices(listOf("quantity" to stringResource(Res.string.mode_quantity), "presence" to stringResource(Res.string.mode_presence)), form.stockMode) { mode ->
                         vm.update { it.copy(stockMode = mode) }
                     }
                 } else {
@@ -395,7 +394,7 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(state.form.favoriteBarcodeId == null, { onFavorite(null) }, label = { Text(stringResource(Res.string.product_none)) })
             state.barcodes.forEach { line ->
-                FilterChip(state.form.favoriteBarcodeId == line.barcode.id, { onFavorite(line.barcode.id) }, label = { Text(line.barcode.brand ?: line.barcode.code) })
+                FilterChip(state.form.favoriteBarcodeId == line.barcode.id, { onFavorite(line.barcode.id) }, label = { Text(packName(line)) })
             }
         }
         Text(stringResource(Res.string.product_favorite_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -525,3 +524,8 @@ private fun SheetButtons(onDismiss: () -> Unit, onSave: () -> Unit, canSave: Boo
         }
     }
 }
+
+/** Uma embalagem pelo nome: a marca, a descrição e o conteúdo ("Super Bock · mini · 20 cl"); sem nada disso, o código. */
+@Composable
+private fun packName(line: BarcodeLine): String =
+    listOfNotNull(line.barcode.brand, line.barcode.label, line.pack?.text()).joinToString(" · ").ifEmpty { line.barcode.code }

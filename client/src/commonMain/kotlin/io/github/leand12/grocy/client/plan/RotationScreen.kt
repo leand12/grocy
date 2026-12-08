@@ -68,7 +68,7 @@ import io.github.leand12.grocy.client.resources.weekdays
 import io.github.leand12.grocy.client.resources.weekdays_short
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.InfoNote
-import io.github.leand12.grocy.client.ui.SegmentedChoices
+import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.units.Quantity
@@ -154,7 +154,7 @@ fun RotationScreen(
                                 val weeks = (0 until rotation.weekCount).map { week ->
                                     week to if (rotation.weekCount <= 4) stringResource(Res.string.rotation_week, weekLetter(week)) else weekLetter(week)
                                 }
-                                SegmentedChoices(weeks, state.week, Modifier.padding(horizontal = 16.dp)) { vm.select(week = it) }
+                                ChipChoices(weeks, state.week, Modifier.padding(horizontal = 16.dp)) { vm.select(week = it) }
                             }
                             val short = stringArrayResource(Res.array.weekdays_short)
                             Row(

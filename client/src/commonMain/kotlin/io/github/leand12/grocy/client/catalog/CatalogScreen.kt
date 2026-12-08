@@ -100,7 +100,7 @@ import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ProductThumb
-import io.github.leand12.grocy.client.ui.RadioChoices
+import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
@@ -388,7 +388,7 @@ private fun UnitSheet(unit: UnitDto?, onDismiss: () -> Unit, onSave: (UnitInput)
                 OutlinedTextField(abbreviation, { abbreviation = it }, Modifier.weight(1f), label = { Text(stringResource(Res.string.unit_abbreviation)) }, singleLine = true)
             }
             Text(stringResource(Res.string.unit_kind), style = MaterialTheme.typography.labelLarge)
-            RadioChoices(kinds.map { (value, label) -> value to stringResource(label) }, dimension) { dimension = it }
+            ChipChoices(kinds.map { (value, label) -> value to stringResource(label) }, dimension) { dimension = it }
             if (dimension == null) {
                 Text(stringResource(Res.string.unit_kind_pack_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {

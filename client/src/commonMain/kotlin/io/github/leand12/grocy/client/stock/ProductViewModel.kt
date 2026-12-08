@@ -90,6 +90,12 @@ data class LotLine(
     val note: String? = null,
 )
 
+/**
+ * Uma embalagem que se pode escolher para um lote: a marca e a descrição, o conteúdo e o código. Há
+ * marcas com várias embalagens (a Super Bock mini e a de 33 cl), por isso o nome sozinho não chega.
+ */
+data class BrandChoice(val id: String, val name: String, val pack: Amount?, val code: String)
+
 /** As ações de um toque no painel de um lote; mudar de sítio, acertar e editar abrem outro painel. */
 enum class LotAction { Consume, Open, Spoil }
 
@@ -136,7 +142,7 @@ data class ProductUi(
      */
     val stores: List<Choice> = emptyList(),
     val family: List<Choice> = emptyList(),
-    val brands: Map<String, List<Choice>> = emptyMap(),
+    val brands: Map<String, List<BrandChoice>> = emptyMap(),
     /** As unidades que convertem para o produto, para gastar outra quantidade. */
     val units: List<UnitDto> = emptyList(),
     val displayUnit: UnitDto? = null,
@@ -401,7 +407,10 @@ class ProductViewModel(
             stores = house.stores.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
             family = family.map { Choice(it, house.products[it]?.name.orEmpty()) },
             brands = (family.ifEmpty { listOf(product.id) }).associateWith { id ->
-                house.barcodes.values.filter { it.productId == id }.sortedBy { brandText(it).lowercase() }.map { Choice(it.id, brandText(it)) }
+                house.barcodes.values.filter { it.productId == id }.sortedBy { brandText(it).lowercase() }.map { barcode ->
+                    val owner = house.products[barcode.productId]
+                    BrandChoice(barcode.id, brandText(barcode), barcode.packQty?.let { qty -> owner?.let { house.amount(it, Quantity.parse(qty)) } }, barcode.code)
+                }
             },
             units = house.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name })),
             displayUnit = house.units[product.displayUnitId],
