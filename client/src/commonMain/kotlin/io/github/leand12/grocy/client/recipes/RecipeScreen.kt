@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,6 +89,8 @@ import io.github.leand12.grocy.client.resources.recipe_minutes
 import io.github.leand12.grocy.client.resources.recipe_missing_count
 import io.github.leand12.grocy.client.resources.recipe_more
 import io.github.leand12.grocy.client.resources.recipe_qb
+import io.github.leand12.grocy.client.resources.recipe_takes_first
+import io.github.leand12.grocy.client.resources.recipe_takes_only
 import io.github.leand12.grocy.client.resources.recipe_screen_on
 import io.github.leand12.grocy.client.resources.recipe_steps
 import io.github.leand12.grocy.client.resources.recipe_title
@@ -190,7 +193,7 @@ fun RecipeScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            IngredientRow(ingredient)
+                            IngredientRow(ingredient, onChoose = { vm.choose(ingredient.productId, it) })
                         }
                     }
                     item {
@@ -325,8 +328,10 @@ private fun Heading(state: RecipeUi, vm: RecipeViewModel) {
     }
 }
 
+/** Um ingrediente. Num genérico (um pai), diz de que variedade vai tirar e deixa escolher outra com stock. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun IngredientRow(ingredient: IngredientLine) {
+private fun IngredientRow(ingredient: IngredientLine, onChoose: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             ingredient.amount?.text() ?: stringResource(Res.string.recipe_qb),
@@ -347,6 +352,19 @@ private fun IngredientRow(ingredient: IngredientLine) {
             )
             if (details.isNotEmpty()) {
                 Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (ingredient.varieties.isNotEmpty()) {
+                val from = ingredient.varieties.firstOrNull { it.productId == ingredient.chosen } ?: ingredient.varieties.first()
+                val text = if (ingredient.chosen == null) Res.string.recipe_takes_first else Res.string.recipe_takes_only
+                Text(stringResource(text, from.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (ingredient.varieties.size > 1) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ingredient.varieties.forEach { variety ->
+                        val label = listOfNotNull(variety.name, variety.amount?.text()).joinToString(" · ")
+                        FilterChip(variety.productId == ingredient.chosen, { onChoose(variety.productId) }, label = { Text(label) })
+                    }
+                }
             }
         }
         ingredient.status?.let { Status(it) }

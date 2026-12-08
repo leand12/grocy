@@ -509,6 +509,8 @@
         <item quantity="other">%1$d em falta</item>
     </plurals>
     <string name="recipe_qb">q.b.</string>
+    <string name="recipe_takes_first">Tira primeiro de: %1$s</string>
+    <string name="recipe_takes_only">Tira só de: %1$s</string>
     <string name="rule_check">só ver se há</string>
     <string name="rule_ignore">não conta para o stock</string>
     <string name="rule_presence">não se desconta</string>
