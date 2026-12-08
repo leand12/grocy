@@ -47,22 +47,21 @@ Não depende do modelo novo; usa `PUT /stock/lots/{id}` e o `lotId` que já exis
 
 ## Fase 3: `shared`
 
-Só o que acrescenta: os tipos novos e o `Inherited.kt`. Mudar o `ProductDto` e o `ProductInput` parte o servidor e os clientes, por isso vai na fase 4, com eles.
+Só o que acrescenta. Os DTOs que mudam partem o servidor e os clientes, por isso vão nas fases que os usam.
 
-- `catalog/CatalogDtos.kt`:
-  - `ProductDto`: `parentId`, `dueKind` anulável, sem os três campos antigos;
-  - `ProductInput`: `parentId`, `dueKind`, `dueRules`, `locationRules`;
-  - `ProductDetailDto`: as regras do produto;
-  - `CategoryDto` e `CategoryInput` (o `NamedItemDto` fica para localizações e lojas);
-  - `DueRuleDto`, `LocationRuleDto` (com `id`, `productId`, `categoryId`, `event`) e as entradas das regras.
-- `sync/`: `categories` com o tipo novo, `dueRules` e `locationRules`.
-- `stock/StockDtos.kt`: `LotInput.productId`.
-- `recipes/RecipeDtos.kt`: `CookInput.choices` e `varieties` na disponibilidade.
+- `catalog/CatalogDtos.kt`: `CategoryDto` e `CategoryInput`, `DueRuleDto` e `LocationRuleDto` (do pull, com `id`, `productId` ou `categoryId`), e as entradas `DueRuleInput` e `LocationRuleInput`.
 - Novo `catalog/Inherited.kt`:
-  - a vista do catálogo (produtos, categorias, regras) e a cadeia variedade → pai → categoria → categorias de cima → sistema;
-  - `dueDays(product, event)`, `location(product, event)` e `dueKind(product)`, que devolvem o valor e a origem;
-  - a família (`topOf`, `familyOf`) e as conversões com as do pai (para o `UnitConverter`).
-- Testes em `commonTest`: herda, sem valor, exceção, categoria de cima, sistema, e a conversão do pai que a variedade não sobrepõe.
+  - `CatalogTree`, montado com `ProductNode`, `CategoryNode` e as regras. A cadeia é variedade → pai → categoria → categorias de cima → sistema;
+  - `dueDays`, `location` e `dueKind`, de um produto ou de uma categoria, devolvem o valor e a `Origin`;
+  - `opensOnUse`, que diz se há uma regra `open` efetiva;
+  - a família (`topOf`, `familyOf`, `servedBy`, `varietiesOf`), a categoria de uma variedade e a raiz;
+  - `inheritConversions`, as conversões do pai que a variedade não tem.
+- `CatalogTreeTest` em `commonTest`.
+
+Ficam para depois:
+- `ProductDto`, `ProductInput` e `ProductDetailDto` (`parentId`, `dueKind` anulável e as regras, sem os três campos antigos), e o pull com as categorias novas e as regras: fase 4.
+- `LotInput.productId`: fase 5.
+- `CookInput.choices` e `varieties` na disponibilidade: fase 6.
 
 ## Fase 4: servidor, catálogo e sync
 

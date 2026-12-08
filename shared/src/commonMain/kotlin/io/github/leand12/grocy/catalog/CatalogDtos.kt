@@ -97,6 +97,54 @@ data class BarcodeInput(val code: String, val brand: String? = null, val label: 
 @Serializable
 data class BarcodeLookupDto(val barcode: BarcodeDto, val product: ProductDto)
 
+/**
+ * Uma categoria da árvore (docs/catalogo.md, Categorias): `parentId` é NULL numa raiz. `dueKind` a NULL
+ * herda; `dimension`, `displayUnitId` e `stockMode` são só sugestões para um produto novo.
+ */
+@Serializable
+data class CategoryDto(
+    val id: String,
+    val name: String,
+    val sortOrder: Int,
+    val parentId: String?,
+    val dueKind: String?,
+    val dimension: String?,
+    val displayUnitId: String?,
+    val stockMode: String?,
+    val dueRules: List<DueRuleInput>,
+    val locationRules: List<LocationRuleInput>,
+)
+
+/** Representação completa: as regras que vêm substituem as que havia, e um evento que não vem herda. */
+@Serializable
+data class CategoryInput(
+    val name: String,
+    val sortOrder: Int = 0,
+    val parentId: String? = null,
+    val dueKind: String? = null,
+    val dimension: String? = null,
+    val displayUnitId: String? = null,
+    val stockMode: String? = null,
+    val dueRules: List<DueRuleInput> = emptyList(),
+    val locationRules: List<LocationRuleInput> = emptyList(),
+)
+
+/** A validade de um evento (docs/catalogo.md, Valores herdados): `days` a NULL quer dizer "sem validade". */
+@Serializable
+data class DueRuleInput(val event: String, val days: Int?)
+
+/** A localização de um evento: `locationId` a NULL quer dizer "sem localização" (comprar) ou "fica onde está" (abrir). */
+@Serializable
+data class LocationRuleInput(val event: String, val locationId: String?)
+
+/** Uma regra de validade no pull: tem um só dono, o produto ou a categoria. */
+@Serializable
+data class DueRuleDto(val id: String, val productId: String?, val categoryId: String?, val event: String, val days: Int?)
+
+/** Uma regra de localização no pull. */
+@Serializable
+data class LocationRuleDto(val id: String, val productId: String?, val categoryId: String?, val event: String, val locationId: String?)
+
 /** `unitQty × unidade = baseQty × unidade base`: "1 pacote = 500 g" é unitQty "1" e baseQty "500". */
 @Serializable
 data class ProductUnitDto(val unitId: String, val unitQty: String, val baseQty: String)
