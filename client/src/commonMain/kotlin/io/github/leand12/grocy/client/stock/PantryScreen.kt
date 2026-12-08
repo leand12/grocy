@@ -1,5 +1,6 @@
 package io.github.leand12.grocy.client.stock
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -16,27 +17,36 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.ic_expand_less
+import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_kitchen
 import io.github.leand12.grocy.client.resources.ic_search
+import io.github.leand12.grocy.client.resources.list_no_category
 import io.github.leand12.grocy.client.resources.pantry_all
+import io.github.leand12.grocy.client.resources.pantry_all_categories
 import io.github.leand12.grocy.client.resources.pantry_also_empty
 import io.github.leand12.grocy.client.resources.pantry_empty_text
 import io.github.leand12.grocy.client.resources.pantry_empty_title
+import io.github.leand12.grocy.client.resources.pantry_hide_varieties
 import io.github.leand12.grocy.client.resources.pantry_nothing
 import io.github.leand12.grocy.client.resources.pantry_search
+import io.github.leand12.grocy.client.resources.pantry_show_varieties
 import io.github.leand12.grocy.client.resources.stock_finished
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
@@ -46,13 +56,14 @@ import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductThumb
+import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.text
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 /** A Despensa (docs/fluxos.md, percurso 4): tocar num produto abre a ficha. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun PantryScreen(menu: MenuActions, onProduct: (String) -> Unit, fab: @Composable () -> Unit, vm: PantryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -88,7 +99,18 @@ fun PantryScreen(menu: MenuActions, onProduct: (String) -> Unit, fab: @Composabl
                     FilterChip(state.alsoEmpty, onClick = vm::toggleAlsoEmpty, label = { Text(stringResource(Res.string.pantry_also_empty)) })
                 }
             }
-            if (state.rows.isEmpty()) {
+            // A categoria de qualquer nível: "Tubérculos" mostra tudo o que está por baixo.
+            if (state.categories.isNotEmpty()) {
+                item {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(state.category == null, onClick = { vm.setCategory(null) }, label = { Text(stringResource(Res.string.pantry_all_categories)) })
+                        state.categories.forEach { category ->
+                            FilterChip(state.category == category.id, onClick = { vm.setCategory(category.id) }, label = { Text(category.name) })
+                        }
+                    }
+                }
+            }
+            if (state.sections.isEmpty()) {
                 item {
                     Text(
                         stringResource(Res.string.pantry_nothing),
@@ -98,13 +120,30 @@ fun PantryScreen(menu: MenuActions, onProduct: (String) -> Unit, fab: @Composabl
                     )
                 }
             }
-            items(state.rows, key = { it.productId }) { row -> PantryLine(row) { onProduct(row.productId) } }
+            for (section in state.sections) {
+                stickyHeader(key = "s-" + section.title) {
+                    Surface(color = MaterialTheme.colorScheme.surface) {
+                        SectionHeader(section.title ?: stringResource(Res.string.list_no_category))
+                    }
+                }
+                for (row in section.rows) {
+                    item(key = row.productId) {
+                        PantryLine(row, onExpand = { vm.toggleExpanded(row.productId) }.takeIf { row.varieties.isNotEmpty() }) { onProduct(row.productId) }
+                    }
+                    if (row.expanded) {
+                        items(row.varieties, key = { it.productId }) { variety ->
+                            PantryLine(variety, onExpand = null, indent = true) { onProduct(variety.productId) }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
+/** Uma linha da Despensa. Um pai tem [onExpand], que abre as variedades; uma variedade fica [indent]ada. */
 @Composable
-private fun PantryLine(row: PantryRow, onClick: () -> Unit) {
+private fun PantryLine(row: PantryRow, onExpand: (() -> Unit)?, indent: Boolean = false, onClick: () -> Unit) {
     val amount = when {
         !row.inStock -> stringResource(Res.string.stock_finished)
         row.amount == null -> stringResource(Res.string.stock_present)
@@ -119,7 +158,19 @@ private fun PantryLine(row: PantryRow, onClick: () -> Unit) {
         headlineContent = { Text(row.name) },
         leadingContent = { ProductThumb(row.productId, row.name) },
         supportingContent = { Text(details.joinToString(" · ")) },
-        trailingContent = row.nextDue?.let { { DueTag(it, row.tone) } },
-        modifier = Modifier.clickable(onClick = onClick),
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                row.nextDue?.let { DueTag(it, row.tone) }
+                if (onExpand != null) {
+                    IconButton(onExpand) {
+                        Icon(
+                            painterResource(if (row.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
+                            stringResource(if (row.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties),
+                        )
+                    }
+                }
+            }
+        },
+        modifier = Modifier.clickable(onClick = onClick).then(if (indent) Modifier.padding(start = 24.dp) else Modifier),
     )
 }

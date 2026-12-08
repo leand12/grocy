@@ -326,6 +326,9 @@
     <string name="pantry_search">Procurar na despensa</string>
     <string name="pantry_all">Todas</string>
     <string name="pantry_also_empty">Também sem stock</string>
+    <string name="pantry_all_categories">Todas as categorias</string>
+    <string name="pantry_show_varieties">Mostrar as variedades</string>
+    <string name="pantry_hide_varieties">Esconder as variedades</string>
     <string name="pantry_nothing">Não encontrei nada.</string>
     <string name="pantry_empty_title">A despensa está vazia</string>
     <string name="pantry_empty_text">O que arrumares aparece aqui, com as validades.</string>
