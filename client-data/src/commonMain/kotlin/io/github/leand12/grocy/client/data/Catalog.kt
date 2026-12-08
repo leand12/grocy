@@ -33,9 +33,18 @@ sealed interface OffLookup {
 
 /**
  * Um produto novo, com o mínimo que se pede ao ler um código (docs/fluxos.md, percurso 3); o resto
- * completa-se na web. O sítio e os dias ficam como regras de compra do produto.
+ * completa-se na web. A categoria ou o pai dão o resto por herança; o sítio e os dias, se vierem, são
+ * exceções e ficam como regras de compra do produto.
  */
-data class NewProduct(val name: String, val dimension: String, val locationId: String?, val dueDays: Int?)
+data class NewProduct(
+    val name: String,
+    val dimension: String,
+    val locationId: String?,
+    val dueDays: Int?,
+    val categoryId: String? = null,
+    val parentId: String? = null,
+    val stockMode: String = "quantity",
+)
 
 /**
  * Ler um código em casa (docs/fluxos.md, percurso 3): saber de que produto é e, se a casa não o
@@ -98,6 +107,9 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
         val created = account.api().createProduct(
             ProductInput(
                 name = product.name.trim(),
+                categoryId = product.categoryId.takeIf { product.parentId == null },
+                parentId = product.parentId,
+                stockMode = product.stockMode,
                 dimension = product.dimension,
                 displayUnitId = unit.id,
                 dueRules = listOfNotNull(product.dueDays?.let { DueRuleInput(LotEvent.PURCHASE, it) }),
