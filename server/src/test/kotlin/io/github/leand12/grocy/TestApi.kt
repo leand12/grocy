@@ -34,6 +34,7 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.testApplication
 import org.junit.jupiter.api.Assertions.assertEquals
 import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Clock
 import java.time.LocalDate
 import javax.sql.DataSource
@@ -46,11 +47,16 @@ val TODAY: LocalDate = LocalDate.of(2026, 11, 29)
 private val TEST_CLOCK = Clock.fixed(TODAY.atTime(12, 0).atZone(DEFAULT_TIME_ZONE).toInstant(), DEFAULT_TIME_ZONE)
 
 /** Servidor de teste com uma base nova e um cliente JSON. */
-fun apiTest(trustProxyHeaders: Boolean = false, openFoodFacts: OpenFoodFacts? = null, block: suspend ApiTest.() -> Unit) = testApplication {
+fun apiTest(
+    trustProxyHeaders: Boolean = false,
+    openFoodFacts: OpenFoodFacts? = null,
+    webDir: Path? = null,
+    block: suspend ApiTest.() -> Unit,
+) = testApplication {
     val dataSource = TestDatabase.fresh()
     val db = Database.dsl(dataSource)
     val images = FileImageStore(Files.createTempDirectory("grocy-images-"))
-    application { module(db, Services(db, setupCode = SETUP_CODE, clock = TEST_CLOCK, imageStore = images, openFoodFacts = openFoodFacts), trustProxyHeaders) }
+    application { module(db, Services(db, setupCode = SETUP_CODE, clock = TEST_CLOCK, imageStore = images, openFoodFacts = openFoodFacts), trustProxyHeaders, webDir) }
     ApiTest(createClient { install(ContentNegotiation) { json() } }, dataSource, images).block()
 }
 

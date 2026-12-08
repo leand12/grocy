@@ -40,6 +40,11 @@ class OffTest {
         assertEquals("mass" to Quantity.parse("500.5"), rice!!.dimension to rice.packQty)
         val eggs = parseProduct("2", """{"status": 1, "product": {"product_name": "Ovos", "product_quantity": 6, "product_quantity_unit": "un"}}""")
         assertEquals(null to null, eggs!!.dimension to eggs.packQty)
+        // Sem nome em português, vale o inglês; sem nenhum dos dois, o da língua principal
+        val honey = parseProduct("5", """{"status": 1, "product": {"product_name": "Miel", "product_name_en": "Honey", "product_name_pt": ""}}""")
+        assertEquals("Honey", honey!!.name)
+        val chives = parseProduct("6", """{"status": 1, "product": {"product_name": "Schnittlauch"}}""")
+        assertEquals("Schnittlauch", chives!!.name)
         assertNull(parseProduct("3", """{"status": 0, "status_verbose": "product not found"}"""))
         assertNull(parseProduct("4", "não é JSON"))
     }

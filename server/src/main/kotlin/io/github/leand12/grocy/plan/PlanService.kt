@@ -13,6 +13,7 @@ import io.github.leand12.grocy.db.tables.references.MEAL_ROTATION_ENTRY
 import io.github.leand12.grocy.db.tables.references.MEAL_SLOT
 import io.github.leand12.grocy.db.tables.references.PRODUCT
 import io.github.leand12.grocy.db.tables.references.RECIPE
+import io.github.leand12.grocy.db.tables.references.STOCK_BATCH
 import io.github.leand12.grocy.io
 import io.github.leand12.grocy.notFound
 import io.github.leand12.grocy.parseDate
@@ -22,14 +23,14 @@ import io.github.leand12.grocy.parseServings
 import io.github.leand12.grocy.parseUuid
 import io.github.leand12.grocy.units.Quantity
 import io.ktor.http.HttpStatusCode
-import org.jooq.DSLContext
-import org.jooq.Field
-import org.jooq.exception.DataAccessException
-import org.jooq.impl.DSL
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import org.jooq.DSLContext
+import org.jooq.Field
+import org.jooq.exception.DataAccessException
+import org.jooq.impl.DSL
 
 /**
  * O plano de refeições: rotações de N semanas, alterações pontuais e o plano resolvido de cada data.
@@ -168,7 +169,7 @@ class PlanService(private val db: DSLContext) {
                 tx.selectFrom(MEAL_OVERRIDE_ENTRY).where(MEAL_OVERRIDE_ENTRY.OVERRIDE_ID.eq(overrideId)).orderBy(MEAL_OVERRIDE_ENTRY.SORT_ORDER).fetch { it.toDto() }
             }
         }
-        return MealPlanCellDto(date.toString(), slotId.toString(), "override", null, null, entries)
+        return MealPlanCellDto(date.toString(), slotId.toString(), "override", null, null, entries, db.io { it.doneMeals(date, date)[date to slotId] })
     }
 
     /** Volta à rotação nessa data e refeição. */
@@ -198,8 +199,10 @@ internal class PlannedMeal(
     val rotationId: UUID?,
     val week: Int?,
     val entries: List<PlannedEntry>,
+    /** O "Cozinhei" que a fez, se já foi feita (docs/plano.md, Refeições feitas). */
+    val done: MealDoneDto?,
 ) {
-    fun toDto() = MealPlanCellDto(date.toString(), slotId.toString(), source, rotationId?.toString(), week, entries.map { it.toDto() })
+    fun toDto() = MealPlanCellDto(date.toString(), slotId.toString(), source, rotationId?.toString(), week, entries.map { it.toDto() }, done)
 }
 
 /**
@@ -225,17 +228,28 @@ internal fun DSLContext.resolvePlan(from: LocalDate, to: LocalDate): List<Planne
         .fetch()
         .groupBy({ RotationCell(it.rotationId, it.weekIndex.toInt(), it.weekday.toInt(), it.slotId) }, { it.toPlanned() })
 
+    val done = doneMeals(from, to)
+
     return generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.flatMap { date ->
         val rotation = rotations.firstOrNull { it.isActiveOn(date) }
         val week = rotation?.weekOf(date)
         slots.mapNotNull { slot ->
             val override = overrideAt[date to slot]
-            if (override != null) return@mapNotNull PlannedMeal(date, slot, "override", null, null, overrideEntries[override.id].orEmpty())
+            if (override != null) {
+                return@mapNotNull PlannedMeal(date, slot, "override", null, null, overrideEntries[override.id].orEmpty(), done[date to slot])
+            }
             val entries = rotation?.let { rotationEntries[RotationCell(it.id!!, week!!, date.dayOfWeek.value, slot)] } ?: return@mapNotNull null
-            PlannedMeal(date, slot, "rotation", rotation.id, week, entries)
+            PlannedMeal(date, slot, "rotation", rotation.id, week, entries, done[date to slot])
         }
     }.toList()
 }
+
+/** As refeições feitas entre [from] e [to]: os "Cozinhei" ligados a uma refeição e por desfazer. */
+internal fun DSLContext.doneMeals(from: LocalDate, to: LocalDate): Map<Pair<LocalDate, UUID>, MealDoneDto> =
+    selectFrom(STOCK_BATCH)
+        .where(STOCK_BATCH.MEAL_DATE.between(from, to), STOCK_BATCH.MEAL_SLOT_ID.isNotNull, STOCK_BATCH.UNDONE_AT.isNull)
+        .fetch()
+        .associate { (it.mealDate!! to it.mealSlotId!!) to MealDoneDto(it.id.toString(), it.userId?.toString(), it.createdAt!!.toString()) }
 
 private data class RotationCell(val rotationId: UUID, val week: Int, val weekday: Int, val slotId: UUID)
 

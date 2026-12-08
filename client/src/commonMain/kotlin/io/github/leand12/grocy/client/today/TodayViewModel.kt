@@ -1,0 +1,224 @@
+package io.github.leand12.grocy.client.today
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.Connectivity
+import io.github.leand12.grocy.client.data.DoneMeal
+import io.github.leand12.grocy.client.data.House
+import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.MealRef
+import io.github.leand12.grocy.client.data.Plan
+import io.github.leand12.grocy.client.data.PlanDays
+import io.github.leand12.grocy.client.data.ShoppingLists
+import io.github.leand12.grocy.client.data.Stock
+import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.attention
+import io.github.leand12.grocy.client.data.byPresence
+import io.github.leand12.grocy.client.data.doneMeal
+import io.github.leand12.grocy.client.data.isOpen
+import io.github.leand12.grocy.client.data.quantity
+import io.github.leand12.grocy.client.data.quickAmount
+import io.github.leand12.grocy.client.data.total
+import io.github.leand12.grocy.client.plan.MealEntryLine
+import io.github.leand12.grocy.client.plan.entryLines
+import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.stock_failed
+import io.github.leand12.grocy.client.stock.Choice
+import io.github.leand12.grocy.client.stock.StockActions
+import io.github.leand12.grocy.client.stock.StockEvent
+import io.github.leand12.grocy.client.ui.today
+import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.stock.OpenInput
+import io.github.leand12.grocy.units.Quantity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+
+/**
+ * Um lote que pede atenção. [amount] null quer dizer "há" (por presença); [quick] é quanto o botão
+ * de gastar gasta.
+ */
+data class LotAlert(
+    val lotId: String,
+    val productId: String,
+    val name: String,
+    val amount: Amount?,
+    val quick: Amount?,
+    val opened: Boolean,
+    val location: String?,
+    val dueDate: String,
+    val useBy: Boolean,
+    val presence: Boolean,
+)
+
+/** Um produto que falta: abaixo do mínimo, ou de "manter sempre em casa" sem nenhum lote. */
+data class MissingAlert(val productId: String, val name: String, val presence: Boolean, val has: Amount?, val minimum: Amount?, val onList: String?)
+
+/** Uma refeição de hoje; sem entradas, foi saltada. [onlyToday]: uma alteração pontual, e não a rotação. */
+/** Uma refeição de hoje; [meal] é para abrir a receita ligada a ela, e [done] diz quem a fez. */
+data class MealLine(val slot: String, val entries: List<MealEntryLine>, val onlyToday: Boolean, val meal: MealRef, val done: DoneMeal?)
+
+sealed interface MealsUi {
+    data object Loading : MealsUi
+    data object Offline : MealsUi
+    data object Failed : MealsUi
+    data class Loaded(val meals: List<MealLine>) : MealsUi
+}
+
+data class TodayUi(
+    val loaded: Boolean = false,
+    /** A casa ainda não tem produtos. */
+    val empty: Boolean = false,
+    val today: LocalDate? = null,
+    val dueSoonDays: Int = 0,
+    val expired: List<LotAlert> = emptyList(),
+    val dueSoon: List<LotAlert> = emptyList(),
+    val missing: List<MissingAlert> = emptyList(),
+    val meals: MealsUi = MealsUi.Loading,
+    val lists: List<Choice> = emptyList(),
+    val online: Boolean = true,
+    val busy: Boolean = false,
+)
+
+private sealed interface Fetched {
+    data object Loading : Fetched
+    data object Failed : Fetched
+    data class Done(val date: LocalDate, val meals: PlanDays) : Fetched
+}
+
+/** O "Hoje" (docs/fluxos.md, percurso 4): o que pede atenção, calculado dos lotes, e as refeições de hoje, que vêm do plano. */
+class TodayViewModel(
+    private val store: HouseStore,
+    stock: Stock,
+    private val lists: ShoppingLists,
+    private val plan: Plan,
+    private val connectivity: Connectivity,
+) : ViewModel() {
+    val actions = StockActions(stock, viewModelScope)
+    private val fetched = MutableStateFlow<Fetched>(Fetched.Loading)
+
+    val state: StateFlow<TodayUi> = combine(store.house, connectivity.online, actions.busy, fetched) { house, online, busy, fetched ->
+        if (house == null) TodayUi() else build(house, online, busy, fetched)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
+
+    init {
+        viewModelScope.launch { connectivity.online.collect { if (it) refresh() } }
+    }
+
+    /** Lê outra vez as refeições de hoje: ao abrir o separador e quando a rede volta. */
+    fun refresh() {
+        if (!connectivity.online.value) return
+        viewModelScope.launch {
+            fetched.value = try {
+                val date = today()
+                Fetched.Done(date, plan.days(date, date))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Fetched.Failed
+            }
+        }
+    }
+
+    /** Gasta o que o botão diz, desse lote; por presença, acabou. */
+    fun consume(alert: LotAlert) {
+        val lot = lot(alert) ?: return
+        val qty = if (alert.presence) null else store.house.value?.let { house -> house.products[lot.productId]?.let { house.quickAmount(it, lot) } }
+        actions.run { consume(ConsumeInput(lot.productId, qty = qty?.toString(), lotId = lot.id)) }
+    }
+
+    /** Deita fora o lote inteiro: sem quantidade e com o lote, o servidor tira-o todo. */
+    fun spoil(alert: LotAlert) {
+        val lot = lot(alert) ?: return
+        actions.run { consume(ConsumeInput(lot.productId, lotId = lot.id, spoiled = true)) }
+    }
+
+    fun open(alert: LotAlert) {
+        val lot = lot(alert) ?: return
+        actions.run { open(OpenInput(lot.productId, lotId = lot.id)) }
+    }
+
+    fun putOnList(productId: String, listId: String) {
+        val name = store.house.value?.shoppingLists?.get(listId)?.name ?: return
+        viewModelScope.launch {
+            val event = try {
+                lists.addItem(listId, productId = productId)
+                StockEvent.Listed(name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                StockEvent.Failed(Res.string.stock_failed)
+            }
+            actions.send(event)
+        }
+    }
+
+    private fun lot(alert: LotAlert): LotDto? = store.house.value?.lots?.get(alert.lotId)
+
+    private fun build(house: House, online: Boolean, busy: Boolean, fetched: Fetched): TodayUi {
+        val today = today()
+        val attention = house.attention(today)
+        val live = house.shoppingListItems.values.filter { it.appliedBatchId == null }
+        fun alert(lot: LotDto): LotAlert? {
+            val product = house.products[lot.productId] ?: return null
+            return LotAlert(
+                lotId = lot.id,
+                productId = product.id,
+                name = product.name,
+                amount = lot.quantity?.let { house.amount(product, it) },
+                quick = house.quickAmount(product, lot)?.let { house.amount(product, it) },
+                opened = lot.isOpen,
+                location = lot.locationId?.let { house.locations[it]?.name },
+                dueDate = lot.dueDate ?: return null,
+                useBy = product.dueKind == "use_by",
+                presence = product.byPresence,
+            )
+        }
+        val meals = when {
+            !online -> MealsUi.Offline
+            fetched is Fetched.Done && fetched.date == today -> MealsUi.Loaded(meals(house, fetched.meals))
+            fetched is Fetched.Failed -> MealsUi.Failed
+            else -> MealsUi.Loading
+        }
+        return TodayUi(
+            loaded = true,
+            empty = house.products.values.none { !it.archived },
+            today = today,
+            dueSoonDays = house.settings.dueSoonDays,
+            expired = attention.expired.mapNotNull(::alert),
+            dueSoon = attention.dueSoon.mapNotNull(::alert),
+            missing = attention.missing.map { product ->
+                val total = house.total(product.id)
+                MissingAlert(
+                    productId = product.id,
+                    name = product.name,
+                    presence = product.byPresence,
+                    has = if (product.byPresence || total == Quantity.ZERO) null else house.amount(product, total),
+                    minimum = product.minStock?.let { house.amount(product, Quantity.parse(it)) },
+                    onList = live.firstOrNull { it.productId == product.id }?.let { house.shoppingLists[it.listId]?.name },
+                )
+            },
+            meals = meals,
+            lists = house.shoppingLists.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
+            online = online,
+            busy = busy,
+        )
+    }
+
+    private fun meals(house: House, day: PlanDays): List<MealLine> = day.cells.map { cell ->
+        MealLine(
+            slot = day.slot(cell.slotId)?.name.orEmpty(),
+            entries = house.entryLines(cell.entries, day.recipes),
+            onlyToday = cell.source == "override",
+            meal = MealRef(cell.date, cell.slotId),
+            done = house.doneMeal(cell.done, plan.me),
+        )
+    }
+}

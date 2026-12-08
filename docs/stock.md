@@ -132,7 +132,7 @@ Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`.
 3. **Devolve os itens da lista:** os itens que o batch aplicou voltam à lista, riscados. A limpeza apaga os itens aplicados ao fim de 7 dias; depois disso, desfazer só repõe os lotes (ver [Limpezas](lista-de-compras.md#limpezas)). Só pode haver um item automático por produto: se, entretanto, o [cálculo do que falta](lista-de-compras.md#o-que-falta) criou outro, esse novo é apagado, porque foi calculado a partir de um stock que se está a desfazer. Se o novo já estiver no carrinho, fica, e o antigo volta como manual.
 4. **Marca o batch:** `undoneAt` fica com a data. Desfazer outra vez dá `409 already_undone`.
 
-O histórico (`GET /stock/batches`) não mostra os batches que ficaram sem movimentos, como uma compra desfeita.
+O histórico (`GET /stock/batches`) não mostra os batches que ficaram sem movimentos, como uma compra desfeita. A exceção é cozinhar para uma refeição sem nada a descontar: o batch não tem movimentos, mas marca a refeição como feita, por isso aparece e desfaz-se como os outros (ver [Refeições feitas](plano.md#refeições-feitas)).
 
 ## Aplicar a lista
 

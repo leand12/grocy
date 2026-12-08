@@ -1,0 +1,106 @@
+package io.github.leand12.grocy.client.data
+
+import io.github.leand12.grocy.stock.AdjustInput
+import io.github.leand12.grocy.stock.BatchDto
+import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.OpenInput
+import io.github.leand12.grocy.stock.PurchaseInput
+import io.github.leand12.grocy.stock.TransferInput
+import io.github.leand12.grocy.units.Quantity
+import kotlinx.coroutines.CancellationException
+
+/**
+ * As operações de stock (docs/stock.md): vão à API, por isso precisam de rede, e um pull traz os lotes
+ * como ficaram. Cada uma devolve o batch, para o "Desfazer".
+ */
+class Stock(private val account: Account, private val sync: Sync) {
+
+    suspend fun purchase(input: PurchaseInput): BatchDto = operate { it.purchase(input) }
+
+    suspend fun consume(input: ConsumeInput): BatchDto = operate { it.consume(input) }
+
+    suspend fun open(input: OpenInput): BatchDto = operate { it.open(input) }
+
+    suspend fun transfer(input: TransferInput): BatchDto = operate { it.transfer(input) }
+
+    suspend fun adjust(input: AdjustInput): BatchDto = operate { it.adjust(input) }
+
+    /** Os lotes voltam ao que eram, e os itens de uma lista aplicada voltam à lista (docs/stock.md, Desfazer). */
+    suspend fun undo(batchId: String): BatchDto = operate { it.undo(batchId) }
+
+    /** O histórico, do mais recente para o mais antigo. */
+    suspend fun history(limit: Int = 50): List<BatchDto> = account.api().batches(limit)
+
+    /** O nome das receitas, que não ficam no telemóvel, para o histórico dizer o que se cozinhou. */
+    suspend fun recipeNames(): Map<String, String> = account.api().recipes(includeArchived = true).associate { it.id to it.name }
+
+    private suspend fun operate(block: suspend (Api) -> BatchDto): BatchDto {
+        val batch = block(account.api())
+        // A operação já está feita: se o pull falhar, o próximo traz os lotes.
+        try {
+            sync.pull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+        return batch
+    }
+}
+
+/** O que um batch fez, pela operação que o criou (docs/stock.md, Operações). */
+enum class BatchKind { Cook, Purchase, Consume, Spoil, Open, Transfer, Adjust }
+
+/**
+ * Um batch resumido para o histórico e para o aviso com "Desfazer". [productId] e [amount] só vêm
+ * quando o batch mexeu num só produto; [amount] é quanto mudou, na unidade base (num acerto, com
+ * sinal), e null num produto por presença.
+ */
+data class BatchSummary(
+    val kind: BatchKind,
+    val productIds: List<String>,
+    val amount: Quantity?,
+    /** Para onde, numa transferência. */
+    val locationId: String?,
+    val recipeId: String?,
+) {
+    val productId: String? get() = productIds.singleOrNull()
+}
+
+fun BatchDto.summary(): BatchSummary {
+    val kinds = movements.map { it.kind }.toSet()
+    val kind = when {
+        recipeId != null -> BatchKind.Cook
+        "purchase" in kinds -> BatchKind.Purchase
+        "spoil" in kinds -> BatchKind.Spoil
+        // Consumir parte de uma embalagem fechada também a abre, no mesmo batch.
+        "consume" in kinds -> BatchKind.Consume
+        "open" in kinds -> BatchKind.Open
+        "transfer" in kinds -> BatchKind.Transfer
+        else -> BatchKind.Adjust
+    }
+    val main = movements.filter { it.kind == kind.movement }
+    val products = movements.map { it.productId }.distinct()
+    // Num produto por presença, "há" não tem quantidade.
+    val changes = main.map { m -> m.qtyBefore?.let(Quantity::parse) to m.qtyAfter?.let(Quantity::parse) }
+    val amount = when {
+        products.size != 1 || changes.any { (before, after) -> before == null || after == null } -> null
+        kind == BatchKind.Purchase -> changes.fold(Quantity.ZERO) { sum, (before, after) -> sum + after!! - before!! }
+        kind == BatchKind.Adjust -> changes.fold(Quantity.ZERO) { sum, (before, after) -> sum + after!! - before!! }
+        // Abrir e transferir criam lotes novos: conta só o que saiu dos antigos.
+        else -> changes.fold(Quantity.ZERO) { sum, (before, after) -> sum + maxOf(before!! - after!!, Quantity.ZERO) }
+    }
+    val created = main.filter { it.qtyBefore == "0" }.map { it.lotId }.toSet()
+    val destination = if (kind == BatchKind.Transfer) lots.firstOrNull { it.id in created }?.locationId else null
+    return BatchSummary(kind, products, amount, destination, recipeId)
+}
+
+private val BatchKind.movement: String
+    get() = when (this) {
+        BatchKind.Cook -> "consume"
+        BatchKind.Purchase -> "purchase"
+        BatchKind.Consume -> "consume"
+        BatchKind.Spoil -> "spoil"
+        BatchKind.Open -> "open"
+        BatchKind.Transfer -> "transfer"
+        BatchKind.Adjust -> "adjust"
+    }

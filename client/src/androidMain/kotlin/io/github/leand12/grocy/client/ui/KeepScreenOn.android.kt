@@ -1,0 +1,15 @@
+package io.github.leand12.grocy.client.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalView
+
+/** O mesmo que FLAG_KEEP_SCREEN_ON, só enquanto esta vista estiver na janela. */
+@Composable
+actual fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
+}

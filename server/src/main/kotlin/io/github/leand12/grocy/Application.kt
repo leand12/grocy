@@ -32,6 +32,8 @@ import io.github.leand12.grocy.plan.PlanService
 import io.github.leand12.grocy.plan.planRoutes
 import io.github.leand12.grocy.recipes.RecipeService
 import io.github.leand12.grocy.recipes.recipeRoutes
+import io.github.leand12.grocy.settings.SettingsService
+import io.github.leand12.grocy.settings.settingsRoutes
 import io.github.leand12.grocy.shopping.MissingService
 import io.github.leand12.grocy.shopping.ShoppingService
 import io.github.leand12.grocy.shopping.shoppingRoutes
@@ -58,6 +60,7 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jooq.DSLContext
+import java.nio.file.Path
 import java.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
@@ -75,7 +78,7 @@ fun main() {
             imageStore = FileImageStore(config.imagesDir),
             openFoodFacts = config.openFoodFactsUrl?.let(::HttpOpenFoodFacts),
         )
-        module(db, services, config.trustProxyHeaders)
+        module(db, services, config.trustProxyHeaders, config.webDir)
         // Fora de module(): os testes arrancam a aplicação sem a limpeza.
         scheduleCleanup(services.cleanup)
     }.start(wait = true)
@@ -107,10 +110,12 @@ class Services(
     val sync = SyncService(db, clock)
     val images = ImageService(db, imageStore)
     val off = OffService(openFoodFacts, db, images)
+    val settings = SettingsService(db)
     val cleanup = CleanupService(db, clock, imageStore)
 }
 
-fun Application.module(db: DSLContext, services: Services, trustProxyHeaders: Boolean = false) {
+/** [webDir] é a pasta da app web (o build Wasm do módulo client); sem ela, o servidor só serve a API. */
+fun Application.module(db: DSLContext, services: Services, trustProxyHeaders: Boolean = false, webDir: Path? = null) {
     // Só atrás de um proxy de confiança (o ingress): com isto, o esquema e o IP vêm dos cabeçalhos X-Forwarded-*.
     if (trustProxyHeaders) install(XForwardedHeaders)
     install(ContentNegotiation) { json() }
@@ -150,11 +155,16 @@ fun Application.module(db: DSLContext, services: Services, trustProxyHeaders: Bo
                 imageRoutes(services.images)
                 offRoutes(services.off)
                 shoppingRoutes(services.shopping, services.missing)
+                settingsRoutes(services.settings)
             }
         }
         authenticate(TOKEN_AUTH) {
             syncRoutes(services.sync)
         }
+        // Uma rota da API que não existe responde em JSON, e não com a app web.
+        route("/api/{...}") { handle { throw notFound("route_not_found", "Esta rota não existe") } }
+        route("/sync/{...}") { handle { throw notFound("route_not_found", "Esta rota não existe") } }
+        if (webDir != null) webApp(webDir)
     }
 }
 

@@ -147,7 +147,7 @@ class AuthService(private val db: DSLContext, private val passwords: PasswordHas
             it.insertInto(AUTH_TOKEN)
                 .set(AUTH_TOKEN.USER_ID, userId)
                 .set(AUTH_TOKEN.KIND, kind)
-                .set(AUTH_TOKEN.NAME, name.trim().take(100).ifEmpty { kind.literal })
+                .set(AUTH_TOKEN.NAME, name.trim().take(if (kind == AuthTokenKind.web) MAX_USER_AGENT_LENGTH else MAX_DEVICE_NAME_LENGTH).ifEmpty { kind.literal })
                 .set(AUTH_TOKEN.TOKEN_HASH, Tokens.hash(token))
                 .set(AUTH_TOKEN.EXPIRES_AT, if (kind == AuthTokenKind.web) sessionExpiry else DSL.castNull(SQLDataType.TIMESTAMPWITHTIMEZONE))
                 .returningResult(AUTH_TOKEN.ID)
@@ -160,6 +160,10 @@ class AuthService(private val db: DSLContext, private val passwords: PasswordHas
     companion object {
         const val SESSION_DAYS = 30
         private const val MAX_TOKEN_LENGTH = 100
+        private const val MAX_DEVICE_NAME_LENGTH = 100
+
+        /** O User-Agent vai inteiro: o browser vem no fim ("… Safari/537.36 Edg/131.0"), e é dele que as apps tiram o nome. */
+        private const val MAX_USER_AGENT_LENGTH = 512
 
         private val sessionExpiry = DSL.field("now() + interval '$SESSION_DAYS days'", SQLDataType.TIMESTAMPWITHTIMEZONE)
         private val fiveMinutesAgo = DSL.field("now() - interval '5 minutes'", SQLDataType.TIMESTAMPWITHTIMEZONE)

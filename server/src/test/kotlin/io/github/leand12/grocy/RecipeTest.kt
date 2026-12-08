@@ -3,7 +3,12 @@ package io.github.leand12.grocy
 import io.github.leand12.grocy.catalog.ArchivedRequest
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.NamedItemDto
+import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.plan.EntriesInput
+import io.github.leand12.grocy.plan.MealEntryInput
+import io.github.leand12.grocy.plan.MealPlanCellDto
 import io.github.leand12.grocy.recipes.IngredientInput
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
@@ -21,12 +26,12 @@ import io.ktor.client.request.post
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
+import java.util.UUID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.util.UUID
 
 class RecipeTest {
 
@@ -40,7 +45,7 @@ class RecipeTest {
         )
         assertEquals(listOf("Massa", "Massa", "Massa", null), recipe.ingredients.map { it.section })
         assertEquals(listOf("consume", "consume", "consume", "check"), recipe.ingredients.map { it.stockRule })
-        assertEquals(listOf(RecipeSummaryDto(recipe.id, "Panquecas", "4", 20, null, false)), get("/recipes").body<List<RecipeSummaryDto>>())
+        assertEquals(listOf(RecipeSummaryDto(recipe.id, "Panquecas", "4", 20, null, false, missing = 4)), get("/recipes").body<List<RecipeSummaryDto>>())
 
         // Editar substitui tudo, ingredientes incluídos
         val edited = put("/recipes/${recipe.id}", RecipeInput("Panquecas", servings = "2.5", ingredients = listOf(IngredientInput(flour, qty = "100"))))
@@ -101,6 +106,8 @@ class RecipeTest {
 
         val forFour = availability(recipe, 4)
         assertFalse(forFour.allAvailable)
+        // A lista diz quantos faltam, para as porções da receita: o leite e os ovos
+        assertEquals(listOf(2), get("/recipes").body<List<RecipeSummaryDto>>().map { it.missing })
         assertEquals(
             listOf(Triple("250", "1000", true), Triple("500", "300", false), Triple("2", "0", false), Triple(null, null, true)),
             forFour.ingredients.map { Triple(it.needed, it.inStock, it.enough) },
@@ -165,6 +172,40 @@ class RecipeTest {
 
         assertError(HttpStatusCode.BadRequest, "invalid_servings", post("/recipes/$recipe/cook", CookInput(servings = "0")))
         assertError(HttpStatusCode.NotFound, "recipe_not_found", post("/recipes/${UUID.randomUUID()}/cook", CookInput()))
+    }
+
+    @Test
+    fun `cozinhar para uma refeição do plano marca-a como feita, uma só vez`() = recipeTest {
+        val recipe = createRecipe(pancakes()).id
+        val salad = createRecipe(RecipeInput("Salada", ingredients = listOf(IngredientInput(thyme, stockRule = "check")))).id
+        val lunch = post("/meal-slots", NamedItemInput("Almoço")).body<NamedItemDto>().id
+        val dinner = post("/meal-slots", NamedItemInput("Jantar", sortOrder = 1)).body<NamedItemDto>().id
+        val today = TODAY.toString()
+        put("/meal-plan/$today/$lunch", EntriesInput(listOf(MealEntryInput("recipe", recipeId = salad, servings = "2"))))
+        put("/meal-plan/$today/$dinner", EntriesInput(listOf(MealEntryInput("recipe", recipeId = recipe, servings = "4"))))
+        purchase(PurchaseInput(flour, qty = "1000"))
+        suspend fun done() = get("/meal-plan?from=$today&to=$today").body<List<MealPlanCellDto>>().associate { it.slotId to it.done?.batchId }
+
+        // A refeição vem com a data e a refeição do dia, e a receita tem de estar nela.
+        assertError(HttpStatusCode.BadRequest, "invalid_meal", post("/recipes/$recipe/cook", CookInput(mealDate = today)))
+        assertError(HttpStatusCode.BadRequest, "recipe_not_planned", post("/recipes/$recipe/cook", CookInput(mealDate = today, slotId = lunch)))
+
+        // Sem nada a descontar, o batch do almoço cria-se na mesma, porque é ele que o marca, e aparece no histórico.
+        val dinnerBatch = cook(recipe, CookInput(mealDate = today, slotId = dinner)).batch!!
+        val lunchBatch = cook(salad, CookInput(mealDate = today, slotId = lunch)).batch!!
+        assertTrue(lunchBatch.movements.isEmpty())
+        assertEquals(mapOf(lunch to lunchBatch.id, dinner to dinnerBatch.id), done())
+        assertTrue(lunchBatch.id in get("/stock/batches").body<List<BatchDto>>().map { it.id })
+
+        // Outra vez para o jantar, não; sem a refeição, sim, e não marca nada.
+        assertError(HttpStatusCode.Conflict, "meal_already_done", post("/recipes/$recipe/cook", CookInput(mealDate = today, slotId = dinner)))
+        cook(recipe, CookInput())
+        assertEquals(dinnerBatch.id, done()[dinner])
+
+        // Desfazer o "Cozinhei" desmarca a refeição, que se pode fazer outra vez.
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/stock/batches/${lunchBatch.id}/undo") { bearer(token) }.status)
+        assertNull(done()[lunch])
+        cook(salad, CookInput(mealDate = today, slotId = lunch))
     }
 
     @Test

@@ -35,9 +35,10 @@ Os dois tipos vivem em `auth_token`:
 | Quem usa | App Android | App web |
 | Como se envia | `Authorization: Bearer <token>` | cookie `session` |
 | Validade | Não expira; revoga-se | 30 dias, contados desde o último uso |
-| Nome | Indicado no login ("Pixel do Leandro") | O User-Agent do browser |
+| Nome | Indicado no login ("Pixel do Leandro"), até 100 caracteres | O User-Agent do browser, até 512 caracteres |
 
 - **Formato:** 256 bits aleatórios em base64url, ou seja, 43 caracteres. O token só aparece na resposta do login; a base de dados guarda apenas o SHA-256. Não leva sal: o valor já é aleatório, e assim pode ser procurado diretamente pelo hash.
+- **Nome de uma sessão web:** guarda-se o User-Agent quase inteiro, porque as apps tiram dele o browser e o sistema ("Edge em Windows"), e o browser vem no fim (`… Safari/537.36 Edg/131.0.0.0`).
 - **Validação:** um token é válido se existe, não foi revogado, não expirou e o utilizador não está desativado.
 - **Último uso:** `last_used_at` é atualizado no máximo uma vez a cada 5 minutos por token, para não escrever na base em cada pedido. Numa sessão web, essa mesma escrita estende a validade por mais 30 dias.
 

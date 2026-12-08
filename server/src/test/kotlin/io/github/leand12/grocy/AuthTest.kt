@@ -130,6 +130,17 @@ class AuthTest {
     }
 
     @Test
+    fun `a sessão web guarda o User-Agent inteiro, e o nome de um dispositivo fica nos 100 caracteres`() = apiTest {
+        val phone = firstUserToken()
+        val edge = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
+        webLogin(edge)
+        deviceLogin(device = "x".repeat(150))
+
+        val names = client.get("/api/v1/auth/tokens") { bearer(phone) }.body<List<TokenDto>>().map { it.name }
+        assertEquals(listOf("Pixel", edge, "x".repeat(100)), names)
+    }
+
+    @Test
     fun `revogar um dispositivo`() = apiTest {
         val phone = firstUserToken()
         val tablet = deviceLogin(device = "Tablet")

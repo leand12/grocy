@@ -1,9 +1,11 @@
 import org.jooq.codegen.gradle.CodegenTask
 
+// O plugin do jOOQ só se declara aqui: traz o JAXB novo, e o AGP, declarado na raiz, precisa do antigo.
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.jooq.codegen)
+    alias(libs.plugins.jib)
     application
 }
 
@@ -44,6 +46,8 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.client.content.negotiation)
     testImplementation(libs.postgresql)
+    // O cliente de dados, posto à prova contra o servidor verdadeiro (docs/clientes.md, Testes).
+    testImplementation(project(":client-data"))
     testRuntimeOnly(libs.junit.launcher)
 }
 
@@ -105,16 +109,83 @@ tasks.named<CodegenTask>("jooqCodegen") {
 tasks.test {
     val service = postgres
     useJUnitPlatform()
+    // O SQLite do Room, nos testes do cliente, é uma biblioteca nativa.
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
     usesService(service)
     systemProperty("test.postgres.port", postgresPort)
     doFirst { service.get().ensureStarted() }
 }
 
 // `./gradlew :server:run` usa a base "dev", que se mantém entre execuções até um `./gradlew clean`.
+// Com `-PdevDatabase=outra`, usa outra base, por exemplo para experimentar uma casa nova sem perder a "dev".
 tasks.named<JavaExec>("run") {
     val service = postgres
+    val database = providers.gradleProperty("devDatabase").getOrElse("dev")
     usesService(service)
-    environment("DATABASE_JDBC_URL", "jdbc:postgresql://127.0.0.1:$postgresPort/dev?user=postgres")
-    environment("IMAGES_DIR", layout.buildDirectory.dir("images").get().asFile.path)
-    doFirst { service.get().createDatabase("dev") }
+    environment("DATABASE_JDBC_URL", "jdbc:postgresql://127.0.0.1:$postgresPort/$database?user=postgres")
+    // Uma pasta por base: a limpeza apaga os ficheiros sem linha na base, por isso duas bases não a podem partilhar.
+    environment("IMAGES_DIR", layout.buildDirectory.dir("images/$database").get().asFile.path)
+    // A app web do último build de :client:wasmJsBrowserDistribution; sem esse build, http://localhost:8080 fica vazio.
+    environment("WEB_DIR", rootProject.layout.projectDirectory.dir("client/build/dist/wasmJs/productionExecutable").asFile.path)
+    doFirst { service.get().createDatabase(database) }
+}
+
+// ─── Imagem de contentor (docs/arquitetura.md, Infraestrutura) ───
+
+// O Jib monta a imagem sem Docker: o servidor e, em /app/web, a app web. A etiqueta é o commit, e é
+// ela que o manifesto do cluster fixa. `./gradlew :server:jibBuildTar` só a monta, em build/jib-image.tar.
+val commit = providers.exec { commandLine("git", "rev-parse", "--short", "HEAD") }.standardOutput.asText.map { it.trim() }
+val webDist = rootProject.layout.projectDirectory.dir("client/build/dist/wasmJs/productionExecutable")
+
+jib {
+    from {
+        image = "eclipse-temurin:25-jre"
+    }
+    to {
+        image = "ghcr.io/leand12/grocy"
+        tags = setOf(commit.get())
+        // O token do GitHub (com write:packages) vem do ambiente; sem ele, o Jib tenta o login do Docker.
+        auth {
+            username = providers.environmentVariable("GHCR_USER").orNull
+            password = providers.environmentVariable("GHCR_TOKEN").orNull
+        }
+    }
+    container {
+        mainClass = "io.github.leand12.grocy.ApplicationKt"
+        ports = listOf("8080")
+        // Sem root. As imagens ficam num volume montado em /data.
+        user = "1000:1000"
+        environment = mapOf("WEB_DIR" to "/app/web", "IMAGES_DIR" to "/data/images")
+        // A JVM usa até 3/4 do limite de memória do contentor.
+        jvmFlags = listOf("-XX:MaxRAMPercentage=75")
+        labels = mapOf(
+            "org.opencontainers.image.source" to "https://github.com/leand12/grocy",
+            "org.opencontainers.image.licenses" to "MIT",
+            "org.opencontainers.image.revision" to commit.get(),
+        )
+    }
+    extraDirectories {
+        paths {
+            path {
+                setFrom(webDist.asFile.toPath())
+                into = "/app/web"
+            }
+        }
+    }
+}
+
+// A imagem leva sempre a app web do mesmo commit. O Jib lê o projeto ao correr, o que a configuration cache não deixa.
+listOf("jib", "jibBuildTar", "jibDockerBuild").forEach { name ->
+    tasks.named(name) {
+        dependsOn(":client:wasmJsBrowserDistribution")
+        notCompatibleWithConfigurationCache("O Jib usa Task.project ao correr")
+    }
+}
+
+// A etiqueta diz que a imagem é aquele commit: com alterações por gravar, mentia.
+val uncommitted = providers.exec { commandLine("git", "status", "--porcelain", "--untracked-files=no") }.standardOutput.asText
+tasks.named("jib") {
+    doFirst {
+        check(uncommitted.get().isBlank()) { "Há alterações por gravar: faz commit antes de enviar a imagem." }
+    }
 }

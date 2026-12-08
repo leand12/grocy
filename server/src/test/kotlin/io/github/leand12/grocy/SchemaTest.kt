@@ -230,6 +230,23 @@ class SchemaTest {
     }
 
     @Test
+    fun `uma refeição fica feita por um só batch por desfazer`() {
+        db.sql("INSERT INTO recipe (id, name, servings) VALUES ('$RECEITA', 'Frango assado com tomilho', 4)")
+        db.sql("INSERT INTO meal_slot (id, name) VALUES ('$JANTAR', 'Jantar')")
+        db.sql("INSERT INTO stock_batch (id, recipe_id, meal_date, meal_slot_id) VALUES ('$BATCH', '$RECEITA', DATE '2026-12-01', '$JANTAR')")
+
+        // A refeição implica a data; outro batch para a mesma refeição só depois de desfazer o primeiro.
+        db.rejects("23514", "INSERT INTO stock_batch (recipe_id, meal_slot_id) VALUES ('$RECEITA', '$JANTAR')")
+        db.rejects("23505", "INSERT INTO stock_batch (recipe_id, meal_date, meal_slot_id) VALUES ('$RECEITA', DATE '2026-12-01', '$JANTAR')")
+        db.sql("UPDATE stock_batch SET undone_at = now() WHERE id = '$BATCH'")
+        db.sql("INSERT INTO stock_batch (recipe_id, meal_date, meal_slot_id) VALUES ('$RECEITA', DATE '2026-12-01', '$JANTAR')")
+
+        // Apagar a refeição do dia deixa os batches, já sem refeição.
+        db.sql("DELETE FROM meal_slot WHERE id = '$JANTAR'")
+        assertEquals(2L, db.long("SELECT count(*) FROM stock_batch WHERE meal_slot_id IS NULL AND meal_date IS NOT NULL"))
+    }
+
+    @Test
     fun `unidades`() {
         db.rejects(
             "23505",

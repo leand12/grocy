@@ -14,6 +14,7 @@ import io.github.leand12.grocy.db.tables.records.ProductBarcodeRecord
 import io.github.leand12.grocy.db.tables.records.ProductRecord
 import io.github.leand12.grocy.db.tables.records.StockLotRecord
 import io.github.leand12.grocy.db.tables.records.StockMovementRecord
+import io.github.leand12.grocy.db.tables.references.APP_USER
 import io.github.leand12.grocy.db.tables.references.PRODUCT
 import io.github.leand12.grocy.db.tables.references.PRODUCT_BARCODE
 import io.github.leand12.grocy.db.tables.references.RECIPE
@@ -33,15 +34,19 @@ import io.github.leand12.grocy.parseNonNegativeQuantity
 import io.github.leand12.grocy.parsePositiveQuantity
 import io.github.leand12.grocy.parseServings
 import io.github.leand12.grocy.parseUuid
+import io.github.leand12.grocy.plan.doneMeals
+import io.github.leand12.grocy.plan.resolvePlan
 import io.github.leand12.grocy.units.Quantity
 import io.ktor.http.HttpStatusCode
-import org.jooq.Condition
-import org.jooq.DSLContext
-import org.jooq.impl.DSL
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.UUID
+import org.jooq.Condition
+import org.jooq.DSLContext
+import org.jooq.exception.DataAccessException
+import org.jooq.impl.DSL
 
 /**
  * Lotes, operações de stock, histórico, desfazer e aplicar a lista de compras. As regras estão em
@@ -111,9 +116,10 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         )
         return operate(userId, productId) { product ->
             val barcode = values.barcodeId?.let { tx.barcodeOf(productId, it) }
+            val inputQty = input.qty
             val qty = when {
-                product.stockMode == StockMode.presence -> noQuantity(input.qty)
-                input.qty != null -> tx.toBase(product, input.qty, input.unitId)
+                product.stockMode == StockMode.presence -> noQuantity(inputQty)
+                inputQty != null -> tx.toBase(product, inputQty, input.unitId)
                 else -> tx.onePack(product, barcode)
             }
             create(newLot(product, qty, values.copy(purchasedOn = values.purchasedOn ?: today)), MovementKind.purchase)
@@ -238,62 +244,103 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
     /**
      * Cozinha uma receita: desconta os ingredientes `consume` com quantidade de produtos por quantidade,
      * escalados para as porções pedidas, num batch com a receita. Se o stock de um produto não chega,
-     * desconta o que há e diz o que faltava: se se cozinhou, o stock é que estava errado.
+     * desconta o que há e diz o que faltava: se se cozinhou, o stock é que estava errado. Para uma
+     * refeição do plano, o batch liga-se a ela e cria-se sempre, porque é ele que a marca como feita.
      */
     suspend fun cook(userId: UUID, recipeId: UUID, input: CookInput): CookResultDto {
         val requested = input.servings?.let { parseServings("servings", it) }
-        val (batchId, missing) = db.io { ctx ->
-            ctx.transactionResult { cfg ->
-                val tx = DSL.using(cfg)
-                val recipe = tx.fetchOne(RECIPE, RECIPE.ID.eq(recipeId)) ?: throw notFound("recipe_not_found", "Receita não encontrada")
-                val base = recipe.servings!!.toQuantity()
-                val servings = requested ?: base
-                // O mesmo produto pode aparecer em duas secções: soma-se antes de descontar.
-                val needs = tx.selectFrom(RECIPE_INGREDIENT)
-                    .where(
-                        RECIPE_INGREDIENT.RECIPE_ID.eq(recipeId),
-                        RECIPE_INGREDIENT.STOCK_RULE.eq(IngredientStockRule.consume),
-                        RECIPE_INGREDIENT.QTY.isNotNull,
-                    )
-                    .fetch()
-                    .groupBy({ it.productId }, { it.qty!!.toQuantity().scale(servings, base) })
-                    .mapValues { (_, parts) -> parts.fold(Quantity.ZERO, Quantity::plus) }
-                val products = tx.lockProducts(needs.keys)
-
-                // Primeiro vê o que há, para só abrir um batch se houver alguma coisa a descontar.
-                val takes = mutableListOf<Triple<ProductRecord, List<StockLotRecord>, Quantity>>()
-                val missing = mutableListOf<MissingDto>()
-                for ((productId, needed) in needs.toSortedMap()) {
-                    val product = products.getValue(productId)
-                    // Num produto por presença, consume comporta-se como check: nunca se desconta.
-                    if (product.stockMode != StockMode.quantity || needed == Quantity.ZERO) continue
-                    val lots = tx.lotsInUse(productId, null, null)
-                    val available = lots.total()
-                    if (available < needed) missing += MissingDto(productId.toString(), needed.toString(), (needed - available).toString())
-                    val take = minOf(needed, available)
-                    if (take > Quantity.ZERO) takes += Triple(product, lots, take)
-                }
-                val batchId = if (takes.isEmpty()) {
-                    null
-                } else {
-                    Ledger.start(tx, userId, today(), recipeId).run {
-                        for ((product, lots, qty) in takes) consumeFrom(product, lots, qty, MovementKind.consume)
-                        batchId
+        val meal = mealOf(input)
+        val (batchId, missing) = mealDoneOnRace {
+            db.io { ctx ->
+                ctx.transactionResult { cfg ->
+                    val tx = DSL.using(cfg)
+                    val recipe = tx.fetchOne(RECIPE, RECIPE.ID.eq(recipeId)) ?: throw notFound("recipe_not_found", "Receita não encontrada")
+                    meal?.let { (date, slotId) -> tx.requireMealToCook(recipeId, date, slotId) }
+                    val base = recipe.servings!!.toQuantity()
+                    val servings = requested ?: base
+                    // O mesmo produto pode aparecer em duas secções: soma-se antes de descontar.
+                    val needs = tx.selectFrom(RECIPE_INGREDIENT)
+                        .where(
+                            RECIPE_INGREDIENT.RECIPE_ID.eq(recipeId),
+                            RECIPE_INGREDIENT.STOCK_RULE.eq(IngredientStockRule.consume),
+                            RECIPE_INGREDIENT.QTY.isNotNull,
+                        )
+                        .fetch()
+                        .groupBy({ it.productId }, { it.qty!!.toQuantity().scale(servings, base) })
+                        .mapValues { (_, parts) -> parts.fold(Quantity.ZERO, Quantity::plus) }
+                    val products = tx.lockProducts(needs.keys)
+    
+                    // Primeiro vê o que há, para só abrir um batch se houver alguma coisa a descontar.
+                    val takes = mutableListOf<Triple<ProductRecord, List<StockLotRecord>, Quantity>>()
+                    val missing = mutableListOf<MissingDto>()
+                    for ((productId, needed) in needs.toSortedMap()) {
+                        val product = products.getValue(productId)
+                        // Num produto por presença, consume comporta-se como check: nunca se desconta.
+                        if (product.stockMode != StockMode.quantity || needed == Quantity.ZERO) continue
+                        val lots = tx.lotsInUse(productId, null, null)
+                        val available = lots.total()
+                        if (available < needed) missing += MissingDto(productId.toString(), needed.toString(), (needed - available).toString())
+                        val take = minOf(needed, available)
+                        if (take > Quantity.ZERO) takes += Triple(product, lots, take)
                     }
+                    val batchId = if (takes.isEmpty() && meal == null) {
+                        null
+                    } else {
+                        Ledger.start(tx, userId, today(), recipeId, meal).run {
+                            for ((product, lots, qty) in takes) consumeFrom(product, lots, qty, MovementKind.consume)
+                            batchId
+                        }
+                    }
+                    batchId to missing
                 }
-                batchId to missing
             }
         }
         return CookResultDto(batchId?.let { batch(it) }, missing)
     }
 
-    /** Do mais recente para o mais antigo. Os batches sem movimentos, como uma compra desfeita, não aparecem. */
+    /** Duas pessoas a cozinhar a mesma refeição ao mesmo tempo: o índice único só deixa passar uma. */
+    private suspend fun <T> mealDoneOnRace(block: suspend () -> T): T = try {
+        block()
+    } catch (e: DataAccessException) {
+        if (e.message?.contains("stock_batch_meal_done") == true) throw mealAlreadyDone("A refeição já foi feita") else throw e
+    }
+
+    private fun mealAlreadyDone(message: String) = ApiException(HttpStatusCode.Conflict, "meal_already_done", message)
+
+    /** A refeição de [input], se vier: a data e a refeição do dia, as duas ou nenhuma. */
+    private fun mealOf(input: CookInput): Pair<LocalDate, UUID>? {
+        if ((input.mealDate == null) != (input.slotId == null)) {
+            throw ApiException(HttpStatusCode.BadRequest, "invalid_meal", "'mealDate' e 'slotId' vêm os dois ou nenhum")
+        }
+        val date = input.mealDate?.let { parseDate("mealDate", it) } ?: return null
+        return date to parseUuid("slotId", input.slotId!!)
+    }
+
+    /**
+     * Cozinhar para uma refeição: a receita tem de estar no plano dela, e a refeição ainda não pode estar
+     * feita. Duas pessoas ao mesmo tempo esbarram no índice único, que dá o mesmo erro.
+     */
+    private fun DSLContext.requireMealToCook(recipeId: UUID, date: LocalDate, slotId: UUID) {
+        val planned = resolvePlan(date, date).any { meal -> meal.slotId == slotId && meal.entries.any { it.recipeId == recipeId } }
+        if (!planned) throw ApiException(HttpStatusCode.BadRequest, "recipe_not_planned", "A receita não está no plano de $date nessa refeição")
+        doneMeals(date, date)[date to slotId]?.let { done ->
+            val who = done.userId?.let { id -> fetchOne(APP_USER, APP_USER.ID.eq(UUID.fromString(id)))?.displayName }
+            val time = OffsetDateTime.parse(done.cookedAt).atZoneSameInstant(clock.zone).toLocalTime().withSecond(0).withNano(0)
+            throw mealAlreadyDone("A refeição de $date já foi feita${who?.let { " por $it" }.orEmpty()} às $time")
+        }
+    }
+
+    /**
+     * Do mais recente para o mais antigo. Os batches sem movimentos, como uma compra desfeita, não aparecem,
+     * a não ser os que marcam uma refeição como feita (cozinhar sem nada a descontar), e só no histórico geral.
+     */
     suspend fun batches(productId: UUID?, limit: Int): List<BatchDto> = db.io { ctx ->
         val touched = DSL.selectOne()
             .from(STOCK_MOVEMENT)
             .join(STOCK_LOT).on(STOCK_LOT.ID.eq(STOCK_MOVEMENT.LOT_ID))
             .where(STOCK_MOVEMENT.BATCH_ID.eq(STOCK_BATCH.ID), productId?.let { STOCK_LOT.PRODUCT_ID.eq(it) } ?: DSL.noCondition())
-        ctx.batchDtos(DSL.exists(touched), limit)
+        val meal = if (productId == null) STOCK_BATCH.MEAL_DATE.isNotNull else DSL.falseCondition()
+        ctx.batchDtos(DSL.exists(touched).or(meal), limit)
     }
 
     /**

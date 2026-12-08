@@ -1,0 +1,779 @@
+<resources>
+    <string name="app_name">Grocy</string>
+
+    <string name="tab_today">Hoje</string>
+    <string name="tab_pantry">Despensa</string>
+    <string name="tab_list">Lista</string>
+    <string name="tab_plan">Plano</string>
+    <string name="tab_recipes">Receitas</string>
+
+    <string name="more_options">Mais opções</string>
+    <string name="back">Voltar</string>
+
+    <!-- Primeira utilização (docs/fluxos.md, percurso 7) -->
+    <string name="server_title">Ligar a uma casa</string>
+    <string name="server_text">Escreve o endereço do servidor da tua casa.</string>
+    <string name="server_field">Endereço do servidor</string>
+    <string name="server_help">Começa por https://</string>
+    <string name="continue_action">Continuar</string>
+    <string name="change_server">Mudar de servidor</string>
+
+    <string name="setup_title">Casa nova</string>
+    <string name="setup_text">Este servidor ainda não tem utilizadores. Para criar o primeiro, precisas do código que o servidor escreveu nos logs ao arrancar:</string>
+    <string name="setup_log">Ainda não há utilizadores. Código para criar o primeiro: …</string>
+    <string name="setup_code">Código de configuração</string>
+    <string name="setup_username">Nome de utilizador</string>
+    <string name="setup_username_help">Minúsculas, números, ponto, hífen e _</string>
+    <string name="setup_display_name">O teu nome</string>
+    <string name="setup_password_help">Pelo menos 8 caracteres</string>
+    <string name="setup_action">Criar conta e entrar</string>
+
+    <string name="login_title">Entrar</string>
+    <string name="login_at">Em %1$s.</string>
+    <string name="login_expired">A sessão terminou neste dispositivo. Entra outra vez; o que estava guardado continua cá.</string>
+    <string name="login_username">Utilizador</string>
+    <string name="password">Password</string>
+    <string name="login_device">Nome deste dispositivo</string>
+    <string name="login_device_help">Aparece na lista de dispositivos, para o poderes desligar mais tarde.</string>
+    <string name="login_action">Entrar</string>
+
+    <string name="download_title">A descarregar a casa</string>
+    <string name="download_text_device">Os produtos, o stock e as listas ficam guardados no telemóvel, para a lista funcionar sem rede.</string>
+    <string name="download_text_web">Os produtos, o stock e as listas ficam em memória enquanto a página estiver aberta.</string>
+    <string name="retry">Tentar outra vez</string>
+
+    <string name="prepare_title">Preparar a casa</string>
+    <string name="prepare_text">Sugestões para começar. Desmarca o que não quiseres; tudo se muda depois.</string>
+    <string name="prepare_meals">Refeições do dia</string>
+    <string name="prepare_locations">Onde guardas as coisas</string>
+    <string name="prepare_stores_and_list">Lojas e primeira lista</string>
+    <string name="prepare_stores">Lojas onde costumas ir</string>
+    <string name="prepare_stores_help">Separadas por vírgulas.</string>
+    <string name="prepare_list">Primeira lista</string>
+    <string name="prepare_list_help">Normalmente, uma lista por loja.</string>
+    <string name="prepare_list_default">Compras</string>
+    <string name="prepare_skip">Saltar</string>
+    <string name="prepare_action">Preparar</string>
+    <string name="meal_breakfast">Pequeno-almoço</string>
+    <string name="meal_lunch">Almoço</string>
+    <string name="meal_snack">Lanche</string>
+    <string name="meal_dinner">Jantar</string>
+    <string name="location_fridge">Frigorífico</string>
+    <string name="location_freezer">Congelador</string>
+    <string name="location_pantry">Despensa</string>
+
+    <!-- Erros à entrada; os códigos da API estão em docs/autenticacao.md -->
+    <string name="error_network">Não consegui ligar ao servidor. Confirma o endereço e a rede.</string>
+    <string name="error_not_url">Escreve um endereço como https://casa.exemplo.pt.</string>
+    <string name="error_not_https">A app só se liga por HTTPS, porque o token do telemóvel não expira. Usa o endereço com https://.</string>
+    <string name="error_too_many">Demasiadas tentativas. Espera um minuto e tenta outra vez.</string>
+    <string name="error_missing">Preenche todos os campos.</string>
+    <string name="error_short_password">A password tem de ter pelo menos 8 caracteres.</string>
+    <string name="error_invalid_credentials">Utilizador ou password errados.</string>
+    <string name="error_invalid_setup_code">O código de configuração não está certo. Confirma-o nos logs do servidor.</string>
+    <string name="error_setup_done">Este servidor já tem utilizadores. Entra com a tua conta.</string>
+    <string name="error_weak_password">A password tem de ter entre 8 e 256 caracteres.</string>
+    <string name="error_invalid_username">O nome de utilizador tem de ter 2 a 32 caracteres: minúsculas, números, ponto, hífen ou _.</string>
+    <string name="error_invalid_display_name">Escreve o teu nome, com até 100 caracteres.</string>
+    <string name="error_username_taken">Esse nome de utilizador já existe.</string>
+    <string name="error_person_display_name">Escreve o nome, com até 100 caracteres.</string>
+    <string name="error_wrong_password">A password atual não está certa.</string>
+    <string name="error_cannot_disable_self">Não podes desativar a tua própria conta.</string>
+    <string name="error_generic">Algo correu mal (%1$s).</string>
+
+    <!-- Definições -->
+    <string name="settings">Definições</string>
+    <string name="settings_you">Tu</string>
+    <string name="settings_house">Casa</string>
+    <string name="settings_device">Dispositivos</string>
+    <string name="settings_web_session">Neste browser, a sessão dura 30 dias desde a última utilização.</string>
+    <string name="sign_out">Terminar sessão</string>
+    <string name="settings_due_soon">Avisar das validades</string>
+    <plurals name="settings_due_soon_days">
+        <item quantity="one">%1$d dia antes · para toda a casa</item>
+        <item quantity="other">%1$d dias antes · para toda a casa</item>
+    </plurals>
+    <string name="settings_fewer_days">Menos um dia</string>
+    <string name="settings_more_days">Mais um dia</string>
+    <string name="settings_needs_network">mudar precisa de rede</string>
+    <string name="settings_save_failed">Não consegui guardar a definição. Confirma a ligação ao servidor.</string>
+    <string name="settings_people">Pessoas</string>
+    <string name="people_needs_network">As pessoas da casa veem-se com rede.</string>
+    <string name="people_failed">Não consegui ler as pessoas da casa.</string>
+    <string name="people_you">tu</string>
+    <string name="people_disabled_tag">desativada</string>
+    <string name="people_add">Acrescentar pessoa</string>
+    <string name="people_new_title">Nova pessoa</string>
+    <string name="people_new_text">Dá-lhe a password inicial. Depois, pode mudá-la nas Definições.</string>
+    <string name="people_display_name">Nome</string>
+    <string name="people_password">Password inicial</string>
+    <string name="people_created">Conta criada para %1$s.</string>
+    <string name="people_disable">Desativar a conta</string>
+    <string name="people_enable">Reativar a conta</string>
+    <string name="people_disable_title">Desativar a conta de %1$s?</string>
+    <string name="people_disable_text">As sessões desta conta terminam em todos os dispositivos, e ninguém entra com ela até ser reativada.</string>
+    <string name="people_enable_title">Reativar a conta de %1$s?</string>
+    <string name="people_enable_text">Volta a poder entrar, com a password que tinha. As sessões antigas não voltam.</string>
+    <string name="people_disabled_done">Conta de %1$s desativada.</string>
+    <string name="people_enabled_done">Conta de %1$s reativada.</string>
+    <string name="password_change">Mudar a password</string>
+    <string name="password_change_text">As tuas sessões nos outros dispositivos terminam; esta continua.</string>
+    <string name="password_current">Password atual</string>
+    <string name="password_new">Nova password</string>
+    <string name="password_changed">Password mudada. As outras sessões terminaram.</string>
+    <string name="devices_needs_network">Os dispositivos onde entraste veem-se com rede.</string>
+    <string name="devices_failed">Não consegui ler os dispositivos.</string>
+    <string name="devices_this">este</string>
+    <string name="devices_phone">Telemóvel</string>
+    <string name="devices_browser">Browser</string>
+    <string name="devices_browser_on">%1$s em %2$s</string>
+    <string name="devices_since">entrou a %1$s</string>
+    <string name="devices_used_today">usado hoje</string>
+    <string name="devices_used_yesterday">usado ontem</string>
+    <string name="devices_used_on">usado a %1$s</string>
+    <string name="devices_revoke_title">Terminar a sessão em %1$s?</string>
+    <string name="devices_revoke_text">Para voltar a usar a app aí, é preciso entrar outra vez. O que estiver guardado nesse dispositivo não se apaga.</string>
+    <string name="devices_revoked">Sessão terminada.</string>
+
+    <!-- Unidades do sistema, pelo código (docs/modelo-de-dados.md, Unidades) -->
+    <string name="unit_g">g</string>
+    <string name="unit_kg">kg</string>
+    <string name="unit_ml">ml</string>
+    <string name="unit_cl">cl</string>
+    <string name="unit_dl">dl</string>
+    <string name="unit_l">L</string>
+    <string name="unit_tsp">c. chá</string>
+    <string name="unit_tbsp">c. sopa</string>
+    <string name="unit_cup">cháv.</string>
+    <string name="unit_pc">un</string>
+    <string name="unit_dozen">dz</string>
+
+    <!-- Lista (docs/fluxos.md, percurso 1) -->
+    <string name="list_add_hint">Acrescentar a %1$s</string>
+    <string name="list_add_text">Acrescentar «%1$s» como texto</string>
+    <string name="list_add_text_help">Sem produto; associa-se depois</string>
+    <string name="list_already_on">Já na lista %1$s</string>
+    <string name="list_no_category">Sem categoria</string>
+    <string name="list_cart">No carrinho · %1$d</string>
+    <string name="list_one_pack">1 embalagem</string>
+    <string name="list_free_text">texto livre</string>
+    <string name="list_carted_by_you">riscado por ti</string>
+    <string name="list_carted_by">riscado por %1$s</string>
+    <string name="list_auto">auto</string>
+    <string name="list_tick">Riscar %1$s</string>
+    <string name="list_untick">Tirar %1$s do carrinho</string>
+    <plurals name="list_pending">
+        <item quantity="one">%1$d alteração por enviar</item>
+        <item quantity="other">%1$d alterações por enviar</item>
+    </plurals>
+    <string name="list_synced_at">Sincronizado às %1$s</string>
+    <string name="list_syncing">A sincronizar…</string>
+    <string name="list_offline">Sem rede</string>
+    <string name="list_offline_banner">Sem rede. A lista funciona toda; o stock só se vê.</string>
+    <string name="list_none_title">Ainda não há listas</string>
+    <string name="list_none_text">Normalmente, uma lista por loja.</string>
+    <string name="list_create_default">Criar a lista «%1$s»</string>
+    <string name="list_empty_title">A lista está vazia</string>
+    <string name="list_empty_text">Escreve em cima o que precisas.</string>
+    <string name="list_all_in_cart">Já está tudo no carrinho.</string>
+    <string name="list_save_failed">Não consegui guardar. Confirma a ligação ao servidor.</string>
+    <string name="item_quantity">Quantidade</string>
+    <string name="item_quantity_help">Vazio conta como uma embalagem.</string>
+    <string name="item_quantity_invalid">Escreve uma quantidade maior do que zero, ou deixa vazio.</string>
+    <string name="item_note">Nota</string>
+    <string name="item_note_hint">Ex.: a marca branca serve</string>
+    <string name="item_auto_note">Veio do cálculo do que falta. Mudar a quantidade passa-o a manual.</string>
+    <string name="item_free_text_note">Texto livre, sem produto. Associa-se a um produto ao arrumar.</string>
+    <string name="item_not_here">Não há aqui?</string>
+    <string name="item_move_to">Passar para %1$s</string>
+    <string name="save">Guardar</string>
+    <string name="delete">Apagar</string>
+
+    <!-- Arrumar (docs/fluxos.md, percurso 2) -->
+    <plurals name="put_away_action">
+        <item quantity="one">Arrumar %1$d item</item>
+        <item quantity="other">Arrumar %1$d itens</item>
+    </plurals>
+    <string name="put_away_needs_network">Arrumar precisa de rede</string>
+    <string name="put_away_list_changed">A lista mudou entretanto. Vê o que está riscado e arruma outra vez.</string>
+    <string name="put_away_failed">Não consegui arrumar. Confirma a ligação ao servidor.</string>
+    <plurals name="put_away_done">
+        <item quantity="one">%1$d item arrumado</item>
+        <item quantity="other">%1$d itens arrumados</item>
+    </plurals>
+    <string name="undo">Desfazer</string>
+    <string name="undo_done">Desfeito. Os itens voltaram à lista.</string>
+    <string name="undo_conflict">Não dá para desfazer: um destes lotes mudou depois. Desfaz primeiro o que veio a seguir.</string>
+    <string name="arrival_title">O que entrou</string>
+    <plurals name="arrival_lots">
+        <item quantity="one">%1$d lote novo</item>
+        <item quantity="other">%1$d lotes novos</item>
+    </plurals>
+    <plurals name="arrival_no_due">
+        <item quantity="one">%1$d lote ficou sem validade. Põe a data se o produto a tiver; o sal, por exemplo, não precisa.</item>
+        <item quantity="other">%1$d lotes ficaram sem validade. Põe a data se o produto a tiver; o sal, por exemplo, não precisa.</item>
+    </plurals>
+    <string name="arrival_no_due_tag">sem validade</string>
+    <string name="arrival_due">até %1$s</string>
+    <string name="arrival_set_due">Validade</string>
+    <string name="arrival_pending">Por associar</string>
+    <string name="arrival_pending_text">Texto livre não entra no stock. Escolhe o produto e arruma outra vez.</string>
+    <string name="arrival_associate">Associar</string>
+    <string name="arrival_ready">pronto para arrumar</string>
+    <string name="arrival_history_note">As correções de validade não ficam no histórico.</string>
+    <string name="arrival_nothing">Não entrou nada: só havia texto livre riscado.</string>
+    <string name="associate_title">Associar «%1$s»</string>
+    <string name="associate_search">Procurar produto</string>
+    <string name="associate_none">Nenhum produto com esse nome. Os produtos novos criam-se ao ler o código, ou na web.</string>
+    <string name="choose">Escolher</string>
+    <string name="cancel">Cancelar</string>
+    <string name="clear_date">Sem validade</string>
+    <string-array name="months_short">
+        <item>jan</item>
+        <item>fev</item>
+        <item>mar</item>
+        <item>abr</item>
+        <item>mai</item>
+        <item>jun</item>
+        <item>jul</item>
+        <item>ago</item>
+        <item>set</item>
+        <item>out</item>
+        <item>nov</item>
+        <item>dez</item>
+    </string-array>
+
+    <!-- Ler um código (docs/fluxos.md, percursos 1 e 3) -->
+    <string name="scan_action">Ler um código</string>
+    <string name="code_field">Ler um código</string>
+    <string name="code_field_hint">Escreve o código, ou usa um leitor USB.</string>
+    <string name="scan_hint">Aponta a câmara para o código de barras.</string>
+    <string name="scan_type">Ou escreve o código</string>
+    <string name="scan_use">Usar</string>
+    <string name="scan_permission">Para ler códigos de barras, a Grocy precisa da câmara.</string>
+    <string name="scan_permission_button">Permitir a câmara</string>
+    <string name="close">Fechar</string>
+    <string name="price_field">Preço da embalagem</string>
+    <string name="price_last">Último preço nesta loja: %1$s (%2$s)</string>
+    <string name="price_last_no_date">Último preço nesta loja: %1$s</string>
+    <string name="price_none">Ainda não há preço desta loja.</string>
+    <string name="price_invalid">Escreve o preço com vírgula, por exemplo 0,89.</string>
+    <string name="price_moved">Estava na lista %1$s. Passa para esta, porque o lote fica com a loja da lista.</string>
+    <string name="price_new_item">Não estava na lista. Fica acrescentado e já riscado.</string>
+    <string name="tick">Riscar</string>
+    <string name="tick_without_price">Riscar sem preço</string>
+    <string name="unknown_title">Código desconhecido</string>
+    <string name="unknown_text">A casa ainda não conhece este código. Fica na lista como texto, já riscado; em casa, associas a um produto lendo a embalagem outra vez.</string>
+    <string name="unknown_field">O que é?</string>
+    <string name="unknown_hint">Ex.: bolachas de aveia</string>
+    <string name="unknown_add">Acrescentar riscado</string>
+    <string name="already_in_cart">%1$s já está no carrinho.</string>
+    <string name="scan_failed">Não consegui procurar o código. Confirma a ligação ao servidor.</string>
+    <string name="scan_needs_network">A casa ainda não conhece este código, e para criar um produto novo é preciso rede. Tenta outra vez quando houver.</string>
+    <string name="associate_scan">Ler a embalagem</string>
+
+    <!-- Código desconhecido (docs/fluxos.md, percurso 3; docs/open-food-facts.md) -->
+    <string name="identify_title">Código novo</string>
+    <string name="identify_off">Sugestão do Open Food Facts</string>
+    <string name="identify_off_not_found">O Open Food Facts não conhece este código.</string>
+    <string name="identify_off_disabled">O Open Food Facts está desligado nesta casa.</string>
+    <string name="identify_off_unavailable">O Open Food Facts não respondeu. Escolhe o produto na mesma.</string>
+    <string name="identify_question">Que produto é?</string>
+    <string name="identify_question_text">Escolhe o produto genérico. A marca e a embalagem ficam no código.</string>
+    <string name="identify_add_here">acrescentar o código a este produto</string>
+    <string name="identify_create">Criar «%1$s»</string>
+    <string name="identify_create_text">produto novo</string>
+    <string name="identify_image">Importar a imagem do Open Food Facts</string>
+    <string name="identify_failed">Não consegui guardar. Confirma a ligação ao servidor.</string>
+    <string name="new_product_title">Produto novo</string>
+    <string name="new_product_text">%1$s fica no código. O resto completa-se na web.</string>
+    <string name="new_product_text_plain">O resto completa-se na web.</string>
+    <string name="new_product_name">Nome</string>
+    <string name="new_product_name_help">Sem a marca: a marca fica no código.</string>
+    <string name="new_product_dimension">Dimensão</string>
+    <string name="dimension_mass">Massa</string>
+    <string name="dimension_volume">Volume</string>
+    <string name="dimension_count">Unidades</string>
+    <string name="new_product_location">Onde se guarda</string>
+    <string name="new_product_due">Dias de validade</string>
+    <string name="new_product_due_help">Opcional. Contam a partir do dia da compra.</string>
+    <string name="new_product_due_invalid">Escreve um número de dias, ou deixa vazio.</string>
+    <string name="days">dias</string>
+    <string name="new_product_create">Criar e continuar</string>
+
+    <!-- Validades e quantidades no stock -->
+    <string name="due_none">sem validade</string>
+    <plurals name="due_passed">
+        <item quantity="one">passou há %1$d dia</item>
+        <item quantity="other">passou há %1$d dias</item>
+    </plurals>
+    <string name="due_yesterday">passou ontem</string>
+    <string name="due_today">termina hoje</string>
+    <string name="due_tomorrow">termina amanhã</string>
+    <plurals name="due_in">
+        <item quantity="one">termina daqui a %1$d dia</item>
+        <item quantity="other">termina daqui a %1$d dias</item>
+    </plurals>
+    <string name="due_until">até %1$s</string>
+    <string name="stock_present">Há</string>
+    <string name="stock_absent">Não há</string>
+    <string name="stock_finished">Acabou</string>
+    <string name="stock_opened">aberto</string>
+    <string name="stock_amount_of">%1$s de %2$s</string>
+
+    <!-- Despensa (docs/fluxos.md, percurso 4) -->
+    <string name="pantry_search">Procurar na despensa</string>
+    <string name="pantry_all">Todas</string>
+    <string name="pantry_also_empty">Também sem stock</string>
+    <string name="pantry_nothing">Não encontrei nada.</string>
+    <string name="pantry_empty_title">A despensa está vazia</string>
+    <string name="pantry_empty_text">O que arrumares aparece aqui, com as validades.</string>
+
+    <!-- A ficha do produto (docs/fluxos.md, percurso 3) -->
+    <string name="product_opened">%1$s aberto</string>
+    <string name="product_minimum">mínimo %1$s</string>
+    <string name="product_keep">manter sempre em casa</string>
+    <string name="product_lots">Lotes</string>
+    <string name="product_no_lots">Não há em casa.</string>
+    <string name="product_offline">Sem rede, o stock só se vê. Pôr na lista funciona.</string>
+    <string name="action_consume">Gastar</string>
+    <string name="action_consume_amount">Gastar %1$s</string>
+    <string name="action_finished">Acabou</string>
+    <string name="action_open">Abrir</string>
+    <string name="action_open_amount">Abrir %1$s</string>
+    <string name="action_buy">Comprar</string>
+    <string name="action_buy_amount">Comprar %1$s</string>
+    <string name="action_spoil">Deitar fora</string>
+    <string name="action_spoil_amount">Deitar fora %1$s</string>
+    <string name="action_move">Mudar de sítio</string>
+    <string name="action_adjust">Acertar</string>
+    <string name="action_put_on_list">Pôr na lista</string>
+    <string name="action_on_list">Na lista %1$s</string>
+    <string name="action_other">Gastar outra quantidade</string>
+    <string name="move_title">Mudar de sítio</string>
+    <string name="move_what">%1$s para…</string>
+    <string name="move_all_here">já está tudo aqui</string>
+    <string name="adjust_title">Acertar: %1$s</string>
+    <string name="adjust_text">Diz quanto há agora, e não quanto mudou.</string>
+    <string name="adjust_presence_text">Diz se há, e não o que mudou.</string>
+    <string name="adjust_field">Quanto há agora?</string>
+    <string name="adjust_invalid">Escreve quanto há, por exemplo 0,5.</string>
+    <string name="other_title">Gastar: %1$s</string>
+    <string name="other_text">Há %1$s. Tira-se dos lotes abertos primeiro, e depois dos que expiram mais cedo.</string>
+    <string name="other_unit">Unidade</string>
+    <string name="action_purchase_other">Comprar outra quantidade</string>
+    <string name="purchase_title">Comprar: %1$s</string>
+    <string name="purchase_text">Também para o que não tem código, como os legumes da horta.</string>
+    <string name="purchase_due">Validade</string>
+    <string name="purchase_no_due">Sem validade</string>
+    <string name="purchase_location">Onde fica</string>
+    <string name="purchase_action">Comprar</string>
+    <string name="other_invalid">Escreve uma quantidade maior do que zero.</string>
+    <string name="other_too_much">Só há %1$s.</string>
+    <string name="put_list_title">Pôr na lista</string>
+    <string name="put_list_text">%1$s, sem quantidade: conta como uma embalagem.</string>
+    <string name="put_list_none">Ainda não há listas. Cria uma no separador Lista.</string>
+    <string name="put_list_done">Na lista %1$s</string>
+    <string name="stock_failed">Não consegui. Confirma a ligação ao servidor.</string>
+    <string name="stock_not_enough">O stock mudou entretanto: já não há tanto.</string>
+    <string name="stock_no_change">Já estava assim.</string>
+    <string name="stock_same_location">Já está nesse sítio.</string>
+    <string name="stock_undone">Desfeito: %1$s</string>
+    <string name="stock_already_undone">Já estava desfeito.</string>
+
+    <!-- O que um batch fez: no aviso com "Desfazer" e no histórico. %1$s é o produto, já com a quantidade. -->
+    <string name="did_purchase">Compraste %1$s</string>
+    <string name="did_consume">Gastaste %1$s</string>
+    <string name="did_spoil">Deitaste fora %1$s</string>
+    <string name="did_open">Abriste %1$s</string>
+    <string name="did_transfer">Mudaste %1$s para %2$s</string>
+    <string name="did_adjust">Acertaste %1$s</string>
+    <string name="did_cook">Cozinhaste %1$s</string>
+    <string name="other_did_purchase">%1$s comprou %2$s</string>
+    <string name="other_did_consume">%1$s gastou %2$s</string>
+    <string name="other_did_spoil">%1$s deitou fora %2$s</string>
+    <string name="other_did_open">%1$s abriu %2$s</string>
+    <string name="other_did_transfer">%1$s mudou %2$s para %3$s</string>
+    <string name="other_did_adjust">%1$s acertou %2$s</string>
+    <string name="other_did_cook">%1$s cozinhou %2$s</string>
+    <string name="did_finish">Acabou: %1$s</string>
+    <plurals name="did_put_away">
+        <item quantity="one">%1$d produto arrumado</item>
+        <item quantity="other">%1$d produtos arrumados</item>
+    </plurals>
+    <string name="someone">Alguém</string>
+    <string name="a_recipe">uma receita</string>
+    <string name="no_location">sem localização</string>
+
+    <!-- Hoje (docs/fluxos.md, percurso 4) -->
+    <string name="today_attention">Pede atenção</string>
+    <plurals name="today_attention_count">
+        <item quantity="one">%1$d coisa</item>
+        <item quantity="other">%1$d coisas</item>
+    </plurals>
+    <string name="today_all_good">Nada passou da data nem está a acabar, e o stock mínimo chega.</string>
+    <string name="today_offline">Sem rede, as ações do stock ficam desligadas. Pôr na lista funciona.</string>
+    <string name="today_expired">Passou a data</string>
+    <plurals name="today_due_soon">
+        <item quantity="one">A acabar o prazo · %1$d dia</item>
+        <item quantity="other">A acabar o prazo · %1$d dias</item>
+    </plurals>
+    <string name="today_missing">Falta em casa</string>
+    <string name="today_use_by">Data limite</string>
+    <string name="today_best_before">Consumir de preferência antes de</string>
+    <string name="today_still_good">Ainda está bom?</string>
+    <string name="today_yes_consume">Sim, gastar %1$s</string>
+    <string name="today_no_spoil">Não, deitar fora</string>
+    <string name="today_low">Há %1$s · mínimo %2$s</string>
+    <string name="today_none_minimum">Não há · mínimo %1$s</string>
+    <string name="today_none_keep">Não há · manter sempre em casa</string>
+    <string name="today_meals">Refeições de hoje</string>
+    <string name="today_meals_offline">As refeições vêm do plano, e o plano precisa de rede.</string>
+    <string name="today_meals_failed">Não consegui ler o plano de hoje.</string>
+    <string name="today_meals_none">Nada planeado para hoje.</string>
+    <string name="today_empty_title">Ainda não há nada em casa</string>
+    <string name="today_empty_text">Lê o código de uma compra para começar, ou escreve na lista o que vais comprar.</string>
+    <string name="meal_skipped">Sem refeição</string>
+    <string name="meal_skipped_text">saltada</string>
+    <string name="meal_note">nota</string>
+    <plurals name="meal_servings">
+        <item quantity="one">%1$s porção</item>
+        <item quantity="other">%1$s porções</item>
+    </plurals>
+    <string name="meal_only_today">só neste dia</string>
+    <string name="meal_done_by">%1$s cozinhou às %2$s</string>
+    <string name="meal_done_you">cozinhaste às %1$s</string>
+    <string name="meal_today">%1$s de hoje</string>
+    <string name="meal_on">%1$s de %2$s</string>
+    <string name="recipe_meal_done">%1$s: %2$s.</string>
+    <string name="recipe_meal_pending">Ao carregar em Cozinhei, fica feita esta refeição: %1$s.</string>
+    <string name="cook_again_title">Cozinhar outra vez?</string>
+    <string name="cook_again_text">%1$s Cozinhar outra vez desconta do stock de novo, mas não conta para esta refeição.</string>
+    <string name="cook_again">Cozinhar outra vez</string>
+    <string name="cook_which_title">É para esta refeição?</string>
+    <string name="cook_which_text">Esta receita está no plano: %1$s. Se é para ela, fica feita e deixa de contar para o que falta.</string>
+    <string name="cook_for_meal">Sim, é para ela</string>
+    <string name="cook_apart">Não, é à parte</string>
+    <string name="recipe_meal_taken">Alguém cozinhou para esta refeição entretanto.</string>
+    <string-array name="weekdays">
+        <item>Segunda</item>
+        <item>Terça</item>
+        <item>Quarta</item>
+        <item>Quinta</item>
+        <item>Sexta</item>
+        <item>Sábado</item>
+        <item>Domingo</item>
+    </string-array>
+
+    <!-- Receitas (docs/fluxos.md, percurso 5) -->
+    <string name="recipes_needs_network_title">As receitas precisam de rede</string>
+    <string name="recipes_needs_network_text">Liga-te à rede para ver as receitas e cozinhar.</string>
+    <string name="recipes_empty_title">Ainda não há receitas</string>
+    <string name="recipes_empty_text">Escreve a primeira em «Nova receita», com os ingredientes ligados aos produtos.</string>
+    <string name="recipes_failed">Não consegui ler as receitas.</string>
+    <string name="recipe_failed">Não consegui ler a receita.</string>
+    <string name="recipe_minutes">%1$d min</string>
+    <string name="recipe_all">tens tudo</string>
+    <plurals name="recipe_missing">
+        <item quantity="one">falta %1$d</item>
+        <item quantity="other">faltam %1$d</item>
+    </plurals>
+    <string name="recipe_title">Receita</string>
+    <string name="recipe_for">a receita é para %1$s</string>
+    <string name="recipe_fewer">Menos uma porção</string>
+    <string name="recipe_more">Mais uma porção</string>
+    <string name="recipe_ingredients">Ingredientes</string>
+    <plurals name="recipe_missing_count">
+        <item quantity="one">%1$d em falta</item>
+        <item quantity="other">%1$d em falta</item>
+    </plurals>
+    <string name="recipe_qb">q.b.</string>
+    <string name="rule_check">só ver se há</string>
+    <string name="rule_ignore">não conta para o stock</string>
+    <string name="rule_presence">não se desconta</string>
+    <string name="status_enough">chega</string>
+    <string name="status_has">há</string>
+    <string name="status_none">não há</string>
+    <string name="status_only">só há %1$s</string>
+    <string name="status_ignored">não conta</string>
+    <string name="recipe_cook">Cozinhei</string>
+    <string name="recipe_to_list">Pôr na lista o que falta (%1$d)</string>
+    <string name="recipe_listed">%1$s já está na lista %2$s.</string>
+    <string name="recipe_screen_on">O ecrã fica ligado enquanto a receita está aberta.</string>
+    <string name="recipe_steps">Preparação</string>
+    <string name="recipe_cooked_ok">Descontado do stock. Se te enganaste, desfaz no histórico.</string>
+    <string name="recipe_cooked_missing_title">O stock dizia que não havia</string>
+    <string name="recipe_cooked_missing_text">Se cozinhaste, é porque havia. Acerta o que tens agora, se quiseres.</string>
+    <string name="recipe_cooked">Descontado: %1$s</string>
+    <string name="recipe_nothing">Não havia nada a descontar.</string>
+    <string name="recipe_to_list_title">Pôr na lista o que falta</string>
+    <string name="recipe_to_list_text">%1$s. Entram como itens manuais.</string>
+    <plurals name="recipe_listed_done">
+        <item quantity="one">%1$d item acrescentado à lista %2$s</item>
+        <item quantity="other">%1$d itens acrescentados à lista %2$s</item>
+    </plurals>
+    <string name="recipes_archived">Também arquivadas</string>
+    <string name="recipe_archived_tag">arquivada</string>
+    <string name="recipe_new">Nova receita</string>
+    <string name="recipe_edit">Editar a receita</string>
+    <string name="recipe_name">Nome</string>
+    <string name="recipe_servings">Porções</string>
+    <string name="recipe_minutes_field">Tempo</string>
+    <string name="recipe_minutes_suffix">min</string>
+    <string name="recipe_source">Endereço de onde veio</string>
+    <string name="recipe_instructions_help">Em markdown: **negrito**, listas com - ou 1., títulos com #.</string>
+    <string name="recipe_add_ingredient">Acrescentar ingrediente</string>
+    <string name="recipe_pick_product">Que produto?</string>
+    <string name="recipe_no_ingredients">Ainda não há ingredientes. Cada um é um produto do catálogo.</string>
+    <string name="recipe_image">Fotografia</string>
+    <string name="recipe_image_new">A fotografia junta-se depois de criar a receita.</string>
+    <string name="ingredient_qty_help">Vazio é q.b.</string>
+    <string name="ingredient_section">Secção</string>
+    <string name="ingredient_section_hint">Ex.: Molho</string>
+    <string name="ingredient_note">Nota</string>
+    <string name="ingredient_note_hint">Ex.: picada</string>
+    <string name="ingredient_remove">Tirar o ingrediente</string>
+    <string name="rule_consume_label">Descontar</string>
+    <string name="rule_check_label">Só ver se há</string>
+    <string name="rule_ignore_label">Não conta</string>
+    <string name="recipe_archive">Arquivar</string>
+    <string name="recipe_unarchive">Reativar</string>
+    <string name="recipe_delete">Apagar a receita</string>
+    <string name="recipe_delete_title">Apagar «%1$s»?</string>
+    <string name="recipe_delete_text">Não se pode desfazer. Se só não a queres ver nas receitas, arquiva-a.</string>
+    <string name="recipe_archived_note">Arquivada: não aparece nas receitas, mas no plano continua.</string>
+    <string name="recipe_edit_offline">Sem rede, as receitas não se escrevem.</string>
+
+    <!-- Plano (docs/fluxos.md, percurso 6) -->
+    <string name="plan_needs_network_title">O plano precisa de rede</string>
+    <string name="plan_needs_network_text">Liga-te à rede para ver e mudar as refeições.</string>
+    <string name="plan_no_slots_title">Ainda não há refeições do dia</string>
+    <string name="plan_no_slots_text">As refeições do dia (almoço, jantar…) preparam-se ao entrar numa casa nova.</string>
+    <string name="plan_failed">Não consegui ler o plano.</string>
+    <string name="plan_week_range">%1$s – %2$s</string>
+    <string name="plan_week_rotation">Semana %1$s · %2$s</string>
+    <string name="plan_no_rotation">Sem rotação</string>
+    <string name="plan_this_week">esta semana</string>
+    <string name="plan_previous_week">Semana anterior</string>
+    <string name="plan_next_week">Semana seguinte</string>
+    <string name="plan_today">hoje</string>
+    <string name="plan_rotations">Rotações</string>
+    <string name="meal_nothing">Nada planeado</string>
+    <string name="meal_open_recipe">Abrir a receita</string>
+    <string name="meal_change_day">Mudar só neste dia</string>
+    <string name="meal_change_day_text">As outras semanas ficam como estão</string>
+    <string name="meal_skip">Saltar esta refeição</string>
+    <string name="meal_skip_text">Jantar fora, por exemplo</string>
+    <string name="meal_revert">Voltar à rotação</string>
+    <string name="meal_revert_text">Repõe o que a rotação tem para este dia</string>
+    <string name="meal_see_rotation">Ver a rotação</string>
+    <string name="meal_see_rotation_text">Para mudar todas as semanas %1$s</string>
+    <string name="meal_from_rotation">vem da rotação</string>
+    <string name="meal_changed_day">alterada só neste dia</string>
+    <string name="pick_title_day">%1$s · só %2$s</string>
+    <string name="pick_title_cell">%1$s · %2$s, semana %3$s</string>
+    <string name="pick_text_day">Muda só este dia. A rotação fica igual.</string>
+    <string name="pick_text_cell">Muda em todas as semanas %1$s da rotação.</string>
+    <string name="pick_recipes">Receitas</string>
+    <string name="pick_no_recipes">Ainda não há receitas.</string>
+    <string name="pick_note">Ou uma nota</string>
+    <string name="pick_product">Ou um produto</string>
+    <string name="pick_no_products">Nenhum produto com esse nome.</string>
+    <string name="pick_other_product">Outro</string>
+    <string name="pick_note_hint">Ex.: jantar em casa da avó</string>
+    <string name="pick_save_note">Guardar a nota</string>
+    <string name="pick_clear">Esvaziar</string>
+    <string name="plan_saved_day">Mudado só neste dia.</string>
+    <string name="plan_skipped">Saltada só neste dia.</string>
+    <string name="plan_reverted">Voltou à rotação.</string>
+    <string name="plan_saved_cell">Mudado em todas as semanas %1$s.</string>
+    <string name="plan_save_failed">Não consegui guardar. Confirma a ligação ao servidor.</string>
+    <string-array name="weekdays_short">
+        <item>Seg</item>
+        <item>Ter</item>
+        <item>Qua</item>
+        <item>Qui</item>
+        <item>Sex</item>
+        <item>Sáb</item>
+        <item>Dom</item>
+    </string-array>
+
+    <!-- Rotações (docs/plano.md, Rotações) -->
+    <string name="rotations_empty_title">Ainda não há rotações</string>
+    <string name="rotations_empty_text">Uma rotação repete as refeições de 1 a 8 semanas (A, B…), a partir de uma segunda-feira.</string>
+    <string name="rotation_new">Nova rotação</string>
+    <string name="rotation_edit">Editar a rotação</string>
+    <string name="rotation_active">ativa</string>
+    <plurals name="rotation_weeks">
+        <item quantity="one">ciclo de %1$d semana</item>
+        <item quantity="other">ciclo de %1$d semanas</item>
+    </plurals>
+    <string name="rotation_since">desde %1$s</string>
+    <string name="rotation_until">até %1$s</string>
+    <string name="rotation_week">Semana %1$s</string>
+    <string name="rotation_cell_empty">vazio</string>
+    <string name="rotation_note">Mudar uma refeição aqui muda-a em todas as semanas %1$s. Para mudar só um dia, usa o Plano.</string>
+    <string name="rotation_grid_note">Cada refeição muda em todas as voltas do ciclo. Para mudar só um dia, usa o Plano.</string>
+    <string name="rotation_name">Nome</string>
+    <string name="rotation_name_hint">Ex.: Inverno</string>
+    <string name="rotation_weeks_label">Semanas do ciclo</string>
+    <string name="rotation_fewer_weeks">Menos uma semana</string>
+    <string name="rotation_more_weeks">Mais uma semana</string>
+    <string name="rotation_starts">Começa na segunda-feira</string>
+    <string name="rotation_ends">O último dia</string>
+    <string name="rotation_no_end">Sem fim</string>
+    <string name="rotation_new_note">Se houver uma rotação sem fim, acaba quando esta começa.</string>
+    <string name="rotation_delete">Apagar a rotação</string>
+    <string name="rotation_create">Criar</string>
+    <string name="rotation_overlap">Há outra rotação nessas datas.</string>
+    <string name="rotation_weeks_in_use">Há refeições nas semanas que saem. Esvazia-as primeiro.</string>
+
+    <!-- Atualizar com o que falta (docs/lista-de-compras.md, O que falta) -->
+    <string name="refresh_action">Atualizar com o que falta</string>
+    <string name="refresh_text">Junta à lista o que falta para as refeições do plano, para o stock mínimo e para o que é para haver sempre, de hoje até ao dia que escolheres.</string>
+    <string name="refresh_until">Até quando?</string>
+    <string name="refresh_one_week">1 semana · até %1$s</string>
+    <string name="refresh_two_weeks">2 semanas · até %1$s</string>
+    <string name="refresh_other">Outra data</string>
+    <string name="refresh_where">Os itens novos vão para %1$s. Os que já existem ficam onde estão.</string>
+    <string name="refresh_go">Atualizar</string>
+    <string name="refresh_done">Atualizado até %1$s</string>
+    <plurals name="refresh_created">
+        <item quantity="one">%1$d novo</item>
+        <item quantity="other">%1$d novos</item>
+    </plurals>
+    <plurals name="refresh_updated">
+        <item quantity="one">%1$d atualizado</item>
+        <item quantity="other">%1$d atualizados</item>
+    </plurals>
+    <plurals name="refresh_deleted">
+        <item quantity="one">%1$d retirado</item>
+        <item quantity="other">%1$d retirados</item>
+    </plurals>
+    <string name="refresh_failed">Não consegui atualizar. Confirma a ligação ao servidor.</string>
+    <string name="tag_new">novo</string>
+    <string name="tag_updated">atualizado</string>
+    <string name="item_auto_why">Automático: falta %1$s, a lista já cobre %2$s, a comprar %3$s. Mudar a quantidade passa-o a manual.</string>
+    <string name="item_auto_presence">Automático: não há em casa, e é para haver. Mudar a quantidade passa-o a manual.</string>
+    <string name="nothing">nada</string>
+
+    <!-- Catálogo (docs/catalogo.md) -->
+    <string name="catalog">Catálogo</string>
+    <string name="catalog_products">Produtos</string>
+    <string name="catalog_units">Unidades</string>
+    <string name="catalog_categories">Categorias</string>
+    <string name="catalog_locations">Localizações</string>
+    <string name="catalog_stores">Lojas</string>
+    <string name="catalog_meal_slots">Refeições do dia</string>
+    <string name="catalog_search">Procurar produto</string>
+    <string name="catalog_archived">Também arquivados</string>
+    <string name="catalog_archived_tag">arquivado</string>
+    <string name="catalog_presence">só se há ou não</string>
+    <string name="catalog_offline">Sem rede, o catálogo só se vê.</string>
+    <string name="catalog_system_unit">do sistema</string>
+    <string name="catalog_pack_unit">embalagem</string>
+    <string name="catalog_unit_factor">%1$s = %2$s</string>
+    <string name="catalog_nothing">Ainda não há nada aqui.</string>
+    <string name="catalog_saved">Guardado.</string>
+    <string name="catalog_deleted">Apagado.</string>
+    <string name="image_pick">Escolher imagem</string>
+    <string name="image_photo">Tirar fotografia</string>
+    <string name="image_remove">Remover imagem</string>
+    <string name="image_saved">Imagem guardada.</string>
+    <string name="image_removed">Imagem removida.</string>
+    <string name="image_failed">Não consegui ler essa imagem.</string>
+    <string name="named_new_category">Nova categoria</string>
+    <string name="named_new_location">Nova localização</string>
+    <string name="named_new_store">Nova loja</string>
+    <string name="named_new_meal_slot">Nova refeição</string>
+    <string name="named_edit">Mudar o nome</string>
+    <string name="named_name">Nome</string>
+    <string name="named_up">Subir</string>
+    <string name="named_down">Descer</string>
+    <string name="named_delete_note">Ao apagar, fica vazio onde era usado.</string>
+    <string name="unit_new">Nova unidade</string>
+    <string name="unit_edit">Editar a unidade</string>
+    <string name="unit_name">Nome</string>
+    <string name="unit_plural">Plural</string>
+    <string name="unit_abbreviation">Abreviatura</string>
+    <string name="unit_kind">Tipo</string>
+    <string name="unit_kind_pack">Embalagem</string>
+    <string name="unit_kind_pack_text">Uma embalagem (pacote, lata) não tem dimensão: converte-se em cada produto, nas conversões dele.</string>
+    <string name="unit_factor">Quanto vale 1</string>
+    <string name="unit_delete">Apagar a unidade</string>
+    <string name="product_new">Novo produto</string>
+    <string name="product_edit">Editar produto</string>
+    <string name="product_name">Nome</string>
+    <string name="product_name_help">O nome genérico, sem a marca: a marca fica no código de barras.</string>
+    <string name="product_description">Descrição</string>
+    <string name="product_category">Categoria</string>
+    <string name="product_location">Onde se guarda</string>
+    <string name="product_none">Nenhuma</string>
+    <string name="product_mode">Como se conta</string>
+    <string name="mode_quantity">Por quantidade</string>
+    <string name="mode_presence">Só se há ou não</string>
+    <string name="product_display_unit">Unidade em que se mostra</string>
+    <string name="product_min_stock">Stock mínimo</string>
+    <string name="product_min_stock_help">Abaixo disto, aparece em «Falta em casa». Vazio, não há mínimo.</string>
+    <string name="product_keep_switch">Manter sempre em casa</string>
+    <string name="product_due">Validade</string>
+    <string name="due_use_by">Consumir até …</string>
+    <string name="due_best_before">Consumir de preferência antes de …</string>
+    <string name="product_due_days">Dias de validade</string>
+    <string name="product_due_after_open">Dias depois de aberto</string>
+    <string name="product_due_after_open_help">Opcional. Ao abrir, a validade passa a ser esta, se for mais cedo.</string>
+    <string name="product_favorite">Código preferido</string>
+    <string name="product_favorite_help">É a embalagem que conta como «uma embalagem» sem código lido.</string>
+    <string name="product_image">Imagem</string>
+    <string name="product_image_help">Para os produtos sem código, como a fruta. Os outros mostram a imagem da embalagem preferida.</string>
+    <string name="product_barcodes">Códigos de barras</string>
+    <string name="product_add_barcode">Acrescentar código</string>
+    <string name="product_conversions">Conversões</string>
+    <string name="product_add_conversion">Acrescentar conversão</string>
+    <string name="product_conversions_new">Os códigos, as conversões e a imagem acrescentam-se depois de criar o produto.</string>
+    <string name="product_archive">Arquivar</string>
+    <string name="product_unarchive">Reativar</string>
+    <string name="product_delete">Apagar o produto</string>
+    <string name="product_archived_note">Arquivado: não aparece na lista nem na pesquisa, mas o histórico fica.</string>
+    <string name="barcode_edit">Código de barras</string>
+    <string name="barcode_code">Código</string>
+    <string name="barcode_brand">Marca</string>
+    <string name="barcode_label">Descrição</string>
+    <string name="barcode_label_hint">Ex.: pacote de 6</string>
+    <string name="barcode_pack">Conteúdo da embalagem</string>
+    <string name="barcode_delete">Apagar o código</string>
+    <string name="barcode_image">Imagem da embalagem</string>
+    <string name="conversion_new">Nova conversão</string>
+    <string name="conversion_text">Quanto é, em %1$s?</string>
+    <string name="conversion_delete">Apagar a conversão</string>
+    <string name="err_duplicate">Já existe um com esse nome.</string>
+    <string name="err_invalid_name">Escreve um nome, com até 100 caracteres.</string>
+    <string name="err_dimension_locked">A dimensão já não muda: há quantidades guardadas na unidade atual.</string>
+    <string name="err_stock_mode_locked">Como se conta só muda sem stock em casa.</string>
+    <string name="err_product_in_use">Este produto está em uso (lotes, receitas ou plano). Arquiva-o em vez de o apagar.</string>
+    <string name="err_barcode_taken">Esse código já é de outro produto.</string>
+    <string name="err_invalid_barcode">O código tem até 64 caracteres, sem espaços.</string>
+    <string name="err_invalid_quantity">Escreve uma quantidade maior do que zero.</string>
+    <string name="err_redundant_conversion">Essa unidade já converte sozinha, pela dimensão.</string>
+    <string name="err_unit_in_use">Essa unidade está em uso.</string>
+    <string name="err_in_use">Está em uso e não pode ser apagado.</string>
+    <string name="err_invalid_value">Há um valor que não serve. Confirma os campos.</string>
+    <string name="err_unsupported_image">A imagem tem de ser JPEG, PNG ou WebP.</string>
+    <string name="err_image_too_large">A imagem é grande demais: até 2 MB e 4096 px de lado.</string>
+    <string name="err_recipe_in_use">Esta receita está no plano. Arquiva-a em vez de a apagar.</string>
+    <string name="err_invalid_servings">As porções são maiores do que zero, com até 2 casas decimais.</string>
+    <string name="err_unit_not_convertible">Essa unidade não converte para o produto.</string>
+    <string name="err_invalid_recipe_name">Escreve um nome, com até 200 caracteres.</string>
+
+    <!-- Histórico (docs/stock.md, Desfazer) -->
+    <string name="history">Histórico</string>
+    <string name="history_note">Desfazer repõe o stock como estava. Se um lote mudou depois, desfaz-se primeiro o que veio a seguir.</string>
+    <string name="history_empty_title">Ainda não há histórico</string>
+    <string name="history_empty_text">As compras, os consumos e as receitas cozinhadas aparecem aqui.</string>
+    <string name="history_needs_network">O histórico precisa de rede.</string>
+    <string name="history_failed">Não consegui ler o histórico.</string>
+    <string name="history_undone">desfeito</string>
+    <string name="when_today">hoje, %1$s</string>
+    <string name="when_yesterday">ontem, %1$s</string>
+    <string name="when_date">%1$s, %2$s</string>
+</resources>

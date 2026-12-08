@@ -80,10 +80,12 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
 ```json
 {"head": 42, "full": false, "users": [...], "units": [...], "categories": [...], "locations": [...],
  "stores": [...], "products": [...], "productUnits": [...], "barcodes": [...], "lots": [...],
- "shoppingLists": [...], "shoppingListItems": [...], "deleted": [{"entity": "shopping_list_item", "id": "…"}]}
+ "shoppingLists": [...], "shoppingListItems": [...], "settings": {"dueSoonDays": 5},
+ "deleted": [{"entity": "shopping_list_item", "id": "…"}]}
 ```
 
 - **O que vem:** as linhas com versão maior do que N e os tombstones também com versão maior do que N. `head` é a versão do snapshot, e passa a ser o cursor do telemóvel.
+- **As definições da casa** vêm sempre inteiras, porque não têm versão (ver [Definições da casa](clientes.md#definições-da-casa)).
 - **Sem leituras sujas:** as versões ficam visíveis pela ordem em que foram dadas, por isso tudo o que tem versão até `head` já está no snapshot, e uma transação por confirmar não aparece.
 - **`full: true`:** vem tudo, e `deleted` vem vazio. O telemóvel substitui o que tem e volta a aplicar a outbox por cima. Acontece:
   - com `since=0`;
@@ -98,7 +100,7 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
 **Horizonte:** de hoje até `until`, inclusive (até 61 dias depois de hoje, `400 invalid_range`). Sem `until`, são os próximos 7 dias. A app pode sugerir o dia da próxima ida às compras.
 
 **Necessidades, produto a produto:**
-1. **Refeições:** as do [plano resolvido](plano.md#o-plano-de-uma-data) no horizonte. Numa receita, as quantidades escalam-se para as porções da entrada. Uma entrada de produto conta como `consume`. Os ingredientes `check` e q.b. só têm de haver; os `ignore` não contam.
+1. **Refeições:** as do [plano resolvido](plano.md#o-plano-de-uma-data) no horizonte, menos as [feitas](plano.md#refeições-feitas): já se cozinharam e o stock já as descontou. Numa receita, as quantidades escalam-se para as porções da entrada. Uma entrada de produto conta como `consume`. Os ingredientes `check` e q.b. só têm de haver; os `ignore` não contam.
 2. **Lotes por refeição:** as refeições, por ordem de data, ficam com os lotes ainda válidos nesse dia (validade nesse dia ou depois, ou sem validade), primeiro os que expiram mais cedo. O que não chegar falta. Um lote nunca serve duas refeições.
 3. **Tem de haver:** sem nenhum lote válido nesse dia, falta uma embalagem. Não reserva nada.
 4. **Stock mínimo:** conta o que sobra depois das refeições, em lotes ainda válidos no último dia do horizonte. `keep_in_stock`: tem de haver um lote válido nesse dia. Os produtos arquivados não contam para o stock mínimo nem para `keep_in_stock`, mas contam se estiverem no plano.

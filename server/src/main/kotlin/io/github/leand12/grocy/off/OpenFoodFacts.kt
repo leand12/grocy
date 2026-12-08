@@ -90,7 +90,7 @@ class HttpOpenFoodFacts(
 
         /** O Open Food Facts pede um User-Agent que identifique a app. */
         const val USER_AGENT = "leand12-grocy/1.0 (+https://github.com/leand12/grocy)"
-        const val FIELDS = "product_name,product_name_pt,brands,quantity,product_quantity,product_quantity_unit,image_front_url,image_url"
+        const val FIELDS = "product_name,product_name_pt,product_name_en,brands,quantity,product_quantity,product_quantity_unit,image_front_url,image_url"
     }
 }
 
@@ -116,7 +116,8 @@ internal fun parseProduct(code: String, body: String): OffProduct? {
         ?.takeIf { it > Quantity.ZERO && dimension != null }
     return OffProduct(
         code = code,
-        name = text("product_name_pt") ?: text("product_name"),
+        // Português, senão inglês, senão a língua principal do produto
+        name = text("product_name_pt") ?: text("product_name_en") ?: text("product_name"),
         brand = text("brands")?.substringBefore(',')?.trim()?.ifEmpty { null },
         quantity = text("quantity"),
         dimension = dimension?.takeIf { packQty != null },

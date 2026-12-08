@@ -25,36 +25,9 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
-import kotlinx.serialization.Serializable
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import java.util.UUID
-
-/** Quantidades e fatores vão como texto decimal para não passarem por vírgula flutuante. */
-@Serializable
-data class UnitDto(
-    val id: String,
-    val code: String?,
-    val name: String,
-    val namePlural: String?,
-    val abbreviation: String?,
-    val dimension: String?,
-    val toBase: String?,
-    val isBase: Boolean,
-    val isSystem: Boolean,
-    val sortOrder: Int,
-)
-
-/** Sem dimensão nem fator, é uma unidade de embalagem (pacote, lata), que só converte via conversões do produto. */
-@Serializable
-data class UnitInput(
-    val name: String,
-    val namePlural: String? = null,
-    val abbreviation: String? = null,
-    val dimension: String? = null,
-    val toBase: String? = null,
-    val sortOrder: Int = 0,
-)
 
 /** As unidades do sistema vêm da migração V2 e não se editam; as outras são da casa. */
 class UnitService(private val db: DSLContext) {

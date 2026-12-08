@@ -1,0 +1,73 @@
+package io.github.leand12.grocy.client.data
+
+import io.github.leand12.grocy.stock.ApplyInput
+import io.github.leand12.grocy.stock.BatchDto
+import io.github.leand12.grocy.stock.ItemVersion
+import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.stock.LotInput
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/** O resultado de "Arrumar": o batch criado (null se só havia texto livre riscado). */
+sealed interface PutAwayResult {
+    data class Applied(val batch: BatchDto?) : PutAwayResult
+
+    /** Os itens riscados mudaram enquanto se sincronizava: a pessoa confirma o que está riscado e arruma outra vez. */
+    data object ListChanged : PutAwayResult
+}
+
+/**
+ * Chegar a casa e arrumar (docs/fluxos.md, percurso 2): aplica ao stock os itens riscados de todas
+ * as listas, desfaz, e corrige a validade dos lotes que entraram. Precisa de rede.
+ */
+class PutAway(private val account: Account, private val store: HouseStore, private val sync: Sync) {
+    private val batchesState = MutableStateFlow<List<BatchDto>>(emptyList())
+
+    /** Os batches deste "O que entrou", do mais antigo para o mais recente; os desfeitos saem. */
+    val batches: StateFlow<List<BatchDto>> = batchesState.asStateFlow()
+
+    /** Começa um "O que entrou" novo; o anterior esquece-se. */
+    fun start() = batchesState.update { emptyList() }
+
+    suspend fun apply(): PutAwayResult {
+        // Primeiro a outbox e um pull: o servidor tem de ver os mesmos itens, nas mesmas versões.
+        var ticked = ticked(sync.sync())
+        repeat(2) { attempt ->
+            if (ticked.none { it.hasProduct }) return PutAwayResult.Applied(null)
+            try {
+                val result = account.api().apply(ApplyInput(ticked.map { ItemVersion(it.id, it.version) }))
+                batchesState.update { it + result.batch }
+                sync.pull()
+                return PutAwayResult.Applied(result.batch)
+            } catch (e: ApiFailure) {
+                if (e.code != "list_changed" || attempt > 0) throw e
+                val again = ticked(sync.sync())
+                // Outra pessoa riscou ou desriscou: em vez de arrumar o que ela mudou, pergunta-se.
+                if (again.map { it.id }.toSet() != ticked.map { it.id }.toSet()) return PutAwayResult.ListChanged
+                ticked = again
+            }
+        }
+        return PutAwayResult.ListChanged
+    }
+
+    /** Desfaz um batch: os lotes voltam ao que eram e os itens voltam à lista, riscados (docs/stock.md, Desfazer). */
+    suspend fun undo(batchId: String) {
+        account.api().undo(batchId)
+        batchesState.update { batches -> batches.filterNot { it.id == batchId } }
+        sync.pull()
+    }
+
+    /** Corrige a validade de um lote; o resto do lote fica como está. A correção não fica no histórico. */
+    suspend fun setDueDate(lot: LotDto, dueDate: String?) {
+        account.api().updateLot(lot.id, LotInput(dueDate, lot.purchasedOn, lot.storeId, lot.barcodeId, lot.note))
+        sync.pull()
+    }
+
+    private class Ticked(val id: String, val version: Long, val hasProduct: Boolean)
+
+    private fun ticked(house: House) = house.shoppingListItems.values
+        .filter { it.inCart && it.appliedBatchId == null }
+        .map { Ticked(it.id, it.version, it.productId != null) }
+}

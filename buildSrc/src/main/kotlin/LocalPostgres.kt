@@ -21,13 +21,17 @@ abstract class LocalPostgres : BuildService<LocalPostgres.Params>, AutoCloseable
     }
 
     private val dataDir: File get() = parameters.dataDir.get().asFile
-    private var started = false
+    private var checked = false
+
+    // Só pára o PostgreSQL quem o arrancou: com o `:server:run` a correr, um build de testes ao lado usa o
+    // mesmo, e não o pode desligar no fim.
+    private var startedHere = false
 
     fun jdbcUrl(database: String) = "jdbc:postgresql://127.0.0.1:${parameters.port.get()}/$database?user=postgres"
 
     @Synchronized
     fun ensureStarted() {
-        if (started) return
+        if (checked) return
         if (!File(dataDir, "PG_VERSION").exists()) {
             dataDir.deleteRecursively()
             dataDir.mkdirs()
@@ -40,8 +44,9 @@ abstract class LocalPostgres : BuildService<LocalPostgres.Params>, AutoCloseable
                     "-p ${parameters.port.get()} -c fsync=off",
                 "start",
             )
+            startedHere = true
         }
-        started = true
+        checked = true
     }
 
     /** Cria a base se ainda não existir; com [recreate], apaga-a primeiro. */
@@ -66,7 +71,7 @@ abstract class LocalPostgres : BuildService<LocalPostgres.Params>, AutoCloseable
     }
 
     override fun close() {
-        if (started) run("pg_ctl", "-D", dataDir.path, "-m", "fast", "-w", "stop", allowFailure = true)
+        if (startedHere) run("pg_ctl", "-D", dataDir.path, "-m", "fast", "-w", "stop", allowFailure = true)
     }
 
     private fun dataSource(database: String) = PGSimpleDataSource().apply { setUrl(jdbcUrl(database)) }

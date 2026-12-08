@@ -1,0 +1,240 @@
+# Clientes
+
+A app Android e a app web são o mesmo código, em Compose Multiplatform com Material 3. Os percursos, a navegação e o que cada ecrã faz estão em [fluxos.md](fluxos.md). Este documento descreve a forma do código, os dados e o ambiente.
+
+## Módulos
+
+| Módulo | O que tem | Alvos |
+|---|---|---|
+| `shared` | O formato do JSON da API, as quantidades, os preços, a conversão de unidades e o relógio da sincronização | JVM, Android e Wasm |
+| `client-data` | Os dados, sem ecrãs: a API, a sessão, a casa guardada e a sincronização | JVM, Android e Wasm |
+| `client` | Os ecrãs e os ViewModels | Android e Wasm |
+| `androidApp` | Só o arranque no Android: a Activity, o manifesto e o ícone | Android |
+
+- **Dois módulos para o Android:** o [AGP 9](https://kotlinlang.org/docs/multiplatform/multiplatform-project-agp-9-migration.html) já não aceita o plugin do Kotlin Multiplatform e o da aplicação Android no mesmo módulo. O `client` usa o plugin de biblioteca KMP (`com.android.kotlin.multiplatform.library`), e o `androidApp` empacota-o.
+- **Os dados à parte dos ecrãs:** o `client-data` não depende do Compose, por isso compila também para a JVM. É assim que os testes do servidor o põem à prova contra o servidor verdadeiro (ver [Testes](#testes)).
+- **O formato do JSON está no `shared`:** os DTOs (`@Serializable`) estão aí, e o servidor só tem as funções que os constroem a partir dos records do jOOQ (`*Mapping.kt`). Se um campo mudar, o cliente deixa de compilar, em vez de falhar já instalado.
+  - Ficaram nos mesmos pacotes do servidor (`catalog`, `stock`…), para o código do servidor os continuar a ver sem imports novos.
+  - Como estão noutro módulo, o Kotlin não faz smart cast às propriedades deles; no servidor, copiam-se primeiro para uma variável local.
+
+## Dados
+
+- **Leituras:** os dois clientes recebem as tabelas sincronizadas pelo `GET /sync` (ver [Pull](lista-de-compras.md#pull)).
+  - No Android ficam no Room, e é isso que permite a lista sem rede e o stock à vista sem rede.
+  - Na web ficam em memória e perdem-se ao fechar o separador. O `/sync` já aceita o cookie da sessão web.
+  - Os ecrãs leem sempre da mesma interface, por isso o "Hoje", as validades e o último preço calculam-se da mesma maneira nos dois.
+- **Escritas:**
+
+| | Android | Web |
+|---|---|---|
+| Listas e itens | Room e outbox, e depois `POST /sync/push`; sem rede, o WorkManager envia quando a rede voltar | `PATCH` pela API |
+| Stock, arrumar e cozinhar | A API, e depois um pull | Igual |
+| Receitas e plano | A API, sem cache | Igual |
+
+- **Porquê assim:** há uma só maneira de ler os dados. A alternativa, a web pedir à API ecrã a ecrã, eram dois caminhos de leitura para manter.
+
+### Como a casa fica guardada
+
+- **Uma `House` em memória:** as tabelas sincronizadas, indexadas pelo id, com o cursor do último pull. Os ecrãs leem-na, e as contas fazem-se em Kotlin sobre ela.
+- **Cada pull aplica-se de uma vez:** primeiro no disco, numa só transação, e depois na `House`. Nunca se vê meio pull.
+- **No disco, o JSON da API:** o Room (o Room 3, `androidx.room3`, que corre no Android e na JVM) tem uma tabela `synced_row` (entidade, id e JSON) e uma `meta` com o cursor. Não há uma tabela por entidade.
+  - As contas fazem-se em Kotlin e não em SQL, por isso as tabelas tipadas não trariam nada.
+  - Um campo novo no servidor não obriga a migrar a base do telemóvel.
+  - Se o JSON guardado deixar de ser legível por uma versão nova da app, muda-se o `FORMAT` do `RoomRowStore`: a casa é esquecida e o pull seguinte descarrega tudo.
+- **As alterações por enviar** ficam na tabela `outbox` e aplicam-se por cima da casa do servidor, com as regras do servidor: ganha o HLC maior grupo a grupo, remover ganha a editar, e um item aplicado ao stock fica congelado (`LocalChanges.kt`). Depois de cada pull, o que ainda está na outbox volta a ficar por cima, até o servidor o receber.
+- **Migrações:** a outbox só existe no telemóvel, por isso uma versão nova da app nunca apaga a base.
+  - Mudar as tabelas do Room sobe a versão (`HouseDatabase.VERSION`) e leva uma migração: automática (`autoMigrations` no `@Database`) quando o Room consegue, ou escrita à mão em `HOUSE_MIGRATIONS`.
+  - O esquema de cada versão fica no git, em `client-data/schemas`. O Room escreve-o ao compilar, e é dele que os testes partem.
+  - `HouseMigrationsTest` cria uma base de cada versão, com linhas na casa e na outbox, migra-a até à atual e confirma que o esquema é o esperado e que nada se perdeu. Uma versão nova sem migração faz falhar este teste.
+  - A versão 2 é a primeira com migrações. As anteriores eram de desenvolvimento e apagam-se; o pull seguinte descarrega tudo.
+  - Um campo novo no JSON não é uma mudança nas tabelas: não precisa de migração (ver o `FORMAT`, acima).
+- **Na web,** o `MemoryRowStore` faz o mesmo papel, só em memória.
+- **Os dados de uma casa são uma casa:** entrar noutro servidor esquece a casa guardada. Terminar a sessão, ou ter o token revogado, não apaga nada.
+
+### Sincronização
+
+- **Quem a pede:** o `SyncRunner`, ao arrancar, depois de cada alteração no telemóvel e quando a rede volta. Corre uma de cada vez, e os pedidos que chegam a meio juntam-se num só: riscar dez itens seguidos não faz dez pushes.
+- **Sem rede:** o push falha e fica pedido ao WorkManager, que sincroniza quando a rede voltar, mesmo com a app fechada.
+- **O relógio:** o nó do HLC é o id do token. O relógio regista os carimbos que vêm em cada pull, por isso uma alteração feita depois de ver outra ganha-lhe, mesmo num telemóvel com a hora atrasada.
+- **Na web,** cada escrita vai à API e é seguida de um pull. Não há outbox.
+
+### Sessão
+
+- **No telemóvel,** a sessão guardada tem o servidor, o utilizador, o token e o id dele. Com token, a app abre logo na casa guardada, mesmo sem rede, e faz um pull em segundo plano.
+- **Na web,** quem decide é o cookie: ao abrir a página, `GET /auth/me` diz se já se entrou.
+- **Um token recusado** (`401` sem corpo) leva de volta ao "Entrar", com o utilizador preenchido e o aviso de que a sessão terminou. Um `401` com corpo é um erro da API, como uma password errada.
+- **"Preparar a casa"** só se propõe logo a seguir a entrar, e só numa casa vazia: sem produtos, sem localizações, sem listas e sem refeições do dia. Ao abrir a app outra vez, já não aparece.
+
+## Ler códigos
+
+- **No Android,** o CameraX com o leitor do ML Kit, com o modelo incluído na app: lê sem rede e sem os serviços do Google Play. Só lê os formatos das embalagens (EAN, UPC, Code 128, Code 39 e ITF), para não apanhar um QR code por engano.
+- **Escrever o código:** o ecrã de ler tem também um campo para o escrever à mão, para um código estragado. Sem a permissão da câmara, fica só o campo.
+- **Em casa** (`Catalog.lookup`), o botão aparece em todos os ecrãs menos na Lista, que tem o seu. Com rede, a app pergunta ao servidor (`GET /barcodes/{code}`), que pode conhecer um código que o telemóvel ainda não recebeu; sem rede, ou se a rede falhar a meio, procura no telemóvel. Um código conhecido abre a ficha do produto, e "Comprar" compra a embalagem lida.
+- **Na Lista,** procura primeiro no telemóvel, que é instantâneo, e só um código desconhecido vai ao servidor. Um código conhecido abre o painel do preço, já com o último preço nessa loja, calculado no telemóvel a partir dos lotes (`House.lastPrice`). O preço vai por embalagem da marca lida.
+- **Em "O que entrou",** "Associar" também lê a embalagem.
+- **Código desconhecido, com rede** (`IdentifySheet`): a app mostra a sugestão do [Open Food Facts](open-food-facts.md) e pergunta "Que produto é?".
+  - A pesquisa começa no nome sugerido e mostra os produtos com mais palavras dele (de 3 letras ou mais).
+  - Escolher um produto junta-lhe o código, com a marca e o `packQty` sugeridos; o `packQty` só fica se a dimensão do produto for a da embalagem, porque vem em g ou ml.
+  - Criar pede só o nome (sem a marca), a dimensão (a da embalagem sugerida, ou unidades), a localização (a primeira, por omissão) e os dias de validade, que são opcionais. A unidade de visualização sai da embalagem: kg ou L a partir de 1000 g ou 1000 ml, senão g ou ml, e un nas unidades. O resto completa-se na web.
+  - A imagem da embalagem importa-se se o Open Food Facts a tiver e se não se desmarcar. Se a importação falhar, o código fica na mesma.
+  - Se outra pessoa juntou o mesmo código entretanto (`409 barcode_taken`), fica o produto dela.
+  - Depois, em casa abre a ficha; na Lista, o painel do preço; em "O que entrou", associa o item.
+- **Código desconhecido, sem rede:** na Lista, fica como texto livre riscado (ver [fluxos.md](fluxos.md#1-na-loja-sem-rede)); em casa, a app diz que é preciso rede.
+- **Na web** não há câmara (ver [fluxos.md](fluxos.md#3-ler-um-código)): escreve-se o código no campo da barra lateral, ou no que o botão de ler abre num ecrã estreito (`CodeField`), e segue-se como em casa.
+
+## Arrumar
+
+- **Antes de aplicar,** envia a outbox e faz um pull, para o servidor ver os mesmos itens nas mesmas versões. Com `409 list_changed`, sincroniza e tenta outra vez; só avisa se os itens riscados já não forem os mesmos (`PutAway`).
+- **"Desfazer"** está no aviso que aparece ao arrumar. Para desfazer mais tarde, há o histórico (ver [Stock](#stock)).
+
+## Hoje
+
+O ecrã inicial (docs/fluxos.md, percurso 4).
+- **O que pede atenção** calcula-se no cliente a partir dos lotes (`House.attention`), por isso também funciona sem rede:
+  - "Passou a data": lotes com stock e a validade antes de hoje;
+  - "A acabar o prazo": de hoje até hoje mais os dias de aviso da casa (ver [Definições da casa](#definições-da-casa));
+  - "Falta em casa": abaixo do stock mínimo, ou de "manter sempre em casa" sem nenhum lote;
+  - os produtos arquivados não contam.
+- **Hoje é o dia do telemóvel,** que está na casa. O servidor usa o fuso da casa (`TIME_ZONE`) para as datas que grava.
+- **As ações de cada lote** usam esse lote: gastar tira o que o botão rápido mostra; deitar fora tira o lote inteiro, que é o que se faz a um iogurte estragado; abrir abre uma embalagem. "Pôr na lista" funciona sem rede.
+- **As refeições de hoje** vêm do plano resolvido (`GET /meal-plan`), com os nomes das refeições do dia e das receitas, por isso precisam de rede. Leem-se ao abrir o separador e quando a rede volta. Tocar numa receita abre-a com as porções da refeição (ver [Receitas](#receitas)).
+
+## Receitas
+
+A lista de receitas e a receita aberta (docs/fluxos.md, percurso 5). Não ficam no cliente, por isso precisam de rede.
+- **A disponibilidade vem do servidor:** a lista mostra o `missing` de cada receita ("tens tudo", "faltam 2"), e a receita aberta pede `/availability` para as porções escolhidas (ver [Disponibilidade](receitas.md#disponibilidade)). As regras ficam num só sítio.
+- **As porções** começam nas da receita ou, a partir do "Hoje", nas da refeição do plano, e mudam com − e +, nunca abaixo de 1. As quantidades recalculam-se logo no cliente (`Quantity.scale`, como no servidor); o estado de cada ingrediente chega a seguir, num só pedido para vários toques seguidos.
+- **Cada ingrediente** mostra a quantidade na unidade em que foi escrito ("0,5 L", "1 chávena"), ou "q.b.", e o estado: chega, só há X, não há, há (só ver se há, q.b. ou por presença) ou não conta.
+- **"Cozinhei"** desconta logo e mostra "Descontado · Desfazer". Se o servidor disser que faltava stock (`missing`), aparece "O stock dizia que não havia", com "Acertar" em cada produto; acertar não é obrigatório. Desfazer tira esse aviso.
+- **"Pôr na lista o que falta"** escolhe a lista e acrescenta um item manual por produto que não chega (`House.shortfall`): com o que falta, somando as linhas do mesmo produto, ou sem quantidade em "só ver se há", q.b. e por presença. Um produto que já está numa lista fica onde está, e a receita diz em qual.
+- **A refeição do plano:** aberta a partir do "Hoje" ou do Plano, a receita sabe a data e a refeição (`RecipeRoute`), diz que o "Cozinhei" a marca como feita e envia-as ao cozinhar. Aberta pela lista, procura no plano de hoje uma refeição por fazer com esta receita; se houver, o "Cozinhei" pergunta "É para esta refeição?". Se a refeição já foi feita, a receita diz quem a fez e a que horas, e cozinhar pergunta antes e vai sem a refeição. Um `409 meal_already_done` (duas pessoas ao mesmo tempo) lê outra vez a refeição e mostra quem a fez.
+- **A preparação** está em markdown. A app mostra títulos, parágrafos, listas, negrito e o texto das ligações (`MarkdownText`), sem uma biblioteca.
+- **O ecrã não se apaga** enquanto a receita está aberta: no Android, `keepScreenOn` na vista; na web, a Screen Wake Lock API, nos browsers que a têm.
+- **Escrever receitas:** "Nova receita", no topo da lista, e "Editar", na receita aberta, abrem o mesmo formulário, que é igual no telemóvel e na web (estreito num ecrã largo). Os ingredientes ficam pela ordem do ecrã, com setas para a mudar. Cada um escolhe o produto por nome, entre os não arquivados, e tem a quantidade, a unidade (as que convertem para o produto, a começar na de visualização), a secção, a nota e a regra de stock. Sem quantidade, é q.b. e vai sem unidade. Guardar envia a receita inteira (ver [Receitas e ingredientes](receitas.md#receitas-e-ingredientes)). Numa receita que já existe, as quantidades voltam da base para a unidade em que foram escritas.
+- **Arquivar e apagar** ficam no fundo do formulário. Apagar pergunta antes, porque não se desfaz (ver [Regras comuns](fluxos.md#regras-comuns)). As arquivadas veem-se na lista com "Também arquivadas", para as reativar. Apagar uma receita que está no plano dá "Arquiva-a em vez de a apagar" (`recipe_in_use`).
+- **Depois de escrever:** `Recipes.edits` sobe a cada receita gravada, arquivada ou apagada, e a lista e a receita aberta leem-se outra vez. Uma receita nova abre logo, no lugar do formulário; apagada, volta-se à lista.
+
+## Plano
+
+O plano da semana, as rotações e "Atualizar com o que falta" (docs/fluxos.md, percurso 6). O plano não fica no cliente, por isso precisa de rede (`Plan`).
+- **A semana** vai de segunda a domingo, e cada semana é uma página: desliza-se, ou usam-se as setas, e cada página lê o seu plano resolvido (`GET /meal-plan`) quando aparece. O topo diz a semana do ciclo e a rotação ("Semana A · Inverno"), calculadas no cliente a partir das rotações (`weekOf`, como no servidor).
+- **Cada dia mostra todas as refeições do dia,** também as que não têm nada planeado, para se poder planear uma só para esse dia. As alterações só nesse dia aparecem assinaladas, e hoje vem destacado.
+- **O nome da refeição** fica numa coluna à esquerda num ecrã largo; num estreito, passa para cima das entradas, para um nome comprido ("Pequeno-almoço") não se partir a meio (`SlotRow`).
+- **As refeições feitas** dizem quem as fez e a que horas ("Ana cozinhou às 13:10", "Cozinhaste às 13:10"), no Plano, no painel de cada refeição e no "Hoje" (`MealPlanCellDto.done`, ver [Refeições feitas](plano.md#refeições-feitas)).
+- **Tocar numa refeição** dá as opções, com "Mudar só neste dia" primeiro: abrir a receita, saltar (uma alteração pontual sem entradas), voltar à rotação (só numa refeição alterada) e ver a rotação, aberta na semana do ciclo e no dia.
+- **Escolher a refeição:** uma receita, com as porções a começar nas da receita, um produto (o iogurte ao lanche), procurado pelo nome e com a quantidade numa unidade que converta para ele, ou uma nota. O produto precisa da quantidade (ver [Entradas](plano.md#entradas)).
+- **A rotação,** quando o ecrã dela tem pelo menos 720 dp de largura, é uma grelha com todas as semanas do ciclo, uma por bloco, com os dias em colunas e as refeições em linhas. Mais estreito, edita-se um dia de cada vez: a semana do ciclo (A, B…), o dia e as refeições. Nos dois, cada refeição muda em todas as voltas do ciclo e pode esvaziar-se.
+- **As rotações** criam-se com o nome, as semanas do ciclo (1 a 8) e a segunda-feira em que começam; uma nova fecha a que estava ativa sem fim. Ao editar, escolhe-se também o último dia, e a app envia o dia seguinte, porque o `endsOn` é exclusivo.
+- **"Atualizar com o que falta"** está na Lista e pergunta "Até quando?" (1 semana, 2 semanas, ou outro dia até 61 dias depois de hoje). No telemóvel, envia primeiro a outbox, para o servidor ver o que a lista já cobre, e depois faz um pull. Mostra quantos itens ficaram novos, atualizados e retirados, e assinala os novos e os que mudaram, até se fechar o resumo.
+- **Porque um item automático tem aquela quantidade** ("falta 1,1 kg, a lista já cobre 37,5 g, a comprar 2 kg") vem da resposta do último "Atualizar" neste dispositivo, e fica só em memória. O servidor não o guarda, por isso noutro dispositivo, ou depois de abrir a app outra vez, o item diz só que é automático.
+
+## Catálogo
+
+Os produtos, as unidades, as categorias, as localizações, as lojas e as refeições do dia (docs/catalogo.md). Está na barra lateral e no menu do topo, e é o mesmo no Android e na web, com os formulários estreitos num ecrã largo.
+- **Vê-se sem rede,** a partir da casa guardada; as refeições do dia, que não vêm no pull, leem-se pela API. Mudar precisa de rede (`CatalogEditor`), e um pull traz o resultado.
+- **O formulário do produto** tem os campos do servidor, com o mínimo escrito na unidade de visualização. As unidades em que se pode mostrar são as que convertem para ele. Um produto novo começa à unidade, e mudar a dimensão passa a unidade de visualização para a base da nova.
+- **Depois de criado,** o formulário passa a ser o do produto, para lhe juntar os códigos de barras (com o conteúdo da embalagem na unidade de visualização) e as conversões ("60 g = 1 un", "1 pacote = 500 g"). Com mais de um código, escolhe-se o preferido.
+- **Arquivar e apagar:** apagar um produto em uso é recusado (`409 product_in_use`), e a app sugere arquivá-lo.
+- **As unidades da casa** são embalagens (sem dimensão) ou têm uma dimensão e quanto valem na unidade base. As do sistema veem-se, mas não se mudam.
+- **As listas com nome** mudam de ordem com as setas; a app grava a posição de cada uma que mudou.
+- **Os erros do servidor** aparecem em palavras, pelo código (`duplicate`, `dimension_locked`, `barcode_taken`…).
+- **Tocar num produto** abre a ficha, e o "Editar" da ficha abre este formulário. Um produto novo abre o formulário logo a seguir, para lhe juntar os códigos.
+
+## Imagens
+
+As imagens dos produtos, das embalagens e das receitas (docs/imagens.md). O Coil 3 descarrega-as com o cliente HTTP da conta (`Account.imageHttp`), que leva o token só nos pedidos para a casa onde se entrou; na web vai o cookie.
+- **Onde se veem:** uma miniatura à esquerda na Despensa, no "Hoje", na Lista de compras, no catálogo e nas receitas, e a imagem grande na ficha do produto (ao lado do total) e no topo da receita. Sem imagem, a miniatura mostra a inicial do nome, para as linhas ficarem alinhadas.
+- **A imagem de um produto** é a dele (a fruta) ou, sem ela, a da embalagem do código favorito ou do mais comprado (`House.shownImageId`). As listas calculam-nas todas de uma vez quando a casa muda (`ProductImages`), e não linha a linha. Na ficha, a embalagem lida tem precedência.
+- **Sem rede:** no telemóvel ficam as que já se viram, na cache em disco do Coil. Como o mesmo id é sempre o mesmo ficheiro, a cache nunca fica desatualizada. Não se descarregam todas depois do pull, para não gastar dados nem espaço. Na web, guarda-as o browser, pelo `Cache-Control` do servidor.
+- **Enviar:** no formulário do produto (a imagem do produto), no painel de cada código (a da embalagem) e no editor de receitas (a fotografia), só depois de criados. Cada botão grava logo, à parte do "Guardar".
+- **De onde vem:** no Android, o seletor de fotografias do sistema, que não pede permissões, ou a câmara, que escreve num ficheiro da cache partilhado por um `FileProvider`. Como a app declara a permissão da câmara (para ler códigos), a câmara só abre com ela dada. Na web, um ficheiro; no telemóvel, o browser já oferece a câmara.
+- **Reduzir antes de enviar:** o lado maior fica em 1600 px, em JPEG com qualidade 85, e direita como a fotografia foi tirada: no Android pelo `ImageDecoder` (no Android 8 a orientação perde-se), na web pelo `createImageBitmap` num canvas. Uma fotografia fica com umas centenas de KB, longe dos 2 MB do servidor.
+
+## Stock
+
+A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
+- **As contas fazem-se no cliente** (`Pantry.kt`), com as regras do servidor: a ordem de uso, a embalagem de um lote e a do código preferido (ver [Stock](stock.md)). Assim, cada botão diz o que a operação vai fazer ("Gastar 600 ml"), e a Despensa e a ficha funcionam sem rede.
+- **As operações** vão à API (`Stock`), e um pull traz os lotes como ficaram. Se o pull falhar, a operação já está feita, e o pull seguinte traz o resultado.
+- **O que cada botão da ficha faz:**
+  - gastar e deitar fora tiram o que o botão mostra do primeiro lote pela ordem de uso, com o `lotId` dele, para o servidor não escolher outro;
+  - abrir abre uma embalagem do primeiro lote fechado;
+  - comprar compra uma embalagem: a do código lido, se se chegou à ficha a ler um código, ou a do preferido;
+  - mudar de sítio leva uma embalagem do primeiro lote que não está no destino; num produto por presença, leva tudo;
+  - acertar diz quanto há, na unidade de visualização;
+  - "Gastar outra quantidade" aceita as unidades que convertem para o produto, e avisa se pedir mais do que há.
+  - "Comprar outra quantidade" aceita as mesmas unidades, e leva a validade (por omissão, hoje mais os dias de validade do produto, ou sem validade) e o sítio (por omissão, o do produto). Serve para o que não tem código, como os legumes da horta, e aparece também sem stock.
+- **A última ação usada** aparece primeiro e em destaque. Fica só em memória: ao abrir a app outra vez, volta a ser "Gastar".
+- **O aviso com "Desfazer" e o histórico** descrevem o batch a partir dos movimentos (`BatchDto.summary`): a operação, o produto, quanto mudou e, ao mudar de sítio, para onde. Um batch de quem está a usar a app diz "Gastaste…", e o de outra pessoa "Ana gastou…". Arrumar a lista, que mexe em vários produtos, diz só quantos.
+- **O histórico** precisa de rede: mostra os últimos 50 batches, também os desfeitos, marcados como tal. As receitas não ficam no cliente, por isso o histórico pede-lhes o nome quando há alguma cozinhada.
+
+## A app web
+
+- **Servida pelo servidor:** o Ktor serve o build Wasm (`WEB_DIR`, ver o [README](../README.md#configuração-do-servidor)). Fica na mesma origem que a API, que é o que o cookie `SameSite=Strict` exige (ver [Cookie da sessão web](autenticacao.md#cookie-da-sessão-web)), e há uma só imagem para fazer deploy.
+- **Caminhos:**
+  - um ficheiro que existe é servido;
+  - outro caminho recebe o `index.html`, para a navegação da app funcionar ao recarregar a página;
+  - um caminho de `/api` ou `/sync` que não existe responde `404 route_not_found`, em JSON.
+- **O histórico do browser:** a navegação está ligada ao histórico (`bindToNavigation`), por isso "Para trás" e "Para a frente" andam pelos ecrãs da app. O endereço diz só o ecrã (`#despensa`, `#produto`); recarregar a página volta ao "Hoje", porque a sessão é que conta e as receitas e o plano vêm da rede.
+- **Barra lateral:** a partir de 840 dp de largura, em vez da barra em baixo (ver [Navegação](fluxos.md#navegação)).
+- **Cache:** os `.wasm` têm um hash no nome e ficam em cache um ano. O `index.html` e o `client.js` mantêm o nome e são confirmados a cada visita, para ninguém ficar com uma versão antiga depois de um deploy.
+
+## Bibliotecas
+
+- **Compose Multiplatform 1.12,** com o Material3 que a JetBrains publica para ele (`1.12.0-alpha03`, a única versão para o 1.12).
+- **Navegação e estado:** o ViewModel e o Navigation da androidx, que já são multiplataforma. As rotas são objetos `@Serializable`.
+- **Rede:** o cliente do Ktor, da mesma família do servidor, com o motor OkHttp no Android e o `fetch` do browser na web. Um só cliente configurado serve todos os pedidos, e na web leva o cookie.
+- **Injeção de dependências:** o Koin. Cada plataforma junta um módulo com o cliente HTTP, o tipo de cliente (telemóvel ou web), onde fica a sessão e onde fica a casa (`client/…/di`).
+- **Já decididas na [arquitetura](arquitetura.md#clientes):** Room KMP, Koin, Coil 3, CameraX com ML Kit, e o WorkManager para o push.
+- **Strings:** nos resources do Compose, com pt-PT por omissão. Os códigos de erro da API (`code`) traduzem-se aqui.
+- **Tema:** um esquema fixo a partir do verde-azeitona do protótipo. Não usa as cores dinâmicas do Android 12, para a app ser igual em todos os telemóveis e na web.
+
+## Segurança no Android
+
+- **A sessão** (com o token) fica no DataStore, cifrada com o Tink e uma chave do Android Keystore (`DataStoreSessionStorage`). O [EncryptedSharedPreferences foi descontinuado](https://developer.android.com/jetpack/androidx/releases/security), e o `datastore-tink` ainda não é estável, por isso a cifra faz-se à mão com o Tink. Se o Keystore for limpo, a sessão deixa de se ler e entra-se outra vez.
+- **Sem cópias de segurança:** `allowBackup="false"` até ao Android 11, e regras de extração de dados que excluem tudo a partir do 12. O token não sai do telemóvel; o resto descarrega-se outra vez.
+- **HTTPS obrigatório** nas versões normais da app (ver [fluxos.md](fluxos.md#7-primeira-utilização)).
+
+## Definições da casa
+
+`GET` e `PUT /api/v1/settings`, com um objeto tipado (`{"dueSoonDays": 5}`). O código está em `server/src/main/kotlin/…/settings/`.
+- **Guardadas por chave:** cada definição é uma linha de `app_setting` (`due_soon_days`, com o número em `jsonb`). Uma chave que ainda não foi gravada tem o valor por omissão.
+- **Lê-se e grava-se o objeto inteiro,** como os produtos. São da casa, e qualquer pessoa as muda.
+- **Os dias de aviso** vão de 1 a 30, com 5 por omissão (`400 invalid_value` fora disso). Com 0, o "A acabar o prazo" ficava sempre vazio.
+- **Vão inteiras em cada pull** (ver [Pull](lista-de-compras.md#pull)), porque são poucas e o "Hoje" precisa delas sem rede. Não têm versão, por isso não dependem do cursor. No telemóvel, ficam guardadas como mais uma linha do `RowStore`.
+- **No ecrã das Definições,** os dias mudam-se com − e +, e só com rede. Vários toques seguidos gravam uma só vez.
+
+## Pessoas e password
+
+Nas Definições, com as rotas de [utilizadores](autenticacao.md#rotas) (`People`). Não ficam no cliente, por isso precisam de rede (docs/fluxos.md, percurso 7).
+- **As pessoas da casa** aparecem pelo nome, com as desativadas no fim e "tu" em quem entrou.
+- **Acrescentar pessoa** pede o nome, o nome de utilizador e a password inicial, que se vê, porque é para a dar à pessoa. Um erro do servidor (nome de utilizador repetido, password curta) fica no formulário, para se corrigir sem escrever tudo outra vez.
+- **Tocar noutra pessoa** desativa ou reativa a conta, depois de confirmar: desativar termina as sessões dela em todos os dispositivos, e reativar não as devolve. Ninguém se desativa a si próprio.
+- **Mudar a password** pede a atual e a nova. As sessões nos outros dispositivos terminam; esta continua.
+- **Os dispositivos** (`Devices`, com [`GET /auth/tokens`](autenticacao.md#rotas)) são onde a conta de quem entrou está aberta: este primeiro, com "este", e os outros do usado há menos tempo para o usado há mais. Uma sessão web aparece como o browser e o sistema ("Firefox em Linux"), que a app tira do User-Agent guardado como nome; um User-Agent que não reconhece aparece como veio.
+- **Tocar noutro dispositivo** termina a sessão lá, depois de confirmar: quem lá estiver volta à entrada, e o que estiver guardado nesse dispositivo não se apaga. A sessão deste termina-se com "Terminar sessão".
+
+## Testes
+
+- **Lógica:** os cálculos (o "Hoje", as contas do stock, o que falta de uma receita) testam-se em `commonTest`, com dados falsos.
+- **Sincronização:** o `client-data` corre também na JVM, com o SQLite incluído no Room. Os testes do servidor (`ClientTest`) usam-no contra o servidor verdadeiro e o PostgreSQL dos testes, dentro do `./gradlew build`, como o usa a app: a primeira utilização, a entrada, os pulls, o token revogado, preparar a casa, o cookie da web, as definições, as operações de stock, o plano e as rotações, "Atualizar com o que falta", os códigos desconhecidos (com um Open Food Facts falso), cozinhar e escrever uma receita, os produtos no plano, as pessoas e a password, as imagens, e o catálogo. Não precisa de emulador.
+- **Guardar:** o `RoomRowStore` testa-se na JVM com um ficheiro a sério, e a `HouseStore` em `commonTest`, também no Node.js.
+- **Ecrãs:** sem testes de interface por agora.
+- **Wasm:** os testes do `shared` correm também no Node.js, além da JVM.
+
+## Ambiente
+
+O flake traz o Android SDK (plataforma 37.0, build-tools 36.0.0 e o `adb`), o Node.js e o Binaryen. A licença do Android SDK foi aceite pelo dono do projeto (`android_sdk.accept_license`).
+
+- **Versões do SDK:**
+  - o `compileSdk` é 37, porque as bibliotecas do Compose 1.12 o exigem;
+  - as build-tools são as 36.0.0, as que o AGP 9.5 usa por omissão, porque o SDK do Nix é só de leitura e o AGP não consegue instalar outras;
+  - o `minSdk` é 26 (Android 8).
+- **O que o NixOS obrigou a mudar:**
+  - **aapt2:** o que o AGP descarrega do Maven não corre; o flake aponta `android.aapt2FromMavenOverride` para o do SDK;
+  - **Node.js e wasm-opt:** o Kotlin/Wasm não os descarrega (`download = false` no `build.gradle.kts` da raiz) e usa os do flake;
+  - **npm em vez de Yarn:** `kotlin.js.yarn=false`, para usar o npm que vem com o Node.js.
+- **JAXB:** o plugin do jOOQ só se declara no módulo do servidor. Traz o JAXB novo, e o AGP precisa do antigo para ler o SDK; no mesmo classpath, ganhava o novo.
+- **Memória:** o daemon do Gradle tem 4 GB (`org.gradle.jvmargs`), porque o AGP, o Compose e o Kotlin/Wasm não cabem nos 512 MB por omissão.
+- **No telemóvel:** com a depuração USB ligada nas opções de programador, `./gradlew :androidApp:installDebug` instala a app pelo `adb`.
+- **O servidor local no telemóvel:** `adb reverse tcp:8080 tcp:8080` leva o `localhost:8080` do telemóvel ao computador, pelo cabo. Na app, o servidor é `http://localhost:8080`; só a versão de desenvolvimento aceita HTTP (`usesCleartextTraffic` no manifesto de debug).
+- **Outra base de desenvolvimento:** `./gradlew :server:run -PdevDatabase=casa_nova` usa outra base em vez da `dev`, por exemplo para experimentar uma casa nova sem perder a outra.
