@@ -259,6 +259,7 @@
     <string name="price_none">Ainda não há preço desta loja.</string>
     <string name="price_invalid">Escreve o preço com vírgula, por exemplo 0,89.</string>
     <string name="price_moved">Estava na lista %1$s. Passa para esta, porque o lote fica com a loja da lista.</string>
+    <string name="price_variety">Na lista estava %1$s: passa a %2$s.</string>
     <string name="price_new_item">Não estava na lista. Fica acrescentado e já riscado.</string>
     <string name="tick">Riscar</string>
     <string name="tick_without_price">Riscar sem preço</string>

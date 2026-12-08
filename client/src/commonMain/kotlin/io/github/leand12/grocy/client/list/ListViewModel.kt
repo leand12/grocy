@@ -124,6 +124,8 @@ sealed interface ScanResult {
         val itemId: String?,
         val fromList: String?,
         val lastPrice: LastPrice?,
+        /** O nome do pai, se o item for dele ("Batata"): riscá-lo passa-o para a variedade lida. */
+        val fromParent: String? = null,
     ) : ScanResult
 
     /** Desconhecido e sem rede: fica como texto livre, já riscado. */
@@ -261,14 +263,18 @@ class ListViewModel(
             scanState.value = null
             return
         }
-        val live = house.shoppingListItems.values.filter { it.appliedBatchId == null && it.productId == product.id }
-        val here = live.filter { it.listId == list.id }
-        val open = here.firstOrNull { !it.inCart }
-        if (open == null && here.any { it.inCart }) {
+        // O item pode ser do produto lido ou, numa variedade, do pai: ler a roxa risca o item "Batata".
+        val live = house.shoppingListItems.values.filter { it.appliedBatchId == null }
+        fun open(productId: String?, here: Boolean) = productId?.let { id ->
+            live.firstOrNull { it.productId == id && !it.inCart && (it.listId == list.id) == here }
+        }
+        val open = open(product.id, here = true) ?: open(product.parentId, here = true)
+        if (open == null && live.any { it.listId == list.id && it.productId == product.id && it.inCart }) {
             viewModelScope.launch { eventChannel.send(ListEvent.AlreadyInCart(product.name)) }
             return
         }
-        val other = if (open == null) live.firstOrNull { !it.inCart } else null
+        val other = if (open == null) open(product.id, here = false) ?: open(product.parentId, here = false) else null
+        val item = open ?: other
         val storeId = house.shoppingLists[list.id]?.storeId
         scanState.value = ScanResult.Known(
             productId = product.id,
@@ -277,9 +283,10 @@ class ListViewModel(
             brand = barcode.brand,
             pack = barcode.packQty?.let { house.amount(product, Quantity.parse(it)) },
             packQty = barcode.packQty,
-            itemId = (open ?: other)?.id,
+            itemId = item?.id,
             fromList = other?.let { house.shoppingLists[it.listId]?.name },
             lastPrice = house.lastPrice(product.id, storeId, barcode.id, barcode.packQty),
+            fromParent = item?.productId?.takeIf { it != product.id }?.let { house.products[it]?.name },
         )
     }
 
@@ -292,7 +299,7 @@ class ListViewModel(
         val listId = selectedId()
         write {
             if (known.itemId != null) {
-                lists.tickScanned(known.itemId, listId, fields)
+                lists.tickScanned(known.itemId, listId, fields, productId = known.productId.takeIf { known.fromParent != null })
             } else {
                 lists.addItem(listId, productId = known.productId, inCart = true, price = fields)
             }
@@ -394,9 +401,10 @@ class ListViewModel(
             .map { list -> ListTab(list.id, list.name, live.count { it.listId == list.id && !it.inCart }) }
         val selected = tabs.firstOrNull { it.id == selectedId } ?: tabs.firstOrNull()
         val rows = live.filter { it.listId == selected?.id }.map { row(house, it, refresh) }
+        // Pela categoria raiz, que costuma ser a secção da loja (Legumes e vegetais, e não Tubérculos).
         val categories = house.categories.values.associateBy { it.id }
         val groups = rows.filterNot { it.inCart }
-            .groupBy { row -> row.productId?.let { house.products[it]?.categoryId }?.let { categories[it] } }
+            .groupBy { row -> row.productId?.let { house.tree.rootOf(house.tree.categoryOf(it)) }?.let { categories[it] } }
             .entries
             .sortedWith(compareBy({ it.key == null }, { it.key?.sortOrder ?: 0 }, { it.key?.name?.lowercase() }))
             .map { (category, items) -> ItemGroup(category?.name, items.sortedBy { it.name.lowercase() }) }

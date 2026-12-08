@@ -126,6 +126,7 @@ import io.github.leand12.grocy.client.resources.price_last
 import io.github.leand12.grocy.client.resources.price_last_no_date
 import io.github.leand12.grocy.client.resources.price_moved
 import io.github.leand12.grocy.client.resources.price_new_item
+import io.github.leand12.grocy.client.resources.price_variety
 import io.github.leand12.grocy.client.resources.price_none
 import io.github.leand12.grocy.client.resources.put_away_action
 import io.github.leand12.grocy.client.resources.put_away_failed
@@ -451,6 +452,7 @@ private fun PriceSheet(result: ScanResult.Known, state: ListUi, vm: ListViewMode
             val subtitle = listOfNotNull(result.brand, result.pack?.text(), state.selected?.name).joinToString(" · ")
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             when {
+                result.fromParent != null -> Note(stringResource(Res.string.price_variety, result.fromParent, result.name))
                 result.fromList != null -> Note(stringResource(Res.string.price_moved, result.fromList))
                 result.itemId == null -> Note(stringResource(Res.string.price_new_item))
             }

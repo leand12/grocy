@@ -52,11 +52,19 @@ class ShoppingLists(
 
     suspend fun setInCart(itemId: String, inCart: Boolean) = write(ITEM_ENTITY, itemId) { put("inCart", inCart) }
 
-    /** Riscar lendo o código: risca, guarda a marca e o preço, e traz o item para [listId], porque o lote fica com a loja da lista. */
-    suspend fun tickScanned(itemId: String, listId: String, price: PriceFields) = write(ITEM_ENTITY, itemId) {
+    /**
+     * Riscar lendo o código: risca, guarda a marca e o preço, e traz o item para [listId], porque o lote fica
+     * com a loja da lista. Com [productId], o item de um pai passa para a variedade lida, na mesma alteração
+     * (docs/lista-de-compras.md, Grupos de campos).
+     */
+    suspend fun tickScanned(itemId: String, listId: String, price: PriceFields, productId: String? = null) = write(ITEM_ENTITY, itemId) {
         put("listId", listId)
         put("inCart", true)
         price(price)
+        if (productId != null) {
+            put("productId", productId)
+            put("freeText", null as String?)
+        }
     }
 
     /** [qty] na unidade base do produto; [unitId] é a unidade em que foi escrita. Sem [qty], conta como uma embalagem. */
