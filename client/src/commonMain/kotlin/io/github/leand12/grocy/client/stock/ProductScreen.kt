@@ -124,6 +124,7 @@ import io.github.leand12.grocy.client.resources.product_keep
 import io.github.leand12.grocy.client.resources.product_lots
 import io.github.leand12.grocy.client.resources.product_minimum
 import io.github.leand12.grocy.client.resources.product_no_lots
+import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_offline
 import io.github.leand12.grocy.client.resources.product_opened
 import io.github.leand12.grocy.client.resources.purchase_action
