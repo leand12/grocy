@@ -69,6 +69,9 @@ data class ActionButton(val action: ProductAction, val amount: Amount?, val enab
  * "Abrir" abre, e [inDisplay] quanto tem na unidade de visualização, para começar o "Acertar".
  */
 data class LotLine(
+    /** O produto do lote; na ficha de um pai, pode ser uma variedade, e [variety] diz qual. */
+    val productId: String,
+    val variety: String?,
     val id: String,
     val amount: Amount?,
     val opened: Boolean,
@@ -91,7 +94,7 @@ data class LotLine(
 enum class LotAction { Consume, Open, Spoil }
 
 /** Os campos de um lote que se corrigem (docs/stock.md, Editar um lote). */
-data class LotEdit(val dueDate: LocalDate?, val purchasedOn: LocalDate?, val storeId: String?, val barcodeId: String?, val note: String)
+data class LotEdit(val productId: String, val dueDate: LocalDate?, val purchasedOn: LocalDate?, val storeId: String?, val barcodeId: String?, val note: String)
 
 /** Uma localização para onde mudar; [possible] é false se já estiver tudo lá. */
 data class Place(val id: String, val name: String, val possible: Boolean)
@@ -108,6 +111,9 @@ data class ProductUi(
     val minimum: Amount? = null,
     val keepInStock: Boolean = false,
     val category: String? = null,
+    /** O pai de uma variedade, para a ficha ligar a ele. */
+    val parentId: String? = null,
+    val parentName: String? = null,
     /** A embalagem lida, ou a preferida: a marca, o conteúdo e o código. */
     val brand: String? = null,
     val pack: Amount? = null,
@@ -124,9 +130,13 @@ data class ProductUi(
     val moving: Amount? = null,
     val places: List<Place> = emptyList(),
     val lists: List<Choice> = emptyList(),
-    /** Para corrigir um lote: as lojas e as marcas (os códigos do produto). */
+    /**
+     * Para corrigir um lote: as lojas, os produtos da família (vazio fora de uma família), e as marcas de
+     * cada um deles (os códigos), porque reclassificar muda as marcas que servem.
+     */
     val stores: List<Choice> = emptyList(),
-    val brands: List<Choice> = emptyList(),
+    val family: List<Choice> = emptyList(),
+    val brands: Map<String, List<Choice>> = emptyMap(),
     /** As unidades que convertem para o produto, para gastar outra quantidade. */
     val units: List<UnitDto> = emptyList(),
     val displayUnit: UnitDto? = null,
@@ -279,6 +289,7 @@ class ProductViewModel(
             storeId = edit.storeId,
             barcodeId = edit.barcodeId,
             note = edit.note.trim().ifEmpty { null },
+            productId = edit.productId,
         )
         actions.save(Res.string.lot_saved) { editLot(lotId, input) }
     }
@@ -336,6 +347,8 @@ class ProductViewModel(
         val ordered = if (favorite > 0) listOf(buttons[favorite]) + buttons.filterIndexed { i, _ -> i != favorite } else buttons
         val barcode = route.barcodeId?.let { house.barcodes[it] } ?: house.preferredBarcode(product)
         val converter = house.converter(product)
+        // A família do produto, o pai primeiro; vazia num produto sem pai nem variedades.
+        val family = house.tree.familyOf(product.id).takeIf { it.size > 1 }.orEmpty()
         val total = house.total(product.id)
         val opened = lots.filter { it.isOpen }.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
         return ProductUi(
@@ -347,7 +360,9 @@ class ProductViewModel(
             opened = if (presence || opened == Quantity.ZERO) null else house.amount(product, opened),
             minimum = product.minStock?.let { house.amount(product, Quantity.parse(it)) },
             keepInStock = product.keepInStock,
-            category = product.categoryId?.let { house.categories[it]?.name },
+            category = house.tree.categoryOf(product.id)?.let { house.categories[it]?.name },
+            parentId = product.parentId,
+            parentName = product.parentId?.let { house.products[it]?.name },
             brand = barcode?.brand,
             pack = barcode?.packQty?.let { house.amount(product, Quantity.parse(it)) },
             code = barcode?.code,
@@ -359,6 +374,8 @@ class ProductViewModel(
                 val barcode = lot.barcodeId?.let { house.barcodes[it] }
                 LotLine(
                     id = lot.id,
+                    productId = lot.productId,
+                    variety = lot.productId.takeIf { it != product.id }?.let { house.products[it]?.name },
                     amount = lot.quantity?.let { house.amount(product, it) },
                     opened = lot.isOpen,
                     location = lot.locationId?.let { house.locations[it]?.name },
@@ -382,7 +399,10 @@ class ProductViewModel(
             },
             lists = house.shoppingLists.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
             stores = house.stores.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
-            brands = house.barcodes.values.filter { it.productId == product.id }.sortedBy { brandText(it).lowercase() }.map { Choice(it.id, brandText(it)) },
+            family = family.map { Choice(it, house.products[it]?.name.orEmpty()) },
+            brands = (family.ifEmpty { listOf(product.id) }).associateWith { id ->
+                house.barcodes.values.filter { it.productId == id }.sortedBy { brandText(it).lowercase() }.map { Choice(it.id, brandText(it)) }
+            },
             units = house.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name })),
             displayUnit = house.units[product.displayUnitId],
             totalInDisplay = converter.fromBase(total, product.displayUnitId),

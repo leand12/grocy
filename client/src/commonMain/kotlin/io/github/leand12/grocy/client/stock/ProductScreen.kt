@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -109,6 +110,7 @@ import io.github.leand12.grocy.client.resources.lot_no_date
 import io.github.leand12.grocy.client.resources.lot_note
 import io.github.leand12.grocy.client.resources.lot_offline
 import io.github.leand12.grocy.client.resources.lot_purchased
+import io.github.leand12.grocy.client.resources.lot_product
 import io.github.leand12.grocy.client.resources.lot_purchased_on
 import io.github.leand12.grocy.client.resources.lot_store
 import io.github.leand12.grocy.client.resources.move_all_here
@@ -127,6 +129,7 @@ import io.github.leand12.grocy.client.resources.product_no_lots
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_offline
 import io.github.leand12.grocy.client.resources.product_opened
+import io.github.leand12.grocy.client.resources.product_variety_of
 import io.github.leand12.grocy.client.resources.purchase_action
 import io.github.leand12.grocy.client.resources.purchase_due
 import io.github.leand12.grocy.client.resources.purchase_location
@@ -194,6 +197,7 @@ fun ProductScreen(
     route: ProductRoute,
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
+    onProduct: (String) -> Unit,
     fab: @Composable () -> Unit,
     vm: ProductViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
@@ -217,7 +221,7 @@ fun ProductScreen(
     ) { padding ->
         if (!state.loaded) return@Scaffold
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-            item { Header(state) }
+            item { Header(state, onParent = { state.parentId?.let(onProduct) }) }
             item {
                 FlowRow(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -267,7 +271,7 @@ fun ProductScreen(
                 // Tocar num lote mexe só nele: gastar o do Pingo Doce antes do Continente, ou corrigi-lo.
                 ListItem(
                     headlineContent = { Text(if (lot.opened) "$amount · ${stringResource(Res.string.stock_opened)}" else amount) },
-                    supportingContent = { Text(listOfNotNull(lot.location, dueText(lot.dueDate, today), lot.brand ?: lot.store).joinToString(" · ")) },
+                    supportingContent = { Text(listOfNotNull(lot.variety, lot.location, dueText(lot.dueDate, today), lot.brand ?: lot.store).joinToString(" · ")) },
                     trailingContent = lot.dueDate?.takeIf { lot.tone != null }?.let { { DueTag(it, lot.tone) } },
                     modifier = Modifier.clickable { lotSheet = LotSheet.Actions(lot.id) },
                 )
@@ -337,13 +341,17 @@ fun ProductScreen(
 }
 
 @Composable
-private fun Header(state: ProductUi) {
+private fun Header(state: ProductUi, onParent: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
             val headline = when {
                 !state.inStock -> stringResource(Res.string.stock_absent)
                 state.presence -> stringResource(Res.string.stock_present)
                 else -> state.total?.text().orEmpty()
+            }
+            // Uma variedade liga ao pai, que mostra a família toda.
+            state.parentName?.let { parent ->
+                TextButton(onParent, contentPadding = PaddingValues(0.dp)) { Text(stringResource(Res.string.product_variety_of, parent)) }
             }
             Text(headline, style = MaterialTheme.typography.headlineLarge)
             val details = buildList {
@@ -611,7 +619,7 @@ private fun LotActionsSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
-            Text(state.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(lot.variety ?: state.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val amount = lot.amount?.text() ?: stringResource(Res.string.stock_present)
             Text(if (lot.opened) "$amount · ${stringResource(Res.string.stock_opened)}" else amount, style = MaterialTheme.typography.headlineSmall)
             Column {
@@ -658,6 +666,7 @@ private fun LotEditSheet(state: ProductUi, lot: LotLine, onDismiss: () -> Unit, 
     var due by rememberSaveable(lot.id) { mutableStateOf(lot.dueDate) }
     var purchased by rememberSaveable(lot.id) { mutableStateOf(lot.purchasedOn) }
     var storeId by rememberSaveable(lot.id) { mutableStateOf(lot.storeId) }
+    var productId by rememberSaveable(lot.id) { mutableStateOf(lot.productId) }
     var barcodeId by rememberSaveable(lot.id) { mutableStateOf(lot.barcodeId) }
     var note by rememberSaveable(lot.id) { mutableStateOf(lot.note.orEmpty()) }
     var picking by remember { mutableStateOf<LotDate?>(null) }
@@ -686,11 +695,24 @@ private fun LotEditSheet(state: ProductUi, lot: LotLine, onDismiss: () -> Unit, 
                         state.stores.forEach { store -> FilterChip(store.id == storeId, { storeId = store.id }, label = { Text(store.name) }) }
                     }
                 }
-                if (state.brands.isNotEmpty()) {
+                // Numa família, o lote muda para outro produto dela ("afinal era roxa"); a marca tem de ser do produto novo.
+                if (state.family.isNotEmpty()) {
+                    Text(stringResource(Res.string.lot_product), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.family.forEach { member ->
+                            FilterChip(member.id == productId, {
+                                productId = member.id
+                                if (state.brands[member.id].orEmpty().none { it.id == barcodeId }) barcodeId = null
+                            }, label = { Text(member.name) })
+                        }
+                    }
+                }
+                val brands = state.brands[productId].orEmpty()
+                if (brands.isNotEmpty()) {
                     Text(stringResource(Res.string.lot_brand), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(barcodeId == null, { barcodeId = null }, label = { Text(stringResource(Res.string.product_none)) })
-                        state.brands.forEach { brand -> FilterChip(brand.id == barcodeId, { barcodeId = brand.id }, label = { Text(brand.name) }) }
+                        brands.forEach { brand -> FilterChip(brand.id == barcodeId, { barcodeId = brand.id }, label = { Text(brand.name) }) }
                     }
                 }
                 OutlinedTextField(
@@ -703,7 +725,7 @@ private fun LotEditSheet(state: ProductUi, lot: LotLine, onDismiss: () -> Unit, 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
                     Button({
-                        onSave(LotEdit(due?.let(LocalDate::parse), purchased?.let(LocalDate::parse), storeId, barcodeId, note))
+                        onSave(LotEdit(productId, due?.let(LocalDate::parse), purchased?.let(LocalDate::parse), storeId, barcodeId, note))
                     }, enabled = state.online && !state.busy) { Text(stringResource(Res.string.save)) }
                 }
             }

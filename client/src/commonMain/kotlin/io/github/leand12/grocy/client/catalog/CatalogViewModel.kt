@@ -17,7 +17,11 @@ import io.github.leand12.grocy.client.resources.catalog_saved
 import io.github.leand12.grocy.client.resources.err_barcode_taken
 import io.github.leand12.grocy.client.resources.err_dimension_locked
 import io.github.leand12.grocy.client.resources.err_duplicate
+import io.github.leand12.grocy.client.resources.err_category_cycle
 import io.github.leand12.grocy.client.resources.err_image_too_large
+import io.github.leand12.grocy.client.resources.err_invalid_category
+import io.github.leand12.grocy.client.resources.err_invalid_parent
+import io.github.leand12.grocy.client.resources.err_invalid_rule
 import io.github.leand12.grocy.client.resources.err_in_use
 import io.github.leand12.grocy.client.resources.err_invalid_barcode
 import io.github.leand12.grocy.client.resources.err_invalid_name
@@ -78,6 +82,10 @@ internal fun catalogError(e: Exception): StringResource = when ((e as? ApiFailur
     "unit_not_convertible" -> Res.string.err_unit_not_convertible
     "unsupported_image" -> Res.string.err_unsupported_image
     "image_too_large" -> Res.string.err_image_too_large
+    "invalid_parent" -> Res.string.err_invalid_parent
+    "invalid_category" -> Res.string.err_invalid_category
+    "invalid_rule" -> Res.string.err_invalid_rule
+    "category_cycle" -> Res.string.err_category_cycle
     null -> Res.string.stock_failed
     else -> Res.string.err_invalid_value
 }

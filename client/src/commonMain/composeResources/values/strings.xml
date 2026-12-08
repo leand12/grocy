@@ -331,6 +331,7 @@
 
     <!-- A ficha do produto (docs/fluxos.md, percurso 3) -->
     <string name="product_opened">%1$s aberto</string>
+    <string name="product_variety_of">Variedade de %1$s</string>
     <string name="product_minimum">mínimo %1$s</string>
     <string name="product_keep">manter sempre em casa</string>
     <string name="product_lots">Lotes</string>
@@ -383,6 +384,7 @@
     <string name="lot_edit_title">Editar o lote: %1$s</string>
     <string name="lot_purchased_on">Data de compra</string>
     <string name="lot_no_date">Sem data</string>
+    <string name="lot_product">Produto</string>
     <string name="lot_store">Loja</string>
     <string name="lot_brand">Marca</string>
     <string name="lot_note">Nota</string>
@@ -394,6 +396,7 @@
     <string name="stock_same_location">Já está nesse sítio.</string>
     <string name="stock_undone">Desfeito: %1$s</string>
     <string name="stock_already_undone">Já estava desfeito.</string>
+    <string name="stock_not_in_family">Esse produto não é da mesma família.</string>
 
     <!-- O que um batch fez: no aviso com "Desfazer" e no histórico. %1$s é o produto, já com a quantidade. -->
     <string name="did_purchase">Compraste %1$s</string>
@@ -778,6 +781,10 @@
     <string name="err_invalid_servings">As porções são maiores do que zero, com até 2 casas decimais.</string>
     <string name="err_unit_not_convertible">Essa unidade não converte para o produto.</string>
     <string name="err_invalid_recipe_name">Escreve um nome, com até 200 caracteres.</string>
+    <string name="err_invalid_parent">Esse produto não pode ser o pai: tem de ser um produto sem pai, com a mesma dimensão e a mesma maneira de contar, e um pai não pode ser variedade.</string>
+    <string name="err_invalid_category">Uma variedade não tem categoria: usa a do pai.</string>
+    <string name="err_invalid_rule">Há uma regra que não serve: cada evento só tem uma, e os dias não são negativos.</string>
+    <string name="err_category_cycle">Uma categoria não pode ficar dentro de si própria nem de uma das suas.</string>
 
     <!-- Histórico (docs/stock.md, Desfazer) -->
     <string name="history">Histórico</string>

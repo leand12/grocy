@@ -18,6 +18,7 @@ import io.github.leand12.grocy.client.resources.recipe_listed_done
 import io.github.leand12.grocy.client.resources.stock_already_undone
 import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.client.resources.stock_no_change
+import io.github.leand12.grocy.client.resources.stock_not_in_family
 import io.github.leand12.grocy.client.resources.stock_not_enough
 import io.github.leand12.grocy.client.resources.stock_same_location
 import io.github.leand12.grocy.client.resources.stock_undone
@@ -109,6 +110,7 @@ private fun failureMessage(code: String): StringResource = when (code) {
     "same_location" -> Res.string.stock_same_location
     "undo_conflict" -> Res.string.undo_conflict
     "already_undone" -> Res.string.stock_already_undone
+    "not_in_family" -> Res.string.stock_not_in_family
     else -> Res.string.stock_failed
 }
 
