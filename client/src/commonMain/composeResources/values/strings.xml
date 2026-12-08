@@ -706,6 +706,7 @@
     <string name="image_removed">Imagem removida.</string>
     <string name="image_failed">Não consegui ler essa imagem.</string>
     <string name="named_new_category">Nova categoria</string>
+    <string name="category_edit">Editar a categoria</string>
     <string name="category_parent">Dentro de</string>
     <string name="category_root">Nenhuma: é uma raiz</string>
     <string name="category_suggestions">Sugestões para um produto novo</string>

@@ -40,6 +40,7 @@ import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.catalog_nothing
 import io.github.leand12.grocy.client.resources.category_delete_note
+import io.github.leand12.grocy.client.resources.category_edit
 import io.github.leand12.grocy.client.resources.category_parent
 import io.github.leand12.grocy.client.resources.category_root
 import io.github.leand12.grocy.client.resources.category_suggestions
@@ -53,7 +54,6 @@ import io.github.leand12.grocy.client.resources.ic_arrow_upward
 import io.github.leand12.grocy.client.resources.mode_presence
 import io.github.leand12.grocy.client.resources.mode_quantity
 import io.github.leand12.grocy.client.resources.named_down
-import io.github.leand12.grocy.client.resources.named_edit
 import io.github.leand12.grocy.client.resources.named_name
 import io.github.leand12.grocy.client.resources.named_new_category
 import io.github.leand12.grocy.client.resources.named_up
@@ -128,7 +128,7 @@ internal fun CategorySheet(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(stringResource(if (initial.id == null) Res.string.named_new_category else Res.string.named_edit), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(if (initial.id == null) Res.string.named_new_category else Res.string.category_edit), style = MaterialTheme.typography.headlineSmall)
             OutlinedTextField(form.name, { form = form.copy(name = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.named_name)) }, singleLine = true)
 
             Text(stringResource(Res.string.category_parent), style = MaterialTheme.typography.labelLarge)
