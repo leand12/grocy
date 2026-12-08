@@ -92,9 +92,10 @@ class Recipes(private val account: Account, private val sync: Sync, private val 
     /**
      * Desconta os ingredientes escalados; a resposta diz o que o stock não tinha (docs/receitas.md, Cozinhar).
      * Com [meal], cozinha para essa refeição do plano, que fica feita (`409 meal_already_done` se já estava).
+     * [choices] diz, para um ingrediente genérico (o pai), de que produto da família tirar.
      */
-    suspend fun cook(id: String, servings: Quantity, meal: MealRef? = null): CookResultDto {
-        val result = account.api().cook(id, CookInput(servings.toString(), meal?.date, meal?.slotId))
+    suspend fun cook(id: String, servings: Quantity, meal: MealRef? = null, choices: Map<String, String> = emptyMap()): CookResultDto {
+        val result = account.api().cook(id, CookInput(servings.toString(), meal?.date, meal?.slotId, choices))
         // Já está descontado: se o pull falhar, o próximo traz os lotes.
         try {
             sync.pull()

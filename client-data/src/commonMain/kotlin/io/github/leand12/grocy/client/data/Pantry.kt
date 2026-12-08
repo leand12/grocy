@@ -22,19 +22,23 @@ val LotDto.quantity: Quantity? get() = qty?.let(Quantity::parse)
 val ProductDto.byPresence: Boolean get() = stockMode == "presence"
 
 /**
- * Os lotes com stock de um produto, pela ordem de uso (docs/stock.md, Ordem de uso): os abertos
- * primeiro, depois a validade mais próxima e a compra mais antiga. Sem validade ou sem data, no fim.
+ * Os lotes com stock que servem a um produto, pela ordem de uso (docs/stock.md, Ordem de uso): os
+ * abertos primeiro, depois a validade mais próxima e a compra mais antiga. Sem validade ou sem data,
+ * no fim. Num pai, são os da família toda, como nas operações do servidor.
  */
-fun House.lotsInUse(productId: String): List<LotDto> = lots.values
-    .filter { it.productId == productId && it.inStock }
-    .sortedWith(
-        compareBy<LotDto> { !it.isOpen }
-            .thenBy(nullsLast()) { it.dueDate }
-            .thenBy(nullsLast()) { it.purchasedOn }
-            .thenBy { it.id },
-    )
+fun House.lotsInUse(productId: String): List<LotDto> {
+    val served = tree.servedBy(productId).toSet()
+    return lots.values
+        .filter { it.productId in served && it.inStock }
+        .sortedWith(
+            compareBy<LotDto> { !it.isOpen }
+                .thenBy(nullsLast()) { it.dueDate }
+                .thenBy(nullsLast()) { it.purchasedOn }
+                .thenBy { it.id },
+        )
+}
 
-/** Quanto há de um produto por quantidade, na unidade base. */
+/** Quanto há de um produto por quantidade, na unidade base; num pai, da família. */
 fun House.total(productId: String): Quantity = lotsInUse(productId).fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
 
 /**
@@ -58,13 +62,15 @@ fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? {
     return if (product.dimension == "count") minOf(Quantity.ONE, qty) else packOf(product, lot)
 }
 
-/** O código favorito ou, sem favorito, o mais comprado; num empate, o mais antigo (docs/stock.md, Quantidades). */
-fun House.preferredBarcode(product: ProductDto): BarcodeDto? =
-    preferredBarcode(product, purchases(), barcodes.values.filter { it.productId == product.id })
+/**
+ * O código preferido (docs/modelo-de-dados.md, Produtos e códigos de barras): o favorito ou, sem
+ * favorito, o mais comprado; num empate, o mais antigo. Um pai sem códigos seus usa o mais comprado da família.
+ */
+fun House.preferredBarcode(product: ProductDto): BarcodeDto? = preferredBarcode(product, purchases(), barcodes.values.groupBy { it.productId })
 
 /**
  * A imagem que se mostra de um produto (docs/modelo-de-dados.md, Produtos): a dele, se tiver (a fruta);
- * senão, a da embalagem do código favorito ou do mais comprado.
+ * senão, a da embalagem do código preferido.
  */
 fun House.shownImageId(product: ProductDto): String? = product.imageId ?: preferredBarcode(product)?.imageId
 
@@ -73,7 +79,7 @@ fun House.shownImages(): Map<String, String> {
     val bought = purchases()
     val byProduct = barcodes.values.groupBy { it.productId }
     return products.values.mapNotNull { product ->
-        val imageId = product.imageId ?: preferredBarcode(product, bought, byProduct[product.id].orEmpty())?.imageId
+        val imageId = product.imageId ?: preferredBarcode(product, bought, byProduct)?.imageId
         imageId?.let { product.id to it }
     }.toMap()
 }
@@ -81,10 +87,12 @@ fun House.shownImages(): Map<String, String> {
 /** Quantas vezes se comprou cada código: os lotes que entraram, e não os que vieram de outro. */
 private fun House.purchases(): Map<String?, Int> = lots.values.filter { it.sourceLotId == null }.groupingBy { it.barcodeId }.eachCount()
 
-private fun House.preferredBarcode(product: ProductDto, bought: Map<String?, Int>, own: Collection<BarcodeDto>): BarcodeDto? {
+private fun House.preferredBarcode(product: ProductDto, bought: Map<String?, Int>, byProduct: Map<String, List<BarcodeDto>>): BarcodeDto? {
     product.favoriteBarcodeId?.let { id -> barcodes[id]?.let { return it } }
     // Os ids são UUIDv7, que crescem com o tempo: o mais pequeno é o mais antigo.
-    return own.minWithOrNull(compareBy<BarcodeDto> { -(bought[it.id] ?: 0) }.thenBy { it.id })
+    fun mostBought(codes: List<BarcodeDto>) = codes.minWithOrNull(compareBy<BarcodeDto> { -(bought[it.id] ?: 0) }.thenBy { it.id })
+    return mostBought(byProduct[product.id].orEmpty())
+        ?: product.takeIf { it.parentId == null }?.let { mostBought(tree.varietiesOf(it.id).flatMap { variety -> byProduct[variety].orEmpty() }) }
 }
 
 /** O que comprar sem quantidade compra: a embalagem do código lido, a do preferido, ou 1 unidade de visualização. */

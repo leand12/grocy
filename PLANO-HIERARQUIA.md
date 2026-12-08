@@ -104,14 +104,11 @@ Ficam para depois:
 
 ## Fase 7: clientes, dados
 
-- Já feito na fase 4: `RoomRowStore.kt` com `VERSION = 3` e `FIRST_MIGRATED = 3`, porque o JSON guardado do produto deixou de ser legível. A base das versões anteriores apaga-se, com a outbox.
-- `House.kt`: as categorias e as regras já lá estão (fase 4); falta a família e as conversões com as do pai.
-- `Pantry.kt`:
-  - a ordem de uso da família e os totais de um pai;
-  - "Falta em casa" com a família;
-  - o código preferido da família.
-- `Api.kt`, `Catalog.kt` e `CatalogEditor.kt`: categorias, produtos com regras, reclassificar o lote e `choices`.
-- `ClientTest`: o pull com as regras, comprar com valores herdados e a primeira utilização com a base nova.
+- Já na fase 4: a base do telemóvel na versão 3 (as anteriores apagam-se, com a outbox), e a `House` com as categorias, as regras e o `tree`.
+- `Pantry.kt`: `lotsInUse` e `total` seguem a família, como o servidor, por isso a ficha de um pai e o "Falta em casa" contam-na; o código preferido de um pai sem códigos seus é o mais comprado da família, também nas imagens.
+- `HouseUnits.kt`: o conversor de uma variedade junta as conversões do pai.
+- `Recipes.kt`: cozinhar envia as `choices`. Reclassificar um lote já passa pelo `Stock.editLot`, com o `productId` do `LotInput`.
+- Testes: `PantryTest` (a família de uma batata). O pull com as regras já estava no `ClientTest` (fase 4).
 
 ## Fase 8: clientes, ecrãs
 

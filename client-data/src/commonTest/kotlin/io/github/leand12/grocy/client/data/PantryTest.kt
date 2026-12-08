@@ -7,6 +7,7 @@ import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.MovementDto
+import io.github.leand12.grocy.sync.SyncProductUnitDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -48,6 +49,35 @@ class PantryTest {
         barcodes = barcodes.associateBy { it.id },
         settings = SettingsDto(dueSoonDays),
     )
+
+    @Test
+    fun `num pai, os lotes, o total, a embalagem e o que falta são os da família`() {
+        val potato = product("batata", dimension = "mass", unit = "g", minStock = "5000")
+        val purple = product("batata-roxa", dimension = "mass", unit = "g", minStock = "500").copy(parentId = "batata")
+        val white = product("batata-branca", dimension = "mass", unit = "g").copy(parentId = "batata")
+        val house = House(
+            units = units,
+            products = listOf(potato, purple, white).associateBy { it.id },
+            lots = listOf(
+                lot("horta", "batata", qty = "2000", due = "2026-12-20"),
+                lot("roxa", "batata-roxa", qty = "1000", due = "2026-12-05"),
+                lot("branca", "batata-branca", qty = "1500", due = "2026-12-10", barcode = "saco"),
+            ).associateBy { it.id },
+            barcodes = listOf(barcode("saco", "batata-branca", pack = "1500")).associateBy { it.id },
+            productUnits = mapOf("unidade" to SyncProductUnitDto("unidade", "batata", "pc", "1", "150")),
+            settings = SettingsDto(5),
+        )
+        // O pai tira da família pela ordem de uso; uma variedade, só dos lotes dela
+        assertEquals(listOf("roxa", "branca", "horta"), house.lotsInUse("batata").map { it.id })
+        assertEquals(listOf("roxa"), house.lotsInUse("batata-roxa").map { it.id })
+        assertEquals(Quantity.parse("4500"), house.total("batata"))
+        // Um pai sem códigos seus compra a embalagem da família
+        assertEquals(Quantity.parse("1500"), house.onePack(potato))
+        // A variedade converte pela conversão do pai: 2 batatas são 300 g
+        assertEquals(Quantity.parse("300"), house.converter(purple).toBase(Quantity.parse("2"), "pc"))
+        // O stock mínimo do pai conta a família; o da roxa, só ela
+        assertEquals(listOf("batata"), house.attention(LocalDate(2026, 11, 29)).missing.map { it.id })
+    }
 
     @Test
     fun `os lotes saem pela ordem de uso, os abertos primeiro`() {

@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.catalog.inheritConversions
 import io.github.leand12.grocy.units.Conversion
 import io.github.leand12.grocy.units.Dimension
 import io.github.leand12.grocy.units.Factor
@@ -15,14 +16,20 @@ data class Amount(val value: Quantity, val unit: UnitDto)
 /** Converte entre a unidade base de [product] e as outras, com as regras do modelo de dados (Unidades). */
 fun House.converter(product: ProductDto): UnitConverter = converter(product.dimension, product.id)
 
-/** O mesmo, para um produto ainda por criar ([productId] null): só as unidades da mesma dimensão convertem. */
-fun House.converter(dimension: String, productId: String?): UnitConverter {
+/**
+ * O mesmo, para um produto ainda por criar ([productId] null): só as unidades da mesma dimensão
+ * convertem, e as do pai, se for uma variedade. Uma variedade usa as conversões do pai que não tem
+ * (docs/catalogo.md, Conversões).
+ */
+fun House.converter(dimension: String, productId: String?, parentId: String? = productId?.let { products[it]?.parentId }): UnitConverter {
     val defs = units.values.map { UnitDef(it.id, it.dimension?.toDimension(), it.toBase?.let(Factor::parse), it.isBase) }
-    val conversions = productUnits.values
-        .filter { productId != null && it.productId == productId }
-        .map { Conversion(it.unitId, Quantity.parse(it.unitQty), Quantity.parse(it.baseQty)) }
-    return UnitConverter(dimension.toDimension(), defs, conversions)
+    return UnitConverter(dimension.toDimension(), defs, inheritConversions(conversionsOf(productId), conversionsOf(parentId)))
 }
+
+/** Só as conversões guardadas no próprio produto. */
+private fun House.conversionsOf(productId: String?): List<Conversion> = productUnits.values
+    .filter { productId != null && it.productId == productId }
+    .map { Conversion(it.unitId, Quantity.parse(it.unitQty), Quantity.parse(it.baseQty)) }
 
 /**
  * [baseQty] na unidade de visualização do produto. Abaixo de 1 numa unidade maior do que a base
