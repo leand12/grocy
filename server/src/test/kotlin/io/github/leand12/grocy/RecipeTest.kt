@@ -15,9 +15,11 @@ import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.recipes.RecipeInput
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
+import io.github.leand12.grocy.recipes.VarietyStockDto
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.CookInput
 import io.github.leand12.grocy.stock.CookResultDto
+import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.MissingDto
 import io.github.leand12.grocy.stock.PurchaseInput
 import io.github.leand12.grocy.stock.StockSummaryDto
@@ -207,6 +209,47 @@ class RecipeTest {
         assertEquals(HttpStatusCode.OK, client.post("/api/v1/stock/batches/${lunchBatch.id}/undo") { bearer(token) }.status)
         assertNull(done()[lunch])
         cook(salad, CookInput(mealDate = today, slotId = lunch))
+    }
+
+    @Test
+    fun `um ingrediente genérico aceita a família, e a variedade escolhe-se ao cozinhar`() = recipeTest {
+        val grams = unitId("g")
+        val rice = api.createProduct(ProductInput("Arroz", dimension = "mass", displayUnitId = grams)).product.id
+        val arborio = api.createProduct(ProductInput("Arroz arbóreo", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
+        val basmati = api.createProduct(ProductInput("Arroz basmati", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
+        val arborioLot = purchase(PurchaseInput(arborio, qty = "300", dueDate = TODAY.plusDays(30).toString())).body<BatchDto>().lots.single().id
+        purchase(PurchaseInput(basmati, qty = "500", dueDate = TODAY.plusDays(60).toString()))
+
+        // O risotto pede o arbóreo, e o resto da receita qualquer arroz: o arbóreo é servido primeiro
+        val recipe = createRecipe(
+            RecipeInput(
+                "Risotto e arroz de acompanhar",
+                servings = "2",
+                ingredients = listOf(IngredientInput(arborio, qty = "200"), IngredientInput(rice, qty = "400")),
+            ),
+        ).id
+        val lines = availability(recipe, 2).ingredients.associateBy { it.productId }
+        assertEquals(Triple("300", true, emptyList<VarietyStockDto>()), lines.getValue(arborio).let { Triple(it.inStock, it.enough, it.varieties) })
+        // Ficam 100 g de arbóreo e 500 g de basmati para o "Arroz"; o arbóreo expira primeiro
+        assertEquals("600" to true, lines.getValue(rice).let { it.inStock to it.enough })
+        assertEquals(
+            listOf(VarietyStockDto(arborio, "300"), VarietyStockDto(basmati, "500")),
+            lines.getValue(rice).varieties,
+        )
+        assertFalse(availability(recipe, 4).allAvailable)
+
+        // Ao cozinhar, o "Arroz" pode tirar só do basmati; fora da família, não
+        assertError(HttpStatusCode.BadRequest, "not_in_family", post("/recipes/$recipe/cook", CookInput(choices = mapOf(rice to flour))))
+        val cooked = cook(recipe, CookInput(choices = mapOf(rice to basmati)))
+        assertEquals(emptyList<MissingDto>(), cooked.missing)
+        val left = get("/stock/lots?includeEmpty=true").body<List<LotDto>>().filter { it.productId != flour }.associate { it.productId to it.qty }
+        assertEquals(mapOf(arborio to "100", basmati to "100"), left)
+
+        // Sem escolha, o "Arroz" tira pela ordem de uso da família, depois de servido o arbóreo
+        purchase(PurchaseInput(basmati, qty = "500", dueDate = TODAY.plusDays(60).toString()))
+        val second = cook(recipe, CookInput(servings = "1"))
+        assertEquals(emptyList<MissingDto>(), second.missing)
+        assertEquals("0", get("/stock/lots?includeEmpty=true").body<List<LotDto>>().single { it.id == arborioLot }.qty)
     }
 
     @Test

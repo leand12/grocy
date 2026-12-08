@@ -87,6 +87,9 @@ private class Refresh(
     private val until: LocalDate,
     private val nowMillis: Long,
 ) {
+    /** O que ainda sobra de cada lote por quantidade, depois das refeições já servidas. */
+    private val left = mutableMapOf<UUID, Quantity>()
+
     fun run(listId: UUID): RefreshResultDto {
         val needs = planNeeds()
         val products = tx.selectFrom(PRODUCT)
@@ -96,11 +99,15 @@ private class Refresh(
             )
             .orderBy(PRODUCT.NAME)
             .fetch()
+        // As variedades de cada pai: quem pede o pai aceita a família (docs/lista-de-compras.md, O que falta).
+        val varieties = tx.select(PRODUCT.PARENT_ID, PRODUCT.ID).from(PRODUCT).where(PRODUCT.PARENT_ID.`in`(products.map { it.id }))
+            .fetch()
+            .groupBy({ it.value1()!! }, { it.value2()!! })
         val lots = tx.selectFrom(STOCK_LOT)
-            .where(STOCK_LOT.PRODUCT_ID.`in`(products.map { it.id }), inStock)
+            .where(STOCK_LOT.PRODUCT_ID.`in`(products.map { it.id } + varieties.values.flatten()), inStock)
             .orderBy(STOCK_LOT.DUE_DATE.asc().nullsLast(), STOCK_LOT.ID)
             .fetch()
-            .groupBy { it.productId }
+        lots.forEach { lot -> lot.qty?.let { left[lot.id!!] = it.toQuantity() } }
         val items = tx.selectFrom(SHOPPING_LIST_ITEM)
             .where(SHOPPING_LIST_ITEM.PRODUCT_ID.isNotNull, SHOPPING_LIST_ITEM.APPLIED_BATCH_ID.isNull)
             .forUpdate()
@@ -108,14 +115,28 @@ private class Refresh(
         // Cobrem a necessidade os itens do utilizador e os automáticos que já estão no carrinho.
         val covering = items.filter { it.source == ListItemSource.manual || it.inCart == true }.groupBy { it.productId!! }
 
-        val purchases = products.mapNotNull { product ->
+        // Primeiro as variedades e os produtos simples, com os lotes deles; depois os pais, com o que
+        // sobra da família. Assim, o arroz arbóreo do risotto não é gasto pelo "Arroz" de outra refeição.
+        val purchases = mutableMapOf<UUID, Purchase?>()
+        for (product in products.sortedBy { varieties.containsKey(it.id) }) {
             val id = product.id!!
+            val family = varieties[id].orEmpty()
+            val served = listOf(id) + family
             val need = needs[id] ?: Needs()
-            val productLots = lots[id].orEmpty()
-            val productItems = covering[id].orEmpty()
-            if (product.stockMode == StockMode.presence) presence(product, need, productLots, productItems) else quantity(product, need, productLots, productItems)
+            val productLots = lots.filter { it.productId in served }
+            purchases[id] = if (product.stockMode == StockMode.presence) {
+                // Um item de qualquer produto da família cobre o pai.
+                presence(product, need, productLots, served.flatMap { covering[it].orEmpty() })
+            } else {
+                // Um item de uma variedade cobre também o pai, com o que sobrar depois de a cobrir a ela.
+                val spare = family.fold(Quantity.ZERO) { sum, variety ->
+                    val covered = coverage(covering[variety].orEmpty())
+                    sum + maxOf(Quantity.ZERO, covered - (purchases[variety]?.missing ?: Quantity.ZERO))
+                }
+                quantity(product, need, productLots, coverage(covering[id].orEmpty()) + spare)
+            }
         }
-        return write(listId, purchases, items.filter { it.source == ListItemSource.auto })
+        return write(listId, products.mapNotNull { purchases[it.id] }, items.filter { it.source == ListItemSource.auto })
     }
 
     /** As necessidades das refeições do plano, por produto. */
@@ -153,10 +174,9 @@ private class Refresh(
     /**
      * Um produto por quantidade. As refeições, por ordem de data, ficam com os lotes ainda válidos
      * nesse dia, primeiro os que expiram mais cedo; o que sobra, em lotes válidos no fim do horizonte,
-     * conta para o stock mínimo.
+     * conta para o stock mínimo. [covered] é o que a lista já cobre.
      */
-    private fun quantity(product: ProductRecord, need: Needs, lots: List<StockLotRecord>, covering: List<ShoppingListItemRecord>): Purchase? {
-        val left = lots.associateTo(mutableMapOf()) { it.id!! to it.qty!!.toQuantity() }
+    private fun quantity(product: ProductRecord, need: Needs, lots: List<StockLotRecord>, covered: Quantity): Purchase? {
         var unmet = Quantity.ZERO
         for ((date, qty) in need.consume.sortedBy { it.first.toEpochDay() }) {
             var wanted = qty
@@ -176,10 +196,18 @@ private class Refresh(
         if (missing == Quantity.ZERO && need.present.any { date -> lots.none { it.isValidOn(date) } }) missing = tx.onePack(product, null)
         if (missing == Quantity.ZERO) return null
 
-        val covered = covering.fold(Quantity.ZERO) { sum, item -> sum + (item.qty?.toQuantity() ?: tx.onePack(product, barcode(item))) }
         val toBuy = if (missing > covered) roundUp(missing - covered, tx.preferredBarcode(product)?.packQty?.toQuantity()) else Quantity.ZERO
         return Purchase(product, buy = toBuy > Quantity.ZERO, qty = toBuy, missing = missing, covered = covered)
     }
+
+    /** O que os [items] cobrem: a quantidade de cada um, ou uma embalagem se não a tiver. */
+    private fun coverage(items: List<ShoppingListItemRecord>): Quantity = items.fold(Quantity.ZERO) { sum, item ->
+        sum + (item.qty?.toQuantity() ?: tx.onePack(productOf(item.productId!!), barcode(item)))
+    }
+
+    private val records = mutableMapOf<UUID, ProductRecord>()
+
+    private fun productOf(id: UUID): ProductRecord = records.getOrPut(id) { tx.fetchSingle(PRODUCT, PRODUCT.ID.eq(id)) }
 
     /** Um produto por presença: falta se não houver nenhum lote válido quando é preciso, e a lista ainda não o tiver. */
     private fun presence(product: ProductRecord, need: Needs, lots: List<StockLotRecord>, covering: List<ShoppingListItemRecord>): Purchase? {

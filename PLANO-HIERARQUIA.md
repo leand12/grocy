@@ -95,15 +95,12 @@ Ficam para depois:
 
 ## Fase 6: servidor, receitas e o que falta
 
-- `recipes/RecipeService.kt`:
-  - disponibilidade com a família e as variedades primeiro, e `varieties`;
-  - cozinhar a tirar da família e com `choices`.
-- `shopping/Missing.kt`:
-  - duas passagens (primeiro as variedades, depois os pais com o que sobra);
-  - os itens das variedades cobrem os pais;
-  - o arredondamento pelo código preferido.
-- `shopping/Changes.kt`: a unidade de um item converte também pelas conversões do pai.
-- Testes: `RecipeTest`, `MissingTest` e `ShoppingTest`.
+- `shared`: `CookInput.choices`, e `varieties` (`VarietyStockDto`) na disponibilidade.
+- `recipes/RecipeService.kt`: a disponibilidade com a família. As variedades e os produtos simples ficam primeiro com o stock deles; um pai fica com o que sobra, e traz `varieties` pela ordem de uso.
+- `stock/StockService.kt` (cozinhar): a mesma ordem; um pai tira da família, ou só da variedade de `choices` (`not_in_family`). Os lotes leem-se outra vez antes de cada desconto, porque gastar parte de uma embalagem pode abri-la num lote novo.
+- `shopping/Missing.kt`: primeiro as variedades, depois os pais com os lotes que sobram da família; os itens das variedades cobrem os pais com o que sobra; o arredondamento usa o código preferido (com o da família, desde a fase 5).
+- `shopping/Changes.kt`: nada a mudar, porque o `conversionsOf` já junta as conversões do pai (fase 4).
+- Testes: `RecipeTest` (o risotto com arroz arbóreo e "qualquer arroz", com e sem escolha), `MissingTest` (as variedades primeiro, e a cobertura do pai) e `ShoppingTest` (o item do pai que passa para a variedade lida).
 
 ## Fase 7: clientes, dados
 

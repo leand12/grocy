@@ -8,6 +8,7 @@ import io.github.leand12.grocy.catalog.validName
 import io.github.leand12.grocy.db.enums.IngredientStockRule
 import io.github.leand12.grocy.db.enums.StockMode
 import io.github.leand12.grocy.db.tables.records.RecipeIngredientRecord
+import io.github.leand12.grocy.db.tables.records.StockLotRecord
 import io.github.leand12.grocy.db.tables.references.PRODUCT
 import io.github.leand12.grocy.db.tables.references.RECIPE
 import io.github.leand12.grocy.db.tables.references.RECIPE_INGREDIENT
@@ -19,6 +20,7 @@ import io.github.leand12.grocy.parsePositiveQuantity
 import io.github.leand12.grocy.parseServings
 import io.github.leand12.grocy.parseUuid
 import io.github.leand12.grocy.stock.inStock
+import io.github.leand12.grocy.stock.useOrder
 import io.github.leand12.grocy.units.Quantity
 import io.ktor.http.HttpStatusCode
 import org.jooq.DSLContext
@@ -126,33 +128,68 @@ class RecipeService(private val db: DSLContext) {
     private fun recipeNotFound() = notFound("recipe_not_found", "Receita não encontrada")
 }
 
-/** O stock que decide se um ingrediente chega: o modo de cada produto e as quantidades dos lotes com stock (NULL = "há"). */
-private class StockView(private val modes: Map<UUID?, StockMode?>, private val lots: Map<UUID, List<Quantity?>>) {
+/**
+ * O stock que decide se um ingrediente chega: o modo de cada produto, as variedades de cada pai e os
+ * lotes com stock (NULL = "há"), pela ordem de uso.
+ */
+private class StockView(
+    private val modes: Map<UUID?, StockMode?>,
+    private val varieties: Map<UUID, List<UUID>>,
+    private val lots: List<StockLotRecord>,
+) {
     fun byQuantity(productId: UUID) = modes[productId] == StockMode.quantity
 
-    fun has(productId: UUID) = lots.containsKey(productId)
+    fun isParent(productId: UUID) = varieties.containsKey(productId)
 
-    fun total(productId: UUID) = lots[productId].orEmpty().filterNotNull().fold(Quantity.ZERO, Quantity::plus)
+    /** Os produtos que servem a quem pede [productId]: num pai, a família; noutro, só ele. */
+    fun servedBy(productId: UUID): List<UUID> = listOf(productId) + varieties[productId].orEmpty()
+
+    fun has(productId: UUID) = servedBy(productId).let { served -> lots.any { it.productId in served } }
+
+    fun total(products: Collection<UUID>) = lots.filter { it.productId in products }.mapNotNull { it.qty?.toQuantity() }.fold(Quantity.ZERO, Quantity::plus)
+
+    /** Os produtos da família de um pai com stock, pela ordem de uso do primeiro lote de cada um. */
+    fun stocked(productId: UUID): List<VarietyStockDto> {
+        if (!isParent(productId)) return emptyList()
+        val served = servedBy(productId)
+        return lots.filter { it.productId in served }.map { it.productId }.distinct().map { id ->
+            VarietyStockDto(id.toString(), if (byQuantity(productId)) total(listOf(id)).toString() else null)
+        }
+    }
 }
 
 private fun DSLContext.stockOf(productIds: Set<UUID>): StockView {
     val modes = select(PRODUCT.ID, PRODUCT.STOCK_MODE).from(PRODUCT).where(PRODUCT.ID.`in`(productIds)).fetchMap(PRODUCT.ID, PRODUCT.STOCK_MODE)
-    val lots = select(STOCK_LOT.PRODUCT_ID, STOCK_LOT.QTY).from(STOCK_LOT)
-        .where(STOCK_LOT.PRODUCT_ID.`in`(productIds), inStock)
+    val varieties = select(PRODUCT.PARENT_ID, PRODUCT.ID).from(PRODUCT).where(PRODUCT.PARENT_ID.`in`(productIds))
         .fetch()
-        .groupBy({ it.value1()!! }, { it.value2()?.toQuantity() })
-    return StockView(modes, lots)
+        .groupBy({ it.value1()!! }, { it.value2()!! })
+    val lots = selectFrom(STOCK_LOT)
+        .where(STOCK_LOT.PRODUCT_ID.`in`(productIds + varieties.values.flatten()), inStock)
+        .orderBy(useOrder)
+        .fetch()
+    return StockView(modes, varieties, lots)
 }
 
 /**
- * Um ingrediente `consume` com quantidade, de um produto por quantidade, chega se o stock do produto
- * cobrir todos os ingredientes desse produto. `check`, q.b. e produtos por presença chegam se houver.
+ * Um ingrediente `consume` com quantidade, de um produto por quantidade, chega se o stock que lhe cabe
+ * cobrir todos os ingredientes desse produto. As variedades e os produtos simples ficam primeiro com o
+ * stock deles; um pai fica com o que sobra da família. `check`, q.b. e produtos por presença chegam se
+ * houver.
  */
 private fun availability(ingredients: List<RecipeIngredientRecord>, base: Quantity, servings: Quantity, stock: StockView): List<IngredientAvailabilityDto> {
     fun RecipeIngredientRecord.isConsumed() = stockRule == IngredientStockRule.consume && qty != null && stock.byQuantity(productId)
     val neededByProduct = ingredients.filter { it.isConsumed() }
         .groupBy({ it.productId }, { it.qty!!.toQuantity().scale(servings, base) })
         .mapValues { (_, parts) -> parts.fold(Quantity.ZERO, Quantity::plus) }
+
+    val available = mutableMapOf<UUID, Quantity>()
+    val taken = mutableMapOf<UUID, Quantity>()
+    for ((productId, needed) in neededByProduct.entries.sortedBy { stock.isParent(it.key) }) {
+        val served = stock.servedBy(productId)
+        val free = stock.total(served) - served.mapNotNull { taken[it] }.fold(Quantity.ZERO, Quantity::plus)
+        available[productId] = free
+        taken[productId] = minOf(needed, free)
+    }
 
     return ingredients.map { ingredient ->
         val productId = ingredient.productId
@@ -161,12 +198,13 @@ private fun availability(ingredients: List<RecipeIngredientRecord>, base: Quanti
             productId = productId.toString(),
             stockRule = ingredient.stockRule!!.literal,
             needed = ingredient.qty?.toQuantity()?.scale(servings, base)?.toString(),
-            inStock = if (stock.byQuantity(productId)) stock.total(productId).toString() else null,
+            inStock = if (stock.byQuantity(productId)) (available[productId] ?: stock.total(stock.servedBy(productId))).toString() else null,
             enough = when {
                 ingredient.stockRule == IngredientStockRule.ignore -> true
-                ingredient.isConsumed() -> stock.total(productId) >= neededByProduct.getValue(productId)
+                ingredient.isConsumed() -> available.getValue(productId) >= neededByProduct.getValue(productId)
                 else -> stock.has(productId)
             },
+            varieties = stock.stocked(productId),
         )
     }
 }

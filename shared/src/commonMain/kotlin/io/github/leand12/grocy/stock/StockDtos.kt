@@ -129,10 +129,16 @@ data class ItemVersion(val id: String, val version: Long)
 
 /**
  * Sem `servings`, cozinha as porções da receita. Com `mealDate` e `slotId` (os dois ou nenhum), cozinha
- * para essa refeição do plano, que fica feita (docs/plano.md, Refeições feitas).
+ * para essa refeição do plano, que fica feita (docs/plano.md, Refeições feitas). `choices` escolhe, para
+ * um ingrediente genérico (o pai), de que produto da família tirar (docs/receitas.md, Cozinhar).
  */
 @Serializable
-data class CookInput(val servings: String? = null, val mealDate: String? = null, val slotId: String? = null)
+data class CookInput(
+    val servings: String? = null,
+    val mealDate: String? = null,
+    val slotId: String? = null,
+    val choices: Map<String, String> = emptyMap(),
+)
 
 /** `batch` é NULL se não havia nada a descontar; `missing` diz o que o stock não tinha. */
 @Serializable

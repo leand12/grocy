@@ -6,6 +6,7 @@ import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.ApplyInput
@@ -131,6 +132,24 @@ class ShoppingTest {
         assertEquals("auto", updateItem(ITEM, fields { put("inCart", true) }).source)
         assertEquals("auto", updateItem(ITEM, fields { put("note", "o de pacote") }).source)
         assertEquals("manual", updateItem(ITEM, fields { put("qty", "3000") }).source)
+    }
+
+    @Test
+    fun `um item do pai passa para a variedade lida, e a unidade converte pela do pai`() = loggedInTest {
+        val list = createList(fields { put("name", "Continente") }).id
+        val grams = unitId("g")
+        val pieces = unitId("pc")
+        val potato = createProduct(ProductInput("Batata", dimension = "mass", displayUnitId = grams)).product.id
+        put("/products/$potato/units/$pieces", ProductUnitInput("1", "150"))
+        val purple = createProduct(ProductInput("Batata roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val bag = post("/products/$purple/barcodes", BarcodeInput("5601234000011", packQty = "1500")).body<BarcodeDto>().id
+        db.sql("INSERT INTO shopping_list_item (id, list_id, product_id, qty, unit_id, source) VALUES ('$ITEM', '$list', '$potato', 450, '$pieces', 'auto')")
+
+        // Na loja leu-se o saco da roxa: o conteúdo e o código vão na mesma alteração, como no telemóvel.
+        // As 3 batatas continuam a converter, pela conversão do pai; e mudar o conteúdo passa o item a manual.
+        val item = updateItem(ITEM, fields { put("productId", purple); put("barcodeId", bag); put("price", "1.99") })
+        assertEquals(Triple(purple, pieces, bag), Triple(item.productId, item.unitId, item.barcodeId))
+        assertEquals("manual", item.source)
     }
 
     @Test

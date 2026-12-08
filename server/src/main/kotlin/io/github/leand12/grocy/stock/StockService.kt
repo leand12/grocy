@@ -262,10 +262,12 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
      * escalados para as porções pedidas, num batch com a receita. Se o stock de um produto não chega,
      * desconta o que há e diz o que faltava: se se cozinhou, o stock é que estava errado. Para uma
      * refeição do plano, o batch liga-se a ela e cria-se sempre, porque é ele que a marca como feita.
+     * Um ingrediente genérico (um pai) tira da família, ou só da variedade escolhida em `choices`.
      */
     suspend fun cook(userId: UUID, recipeId: UUID, input: CookInput): CookResultDto {
         val requested = input.servings?.let { parseServings("servings", it) }
         val meal = mealOf(input)
+        val choices = input.choices.entries.associate { (product, chosen) -> parseUuid("choices", product) to parseUuid("choices", chosen) }
         val (batchId, missing) = mealDoneOnRace {
             db.io { ctx ->
                 ctx.transactionResult { cfg ->
@@ -285,25 +287,49 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                         .groupBy({ it.productId }, { it.qty!!.toQuantity().scale(servings, base) })
                         .mapValues { (_, parts) -> parts.fold(Quantity.ZERO, Quantity::plus) }
                     val products = tx.lockFamilies(needs.keys)
-    
-                    // Primeiro vê o que há, para só abrir um batch se houver alguma coisa a descontar.
-                    val takes = mutableListOf<Triple<ProductRecord, List<StockLotRecord>, Quantity>>()
+
+                    // De onde tira cada produto: a variedade escolhida, a família de um pai, ou ele próprio.
+                    val served = needs.keys.associateWith { tx.servedBy(products.getValue(it)) }
+                    val sources = served.mapValues { (productId, family) ->
+                        choices[productId]?.let { chosen ->
+                            if (chosen !in family) {
+                                throw ApiException(HttpStatusCode.BadRequest, "not_in_family", "O produto escolhido não é da família do ingrediente")
+                            }
+                            listOf(chosen)
+                        } ?: family
+                    }
+                    // Primeiro vê o que há, para só abrir um batch se houver alguma coisa a descontar. As
+                    // variedades e os produtos simples ficam primeiro com o stock deles; os pais, com o que sobra.
+                    val order = needs.keys.sortedWith(compareBy({ served.getValue(it).size > 1 }, { it }))
+                    val totals = mutableMapOf<UUID, Quantity>()
+                    val taken = mutableMapOf<UUID, Quantity>()
+                    val takes = mutableListOf<Pair<ProductRecord, Quantity>>()
                     val missing = mutableListOf<MissingDto>()
-                    for ((productId, needed) in needs.toSortedMap()) {
+                    for (productId in order) {
                         val product = products.getValue(productId)
+                        val needed = needs.getValue(productId)
                         // Num produto por presença, consume comporta-se como check: nunca se desconta.
                         if (product.stockMode != StockMode.quantity || needed == Quantity.ZERO) continue
-                        val lots = tx.lotsInUse(listOf(productId), null, null)
-                        val available = lots.total()
+                        val source = sources.getValue(productId)
+                        val available = source.fold(Quantity.ZERO) { sum, id ->
+                            sum + totals.getOrPut(id) { tx.lotsInUse(listOf(id), null, null).total() } - (taken[id] ?: Quantity.ZERO)
+                        }
                         if (available < needed) missing += MissingDto(productId.toString(), needed.toString(), (needed - available).toString())
                         val take = minOf(needed, available)
-                        if (take > Quantity.ZERO) takes += Triple(product, lots, take)
+                        if (take == Quantity.ZERO) continue
+                        takes += product to take
+                        // Quem tira de vários produtos (um pai) vem depois de todos os outros: chega saber o total.
+                        if (source.size == 1) taken[source.single()] = (taken[source.single()] ?: Quantity.ZERO) + take
                     }
                     val batchId = if (takes.isEmpty() && meal == null) {
                         null
                     } else {
                         Ledger.start(tx, userId, today(), recipeId, meal).run {
-                            for ((product, lots, qty) in takes) consumeFrom(product, lots, qty, MovementKind.consume)
+                            // Os lotes leem-se outra vez antes de cada desconto: gastar parte de uma embalagem
+                            // abre-a num lote novo, que o desconto seguinte da família tem de ver.
+                            for ((product, qty) in takes) {
+                                consumeFrom(product, tx.lotsInUse(sources.getValue(product.id!!), null, null), qty, MovementKind.consume)
+                            }
                             batchId
                         }
                     }
@@ -498,7 +524,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
 internal val inStock: Condition = STOCK_LOT.QTY.isNull.or(STOCK_LOT.QTY.gt(BigDecimal.ZERO))
 
 /** A ordem de uso: os abertos primeiro, depois a validade mais próxima e a compra mais antiga. */
-private val useOrder = listOf(
+internal val useOrder = listOf(
     DSL.field(STOCK_LOT.OPENED_ON.isNull).asc(),
     STOCK_LOT.DUE_DATE.asc().nullsLast(),
     STOCK_LOT.PURCHASED_ON.asc().nullsLast(),

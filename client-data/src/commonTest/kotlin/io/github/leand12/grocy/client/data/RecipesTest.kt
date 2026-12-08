@@ -10,7 +10,7 @@ import kotlin.test.assertEquals
 class RecipesTest {
 
     private fun line(product: String, rule: String, needed: String?, inStock: String?, enough: Boolean) =
-        IngredientAvailabilityDto("i-$product-$needed", product, rule, needed, inStock, enough)
+        IngredientAvailabilityDto("i-$product-$needed", product, rule, needed, inStock, enough, emptyList())
 
     private fun onList(product: String, list: String, applied: String? = null) = ShoppingListItemDto(
         id = "item-$product", listId = list, productId = product, freeText = null, qty = null, unitId = null, note = null, source = "manual",

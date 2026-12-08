@@ -63,8 +63,9 @@ data class IngredientInput(
 )
 
 /**
- * Para N porções, cada ingrediente com o que é preciso (`needed`, NULL se for q.b.), o que há
- * (`inStock`, NULL num produto por presença) e se chega.
+ * Para N porções, cada ingrediente com o que é preciso (`needed`, NULL se for q.b.), o que há para ele
+ * (`inStock`, NULL num produto por presença) e se chega. Num ingrediente genérico (um pai), o que há é o
+ * da família, depois de servidas as variedades que a receita pede, e `varieties` diz de onde se tira.
  */
 @Serializable
 data class RecipeAvailabilityDto(val servings: String, val allAvailable: Boolean, val ingredients: List<IngredientAvailabilityDto>)
@@ -77,4 +78,9 @@ data class IngredientAvailabilityDto(
     val needed: String?,
     val inStock: String?,
     val enough: Boolean,
+    val varieties: List<VarietyStockDto>,
 )
+
+/** Um produto da família com stock, pela ordem de uso: o primeiro é o que cozinhar gasta primeiro. `inStock` é NULL por presença. */
+@Serializable
+data class VarietyStockDto(val productId: String, val inStock: String?)

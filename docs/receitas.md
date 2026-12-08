@@ -53,7 +53,7 @@ Para N porções, cada quantidade passa a `qty × N ÷ porções da receita`, ar
 
 O mesmo produto pode aparecer em duas secções (manteiga na massa e no recheio). As quantidades somam-se, por isso as duas linhas dizem que não chega se o total não chegar.
 
-**Variedades:** o stock de um ingrediente com um pai é o da família; o de uma variedade é só o dela. Se a receita pedir o pai e uma variedade da mesma família ("Arroz" e "Arroz arbóreo"), a variedade é servida primeiro e o pai fica com o que sobra, como no [o que falta](lista-de-compras.md#o-que-falta). Num ingrediente com um pai, a resposta traz também `varieties`: os produtos da família com stock e quanto há de cada um, para a app mostrar de onde vai tirar.
+**Variedades:** o stock de um ingrediente com um pai é o da família; o de uma variedade é só o dela. Se a receita pedir o pai e uma variedade da mesma família ("Arroz" e "Arroz arbóreo"), a variedade é servida primeiro e o pai fica com o que sobra, como no [o que falta](lista-de-compras.md#o-que-falta): o `inStock` do pai já é esse resto. Num ingrediente com um pai, a resposta traz também `varieties`: os produtos da família com stock e quanto há de cada um, pela ordem de uso, para a app mostrar de onde vai tirar.
 
 **Na lista:** cada receita do `GET /recipes` traz `missing`, quantos ingredientes não chegam para as porções dela, com as mesmas regras. É o que a lista de receitas mostra ("tens tudo", "faltam 2"), num só pedido e sem abrir cada uma. As regras ficam só no servidor: a app pede a disponibilidade outra vez quando se mudam as porções.
 
