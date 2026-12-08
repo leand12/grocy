@@ -26,8 +26,7 @@ Não depende do modelo novo; usa `PUT /stock/lots/{id}` e o `lotId` que já exis
   - `due_kind due_kind`, `dimension unit_dimension`, `display_unit_id uuid REFERENCES unit`, `stock_mode stock_mode`;
   - `CHECK (display_unit_id IS NULL OR dimension IS NOT NULL)`.
 - `product`:
-  - `DROP` de `default_location_id`, `default_due_days` e `default_due_days_after_open`;
-  - `due_kind` passa a anulável e sem `DEFAULT`;
+  - `default_location_id`, `default_due_days`, `default_due_days_after_open` e o `due_kind` obrigatório ficam até à fase 4. Tirá-los já partia a compilação do servidor (o jOOQ deixava de os gerar) e os produtos que os testes inserem por SQL. A V6 ainda não foi para produção, por isso a fase 4 edita-a;
   - `parent_id uuid`, `is_root` e `parent_is_root` geradas, `UNIQUE (id, is_root, dimension, stock_mode)` e a FK `(parent_id, parent_is_root, dimension, stock_mode)`, sem ação (NO ACTION);
   - `CHECK (parent_id IS NULL OR category_id IS NULL)`, índice em `parent_id`.
 - `due_rule (id, product_id, category_id, event, days, created_at, updated_at, version)` e `location_rule (…, location_id)`:
@@ -48,6 +47,8 @@ Não depende do modelo novo; usa `PUT /stock/lots/{id}` e o `lotId` que já exis
 
 ## Fase 3: `shared`
 
+Só o que acrescenta: os tipos novos e o `Inherited.kt`. Mudar o `ProductDto` e o `ProductInput` parte o servidor e os clientes, por isso vai na fase 4, com eles.
+
 - `catalog/CatalogDtos.kt`:
   - `ProductDto`: `parentId`, `dueKind` anulável, sem os três campos antigos;
   - `ProductInput`: `parentId`, `dueKind`, `dueRules`, `locationRules`;
@@ -65,6 +66,8 @@ Não depende do modelo novo; usa `PUT /stock/lots/{id}` e o `lotId` que já exis
 
 ## Fase 4: servidor, catálogo e sync
 
+- V6: `DROP` de `default_location_id`, `default_due_days` e `default_due_days_after_open`, e o `due_kind` anulável e sem `DEFAULT`. A semente dos testes passa a usar as regras.
+- Os DTOs do produto mudam, e os clientes adaptam-se o mínimo para compilar (o formulário e o `IdentifySheet` a sério ficam para a fase 8).
 - `catalog/NamedLists.kt`: as categorias saem para um serviço próprio, com:
   - o pai e os ciclos (`category_cycle`);
   - as sugestões (`invalid_value`) e as regras (`invalid_rule`);
