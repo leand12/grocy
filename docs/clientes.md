@@ -47,6 +47,7 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
   - O esquema de cada versão fica no git, em `client-data/schemas`. O Room escreve-o ao compilar, e é dele que os testes partem.
   - `HouseMigrationsTest` cria uma base de cada versão, com linhas na casa e na outbox, migra-a até à atual e confirma que o esquema é o esperado e que nada se perdeu. Uma versão nova sem migração faz falhar este teste.
   - A versão 2 é a primeira com migrações. As anteriores eram de desenvolvimento e apagam-se; o pull seguinte descarrega tudo.
+  - A versão 3 também apaga a base das versões anteriores, com a outbox. A hierarquia do catálogo veio com uma base nova no servidor, e o que estava por enviar era de uma casa que já não existe. É a única exceção: a partir da 3, volta a valer a regra das migrações.
   - Um campo novo no JSON não é uma mudança nas tabelas: não precisa de migração (ver o `FORMAT`, acima).
 - **Na web,** o `MemoryRowStore` faz o mesmo papel, só em memória.
 - **Os dados de uma casa são uma casa:** entrar noutro servidor esquece a casa guardada. Terminar a sessão, ou ter o token revogado, não apaga nada.
@@ -70,12 +71,12 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 - **No Android,** o CameraX com o leitor do ML Kit, com o modelo incluído na app: lê sem rede e sem os serviços do Google Play. Só lê os formatos das embalagens (EAN, UPC, Code 128, Code 39 e ITF), para não apanhar um QR code por engano.
 - **Escrever o código:** o ecrã de ler tem também um campo para o escrever à mão, para um código estragado. Sem a permissão da câmara, fica só o campo.
 - **Em casa** (`Catalog.lookup`), o botão aparece em todos os ecrãs menos na Lista, que tem o seu. Com rede, a app pergunta ao servidor (`GET /barcodes/{code}`), que pode conhecer um código que o telemóvel ainda não recebeu; sem rede, ou se a rede falhar a meio, procura no telemóvel. Um código conhecido abre a ficha do produto, e "Comprar" compra a embalagem lida.
-- **Na Lista,** procura primeiro no telemóvel, que é instantâneo, e só um código desconhecido vai ao servidor. Um código conhecido abre o painel do preço, já com o último preço nessa loja, calculado no telemóvel a partir dos lotes (`House.lastPrice`). O preço vai por embalagem da marca lida.
+- **Na Lista,** procura primeiro no telemóvel, que é instantâneo, e só um código desconhecido vai ao servidor. Um código conhecido abre o painel do preço, já com o último preço nessa loja, calculado no telemóvel a partir dos lotes (`House.lastPrice`). O preço vai por embalagem da marca lida. Se o código for de uma variedade e a lista só tiver o pai, o item do pai passa para a variedade (ver [Grupos de campos](lista-de-compras.md#grupos-de-campos)). Os itens agrupam-se pela categoria raiz.
 - **Em "O que entrou",** "Associar" também lê a embalagem.
 - **Código desconhecido, com rede** (`IdentifySheet`): a app mostra a sugestão do [Open Food Facts](open-food-facts.md) e pergunta "Que produto é?".
   - A pesquisa começa no nome sugerido e mostra os produtos com mais palavras dele (de 3 letras ou mais).
   - Escolher um produto junta-lhe o código, com a marca e o `packQty` sugeridos; o `packQty` só fica se a dimensão do produto for a da embalagem, porque vem em g ou ml.
-  - Criar pede só o nome (sem a marca), a dimensão (a da embalagem sugerida, ou unidades), a localização (a primeira, por omissão) e os dias de validade, que são opcionais. A unidade de visualização sai da embalagem: kg ou L a partir de 1000 g ou 1000 ml, senão g ou ml, e un nas unidades. O resto completa-se na web.
+  - Criar pede só o nome (sem a marca), a categoria ou o pai, a dimensão (a da embalagem sugerida, senão a sugestão da categoria, senão unidades), a localização e os dias de validade. A localização e a validade começam a herdar, com a origem à vista, e só se escrevem se forem uma exceção. A unidade de visualização sai da embalagem: kg ou L a partir de 1000 g ou 1000 ml, senão g ou ml, e un nas unidades. O resto completa-se na web.
   - A imagem da embalagem importa-se se o Open Food Facts a tiver e se não se desmarcar. Se a importação falhar, o código fica na mesma.
   - Se outra pessoa juntou o mesmo código entretanto (`409 barcode_taken`), fica o produto dela.
   - Depois, em casa abre a ficha; na Lista, o painel do preço; em "O que entrou", associa o item.
@@ -93,7 +94,7 @@ O ecrã inicial (docs/fluxos.md, percurso 4).
 - **O que pede atenção** calcula-se no cliente a partir dos lotes (`House.attention`), por isso também funciona sem rede:
   - "Passou a data": lotes com stock e a validade antes de hoje;
   - "A acabar o prazo": de hoje até hoje mais os dias de aviso da casa (ver [Definições da casa](#definições-da-casa));
-  - "Falta em casa": abaixo do stock mínimo, ou de "manter sempre em casa" sem nenhum lote;
+  - "Falta em casa": abaixo do stock mínimo, ou de "manter sempre em casa" sem nenhum lote; num pai, com a família;
   - os produtos arquivados não contam.
 - **Hoje é o dia do telemóvel,** que está na casa. O servidor usa o fuso da casa (`TIME_ZONE`) para as datas que grava.
 - **As ações de cada lote** usam esse lote: gastar tira o que o botão rápido mostra; deitar fora tira o lote inteiro, que é o que se faz a um iogurte estragado; abrir abre uma embalagem. "Pôr na lista" funciona sem rede.
@@ -105,6 +106,7 @@ A lista de receitas e a receita aberta (docs/fluxos.md, percurso 5). Não ficam 
 - **A disponibilidade vem do servidor:** a lista mostra o `missing` de cada receita ("tens tudo", "faltam 2"), e a receita aberta pede `/availability` para as porções escolhidas (ver [Disponibilidade](receitas.md#disponibilidade)). As regras ficam num só sítio.
 - **As porções** começam nas da receita ou, a partir do "Hoje", nas da refeição do plano, e mudam com − e +, nunca abaixo de 1. As quantidades recalculam-se logo no cliente (`Quantity.scale`, como no servidor); o estado de cada ingrediente chega a seguir, num só pedido para vários toques seguidos.
 - **Cada ingrediente** mostra a quantidade na unidade em que foi escrito ("0,5 L", "1 chávena"), ou "q.b.", e o estado: chega, só há X, não há, há (só ver se há, q.b. ou por presença) ou não conta.
+- **Ingredientes genéricos:** num ingrediente com um pai, a receita diz de que variedade vai tirar (a primeira de `varieties` pela ordem de uso) e deixa escolher outra com stock. A escolha vai em `choices` ao cozinhar e fica só no ecrã (ver [Cozinhar](receitas.md#cozinhar)).
 - **"Cozinhei"** desconta logo e mostra "Descontado · Desfazer". Se o servidor disser que faltava stock (`missing`), aparece "O stock dizia que não havia", com "Acertar" em cada produto; acertar não é obrigatório. Desfazer tira esse aviso.
 - **"Pôr na lista o que falta"** escolhe a lista e acrescenta um item manual por produto que não chega (`House.shortfall`): com o que falta, somando as linhas do mesmo produto, ou sem quantidade em "só ver se há", q.b. e por presença. Um produto que já está numa lista fica onde está, e a receita diz em qual.
 - **A refeição do plano:** aberta a partir do "Hoje" ou do Plano, a receita sabe a data e a refeição (`RecipeRoute`), diz que o "Cozinhei" a marca como feita e envia-as ao cozinhar. Aberta pela lista, procura no plano de hoje uma refeição por fazer com esta receita; se houver, o "Cozinhei" pergunta "É para esta refeição?". Se a refeição já foi feita, a receita diz quem a fez e a que horas, e cozinhar pergunta antes e vai sem a refeição. Um `409 meal_already_done` (duas pessoas ao mesmo tempo) lê outra vez a refeição e mostra quem a fez.
@@ -133,10 +135,14 @@ O plano da semana, as rotações e "Atualizar com o que falta" (docs/fluxos.md, 
 Os produtos, as unidades, as categorias, as localizações, as lojas e as refeições do dia (docs/catalogo.md). Está na barra lateral e no menu do topo, e é o mesmo no Android e na web, com os formulários estreitos num ecrã largo.
 - **Vê-se sem rede,** a partir da casa guardada; as refeições do dia, que não vêm no pull, leem-se pela API. Mudar precisa de rede (`CatalogEditor`), e um pull traz o resultado.
 - **O formulário do produto** tem os campos do servidor, com o mínimo escrito na unidade de visualização. As unidades em que se pode mostrar são as que convertem para ele. Um produto novo começa à unidade, e mudar a dimensão passa a unidade de visualização para a base da nova.
+- **Variedade de:** escolhe-se o pai entre os produtos sem pai, da mesma dimensão e do mesmo modo. Numa variedade, a categoria some, a dimensão e o modo ficam os do pai, e as conversões do pai aparecem como herdadas.
+- **A categoria** escolhe-se numa lista com o caminho ("Legumes e vegetais › Tubérculos"). Num produto novo, preenche a dimensão, a unidade e o modo com as sugestões dela, que depois se podem mudar.
+- **Os valores herdados** (validade na compra, depois de aberto, o tipo de validade, a localização na compra e ao abrir) têm três estados: herdar, sem valor e um valor. Ao herdar, o campo mostra o valor e de onde vem ("30 dias · de Tubérculos"). Para fazer uma exceção, escreve-se por cima, e "Herdar" volta atrás.
 - **Depois de criado,** o formulário passa a ser o do produto, para lhe juntar os códigos de barras (com o conteúdo da embalagem na unidade de visualização) e as conversões ("60 g = 1 un", "1 pacote = 500 g"). Com mais de um código, escolhe-se o preferido.
 - **Arquivar e apagar:** apagar um produto em uso é recusado (`409 product_in_use`), e a app sugere arquivá-lo.
 - **As unidades da casa** são embalagens (sem dimensão) ou têm uma dimensão e quanto valem na unidade base. As do sistema veem-se, mas não se mudam.
 - **As listas com nome** mudam de ordem com as setas; a app grava a posição de cada uma que mudou.
+- **As categorias** veem-se em árvore, com as subcategorias indentadas: o catálogo é sobretudo para a web, onde há largura. O formulário de uma categoria tem o nome, a categoria de cima, os valores herdados (com a origem, como no produto) e as sugestões para os produtos novos. A ordem muda com as setas, entre irmãs.
 - **Os erros do servidor** aparecem em palavras, pelo código (`duplicate`, `dimension_locked`, `barcode_taken`…).
 - **Tocar num produto** abre a ficha, e o "Editar" da ficha abre este formulário. Um produto novo abre o formulário logo a seguir, para lhe juntar os códigos.
 
@@ -154,6 +160,8 @@ As imagens dos produtos, das embalagens e das receitas (docs/imagens.md). O Coil
 
 A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
 - **As contas fazem-se no cliente** (`Pantry.kt`), com as regras do servidor: a ordem de uso, a embalagem de um lote e a do código preferido (ver [Stock](stock.md)). Assim, cada botão diz o que a operação vai fazer ("Gastar 600 ml"), e a Despensa e a ficha funcionam sem rede.
+- **A Despensa** agrupa pela categoria raiz, como a Lista, e filtra por localização e por uma categoria de qualquer nível, com tudo o que está por baixo. A pesquisa procura nos nomes dos produtos e das categorias. Um pai aparece numa linha com o total da família, que se abre nas variedades (ver [fluxos.md](fluxos.md#4-gastar-no-dia-a-dia)).
+- **"Falta em casa"** (no "Hoje") conta a família no stock mínimo e no "manter sempre em casa" de um pai, como o servidor.
 - **As operações** vão à API (`Stock`), e um pull traz os lotes como ficaram. Se o pull falhar, a operação já está feita, e o pull seguinte traz o resultado.
 - **O que cada botão da ficha faz:**
   - gastar e deitar fora tiram o que o botão mostra do primeiro lote pela ordem de uso, com o `lotId` dele, para o servidor não escolher outro;
@@ -162,7 +170,9 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
   - mudar de sítio leva uma embalagem do primeiro lote que não está no destino; num produto por presença, leva tudo;
   - acertar diz quanto há, na unidade de visualização;
   - "Gastar outra quantidade" aceita as unidades que convertem para o produto, e avisa se pedir mais do que há.
-  - "Comprar outra quantidade" aceita as mesmas unidades, e leva a validade (por omissão, hoje mais os dias de validade do produto, ou sem validade) e o sítio (por omissão, o do produto). Serve para o que não tem código, como os legumes da horta, e aparece também sem stock.
+  - "Comprar outra quantidade" aceita as mesmas unidades, e leva a validade e o sítio, que começam nos das regras `purchase` efetivas do produto (`Inherited.kt`, no `shared`). Serve para o que não tem código, como os legumes da horta, e aparece também sem stock.
+- **O painel do lote:** tocar num lote da ficha abre-o. Tem as ações da ficha só sobre esse lote, com o `lotId` dele (gastar, abrir, deitar fora, mudar de sítio, acertar), e "Editar", com a validade, a data de compra, a loja, a marca (os códigos do produto do lote), a nota e, numa família, o produto. A edição grava com `PUT /stock/lots/{id}` e não tem "Desfazer" (ver [Editar um lote](stock.md#editar-um-lote)).
+- **Famílias:** a ficha de um pai mostra o total e os lotes da família, cada um com o nome da variedade. Os botões da ficha seguem a ordem de uso da família, como no servidor. A ficha de uma variedade diz de quem é, com uma ligação para o pai.
 - **A última ação usada** aparece primeiro e em destaque. Fica só em memória: ao abrir a app outra vez, volta a ser "Gastar".
 - **O aviso com "Desfazer" e o histórico** descrevem o batch a partir dos movimentos (`BatchDto.summary`): a operação, o produto, quanto mudou e, ao mudar de sítio, para onde. Um batch de quem está a usar a app diz "Gastaste…", e o de outra pessoa "Ana gastou…". Arrumar a lista, que mexe em vários produtos, diz só quantos.
 - **O histórico** precisa de rede: mostra os últimos 50 batches, também os desfeitos, marcados como tal. As receitas não ficam no cliente, por isso o histórico pede-lhes o nome quando há alguma cozinhada.

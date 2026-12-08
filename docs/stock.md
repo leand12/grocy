@@ -11,9 +11,9 @@ Todas exigem token e ficam em `/api/v1`.
 
 | Rota | O que faz |
 |---|---|
-| `GET /stock` | Resumo por produto com stock: quantidade, quantidade aberta e próxima validade |
+| `GET /stock` | Resumo por produto com stock: quantidade, quantidade aberta e próxima validade, só dos lotes do próprio produto (o de um pai não soma as variedades) |
 | `GET /stock/lots` | Lotes com stock; filtros `productId` e `locationId`, e `includeEmpty=true` para ver também os esgotados |
-| `PUT /stock/lots/{id}` | Editar a validade, a data de compra, a loja, o código e a nota de um lote |
+| `PUT /stock/lots/{id}` | Editar a validade, a data de compra, a loja, o código, a nota e o produto (dentro da família) de um lote |
 | `POST /stock/purchase` | Comprar fora da lista: cria um lote |
 | `POST /stock/consume` | Consumir, ou deitar fora com `"spoiled": true` |
 | `POST /stock/open` | Abrir |
@@ -38,7 +38,7 @@ Todas exigem token e ficam em `/api/v1`.
 - **Presença:** um produto por presença não tem quantidade, por isso um pedido com `qty` é recusado (`400 invalid_quantity`).
 - **Sem quantidade, uma embalagem:** comprar sem `qty` compra uma embalagem, que é a mesma regra de [aplicar a lista](modelo-de-dados.md#aplicar-ao-stock). Por ordem:
   1. o `packQty` do código indicado;
-  2. o do código favorito ou, sem favorito, do mais comprado (num empate, do mais antigo);
+  2. o do [código preferido](modelo-de-dados.md#produtos-e-códigos-de-barras): o favorito ou, sem favorito, o mais comprado do produto (num empate, o mais antigo) e, num pai, da família;
   3. 1 unidade de visualização.
 
 ## Ordem de uso
@@ -51,10 +51,11 @@ Consumir, abrir, transferir e acertar para baixo tiram dos lotes por esta ordem:
 É a ordem do Grocy, sem a localização de consumo por omissão, que aqui não existe.
 - **Restringir:** pode indicar-se uma localização (`locationId`) ou um lote (`lotId`). Um lote que não seja do produto dá `404 lot_not_found`.
 - **Sem stock que chegue:** a resposta é `409 not_enough_stock`, e nada muda.
+- **Num pai, a família:** as operações sobre um pai tiram dos lotes dele e das variedades, todos pela mesma ordem, e `lotId` pode ser de qualquer um deles. Numa variedade, só dos lotes dela. É o que permite gastar "Batata" sem dizer qual.
 
 ## Operações
 
-Cada operação é um batch, e cada operação sobre um produto bloqueia a linha dele (`SELECT … FOR NO KEY UPDATE`) antes de ler os lotes. Assim, duas pessoas nunca tiram do mesmo lote ao mesmo tempo, e o bloqueio não impede ninguém de acrescentar o produto à lista. Aplicar a lista e desfazer bloqueiam vários produtos, sempre pela ordem dos ids, e entram logo na [fila de escrita](lista-de-compras.md#fila-de-escrita), porque mexem em itens da lista.
+Cada operação é um batch, e cada operação sobre um produto bloqueia a linha do topo da família (o pai, ou o próprio produto se não tiver pai) com `SELECT … FOR NO KEY UPDATE` antes de ler os lotes. Assim, duas pessoas nunca tiram do mesmo lote ao mesmo tempo, mesmo que uma gaste "Batata" e a outra "Batata roxa", e o bloqueio não impede ninguém de acrescentar o produto à lista. Aplicar a lista, cozinhar e desfazer bloqueiam vários topos, sempre pela ordem dos ids. Aplicar a lista e desfazer entram logo na [fila de escrita](lista-de-compras.md#fila-de-escrita), porque mexem em itens da lista.
 
 ### Comprar
 
@@ -63,17 +64,17 @@ Cada operação é um batch, e cada operação sobre um produto bloqueia a linha
 | Campo | Por omissão |
 |---|---|
 | `qty` | uma embalagem (ver [Quantidades](#quantidades)) |
-| `dueDate` | hoje + `defaultDueDays` do produto, se estiver definido |
-| `locationId` | a localização por omissão do produto |
+| `dueDate` | hoje + os dias da regra `purchase` do produto; sem validade, se ela disser isso ou se não houver nenhuma |
+| `locationId` | a localização da regra `purchase` do produto, se houver |
 | `purchasedOn` | hoje |
 
-O `barcodeId` (a marca comprada) tem de ser do produto. A loja, o preço e a nota são opcionais.
+As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de-dados.md#valores-herdados)). O `barcodeId` (a marca comprada) tem de ser do produto. A loja, o preço e a nota são opcionais. Comprar um pai cria o lote no pai: é a batata de variedade desconhecida.
 
 ### Consumir e deitar fora
 
 - **Por quantidade:** tira `qty` pela ordem de uso, com movimentos `consume`, ou `spoil` com `"spoiled": true`. Com `lotId` e sem `qty`, tira o lote inteiro.
 - **Por presença:** acabou. Os lotes que "há" passam a 0: todos, os da localização indicada ou o lote indicado.
-- **A embalagem começada abre:** se o produto tem `defaultDueDaysAfterOpen`, consumir parte de um lote fechado abre o resto da embalagem começada, no mesmo batch, e a validade fica a de aberto. A embalagem é:
+- **A embalagem começada abre:** se o produto tem uma regra `open` efetiva (de validade ou de localização), consumir parte de um lote fechado abre o resto da embalagem começada, no mesmo batch, como em [Abrir](#abrir). A embalagem é:
   - o `packQty` do código do lote;
   - sem código, 1 un, num produto contado à unidade;
   - sem código, em massa ou volume, o lote inteiro, que é um só recipiente.
@@ -81,7 +82,8 @@ O `barcodeId` (a marca comprada) tem de ser do produto. A loja, o preço e a not
   Por exemplo:
   - num lote de 2 L com o código de um pacote de 1 L, consumir 250 ml abre 750 ml e deixa 1 L fechado;
   - num lote de 3 frascos de doce sem código, usar um frasco inteiro não abre nada, e usar meio abre a metade que sobra;
-  - num produto sem dias depois de aberto, como as peras do pomar, nada abre sozinho.
+  - num produto sem regras de abertura, como as peras do pomar, nada abre sozinho;
+  - na lata de atum, com `open` → Frigorífico, gastar metade passa a outra metade para o frigorífico.
 
   Deitar fora parte de uma embalagem também a abre.
 
@@ -89,7 +91,8 @@ O `barcodeId` (a marca comprada) tem de ser do produto. A loja, o preço e a not
 
 - **Lote novo:** tira dos lotes fechados pela ordem de uso e cria, por cada um, um lote aberto com os mesmos atributos, `openedOn` = hoje e `sourceLotId` = a origem. Os dois movimentos são `open`.
 - **Sem `qty`:** abre uma embalagem do primeiro lote fechado, com a definição de embalagem acima. Se o lote for mais pequeno do que isso, abre o lote inteiro.
-- **Validade:** passa a `min(validade, hoje + defaultDueDaysAfterOpen)`. Sem dias depois de aberto, fica igual.
+- **Validade:** passa a `min(validade, hoje + dias)`, com os dias da regra `open` efetiva. Sem ela, ou com ela a "sem validade", fica igual.
+- **Localização:** passa à da regra `open` efetiva. Sem ela, ou com ela a NULL, fica onde estava. Se não for a certa (um segundo frigorífico), muda-se depois, ou desfaz-se.
 - **Por presença:** abre o primeiro lote fechado, ou o indicado, inteiro.
 - **Já aberto:** um lote aberto não se abre outra vez (`409 lot_already_opened`).
 
@@ -106,14 +109,16 @@ Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`.
 - **Do produto:** `qty` é o novo total, que pode ser 0.
   - Se baixar, tira a diferença pela ordem de uso, sem abrir nada.
   - Se subir, cria um lote com a diferença. Aceita `dueDate`, `locationId` e `note`, com os valores por omissão de comprar, mas não tem data de compra.
+  - Num pai, o total é o da família, e o lote que sobe fica no pai.
 - **De um lote:** com `lotId`, `qty` é a nova quantidade desse lote. Serve também para reavivar um lote esgotado.
 - **Por presença:** leva `present` em vez de `qty`. Sem lote indicado, `false` põe a 0 todos os lotes e `true` cria um lote, se ainda não houver nenhum.
 - **Sem mudança:** se o stock já for esse, a resposta é `400 no_change`.
 
 ### Editar um lote
 
-`PUT /stock/lots/{id}` substitui a validade, a data de compra, a loja, o código e a nota. Um campo em falta fica vazio.
-- **O que não muda aqui:** a quantidade muda só por operações, a localização ao transferir e a abertura ao abrir.
+`PUT /stock/lots/{id}` substitui a validade, a data de compra, a loja, o código, a nota e o produto. Um campo em falta fica vazio; sem `productId`, o produto fica o mesmo.
+- **Reclassificar:** `productId` muda o lote para outro produto da família: do pai para uma variedade ("afinal era roxa"), de uma variedade para outra, ou de volta ao pai. Fora da família, a resposta é `400 not_in_family`. O código tem de ser do produto novo (`400 invalid_reference`); por isso, ao reclassificar, a app envia o código a NULL, a não ser que se escolha outro.
+- **O que não muda aqui:** a quantidade muda só por operações, a localização ao transferir e a abertura ao abrir. O painel do lote, na app, junta a edição e as operações sobre esse lote (ver [clientes.md](clientes.md#stock)).
 - **Histórico:** as edições não ficam no histórico nem se desfazem (ver [Movimentos](modelo-de-dados.md#movimentos-stock_batch-stock_movement)).
 
 ## Preços
@@ -152,6 +157,7 @@ As validades, as datas de compra e as de abertura usam a data no fuso da casa: a
 | Código | Estado | Quando |
 |---|---|---|
 | `not_enough_stock` | 409 | os lotes não chegam para a quantidade pedida |
+| `not_in_family` | 400 | reclassificar um lote para um produto de outra família |
 | `lot_already_opened` | 409 | abrir um lote que já está aberto |
 | `undo_conflict` | 409 | um lote do batch mudou depois dele |
 | `already_undone` | 409 | o batch já foi desfeito |

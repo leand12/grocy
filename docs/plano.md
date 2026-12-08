@@ -56,6 +56,7 @@ As células e as alterações pontuais têm as mesmas entradas:
 
 - **Campos de cada tipo:** cada tipo só aceita os seus campos (`400 invalid_entry`). A receita e o produto também podem ter uma `note`.
 - **Referências:** uma receita ou um produto que não existe dá `400 invalid_reference`.
+- **Variedades:** um produto pai ("Iogurte") aceita qualquer produto da família no [o que falta](lista-de-compras.md#o-que-falta); uma variedade, só essa. A entrada não muda quando chega o dia.
 - **Arquivados:** uma receita ou um produto arquivado continua no plano. Uma receita no plano não se apaga (ver [receitas](receitas.md#receitas-e-ingredientes)), e um produto também não.
 
 ## O plano de uma data

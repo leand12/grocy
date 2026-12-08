@@ -2,7 +2,7 @@
 
 Modelo do servidor (PostgreSQL 18). O esquema está em
 [`V1__esquema_inicial.sql`](../server/src/main/resources/db/migration/V1__esquema_inicial.sql) e as unidades do sistema em
-[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, e a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`.
+[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`, e a [`V6__hierarquia_do_catalogo.sql`](../server/src/main/resources/db/migration/V6__hierarquia_do_catalogo.sql) a árvore das categorias, as variedades e as regras dos lotes.
 As colunas estão nas migrações. Aqui ficam o porquê e as regras.
 
 Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso não há `household_id`: tudo o que está numa base pertence a uma só casa.
@@ -33,11 +33,24 @@ Duas regras que envolvem duas tabelas são garantidas por FKs compostas com `ON 
 
 O mesmo padrão, com FKs compostas para `product_barcode (product_id, id)`, garante que o código favorito, o código de um lote e o código lido num item são todos do mesmo produto.
 
+As [variedades](#variedades) usam uma variante, com duas colunas geradas e sem `ON UPDATE CASCADE`:
+- `is_root` é `parent_id IS NULL`, e `parent_is_root` é `true` quando há pai (NULL quando não há);
+- a FK `(parent_id, parent_is_root, dimension, stock_mode)` aponta para `product (id, is_root, dimension, stock_mode)`.
+
+Assim, o pai nunca é uma variedade, um produto com variedades não passa a variedade, e a família tem sempre a mesma dimensão e o mesmo `stock_mode`. A FK verifica-se no fim de cada instrução, por isso um só `UPDATE` pode mudar a família inteira.
+
 ## Visão geral
 
 ```mermaid
 erDiagram
+    category ||--o{ category : contem
     category ||--o{ product : agrupa
+    product ||--o{ product : "tem variedades"
+    category ||--o{ due_rule : define
+    product ||--o{ due_rule : define
+    category ||--o{ location_rule : define
+    product ||--o{ location_rule : define
+    location ||--o{ location_rule : destino
     product ||--o{ product_unit : converte
     unit ||--o{ product_unit : usa
     product ||--o{ product_barcode : tem
@@ -81,8 +94,9 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
   - Para unidades com dimensão, o serviço guarda sempre a conversão na base dessa dimensão: "1 chávena = 120 g" fica "250 ml = 120 g".
   - Assim há no máximo uma conversão por dimensão, e o passo 3 abaixo serve todas as unidades dessa dimensão.
   - Detalhe em [catalogo.md](catalogo.md#conversões).
+- **Conversões de uma variedade:** são as dela e, para as unidades que ela não tem, as do pai. "1 un ≈ 150 g" na Batata serve para todas as batatas, e uma variedade pode ter a sua.
 
-**Converter `q` na unidade `U` para a base do produto `P`** (código partilhado, corre no telemóvel e no servidor):
+**Converter `q` na unidade `U` para a base do produto `P`** (código partilhado, corre no telemóvel e no servidor), com as conversões de `P` já juntas às do pai:
 1. Se `U.dimension = P.dimension`, o resultado é `q × U.to_base`.
 2. Senão, se existe `product_unit(P, U)`, o resultado é `q × base_qty / unit_qty`.
 3. Senão, se `U` tem dimensão e existe `product_unit(P, B)`, em que `B` é a base dessa dimensão, faz-se `q × U.to_base` e depois o passo 2 com `B` (por exemplo, kg de ovos via g).
@@ -96,17 +110,79 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
     - `quantity`: conta-se quanto há;
     - `presence`: só interessa se há. Serve para temperos, sal ou pimenta: o lote não tem quantidade e cozinhar não desconta.
   - `min_stock` só se aplica a `quantity`; `keep_in_stock` ("manter sempre em casa") só a `presence`.
-  - `due_kind`: `best_before` (consumir de preferência antes de) ou `use_by` (data limite).
+  - `due_kind`: `best_before` (consumir de preferência antes de) ou `use_by` (data limite). NULL herda (ver [Valores herdados](#valores-herdados)).
+  - `parent_id`: o produto de que este é uma variedade (ver [Variedades](#variedades)).
 - **`product_barcode`:** os vários códigos (marcas e embalagens) de um produto genérico.
   - Cada código é único na casa.
   - Tem a marca (`brand`), o conteúdo da embalagem em unidade base (`pack_qty`) e a imagem da embalagem.
-- **`product.favorite_barcode_id`:** escolha opcional do utilizador. Se não estiver definido, o serviço usa o código mais comprado. Serve para:
+- **`product.favorite_barcode_id`:** escolha opcional do utilizador, entre os códigos do próprio produto. O **código preferido** é o favorito; sem favorito, o mais comprado do produto; num pai sem nenhum dos dois, o mais comprado da família. Serve para:
   - a imagem do produto;
   - o arredondamento à embalagem;
   - o "item sem quantidade = 1 embalagem";
   - a marca e o preço mostrados na lista.
-- **`product.image_id`:** imagem de produtos sem código (fruta). A imagem mostrada é a do produto, se existir; senão, a do código favorito ou do mais comprado.
-- **`category`**, **`location`**, **`store`:** listas simples com `sort_order`. Os nomes são únicos sem distinguir maiúsculas.
+- **`product.image_id`:** imagem de produtos sem código (fruta). A imagem mostrada é a do produto, se existir; senão, a do código preferido.
+- **`location`**, **`store`:** listas simples com `sort_order`. Os nomes são únicos sem distinguir maiúsculas. A loja é a origem de um lote, por isso também serve para o que não se compra: "Horta da avó".
+
+### Categorias
+
+- **`category`:** uma árvore, com `parent_id` (NULL numa raiz) e quantos níveis forem precisos: Legumes e vegetais → Tubérculos.
+  - `sort_order` ordena os irmãos. Os nomes são únicos na casa toda, sem distinguir maiúsculas.
+  - Não há ciclos: o CHECK impede que uma categoria seja pai de si própria, e o serviço recusa os ciclos maiores.
+- **Para que serve:**
+  - **arrumar:** a lista de compras e a Despensa agrupam pela categoria raiz, que costuma ser a secção da loja;
+  - **valores por omissão:** os produtos herdam dela a validade, a localização e o `due_kind` (ver [Valores herdados](#valores-herdados));
+  - **sugestões:** `dimension`, `display_unit_id` e `stock_mode` preenchem o formulário de um produto novo. Só se copiam ao criar, porque dão significado às quantidades guardadas. Valem as da categoria mais próxima que as tiver.
+- **Apagar:** as subcategorias e os produtos passam para a categoria de cima (numa raiz, ficam sem categoria), e as regras da categoria vão com ela. A FK de `parent_id` é `RESTRICT`, para o serviço ter de os mudar primeiro.
+
+### Variedades
+
+Um produto pode ser uma variedade de outro: Batata → Batata branca, Batata roxa; Arroz → Arroz agulha, Arroz arbóreo.
+
+| Situação | Como se vê |
+|---|---|
+| Simples | sem pai e sem variedades, que é o caso da maioria |
+| Pai | tem variedades |
+| Variedade | tem pai |
+
+- **Nada é obrigatório.** Um produto passa a pai quando ganha a primeira variedade, e volta a simples quando fica sem nenhuma. Não há coluna para isto.
+- **Um só nível,** como no Grocy. O pai e as variedades têm a mesma dimensão e o mesmo `stock_mode` (ver [Regras entre tabelas](#regras-entre-tabelas-sem-triggers)).
+- **Uma variedade não tem categoria:** usa a do pai (`CHECK (parent_id IS NULL OR category_id IS NULL)`).
+- **O pai também pode ter lotes e códigos:** a batata da horta, de variedade desconhecida, fica no próprio "Batata". Não é preciso um produto "Batata (outras)".
+- **A família:** o pai e as variedades. Quem pede o pai aceita a família toda; quem pede uma variedade só aceita essa.
+
+| Onde | Com o pai | Com uma variedade |
+|---|---|---|
+| Ingrediente, entrada do plano | conta e desconta a família, pela ordem de uso | só a variedade |
+| `min_stock`, `keep_in_stock` | contam a família | só a variedade |
+| Operações de stock | tiram dos lotes da família; comprar cria um lote no pai | só a variedade |
+| Item da lista | ler o código de uma variedade passa o item para ela | só a variedade |
+
+- **Reclassificar um lote:** "afinal era roxa". Editar o lote muda-o para outro produto da família. Como a dimensão é a mesma, a quantidade não muda de significado.
+- **Apagar o pai:** as variedades passam a produtos simples, com a categoria do pai. O resto é como apagar qualquer produto.
+- **Porque não a categoria como ingrediente:** um ingrediente genérico precisa do que um produto tem: a dimensão, as conversões ("1 batata ≈ 150 g"), o stock mínimo, o item na lista e um sítio para o stock sem variedade. Uma categoria com tudo isto seria um produto com vários níveis.
+
+### Valores herdados
+
+A validade, a localização e o `due_kind` herdam-se ao vivo: mudar a categoria muda todos os produtos que não têm um valor seu. Os lotes que já estão em casa mantêm a validade com que entraram; a herança só muda o que acontece daí para a frente.
+
+**Cadeia:** variedade → pai → categoria → categorias de cima → sistema. Vale o primeiro nível que define o valor.
+
+**`lot_event`:** o que acontece a um lote e lhe pode dar validade ou localização. Por agora, `purchase` (comprar, aplicar a lista ou acertar para cima) e `open` (abrir).
+
+- **`due_rule`:** `(product_id ou category_id, event, days)`.
+  - Sem linha, herda.
+  - Uma linha com `days` NULL quer dizer "sem validade": o sal numa categoria com 365 dias.
+  - Uma linha com `days` dá `hoje + days`; ao abrir, `min(validade, hoje + days)`.
+- **`location_rule`:** `(product_id ou category_id, event, location_id)`.
+  - Sem linha, herda.
+  - Uma linha com `location_id` NULL quer dizer "sem localização" na compra, e "fica onde está" ao abrir.
+  - A lata de atum: `purchase` → Despensa, `open` → Frigorífico.
+  - Apagar uma localização apaga as regras que a usam (`CASCADE`), por isso esses produtos voltam a herdar.
+- **Em cada regra,** exatamente um dono (`num_nonnulls(product_id, category_id) = 1`) e no máximo uma linha por dono e evento. As regras vão com o dono quando ele é apagado.
+- **`due_kind`:** é uma coluna do produto e da categoria. NULL herda.
+- **O sistema:** sem validade, sem localização ao comprar, fica onde está ao abrir, e `best_before`.
+
+O cálculo está no módulo `shared`, e corre igual no servidor e nos clientes. Devolve o valor e de onde veio, para a app mostrar "herdado de Tubérculos" ao lado do campo. Porque tabelas de regras e não colunas: os três estados (herda, sem valor, um valor) ficam sem flags nem valores especiais, e os eventos que vierem depois (congelar, descongelar, cozinhar) são só valores novos no enum.
 - **`image`:** só os metadados. O ficheiro fica no volume em `images/{id}` e o código acede-lhe por uma interface, para mais tarde se poder mudar para S3. As rotas e as regras estão em [imagens.md](imagens.md).
 
 ## Stock
@@ -123,7 +199,8 @@ As rotas e as regras das operações estão em [stock.md](stock.md).
 
 - Os lotes **nunca são apagados**, exceto ao desfazer o batch que os criou. Um lote esgotado fica com `qty = 0` e serve de histórico, incluindo o de preços.
 - **A localização é opcional.** `opened_on` NULL quer dizer fechado.
-- **Abrir ou transferir cria sempre um lote novo** (`source_lot_id` aponta para a origem). O original perde a quantidade correspondente. Assim, os atributos de um lote nunca mudam em operações de stock, e desfazer não precisa de valores antigos. O lote aberto fica com `due_date = min(validade, hoje + default_due_days_after_open)`.
+- **Abrir ou transferir cria sempre um lote novo** (`source_lot_id` aponta para a origem). O original perde a quantidade correspondente. Assim, os atributos de um lote nunca mudam em operações de stock, e desfazer não precisa de valores antigos. O lote aberto fica com `due_date = min(validade, hoje + dias)` e com a localização das [regras](#valores-herdados) `open` do produto.
+- **O produto de um lote** só muda dentro da família, ao [reclassificar](#variedades). Não é uma operação de stock, como as outras edições de um lote.
 - **Último preço** de um produto, código e loja: o lote mais recente com preço e sem `source_lot_id`, ou seja, uma compra e não o resultado de dividir um lote. O índice `stock_lot_last_price_idx` serve esta consulta. O telemóvel recebe os lotes, por isso também calcula o último preço offline.
 
 ### Movimentos (`stock_batch`, `stock_movement`)
@@ -168,17 +245,18 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
   - `ignore` não conta.
   - Um ingrediente sem quantidade (q.b.) conta como `check`.
 - **Stock utilizável:** os lotes são distribuídos pelas refeições por ordem de validade, e um lote que expira antes da refeição não conta. Assim reserva-se o stock já destinado a outras refeições.
-- **O que já está na lista conta como coberto.**
-- **Arredondamento:** sobe para embalagens inteiras do código favorito ou do mais comprado.
+- **Famílias:** o que pede uma variedade é servido primeiro, só com os lotes dela; o que pede o pai fica com o que sobra da família.
+- **O que já está na lista conta como coberto.** Um item de uma variedade também cobre o que pede o pai.
+- **Arredondamento:** sobe para embalagens inteiras do código preferido.
 
 ### Aplicar ao stock
 
 1. O telemóvel envia a `outbox` e recebe as alterações.
 2. Envia os ids e versões dos itens riscados que está a mostrar, de todas as listas. Se algum mudou entretanto, o servidor responde 409.
 3. Numa transação, o servidor cria um `stock_batch` e, por cada item com produto:
-   - cria um lote com a localização por omissão (opcional), validade = hoje + `default_due_days` (se definido), preço, código lido e a loja da lista do item;
+   - cria um lote com a validade e a localização das [regras](#valores-herdados) `purchase` do produto (podem não ter nenhuma), o preço, o código lido e a loja da lista do item;
    - grava um movimento `purchase` e preenche `applied_batch_id` no item.
-4. **Sem quantidade:** o item conta como 1 embalagem do código lido; se não houver, do favorito; se não houver, 1 unidade de visualização.
+4. **Sem quantidade:** o item conta como 1 embalagem do código lido; se não houver, do preferido; se não houver, 1 unidade de visualização.
 5. **Texto livre:** os itens em texto livre ficam na lista, assinalados, até serem associados a um produto.
 
 ## Receitas
@@ -192,6 +270,7 @@ As rotas, escalar as porções e cozinhar estão em [receitas.md](receitas.md).
   - `check`: só verifica se há; serve, por exemplo, para o azeite numa salada;
   - `ignore`: nem conta nem desconta; serve para uma decoração.
 - Num produto `presence`, `consume` comporta-se como `check`. O tomilho, por exemplo, nunca é descontado, mas a quantidade continua visível para quem cozinha ("2 g").
+- **Genérico ou específico:** um ingrediente com um pai ("Arroz") aceita qualquer produto da família; com uma variedade ("Arroz arbóreo"), só essa. A receita não muda quando entra no plano: escolhe-se a variedade ao cozinhar, se se quiser (ver [Variedades](#variedades)).
 
 ## Plano de refeições
 
@@ -218,7 +297,7 @@ As rotas, o formato das ops e as regras de conflito estão em [lista-de-compras.
 
 ### Que tabelas o telemóvel guarda
 
-- **Só para leitura:** `app_user`, `unit`, `category`, `location`, `store`, `product`, `product_unit`, `product_barcode` e `stock_lot`.
+- **Só para leitura:** `app_user`, `unit`, `category`, `location`, `store`, `product`, `product_unit`, `product_barcode`, `due_rule`, `location_rule` e `stock_lot`. Com as regras, o telemóvel calcula os valores herdados sem rede.
 - **Editáveis offline:** `shopping_list` e `shopping_list_item`.
 - **Só online:** receitas, plano e movimentos.
 
@@ -268,6 +347,9 @@ Estas regras não ficam na base de dados porque dependem de cálculos ou de vár
 - não deixar mudar `product.dimension` depois de haver referências;
 - `display_unit_id` e as unidades de ingredientes, entradas e itens têm de ser convertíveis para o produto;
 - um `product_unit` não pode ser para uma unidade da mesma dimensão do produto (seria redundante), e numa unidade com dimensão fica na base dessa dimensão;
+- as categorias não têm ciclos, e apagar uma passa as subcategorias e os produtos para a de cima;
+- apagar um pai passa as variedades a simples, com a categoria dele;
+- reclassificar um lote só dentro da família;
 - desfazer batches, calcular o que falta, aplicar a lista e montar o plano de uma data.
 
 As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [stock.md](stock.md) (operações de stock, desfazer e aplicar a lista), [lista-de-compras.md](lista-de-compras.md) (listas, itens, push e pull), [receitas.md](receitas.md) (receitas e cozinhar) e [plano.md](plano.md) (plano de refeições).
@@ -287,7 +369,14 @@ As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [s
 | `stock_log` copia o lote; `transaction_id`/`correlation_id` sem FK | `stock_batch` + `stock_movement` com FK, lotes guardados |
 | `product_barcodes.last_price` (por código) | Último preço por produto, código e loja, calculado a partir dos lotes |
 | Ingrediente "só verificar se há" | `stock_rule = check`, ou `stock_mode = presence` no produto |
+| Produtos-pai de um nível; o stock mínimo das variedades soma-se só com `cumulate_min_stock_amount_of_sub_products` | Variedades de um nível; quem pede o pai conta sempre a família |
+| Grupos de produtos planos; a validade e a localização só no produto | Categorias em árvore, com a validade, a localização e o `due_kind` herdados ao vivo |
 
 ## Fora da v1
 
-Sub-receitas, códigos de peso variável (prefixo 2, fruta e talho), tara, calorias, etiquetas, produtos-pai, congelar e descongelar (entra com uma migração que só acrescenta), desfazer edições de lotes e rotações em paralelo.
+Sub-receitas, códigos de peso variável (prefixo 2, fruta e talho), tara, calorias, etiquetas, desfazer edições de lotes e rotações em paralelo.
+
+**A validade mais rica** entra com uma migração que só acrescenta valores ao `lot_event`, e as regras ficam como estão:
+- **congelar e descongelar:** dias fixos, como no Grocy e nas tabelas de segurança alimentar ("congelado: 3 meses", "depois de descongelar: 1 dia"), e não parar a contagem. Transferir para uma localização marcada como congelador dá `hoje + dias de freeze`, e tirar de lá `hoje + dias de thaw`. Parar a contagem obrigava a guardar os dias que faltam e a ter lotes sem validade enquanto estão congelados;
+- **cozinhar** (camarão cru, 1–2 dias; cozido, 3–4): um lote novo a partir do cru, como ao abrir, com as regras `cook`;
+- **sobras:** uma receita que produz um produto ("Bolachas caseiras", "Refeições feitas"). As sobras são lotes desse produto, com as regras dele ou da categoria. As regras ficam no produto, e não na receita.

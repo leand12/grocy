@@ -36,10 +36,11 @@ As regras do servidor estão nos outros docs, e este só as refere.
 
 ## 1. Na loja, sem rede
 
-1. Abre-se a lista da loja onde se está. Os itens aparecem agrupados por categoria, pela ordem das categorias.
+1. Abre-se a lista da loja onde se está. Os itens aparecem agrupados pela categoria raiz (Legumes e vegetais, e não Tubérculos), pela ordem das categorias.
 2. Um toque risca o item, e ele desce para "No carrinho".
 3. Também se pode ler o código da embalagem. A app procura-o no telemóvel e risca o item desse produto, guardando a marca lida:
    - se o item estiver noutra lista, passa para esta, porque o lote fica com a loja da lista;
+   - se o código for de uma variedade e a lista tiver o pai ("Batata"), risca esse item e passa-o para a variedade;
    - se o produto não estiver em lista nenhuma, é acrescentado já riscado.
 4. Para acrescentar um item, escreve-se o nome. A app sugere produtos e, no fim, "Acrescentar «…» como texto". Sem quantidade, o item conta como uma embalagem.
 5. "Não há aqui" passa o item para outra lista.
@@ -62,7 +63,7 @@ As regras do servidor estão nos outros docs, e este só as refere.
 
 **Decisões:**
 - **Corrigir depois, em vez de rever antes:** a app aplica logo, e as correções fazem-se em "O que entrou". Um ecrã de revisão antes seria passado à frente quase sempre. As correções a um lote não ficam no histórico (ver [Editar um lote](stock.md#editar-um-lote)).
-- **A validade não é obrigatória:** o lote de um produto sem `defaultDueDays` fica sem data e aparece destacado. O sal não precisa de data, e exigi-la fazia de cada compra um formulário.
+- **A validade não é obrigatória:** o lote de um produto sem regra de validade na compra (nem herdada) fica sem data e aparece destacado. O sal não precisa de data, e exigi-la fazia de cada compra um formulário.
 
 ## 3. Ler um código
 
@@ -70,10 +71,12 @@ O botão para ler códigos aparece em todos os ecrãs do Android.
 
 1. Lê-se o código. Com rede, a app pergunta ao servidor (`GET /barcodes/{code}`); sem rede, procura no telemóvel.
 2. **Código conhecido:** abre a ficha rápida do produto, com quanto há, os lotes e as validades. As ações são gastar, abrir, comprar, deitar fora, mudar de sítio, acertar e pôr na lista. "Gastar outra quantidade" e "Comprar outra quantidade" pedem quanto, numa unidade do produto; comprar pede também a validade e o sítio.
+   - **Tocar num lote** abre o painel desse lote: as mesmas ações, só sobre ele, e "Editar" (validade, data de compra, loja, marca, nota e, numa família, o produto). Gastar primeiro o Pingo Doce, em vez do Continente que a ordem de uso escolheria, é tocar no lote dele.
+   - **A ficha de um pai** mostra o total da família e os lotes de todas as variedades, cada um com o nome da sua. As ações da ficha tiram da família, e comprar cria um lote no pai.
 3. **Código desconhecido** (precisa de rede):
    1. a app pede a sugestão ao [Open Food Facts](open-food-facts.md) e mostra o nome, a marca, a embalagem e a imagem;
    2. pergunta "Que produto é?". Pesquisa-se nos produtos genéricos, já com o nome sugerido, ou cria-se um novo;
-   3. um produto novo pede só o nome genérico (sem a marca), a dimensão, a localização e os dias de validade. O resto completa-se depois, na web;
+   3. um produto novo pede só o nome genérico (sem a marca), a categoria ou o pai, a dimensão, a localização e os dias de validade. A categoria e o pai preenchem os outros campos, e a localização e a validade mostram de onde vêm. O resto completa-se depois, na web;
    4. a app cria o código com a marca e a embalagem sugeridas, importa a imagem e volta ao passo 2, já com o produto.
 
 **Decisões:**
@@ -92,9 +95,15 @@ A app abre no "Hoje", que tem duas partes:
    Nos dois primeiros grupos, cada linha tem as ações gastar, deitar fora e abrir. No terceiro, tem "Pôr na lista".
 2. **As refeições de hoje,** que vêm do plano e por isso precisam de rede. Tocar numa receita leva ao percurso 5.
 
-A Despensa mostra os produtos com stock, com pesquisa e filtro por localização. Tocar num produto abre a mesma ficha do percurso 3. No catálogo, tocar num produto também abre a ficha, e "Editar" abre o formulário.
+A Despensa mostra os produtos com stock, com pesquisa e filtros por localização e por categoria. Tocar num produto abre a mesma ficha do percurso 3. No catálogo, tocar num produto também abre a ficha, e "Editar" abre o formulário.
+- **Secções pela categoria raiz,** com o cabeçalho fixo ao deslizar: as mesmas da lista de compras.
+- **O filtro de categoria aceita qualquer nível:** "Tubérculos" mostra tudo o que está por baixo.
+- **A pesquisa encontra também as categorias:** "tubérculos" mostra as batatas.
+- **Um pai** é uma linha com o total da família, que se abre para mostrar as variedades com stock.
 
 **Decisões:**
+- **Sem a árvore indentada:** com quatro níveis, um telemóvel deixava de se ler. A raiz arruma, e o filtro desce aos níveis de baixo.
+- **Tocar num lote, e não mudar a ordem de uso:** a ordem de uso fica a mesma em todo o lado. Para usar outro lote, toca-se nele. Corrigir um lote registado mal é editá-lo, e não gastar e voltar a comprar.
 - **Produtos sem código** (a fruta, os legumes da horta) criam-se no catálogo e entram em casa pela ficha, com "Comprar outra quantidade": 2 kg de courgettes de uma vez, com a validade. Sem stock, só aparecem na Despensa com "Também sem stock".
 - **O catálogo abre a ficha, e não o formulário:** o que se faz mais vezes a um produto é ver quanto há e mexer no stock. Editar fica a um toque, no "Editar" da ficha.
 - **O "Hoje" como ecrã inicial:** abrir na Despensa mostrava uma lista com 200 produtos, que não diz o que fazer.
@@ -113,15 +122,17 @@ A Despensa mostra os produtos com stock, com pesquisa e filtro por localização
 2. Os ingredientes aparecem [escalados](receitas.md#escalar), cada um com o seu estado: chega, não chega (com quanto há), q.b. ou "só ver se há". Mudar as porções recalcula tudo.
 3. Enquanto a receita está aberta, o ecrã não se apaga.
 4. Se faltar algum ingrediente, "Pôr na lista o que falta" acrescenta-o à lista que se escolher.
-5. "Cozinhei" desconta logo e mostra "Descontado · Desfazer". Aberta a partir de uma refeição, a receita fica ligada a ela, que passa a estar [feita](plano.md#refeições-feitas). Aberta pela lista, se estiver no plano de hoje numa refeição por fazer, a app pergunta "É o almoço de hoje?".
-6. Se o servidor responder que faltava stock (`missing`), a app avisa ("O stock dizia que não havia 200 g de farinha") e mostra "Acertar" em cada produto, sem obrigar.
-7. Se a refeição já foi feita, a receita diz por quem e quando ("A Ana fez o almoço às 13:10"), e "Cozinhei" pergunta antes de cozinhar outra vez. Essa vez desconta, mas não marca nada.
+5. Um ingrediente genérico ("Arroz") diz de que variedade vai tirar, pela ordem de uso ("do agulha"), e deixa escolher outra com stock.
+6. "Cozinhei" desconta logo e mostra "Descontado · Desfazer". Aberta a partir de uma refeição, a receita fica ligada a ela, que passa a estar [feita](plano.md#refeições-feitas). Aberta pela lista, se estiver no plano de hoje numa refeição por fazer, a app pergunta "É o almoço de hoje?".
+7. Se o servidor responder que faltava stock (`missing`), a app avisa ("O stock dizia que não havia 200 g de farinha") e mostra "Acertar" em cada produto, sem obrigar.
+8. Se a refeição já foi feita, a receita diz por quem e quando ("A Ana fez o almoço às 13:10"), e "Cozinhei" pergunta antes de cozinhar outra vez. Essa vez desconta, mas não marca nada.
 
 **Decisões:**
 - **"Pôr na lista o que falta"** cria itens manuais só com o que falta para esta receita. É diferente do [o que falta](lista-de-compras.md#o-que-falta), que olha para o plano todo.
 - **O "feito" vem do "Cozinhei":** não há outro botão. Desfazer o "Cozinhei" desmarca a refeição, e uma refeição feita deixa de contar para o [o que falta](lista-de-compras.md#o-que-falta). Assim, uma receita cozinhada hoje não volta à lista.
 - **Duas pessoas a cozinhar a mesma refeição:** a segunda é avisada antes. Se as duas carregarem ao mesmo tempo, o servidor só liga uma (`409 meal_already_done`), e a app mostra o mesmo aviso.
 - **Escrever receitas:** o formulário (ingredientes com produto, quantidade, unidade, secção e regra de stock) desenha-se para a web. No telemóvel também funciona, mas lá serve sobretudo para ler e cozinhar.
+- **A variedade escolhe-se ao cozinhar, e não ao planear:** a receita no plano fica genérica. Fixá-la no plano repetia a escolha em todas as voltas da rotação, e o "o que falta" mandava comprar arroz agulha com basmati em casa. É ao cozinhar que se sabe qual está aberto.
 
 ## 6. Planear a semana e encher a lista
 
