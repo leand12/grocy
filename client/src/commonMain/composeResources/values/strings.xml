@@ -374,6 +374,20 @@
     <string name="put_list_text">%1$s, sem quantidade: conta como uma embalagem.</string>
     <string name="put_list_none">Ainda não há listas. Cria uma no separador Lista.</string>
     <string name="put_list_done">Na lista %1$s</string>
+
+    <!-- O painel de um lote: as ações só sobre ele, e corrigi-lo -->
+    <string name="lot_purchased">comprado a %1$s</string>
+    <string name="lot_edit">Editar</string>
+    <string name="lot_offline">Sem rede, o lote só se vê.</string>
+    <string name="adjust_lot_text">Diz quanto há agora neste lote, e não quanto mudou.</string>
+    <string name="lot_edit_title">Editar o lote: %1$s</string>
+    <string name="lot_purchased_on">Data de compra</string>
+    <string name="lot_no_date">Sem data</string>
+    <string name="lot_store">Loja</string>
+    <string name="lot_brand">Marca</string>
+    <string name="lot_note">Nota</string>
+    <string name="lot_edit_history">As correções a um lote não ficam no histórico nem se desfazem. A quantidade, o sítio e a abertura mudam pelas ações do lote.</string>
+    <string name="lot_saved">Lote corrigido.</string>
     <string name="stock_failed">Não consegui. Confirma a ligação ao servidor.</string>
     <string name="stock_not_enough">O stock mudou entretanto: já não há tanto.</string>
     <string name="stock_no_change">Já estava assim.</string>

@@ -73,6 +73,12 @@ class StockActions(private val stock: Stock, private val scope: CoroutineScope, 
 
     fun undo(batchId: String) = launch { StockEvent.Undone(stock.undo(batchId)).also { afterChange(it) } }
 
+    /** Uma alteração que não é um batch (corrigir um lote): sem "Desfazer", só o aviso [done]. */
+    fun save(done: StringResource, change: suspend Stock.() -> Unit) = launch {
+        stock.change()
+        StockEvent.Notice(done)
+    }
+
     fun send(event: StockEvent) {
         channel.trySend(event)
     }

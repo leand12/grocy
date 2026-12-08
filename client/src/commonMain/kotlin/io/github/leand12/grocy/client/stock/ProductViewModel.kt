@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.stock
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
@@ -23,12 +24,14 @@ import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.shownImageId
 import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.lot_saved
 import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.client.ui.DueTone
 import io.github.leand12.grocy.client.ui.dueTone
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.LotInput
 import io.github.leand12.grocy.stock.OpenInput
 import io.github.leand12.grocy.stock.PurchaseInput
 import io.github.leand12.grocy.stock.TransferInput
@@ -60,7 +63,34 @@ class LastAction {
 /** Um botão da ficha; [amount] é quanto ele mexe ("Gastar 1 L"). */
 data class ActionButton(val action: ProductAction, val amount: Amount?, val enabled: Boolean)
 
-data class LotLine(val id: String, val amount: Amount?, val opened: Boolean, val location: String?, val dueDate: String?, val tone: DueTone?)
+/**
+ * Um lote da ficha, com o que o painel dele precisa: [quick] é o que "Gastar" tira dele, [pack] o que
+ * "Abrir" abre, e [inDisplay] quanto tem na unidade de visualização, para começar o "Acertar".
+ */
+data class LotLine(
+    val id: String,
+    val amount: Amount?,
+    val opened: Boolean,
+    val location: String?,
+    val dueDate: String?,
+    val tone: DueTone?,
+    val quick: Amount? = null,
+    val pack: Amount? = null,
+    val inDisplay: Quantity? = null,
+    val locationId: String? = null,
+    val purchasedOn: String? = null,
+    val storeId: String? = null,
+    val store: String? = null,
+    val barcodeId: String? = null,
+    val brand: String? = null,
+    val note: String? = null,
+)
+
+/** As ações de um toque no painel de um lote; mudar de sítio, acertar e editar abrem outro painel. */
+enum class LotAction { Consume, Open, Spoil }
+
+/** Os campos de um lote que se corrigem (docs/stock.md, Editar um lote). */
+data class LotEdit(val dueDate: LocalDate?, val purchasedOn: LocalDate?, val storeId: String?, val barcodeId: String?, val note: String)
 
 /** Uma localização para onde mudar; [possible] é false se já estiver tudo lá. */
 data class Place(val id: String, val name: String, val possible: Boolean)
@@ -93,6 +123,9 @@ data class ProductUi(
     val moving: Amount? = null,
     val places: List<Place> = emptyList(),
     val lists: List<Choice> = emptyList(),
+    /** Para corrigir um lote: as lojas e as marcas (os códigos do produto). */
+    val stores: List<Choice> = emptyList(),
+    val brands: List<Choice> = emptyList(),
     /** As unidades que convertem para o produto, para gastar outra quantidade. */
     val units: List<UnitDto> = emptyList(),
     val displayUnit: UnitDto? = null,
@@ -206,6 +239,49 @@ class ProductViewModel(
         return true
     }
 
+    /**
+     * As ações do painel de um lote, só sobre ele, mesmo que a ordem de uso escolhesse outro: gastar tira o
+     * que o botão rápido mostra, e deitar fora tira o lote inteiro, como no "Hoje". Por presença, acabou.
+     */
+    fun actOnLot(lotId: String, action: LotAction) {
+        val (house, product) = current() ?: return
+        val lot = house.lots[lotId] ?: return
+        when (action) {
+            LotAction.Consume -> {
+                val qty = if (product.byPresence) null else house.quickAmount(product, lot)
+                actions.run { consume(ConsumeInput(product.id, qty = qty?.toString(), lotId = lot.id)) }
+            }
+            LotAction.Open -> actions.run { open(OpenInput(product.id, lotId = lot.id)) }
+            LotAction.Spoil -> actions.run { consume(ConsumeInput(product.id, lotId = lot.id, spoiled = true)) }
+        }
+    }
+
+    /** Muda o lote inteiro para [locationId]. */
+    fun moveLot(lotId: String, locationId: String) {
+        val (_, product) = current() ?: return
+        actions.run { transfer(TransferInput(product.id, locationId, lotId = lotId)) }
+    }
+
+    /** Acerta o lote para [text] na unidade de visualização. Devolve false se não for um número. */
+    fun adjustLot(lotId: String, text: String): Boolean {
+        val (_, product) = current() ?: return true
+        val value = parse(text)?.takeIf { it >= Quantity.ZERO } ?: return false
+        actions.run { adjust(AdjustInput(product.id, lotId = lotId, qty = value.toString(), unitId = product.displayUnitId)) }
+        return true
+    }
+
+    /** Corrige o lote. A quantidade, o sítio e a abertura mudam só pelas operações. */
+    fun editLot(lotId: String, edit: LotEdit) {
+        val input = LotInput(
+            dueDate = edit.dueDate?.toString(),
+            purchasedOn = edit.purchasedOn?.toString(),
+            storeId = edit.storeId,
+            barcodeId = edit.barcodeId,
+            note = edit.note.trim().ifEmpty { null },
+        )
+        actions.save(Res.string.lot_saved) { editLot(lotId, input) }
+    }
+
     /** Sem quantidade: conta como uma embalagem. Funciona sem rede, como o resto da lista. */
     fun putOnList(listId: String) {
         val (house, product) = current() ?: return
@@ -279,6 +355,7 @@ class ProductViewModel(
             highlight = favorite >= 0,
             onList = onList?.let { house.shoppingLists[it.listId]?.name },
             lots = lots.map { lot ->
+                val barcode = lot.barcodeId?.let { house.barcodes[it] }
                 LotLine(
                     id = lot.id,
                     amount = lot.quantity?.let { house.amount(product, it) },
@@ -286,6 +363,16 @@ class ProductViewModel(
                     location = lot.locationId?.let { house.locations[it]?.name },
                     dueDate = lot.dueDate,
                     tone = dueTone(lot.dueDate, today, house.settings.dueSoonDays),
+                    quick = house.quickAmount(product, lot)?.let { house.amount(product, it) },
+                    pack = house.packOf(product, lot)?.let { house.amount(product, it) },
+                    inDisplay = lot.quantity?.let { converter.fromBase(it, product.displayUnitId) },
+                    locationId = lot.locationId,
+                    purchasedOn = lot.purchasedOn,
+                    storeId = lot.storeId,
+                    store = lot.storeId?.let { house.stores[it]?.name },
+                    barcodeId = lot.barcodeId,
+                    brand = barcode?.let { brandText(it) },
+                    note = lot.note,
                 )
             },
             moving = if (presence) null else quick,
@@ -293,6 +380,8 @@ class ProductViewModel(
                 Place(location.id, location.name, lots.any { it.locationId != location.id })
             },
             lists = house.shoppingLists.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
+            stores = house.stores.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
+            brands = house.barcodes.values.filter { it.productId == product.id }.sortedBy { brandText(it).lowercase() }.map { Choice(it.id, brandText(it)) },
             units = house.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name })),
             displayUnit = house.units[product.displayUnitId],
             totalInDisplay = converter.fromBase(total, product.displayUnitId),
@@ -303,6 +392,9 @@ class ProductViewModel(
         )
     }
 }
+
+/** Como uma embalagem aparece num lote: a marca e a descrição ("Mimosa · 1 L"), ou o código, se não tiver nenhuma. */
+private fun brandText(barcode: BarcodeDto): String = listOfNotNull(barcode.brand, barcode.label).joinToString(" · ").ifEmpty { barcode.code }
 
 /** "1,5" ou "1.5"; null se não for um número com até 3 casas decimais. */
 internal fun parse(text: String): Quantity? = runCatching { Quantity.parse(text.trim().replace(',', '.')) }.getOrNull()

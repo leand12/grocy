@@ -3,6 +3,8 @@ package io.github.leand12.grocy.client.data
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.stock.LotInput
 import io.github.leand12.grocy.stock.OpenInput
 import io.github.leand12.grocy.stock.PurchaseInput
 import io.github.leand12.grocy.stock.TransferInput
@@ -28,14 +30,20 @@ class Stock(private val account: Account, private val sync: Sync) {
     /** Os lotes voltam ao que eram, e os itens de uma lista aplicada voltam à lista (docs/stock.md, Desfazer). */
     suspend fun undo(batchId: String): BatchDto = operate { it.undo(batchId) }
 
+    /**
+     * Corrige um lote (docs/stock.md, Editar um lote): a validade, a data de compra, a loja, o código e a
+     * nota. Não é uma operação de stock, por isso não tem "Desfazer" nem fica no histórico.
+     */
+    suspend fun editLot(lotId: String, input: LotInput): LotDto = operate { it.updateLot(lotId, input) }
+
     /** O histórico, do mais recente para o mais antigo. */
     suspend fun history(limit: Int = 50): List<BatchDto> = account.api().batches(limit)
 
     /** O nome das receitas, que não ficam no telemóvel, para o histórico dizer o que se cozinhou. */
     suspend fun recipeNames(): Map<String, String> = account.api().recipes(includeArchived = true).associate { it.id to it.name }
 
-    private suspend fun operate(block: suspend (Api) -> BatchDto): BatchDto {
-        val batch = block(account.api())
+    private suspend fun <T> operate(block: suspend (Api) -> T): T {
+        val result = block(account.api())
         // A operação já está feita: se o pull falhar, o próximo traz os lotes.
         try {
             sync.pull()
@@ -43,7 +51,7 @@ class Stock(private val account: Account, private val sync: Sync) {
             throw e
         } catch (_: Exception) {
         }
-        return batch
+        return result
     }
 }
 

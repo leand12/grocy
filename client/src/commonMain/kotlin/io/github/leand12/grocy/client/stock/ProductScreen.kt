@@ -79,12 +79,14 @@ import io.github.leand12.grocy.client.resources.action_spoil
 import io.github.leand12.grocy.client.resources.action_spoil_amount
 import io.github.leand12.grocy.client.resources.adjust_field
 import io.github.leand12.grocy.client.resources.adjust_invalid
+import io.github.leand12.grocy.client.resources.adjust_lot_text
 import io.github.leand12.grocy.client.resources.adjust_presence_text
 import io.github.leand12.grocy.client.resources.adjust_text
 import io.github.leand12.grocy.client.resources.adjust_title
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.choose
+import io.github.leand12.grocy.client.resources.clear_date
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_arrow_back
@@ -99,6 +101,16 @@ import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_swap_horiz
 import io.github.leand12.grocy.client.resources.ic_tune
 import io.github.leand12.grocy.client.resources.item_quantity
+import io.github.leand12.grocy.client.resources.lot_brand
+import io.github.leand12.grocy.client.resources.lot_edit
+import io.github.leand12.grocy.client.resources.lot_edit_history
+import io.github.leand12.grocy.client.resources.lot_edit_title
+import io.github.leand12.grocy.client.resources.lot_no_date
+import io.github.leand12.grocy.client.resources.lot_note
+import io.github.leand12.grocy.client.resources.lot_offline
+import io.github.leand12.grocy.client.resources.lot_purchased
+import io.github.leand12.grocy.client.resources.lot_purchased_on
+import io.github.leand12.grocy.client.resources.lot_store
 import io.github.leand12.grocy.client.resources.move_all_here
 import io.github.leand12.grocy.client.resources.move_title
 import io.github.leand12.grocy.client.resources.move_what
@@ -123,6 +135,7 @@ import io.github.leand12.grocy.client.resources.purchase_title
 import io.github.leand12.grocy.client.resources.put_list_none
 import io.github.leand12.grocy.client.resources.put_list_text
 import io.github.leand12.grocy.client.resources.put_list_title
+import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.resources.stock_absent
 import io.github.leand12.grocy.client.resources.stock_amount_of
 import io.github.leand12.grocy.client.resources.stock_opened
@@ -131,6 +144,7 @@ import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.dueText
 import io.github.leand12.grocy.client.ui.longDateText
@@ -153,6 +167,22 @@ import kotlin.time.Instant
 /** Os painéis da ficha. */
 private enum class ProductSheet { Move, Adjust, Other, Purchase, PutOnList }
 
+/** Os painéis de um lote: as ações dele, e os que essas ações abrem. */
+private sealed interface LotSheet {
+    val lotId: String
+
+    data class Actions(override val lotId: String) : LotSheet
+
+    data class Move(override val lotId: String) : LotSheet
+
+    data class Adjust(override val lotId: String) : LotSheet
+
+    data class Edit(override val lotId: String) : LotSheet
+}
+
+/** As datas de um lote que se corrigem. */
+private enum class LotDate { Due, Purchased }
+
 /**
  * A ficha rápida de um produto (docs/fluxos.md, percursos 3 e 4): quanto há, as ações e os lotes.
  * Sem rede, o stock vê-se, mas só "Pôr na lista" funciona.
@@ -169,6 +199,7 @@ fun ProductScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var sheet by remember { mutableStateOf<ProductSheet?>(null) }
+    var lotSheet by remember { mutableStateOf<LotSheet?>(null) }
     StockSnackbars(vm.actions, snackbar)
 
     Scaffold(
@@ -232,19 +263,24 @@ fun ProductScreen(
             val today = today()
             items(state.lots, key = { it.id }) { lot ->
                 val amount = lot.amount?.text() ?: stringResource(Res.string.stock_present)
+                // Tocar num lote mexe só nele: gastar o do Pingo Doce antes do Continente, ou corrigi-lo.
                 ListItem(
                     headlineContent = { Text(if (lot.opened) "$amount · ${stringResource(Res.string.stock_opened)}" else amount) },
-                    supportingContent = { Text(listOfNotNull(lot.location, dueText(lot.dueDate, today)).joinToString(" · ")) },
+                    supportingContent = { Text(listOfNotNull(lot.location, dueText(lot.dueDate, today), lot.brand ?: lot.store).joinToString(" · ")) },
                     trailingContent = lot.dueDate?.takeIf { lot.tone != null }?.let { { DueTag(it, lot.tone) } },
+                    modifier = Modifier.clickable { lotSheet = LotSheet.Actions(lot.id) },
                 )
             }
         }
     }
 
     when (sheet) {
-        ProductSheet.Move -> MoveSheet(state, onDismiss = { sheet = null }) {
-            vm.moveTo(it)
-            sheet = null
+        ProductSheet.Move -> {
+            val what = state.moving?.let { stringResource(Res.string.stock_amount_of, it.text(), state.name.replaceFirstChar { c -> c.lowercase() }) } ?: state.name
+            MoveSheet(what, state.places, onDismiss = { sheet = null }) {
+                vm.moveTo(it)
+                sheet = null
+            }
         }
         ProductSheet.Adjust -> AdjustSheet(state.name, state.presence, state.totalInDisplay, state.displayUnit, vm::adjust, vm::adjustPresence, onDismiss = { sheet = null })
         ProductSheet.Other -> OtherSheet(state, vm, onDismiss = { sheet = null })
@@ -254,6 +290,48 @@ fun ProductScreen(
             sheet = null
         }
         null -> Unit
+    }
+
+    // Um lote que acabou entretanto deixa de ter painel.
+    val open = lotSheet
+    val lot = open?.let { o -> state.lots.firstOrNull { it.id == o.lotId } }
+    if (open != null && lot != null) {
+        val close = { lotSheet = null }
+        when (open) {
+            is LotSheet.Actions -> LotActionsSheet(
+                state,
+                lot,
+                onDismiss = close,
+                onAction = {
+                    vm.actOnLot(lot.id, it)
+                    close()
+                },
+                onMove = { lotSheet = LotSheet.Move(lot.id) },
+                onAdjust = { lotSheet = LotSheet.Adjust(lot.id) },
+                onEdit = { lotSheet = LotSheet.Edit(lot.id) },
+            )
+            is LotSheet.Move -> {
+                val what = lot.amount?.let { stringResource(Res.string.stock_amount_of, it.text(), state.name.replaceFirstChar { c -> c.lowercase() }) } ?: state.name
+                MoveSheet(what, state.places.map { it.copy(possible = it.id != lot.locationId) }, onDismiss = close) {
+                    vm.moveLot(lot.id, it)
+                    close()
+                }
+            }
+            is LotSheet.Adjust -> AdjustSheet(
+                state.name,
+                presence = false,
+                current = lot.inDisplay,
+                unit = state.displayUnit,
+                onAdjust = { vm.adjustLot(lot.id, it) },
+                onPresence = {},
+                onDismiss = close,
+                text = stringResource(Res.string.adjust_lot_text),
+            )
+            is LotSheet.Edit -> LotEditSheet(state, lot, onDismiss = close) {
+                vm.editLot(lot.id, it)
+                close()
+            }
+        }
     }
 }
 
@@ -324,15 +402,15 @@ private fun ButtonContent(icon: DrawableResource, label: String) {
     Text(label)
 }
 
+/** Mudar [what] ("1 L de leite") para um dos [places]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MoveSheet(state: ProductUi, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun MoveSheet(what: String, places: List<Place>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(stringResource(Res.string.move_title), style = MaterialTheme.typography.headlineSmall)
-            val what = state.moving?.let { stringResource(Res.string.stock_amount_of, it.text(), state.name.replaceFirstChar { c -> c.lowercase() }) } ?: state.name
             Text(stringResource(Res.string.move_what, what), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.places.forEach { place ->
+            places.forEach { place ->
                 ListItem(
                     headlineContent = { Text(place.name) },
                     supportingContent = if (place.possible) null else ({ Text(stringResource(Res.string.move_all_here)) }),
@@ -345,7 +423,7 @@ private fun MoveSheet(state: ProductUi, onDismiss: () -> Unit, onPick: (String) 
     }
 }
 
-/** Acertar: diz-se quanto há agora, em [unit], ou se há. [current] começa preenchido. */
+/** Acertar: diz-se quanto há agora, em [unit], ou se há. [current] começa preenchido; [text] explica o que se acerta. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdjustSheet(
@@ -356,6 +434,7 @@ internal fun AdjustSheet(
     onAdjust: (String) -> Boolean,
     onPresence: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    text: String = stringResource(Res.string.adjust_text),
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
@@ -374,7 +453,7 @@ internal fun AdjustSheet(
                 }
                 return@SheetColumn
             }
-            Text(stringResource(Res.string.adjust_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
             var value by rememberSaveable { mutableStateOf(current?.display().orEmpty()) }
             var invalid by remember { mutableStateOf(false) }
             val go = { if (onAdjust(value)) onDismiss() else invalid = true }
@@ -510,20 +589,163 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
         }
     }
     if (picking) {
-        val picker = rememberDatePickerState(initialSelectedDateMillis = due?.let { LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() })
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton({
-                    // O calendário trabalha em milissegundos UTC à meia-noite.
-                    due = picker.selectedDateMillis?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString() } ?: due
-                    picking = false
-                }) { Text(stringResource(Res.string.choose)) }
-            },
-            dismissButton = { TextButton({ picking = false }) { Text(stringResource(Res.string.cancel)) } },
-        ) {
-            DatePicker(picker, title = { Text(stringResource(Res.string.purchase_due), Modifier.padding(start = 24.dp, top = 16.dp)) })
+        DateDialog(due, stringResource(Res.string.purchase_due), stringResource(Res.string.clear_date), onDismiss = { picking = false }) { due = it }
+    }
+}
+
+/**
+ * O painel de um lote (docs/fluxos.md, percurso 3): de onde veio e as ações só sobre ele. Gastar tira o
+ * que o botão rápido tiraria; deitar fora e mudar de sítio levam o lote inteiro.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun LotActionsSheet(
+    state: ProductUi,
+    lot: LotLine,
+    onDismiss: () -> Unit,
+    onAction: (LotAction) -> Unit,
+    onMove: () -> Unit,
+    onAdjust: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetColumn {
+            Text(state.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val amount = lot.amount?.text() ?: stringResource(Res.string.stock_present)
+            Text(if (lot.opened) "$amount · ${stringResource(Res.string.stock_opened)}" else amount, style = MaterialTheme.typography.headlineSmall)
+            Column {
+                Text(listOfNotNull(lot.location, dueText(lot.dueDate, today())).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val origin = listOfNotNull(lot.store, lot.purchasedOn?.let { stringResource(Res.string.lot_purchased, dateText(it)) }, lot.brand)
+                if (origin.isNotEmpty()) Text(origin.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                lot.note?.let { Text(it) }
+            }
+            val enabled = state.online && !state.busy
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.presence) {
+                    LotButton(Res.drawable.ic_remove_shopping_cart, stringResource(Res.string.action_finished), enabled) { onAction(LotAction.Consume) }
+                } else {
+                    val consume = lot.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) } ?: stringResource(Res.string.action_consume)
+                    LotButton(Res.drawable.ic_remove, consume, enabled && lot.quick != null) { onAction(LotAction.Consume) }
+                }
+                if (!lot.opened) {
+                    val open = lot.pack?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
+                    LotButton(Res.drawable.ic_lock_open, open, enabled) { onAction(LotAction.Open) }
+                }
+                val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
+                LotButton(Res.drawable.ic_delete, spoil, enabled) { onAction(LotAction.Spoil) }
+                LotButton(Res.drawable.ic_swap_horiz, stringResource(Res.string.action_move), enabled && state.places.any { it.id != lot.locationId }, onMove)
+                if (!state.presence) LotButton(Res.drawable.ic_tune, stringResource(Res.string.action_adjust), enabled, onAdjust)
+                LotButton(Res.drawable.ic_edit, stringResource(Res.string.lot_edit), enabled, onEdit)
+            }
+            if (!state.online) Text(stringResource(Res.string.lot_offline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+@Composable
+private fun LotButton(icon: DrawableResource, label: String, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalButton(onClick, enabled = enabled) { ButtonContent(icon, label) }
+}
+
+/**
+ * Corrigir um lote (docs/stock.md, Editar um lote): a validade, a data de compra, a loja, a marca e a
+ * nota. A quantidade, o sítio e a abertura mudam pelas operações.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun LotEditSheet(state: ProductUi, lot: LotLine, onDismiss: () -> Unit, onSave: (LotEdit) -> Unit) {
+    var due by rememberSaveable(lot.id) { mutableStateOf(lot.dueDate) }
+    var purchased by rememberSaveable(lot.id) { mutableStateOf(lot.purchasedOn) }
+    var storeId by rememberSaveable(lot.id) { mutableStateOf(lot.storeId) }
+    var barcodeId by rememberSaveable(lot.id) { mutableStateOf(lot.barcodeId) }
+    var note by rememberSaveable(lot.id) { mutableStateOf(lot.note.orEmpty()) }
+    var picking by remember { mutableStateOf<LotDate?>(null) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetColumn {
+                Text(stringResource(Res.string.lot_edit_title, state.name), style = MaterialTheme.typography.headlineSmall)
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.purchase_due)) },
+                    supportingContent = { Text(due?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.purchase_no_due)) },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_event), null) },
+                    colors = SheetItemColors,
+                    modifier = Modifier.clickable { picking = LotDate.Due },
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(Res.string.lot_purchased_on)) },
+                    supportingContent = { Text(purchased?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.lot_no_date)) },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_event), null) },
+                    colors = SheetItemColors,
+                    modifier = Modifier.clickable { picking = LotDate.Purchased },
+                )
+                if (state.stores.isNotEmpty()) {
+                    Text(stringResource(Res.string.lot_store), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(storeId == null, { storeId = null }, label = { Text(stringResource(Res.string.product_none)) })
+                        state.stores.forEach { store -> FilterChip(store.id == storeId, { storeId = store.id }, label = { Text(store.name) }) }
+                    }
+                }
+                if (state.brands.isNotEmpty()) {
+                    Text(stringResource(Res.string.lot_brand), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(barcodeId == null, { barcodeId = null }, label = { Text(stringResource(Res.string.product_none)) })
+                        state.brands.forEach { brand -> FilterChip(brand.id == barcodeId, { barcodeId = brand.id }, label = { Text(brand.name) }) }
+                    }
+                }
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.lot_note)) },
+                )
+                Text(stringResource(Res.string.lot_edit_history), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
+                    Button({
+                        onSave(LotEdit(due?.let(LocalDate::parse), purchased?.let(LocalDate::parse), storeId, barcodeId, note))
+                    }, enabled = state.online && !state.busy) { Text(stringResource(Res.string.save)) }
+                }
+            }
+        }
+    }
+    when (picking) {
+        LotDate.Due -> DateDialog(due, stringResource(Res.string.purchase_due), stringResource(Res.string.clear_date), onDismiss = { picking = null }) { due = it }
+        LotDate.Purchased -> DateDialog(purchased, stringResource(Res.string.lot_purchased_on), stringResource(Res.string.lot_no_date), onDismiss = { picking = null }) {
+            purchased = it
+        }
+        null -> Unit
+    }
+}
+
+/**
+ * O calendário de uma data em ISO 8601. [clearLabel] limpa-a ("Sem validade"), se ela existir. O
+ * calendário trabalha em milissegundos UTC à meia-noite.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalTime::class)
+@Composable
+private fun DateDialog(initial: String?, title: String, clearLabel: String, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    val picker = rememberDatePickerState(initialSelectedDateMillis = initial?.let { LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() })
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton({
+                picker.selectedDateMillis?.let { onPick(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString()) }
+                onDismiss()
+            }) { Text(stringResource(Res.string.choose)) }
+        },
+        dismissButton = {
+            Row {
+                if (initial != null) {
+                    TextButton({
+                        onPick(null)
+                        onDismiss()
+                    }) { Text(clearLabel) }
+                }
+                TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
+            }
+        },
+    ) {
+        DatePicker(picker, title = { Text(title, Modifier.padding(start = 24.dp, top = 16.dp)) })
     }
 }
 
