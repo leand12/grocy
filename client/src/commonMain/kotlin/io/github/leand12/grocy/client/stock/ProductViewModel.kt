@@ -3,6 +3,7 @@ package io.github.leand12.grocy.client.stock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
@@ -131,7 +132,7 @@ data class ProductUi(
     val displayUnit: UnitDto? = null,
     /** Quanto há, na unidade de visualização, para começar o "Acertar". */
     val totalInDisplay: Quantity? = null,
-    /** Para "Comprar outra quantidade": a validade por omissão (hoje mais os dias do produto) e o sítio do produto. */
+    /** Para "Comprar outra quantidade": a validade e o sítio das regras de compra do produto, já com a herança. */
     val defaultDueDate: LocalDate? = null,
     val defaultLocationId: String? = null,
     val online: Boolean = true,
@@ -385,8 +386,8 @@ class ProductViewModel(
             units = house.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name })),
             displayUnit = house.units[product.displayUnitId],
             totalInDisplay = converter.fromBase(total, product.displayUnitId),
-            defaultDueDate = product.defaultDueDays?.let { today.plus(DatePeriod(days = it)) },
-            defaultLocationId = product.defaultLocationId,
+            defaultDueDate = house.tree.dueDays(product.id, LotEvent.PURCHASE).value?.let { today.plus(DatePeriod(days = it)) },
+            defaultLocationId = house.tree.location(product.id, LotEvent.PURCHASE).value,
             online = inputs.online,
             busy = inputs.busy,
         )

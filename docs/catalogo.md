@@ -64,7 +64,7 @@ Todas exigem token e ficam em `/api/v1`.
 - **`minStock` e `keepInStock`:** `minStock` só existe em `quantity`, e `keepInStock` só em `presence` (`400 invalid_min_stock` e `400 invalid_keep_in_stock`).
 - **`favoriteBarcodeId`:** tem de ser um código do próprio produto (`400 invalid_favorite_barcode`), por isso um produto novo ainda não o tem. Se o código for apagado, o produto fica sem favorito.
 - **Arquivar:** esconde o produto da lista e da pesquisa, sem perder o histórico. Arquivar duas vezes mantém a data da primeira.
-- **Apagar:** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`); nesses casos, arquiva-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades de um pai apagado passam a produtos simples, com a categoria dele.
+- **Apagar:** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`); nesses casos, arquiva-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades de um pai apagado passam a produtos simples, e guardam como seu o que herdavam dele: a categoria, as conversões, as regras e o tipo de validade.
 
 ## Variedades
 
@@ -72,7 +72,7 @@ O que são, e o que muda no stock, nas receitas e na lista, está no [modelo de 
 
 - **Escolher o pai:** com `parentId`, o produto passa a variedade. O pai tem de ser um produto sem pai e com a mesma `dimension` e o mesmo `stockMode`, e o produto não pode ter variedades suas (`400 invalid_parent`). A base garante o mesmo pela FK.
 - **Passar um produto que já existe para dentro de um pai** (já havia "Arroz agulha" e só depois se criou "Arroz"): os lotes, os códigos e as conversões ficam com ele. Como deixa de ter categoria, a app envia `categoryId` a NULL.
-- **Sair do pai:** `parentId` a NULL, e a app propõe a categoria do pai.
+- **Sair do pai, ou mudar de pai:** `parentId` a NULL (a app propõe a categoria do pai), ou outro pai. Se uma unidade em uso só convertia pela conversão do pai antigo, é recusado (`409 unit_in_use`): junta-se primeiro a conversão à variedade.
 - **Arquivar um pai** não arquiva as variedades.
 - **No JSON:** o produto traz `parentId`. O pai não diz quais são as variedades; os clientes veem-nas pelos produtos que lhe apontam.
 

@@ -3,6 +3,7 @@ package io.github.leand12.grocy
 import io.github.leand12.grocy.catalog.ArchivedRequest
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.DueRuleInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
@@ -223,7 +224,7 @@ class RecipeTest {
 /** Testes com quatro produtos: farinha (g), leite (l, 3 dias depois de aberto), ovos (un) e tomilho (por presença). */
 private fun recipeTest(block: suspend RecipeApi.() -> Unit) = loggedInTest {
     val flour = createProduct(ProductInput("Farinha", dimension = "mass", displayUnitId = unitId("g"))).product.id
-    val milk = createProduct(ProductInput("Leite", dimension = "volume", displayUnitId = unitId("l"), defaultDueDaysAfterOpen = 3)).product.id
+    val milk = createProduct(ProductInput("Leite", dimension = "volume", displayUnitId = unitId("l"), dueRules = listOf(DueRuleInput("open", 3)))).product.id
     val mimosa = post("/products/$milk/barcodes", BarcodeInput("5601234000001", packQty = "1000")).body<BarcodeDto>().id
     val eggs = createProduct(ProductInput("Ovos", dimension = "count", displayUnitId = unitId("pc"))).product.id
     val thyme = createProduct(ProductInput("Tomilho", dimension = "mass", stockMode = "presence", displayUnitId = unitId("g"))).product.id

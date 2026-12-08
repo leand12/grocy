@@ -1,6 +1,9 @@
 package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.DueRuleInput
+import io.github.leand12.grocy.catalog.LocationRuleInput
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.off.OffSuggestionDto
@@ -28,7 +31,10 @@ sealed interface OffLookup {
     data object Unavailable : OffLookup
 }
 
-/** Um produto novo, com o mínimo que se pede ao ler um código (docs/fluxos.md, percurso 3); o resto completa-se na web. */
+/**
+ * Um produto novo, com o mínimo que se pede ao ler um código (docs/fluxos.md, percurso 3); o resto
+ * completa-se na web. O sítio e os dias ficam como regras de compra do produto.
+ */
 data class NewProduct(val name: String, val dimension: String, val locationId: String?, val dueDays: Int?)
 
 /**
@@ -94,8 +100,8 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
                 name = product.name.trim(),
                 dimension = product.dimension,
                 displayUnitId = unit.id,
-                defaultLocationId = product.locationId,
-                defaultDueDays = product.dueDays,
+                dueRules = listOfNotNull(product.dueDays?.let { DueRuleInput(LotEvent.PURCHASE, it) }),
+                locationRules = listOfNotNull(product.locationId?.let { LocationRuleInput(LotEvent.PURCHASE, it) }),
             ),
         )
         return addBarcode(created.product, code, suggestion, importImage)

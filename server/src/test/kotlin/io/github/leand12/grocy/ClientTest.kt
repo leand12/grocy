@@ -1,6 +1,7 @@
 package io.github.leand12.grocy
 
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitInput
@@ -265,7 +266,7 @@ class ClientTest {
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
         val units = phone.sync.pull().units.values
-        val editor = CatalogEditor(phone.account, phone.sync)
+        val editor = CatalogEditor(phone.account, phone.sync, phone.store)
 
         val eggs = editor.createProduct(ProductInput("Ovos", dimension = "count", displayUnitId = units.single { it.code == "pc" }.id))
         editor.saveBarcode(eggs, null, BarcodeInput("5601234000028", brand = "Quinta do Monte", packQty = "12"))
@@ -299,7 +300,9 @@ class ClientTest {
         // O produto é genérico; a marca, a embalagem e a imagem ficam no código.
         val house = phone.store.house.value!!
         val product = house.products.getValue(milk.productId)
-        assertEquals(Triple("Leite meio-gordo", "l", 90), Triple(product.name, house.units.getValue(product.displayUnitId).code, product.defaultDueDays))
+        // Os dias de validade ficam como regra de compra do produto, e o telemóvel calcula-os sem rede.
+        val days = house.tree.dueDays(product.id, LotEvent.PURCHASE).value
+        assertEquals(Triple("Leite meio-gordo", "l", 90), Triple(product.name, house.units.getValue(product.displayUnitId).code, days))
         val barcode = house.barcodes.getValue(milk.barcodeId)
         assertEquals(Triple("Mimosa", "1000", true), Triple(barcode.brand, barcode.packQty, barcode.imageId != null))
 
@@ -357,7 +360,7 @@ class ClientTest {
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
         val units = phone.sync.pull().units.values
-        val editor = CatalogEditor(phone.account, phone.sync)
+        val editor = CatalogEditor(phone.account, phone.sync, phone.store)
         val milk = editor.createProduct(ProductInput("Leite", dimension = "volume", displayUnitId = units.single { it.code == "l" }.id))
         editor.saveBarcode(milk, null, BarcodeInput("5601234000011", brand = "Mimosa"))
         val barcode = phone.store.house.value!!.barcodes.values.single { it.productId == milk }

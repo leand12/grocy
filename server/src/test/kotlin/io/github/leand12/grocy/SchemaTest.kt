@@ -363,9 +363,11 @@ class SchemaTest {
             "INSERT INTO location (id, name) VALUES ('$FRIGORIFICO', 'Frigorífico')",
             "INSERT INTO store (id, name) VALUES ('$CONTINENTE', 'Continente')",
             """
-            INSERT INTO product (id, name, dimension, display_unit_id, category_id, default_location_id, default_due_days)
-            VALUES ('$LEITE', 'Leite meio-gordo', 'volume', $LITRO, '$LATICINIOS', '$FRIGORIFICO', 90)
+            INSERT INTO product (id, name, dimension, display_unit_id, category_id)
+            VALUES ('$LEITE', 'Leite meio-gordo', 'volume', $LITRO, '$LATICINIOS')
             """,
+            "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'purchase', 90)",
+            "INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'purchase', '$FRIGORIFICO')",
             """
             INSERT INTO product_barcode (id, product_id, code, brand, pack_qty) VALUES
                 ('$MIMOSA', '$LEITE', '5601234000001', 'Mimosa', 1000),

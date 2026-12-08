@@ -36,44 +36,56 @@ data class UnitInput(
     val sortOrder: Int = 0,
 )
 
+/**
+ * `parentId` torna o produto uma variedade (docs/catalogo.md, Variedades); numa variedade, `categoryId`
+ * é NULL, porque usa a do pai. `dueKind` a NULL herda; a validade e a localização estão nas regras.
+ */
 @Serializable
 data class ProductDto(
     val id: String,
     val name: String,
     val description: String?,
     val categoryId: String?,
+    val parentId: String?,
     val dimension: String,
     val stockMode: String,
     val displayUnitId: String,
-    val defaultLocationId: String?,
     val minStock: String?,
     val keepInStock: Boolean,
-    val dueKind: String,
-    val defaultDueDays: Int?,
-    val defaultDueDaysAfterOpen: Int?,
+    val dueKind: String?,
     val imageId: String?,
     val favoriteBarcodeId: String?,
     val archived: Boolean,
 )
 
+/** O produto com os códigos, as conversões próprias e as regras próprias (sem as herdadas). */
 @Serializable
-data class ProductDetailDto(val product: ProductDto, val barcodes: List<BarcodeDto>, val units: List<ProductUnitDto>)
+data class ProductDetailDto(
+    val product: ProductDto,
+    val barcodes: List<BarcodeDto>,
+    val units: List<ProductUnitDto>,
+    val dueRules: List<DueRuleInput>,
+    val locationRules: List<LocationRuleInput>,
+)
 
-/** Representação completa: no PUT, um campo em falta volta ao valor por omissão. */
+/**
+ * Representação completa: no PUT, um campo em falta volta ao valor por omissão, e as regras que vêm
+ * substituem as que havia (um evento que não vem herda).
+ */
 @Serializable
 data class ProductInput(
     val name: String,
     val description: String? = null,
     val categoryId: String? = null,
+    val parentId: String? = null,
     val dimension: String,
     val stockMode: String = "quantity",
     val displayUnitId: String,
-    val defaultLocationId: String? = null,
     val minStock: String? = null,
     val keepInStock: Boolean = false,
-    val dueKind: String = "best_before",
-    val defaultDueDays: Int? = null,
-    val defaultDueDaysAfterOpen: Int? = null,
+    val dueKind: String? = null,
+    val dueRules: List<DueRuleInput> = emptyList(),
+    val locationRules: List<LocationRuleInput> = emptyList(),
     val favoriteBarcodeId: String? = null,
 )
 
@@ -98,8 +110,9 @@ data class BarcodeInput(val code: String, val brand: String? = null, val label: 
 data class BarcodeLookupDto(val barcode: BarcodeDto, val product: ProductDto)
 
 /**
- * Uma categoria da árvore (docs/catalogo.md, Categorias): `parentId` é NULL numa raiz. `dueKind` a NULL
- * herda; `dimension`, `displayUnitId` e `stockMode` são só sugestões para um produto novo.
+ * Uma categoria da árvore (docs/catalogo.md, Categorias), tal como vem no pull: `parentId` é NULL numa
+ * raiz. `dueKind` a NULL herda; `dimension`, `displayUnitId` e `stockMode` são só sugestões para um
+ * produto novo. As regras vêm à parte, como as dos produtos.
  */
 @Serializable
 data class CategoryDto(
@@ -111,9 +124,11 @@ data class CategoryDto(
     val dimension: String?,
     val displayUnitId: String?,
     val stockMode: String?,
-    val dueRules: List<DueRuleInput>,
-    val locationRules: List<LocationRuleInput>,
 )
+
+/** A categoria com as suas regras, nas respostas da API. */
+@Serializable
+data class CategoryDetailDto(val category: CategoryDto, val dueRules: List<DueRuleInput>, val locationRules: List<LocationRuleInput>)
 
 /** Representação completa: as regras que vêm substituem as que havia, e um evento que não vem herda. */
 @Serializable

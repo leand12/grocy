@@ -20,8 +20,8 @@ import org.jooq.TableField
 import java.util.UUID
 
 /**
- * Categorias, localizações e lojas: só nome (único, sem distinguir maiúsculas) e ordem.
- * Apagar uma deixa NULL onde era usada (produtos, lotes, listas).
+ * Localizações, lojas e refeições do dia: só nome (único, sem distinguir maiúsculas) e ordem.
+ * Apagar uma deixa NULL onde era usada (lotes, listas); as regras de localização que a usam vão com ela.
  */
 class NamedListService<R : Record>(
     private val db: DSLContext,

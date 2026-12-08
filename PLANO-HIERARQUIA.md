@@ -65,30 +65,32 @@ Ficam para depois:
 
 ## Fase 4: servidor, catálogo e sync
 
-- V6: `DROP` de `default_location_id`, `default_due_days` e `default_due_days_after_open`, e o `due_kind` anulável e sem `DEFAULT`. A semente dos testes passa a usar as regras.
-- Os DTOs do produto mudam, e os clientes adaptam-se o mínimo para compilar (o formulário e o `IdentifySheet` a sério ficam para a fase 8).
-- `catalog/NamedLists.kt`: as categorias saem para um serviço próprio, com:
-  - o pai e os ciclos (`category_cycle`);
-  - as sugestões (`invalid_value`) e as regras (`invalid_rule`);
-  - apagar, que passa as filhas e os produtos para a categoria de cima.
+- V6: sem `default_location_id`, `default_due_days` e `default_due_days_after_open`, e com o `due_kind` anulável e sem `DEFAULT`. A semente dos testes usa as regras.
+- `shared`: `ProductDto`, `ProductInput` e `ProductDetailDto` com o `parentId`, o `dueKind` anulável e as regras; `CategoryDto` só com a linha e `CategoryDetailDto` com as regras; o pull com as categorias novas, `dueRules` e `locationRules`.
+- `catalog/Rules.kt`: validar (`invalid_rule`), ler e gravar as regras (só o que mudou), e `catalogTree()`, que monta o `CatalogTree` a partir da base.
+- `catalog/Categories.kt`: as categorias saem das listas com nome, com a de cima e os ciclos (`category_cycle`), as sugestões (`invalid_value`) e as regras. Apagar passa as filhas e os produtos para a de cima.
 - `ProductService.kt` e `ProductMapping.kt`:
   - `parentId` (`invalid_parent`) e `categoryId` numa variedade (`invalid_category`);
   - `dimension_locked` e `stock_mode_locked` com variedades;
-  - escrever as regras (upsert por evento e apagar as que deixaram de vir);
-  - apagar um pai solta as variedades com a categoria dele.
-- `Conversions.kt`: o conversor junta as conversões do pai; `unit_in_use` conta as variedades que usam a conversão do pai.
-- `sync/SyncService.kt`: categorias, `dueRules` e `locationRules` no pull.
-- Testes: `CatalogTest` e `SyncTest`.
+  - sair ou mudar de pai recusa-se se uma unidade em uso deixar de converter (`unit_in_use`);
+  - apagar um pai solta as variedades, que guardam como seu o que herdavam (a categoria, as conversões, as regras e o tipo de validade).
+- `Conversions.kt`: `conversionsOf` junta as conversões do pai; apagar uma conversão de um pai conta as variedades que a usam.
+- O stock usa já as regras efetivas, porque as colunas antigas saíram: comprar, aplicar a lista e acertar para cima (`purchase`), abrir (`open`, com a localização), e a abertura automática ao consumir quando há uma regra `open` (`opensOnUse`). O `Ledger` monta o `CatalogTree` uma vez por batch.
+- Clientes, o mínimo:
+  - a `House` guarda as regras e tem o `tree`; o `FORMAT` passa a 2, por isso a casa guardada descarrega-se outra vez;
+  - o `CatalogEditor` grava as categorias inteiras, mantendo o que o ecrã ainda não mostra;
+  - o formulário do produto escreve as regras próprias a partir dos campos que tem, e mantém o pai e as outras regras;
+  - a ficha, o "Hoje" e o produto novo de um código usam o `tree` e as regras.
+- Testes: `CatalogTest` (as categorias, as regras do produto e as variedades), `StockTest` (as regras herdadas) e o `ClientTest`.
 
 ## Fase 5: servidor, stock
 
 - `stock/StockService.kt`:
-  - `newLot` com as regras `purchase` efetivas (comprar, aplicar a lista, acertar para cima);
-  - abrir com a validade e a localização das regras `open`; a abertura automática ao consumir quando há uma regra `open`;
   - um pai tira dos lotes da família (`lotsInUse`, `lotId` da família); comprar num pai cria o lote no pai;
   - bloquear o topo da família (`lockProducts`), também em cozinhar e aplicar;
   - `editLot` com `productId` (`not_in_family`), a validar o código do produto novo e a bloquear o topo;
   - `preferredBarcode` com o mais comprado da família num pai.
+- `stock/StockDtos.kt`: `LotInput.productId`.
 - Testes: `StockTest`.
 
 ## Fase 6: servidor, receitas e o que falta
@@ -105,8 +107,8 @@ Ficam para depois:
 
 ## Fase 7: clientes, dados
 
-- `client-data/…/RoomRowStore.kt`: `VERSION = 3`, `FIRST_MIGRATED = 3`, o esquema 3 em `client-data/schemas`, e o `HouseMigrationsTest` a partir da 3.
-- `House.kt`: as categorias novas, as regras, a família e as conversões com as do pai.
+- Já feito na fase 4: `RoomRowStore.kt` com `VERSION = 3` e `FIRST_MIGRATED = 3`, porque o JSON guardado do produto deixou de ser legível. A base das versões anteriores apaga-se, com a outbox.
+- `House.kt`: as categorias e as regras já lá estão (fase 4); falta a família e as conversões com as do pai.
 - `Pantry.kt`:
   - a ordem de uso da família e os totais de um pai;
   - "Falta em casa" com a família;

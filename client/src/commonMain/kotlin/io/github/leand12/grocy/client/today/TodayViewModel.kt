@@ -177,7 +177,7 @@ class TodayViewModel(
                 opened = lot.isOpen,
                 location = lot.locationId?.let { house.locations[it]?.name },
                 dueDate = lot.dueDate ?: return null,
-                useBy = product.dueKind == "use_by",
+                useBy = house.tree.dueKind(product.id).value == "use_by",
                 presence = product.byPresence,
             )
         }

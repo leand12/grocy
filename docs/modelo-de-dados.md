@@ -158,7 +158,7 @@ Um produto pode ser uma variedade de outro: Batata → Batata branca, Batata rox
 | Item da lista | ler o código de uma variedade passa o item para ela | só a variedade |
 
 - **Reclassificar um lote:** "afinal era roxa". Editar o lote muda-o para outro produto da família. Como a dimensão é a mesma, a quantidade não muda de significado.
-- **Apagar o pai:** as variedades passam a produtos simples, com a categoria do pai. O resto é como apagar qualquer produto.
+- **Apagar o pai:** as variedades passam a produtos simples e guardam como seu o que herdavam dele: a categoria, as conversões que não tinham, as regras e o tipo de validade. Assim, nenhuma unidade deixa de converter, e a validade fica a mesma. O resto é como apagar qualquer produto.
 - **Porque não a categoria como ingrediente:** um ingrediente genérico precisa do que um produto tem: a dimensão, as conversões ("1 batata ≈ 150 g"), o stock mínimo, o item na lista e um sítio para o stock sem variedade. Uma categoria com tudo isto seria um produto com vários níveis.
 
 ### Valores herdados
@@ -348,7 +348,7 @@ Estas regras não ficam na base de dados porque dependem de cálculos ou de vár
 - `display_unit_id` e as unidades de ingredientes, entradas e itens têm de ser convertíveis para o produto;
 - um `product_unit` não pode ser para uma unidade da mesma dimensão do produto (seria redundante), e numa unidade com dimensão fica na base dessa dimensão;
 - as categorias não têm ciclos, e apagar uma passa as subcategorias e os produtos para a de cima;
-- apagar um pai passa as variedades a simples, com a categoria dele;
+- apagar um pai passa as variedades a simples, com o que herdavam dele;
 - reclassificar um lote só dentro da família;
 - desfazer batches, calcular o que falta, aplicar a lista e montar o plano de uma data.
 

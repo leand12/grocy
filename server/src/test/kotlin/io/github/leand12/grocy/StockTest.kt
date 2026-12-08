@@ -2,6 +2,10 @@ package io.github.leand12.grocy
 
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.CategoryDetailDto
+import io.github.leand12.grocy.catalog.CategoryInput
+import io.github.leand12.grocy.catalog.DueRuleInput
+import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
@@ -30,6 +34,40 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class StockTest {
+
+    @Test
+    fun `as regras herdadas dão a validade e o sítio, e abrir muda de sítio`() = loggedInTest {
+        val pantry = named("/locations", "Despensa")
+        val fridge = named("/locations", "Frigorífico")
+        val cans = category(
+            CategoryInput(
+                "Conservas",
+                dueRules = listOf(DueRuleInput("purchase", 365), DueRuleInput("open", 2)),
+                locationRules = listOf(LocationRuleInput("purchase", pantry), LocationRuleInput("open", fridge)),
+            ),
+        )
+        val tunaInput = ProductInput("Atum", categoryId = cans, dimension = "count", displayUnitId = unitId("pc"))
+        val tuna = createProduct(tunaInput).product.id
+
+        val bought = purchase(PurchaseInput(tuna, qty = "3")).lots.single()
+        assertEquals(TODAY.plusDays(365).toString() to pantry, bought.dueDate to bought.locationId)
+
+        // Abrir uma lata leva-a para o frigorífico, com 2 dias
+        val opened = post("/stock/open", OpenInput(tuna)).batch().lots.single { it.openedOn != null }
+        assertEquals(Triple("1", TODAY.plusDays(2).toString(), fridge), Triple(opened.qty, opened.dueDate, opened.locationId))
+
+        // Uma exceção no produto: sem validade depois de aberto, e fica onde está
+        put("/products/$tuna", tunaInput.copy(dueRules = listOf(DueRuleInput("open", null)), locationRules = listOf(LocationRuleInput("open", null))))
+        val again = post("/stock/open", OpenInput(tuna)).batch().lots.single { it.openedOn != null }
+        assertEquals(TODAY.plusDays(365).toString() to pantry, again.dueDate to again.locationId)
+
+        // Só com a regra de localização, gastar parte de um frasco abre o resto, que vai para o frigorífico
+        val sauces = category(CategoryInput("Molhos", locationRules = listOf(LocationRuleInput("open", fridge))))
+        val sauce = createProduct(ProductInput("Molho de tomate", categoryId = sauces, dimension = "volume", displayUnitId = unitId("ml"))).product.id
+        purchase(PurchaseInput(sauce, qty = "500", locationId = pantry))
+        val rest = post("/stock/consume", ConsumeInput(sauce, qty = "100")).batch().lots.single { it.openedOn != null }
+        assertEquals("400" to fridge, rest.qty to rest.locationId)
+    }
 
     @Test
     fun `comprar cria um lote com os valores por omissão do produto`() = loggedInTest {
@@ -110,7 +148,7 @@ class StockTest {
 
     @Test
     fun `abrir cria um lote aberto com a validade encurtada`() = loggedInTest {
-        val milk = createProduct(milk().copy(defaultDueDaysAfterOpen = 3)).product.id
+        val milk = createProduct(milk().copy(dueRules = listOf(DueRuleInput("purchase", 90), DueRuleInput("open", 3)))).product.id
         val mimosa = barcode(milk, "5601234000001", packQty = "1000")
         val closed = purchase(PurchaseInput(milk, qty = "2000", barcodeId = mimosa, price = "1.78")).lots.single()
 
@@ -132,7 +170,7 @@ class StockTest {
 
     @Test
     fun `consumir parte de uma embalagem fechada abre o resto dela`() = loggedInTest {
-        val milk = createProduct(milk().copy(defaultDueDaysAfterOpen = 3)).product.id
+        val milk = createProduct(milk().copy(dueRules = listOf(DueRuleInput("purchase", 90), DueRuleInput("open", 3)))).product.id
         val mimosa = barcode(milk, "5601234000001", packQty = "1000")
         val lot = purchase(PurchaseInput(milk, qty = "2000", barcodeId = mimosa)).lots.single().id
 
@@ -157,14 +195,14 @@ class StockTest {
         assertEquals(listOf("consume"), consume(ConsumeInput(pears, qty = "1")).movements.map { it.kind })
 
         // Frascos de doce sem código: cada unidade é uma embalagem
-        val jam = createProduct(ProductInput("Doce de abóbora", dimension = "count", displayUnitId = unitId("pc"), defaultDueDaysAfterOpen = 30)).product.id
+        val jam = createProduct(ProductInput("Doce de abóbora", dimension = "count", displayUnitId = unitId("pc"), dueRules = listOf(DueRuleInput("open", 30)))).product.id
         purchase(PurchaseInput(jam, qty = "3"))
         assertEquals(listOf("consume"), consume(ConsumeInput(jam, qty = "1")).movements.map { it.kind })
         val half = consume(ConsumeInput(jam, qty = "0.5"))
         assertEquals(listOf("consume" to "1.5", "open" to "1", "open" to "0.5"), half.movements.map { it.kind to it.qtyAfter })
 
         // Molho caseiro sem código: o lote é um só recipiente
-        val sauce = createProduct(ProductInput("Molho de tomate", dimension = "volume", displayUnitId = unitId("ml"), defaultDueDaysAfterOpen = 5)).product.id
+        val sauce = createProduct(ProductInput("Molho de tomate", dimension = "volume", displayUnitId = unitId("ml"), dueRules = listOf(DueRuleInput("open", 5)))).product.id
         purchase(PurchaseInput(sauce, qty = "500"))
         assertEquals(listOf("400"), consume(ConsumeInput(sauce, qty = "100")).lots.filter { it.openedOn != null }.map { it.qty })
     }
@@ -259,7 +297,7 @@ class StockTest {
 
     @Test
     fun `desfazer devolve as quantidades e apaga os lotes que o batch criou`() = loggedInTest {
-        val milk = createProduct(milk().copy(defaultDueDaysAfterOpen = 3)).product.id
+        val milk = createProduct(milk().copy(dueRules = listOf(DueRuleInput("purchase", 90), DueRuleInput("open", 3)))).product.id
         val bought = purchase(PurchaseInput(milk, qty = "2000", price = "1.78"))
         val lot = bought.lots.single().id
         val opened = post("/stock/open", OpenInput(milk, qty = "500")).batch()
@@ -377,8 +415,8 @@ private suspend fun LoggedInApi.milk(defaultLocationId: String? = null) = Produc
     "Leite meio-gordo",
     dimension = "volume",
     displayUnitId = unitId("l"),
-    defaultLocationId = defaultLocationId,
-    defaultDueDays = 90,
+    dueRules = listOf(DueRuleInput("purchase", 90)),
+    locationRules = listOfNotNull(defaultLocationId?.let { LocationRuleInput("purchase", it) }),
 )
 
 private suspend fun LoggedInApi.named(path: String, name: String): String = post(path, NamedItemInput(name)).body<NamedItemDto>().id
@@ -406,3 +444,5 @@ private suspend fun LoggedInApi.summary() = get("/stock").body<List<StockSummary
 private suspend fun LoggedInApi.history(productId: String) = get("/stock/batches?productId=$productId").body<List<BatchDto>>()
 
 private fun LoggedInApi.version(itemId: String) = db.long("SELECT version FROM shopping_list_item WHERE id = '$itemId'")
+
+private suspend fun LoggedInApi.category(input: CategoryInput): String = post("/categories", input).body<CategoryDetailDto>().category.id

@@ -10,13 +10,14 @@ import io.github.leand12.grocy.auth.UserService
 import io.github.leand12.grocy.auth.authRoutes
 import io.github.leand12.grocy.auth.installAuthentication
 import io.github.leand12.grocy.auth.userRoutes
+import io.github.leand12.grocy.catalog.CategoryService
 import io.github.leand12.grocy.catalog.NamedListService
 import io.github.leand12.grocy.catalog.ProductService
 import io.github.leand12.grocy.catalog.UnitService
+import io.github.leand12.grocy.catalog.categoryRoutes
 import io.github.leand12.grocy.catalog.namedListRoutes
 import io.github.leand12.grocy.catalog.productRoutes
 import io.github.leand12.grocy.catalog.unitRoutes
-import io.github.leand12.grocy.db.tables.references.CATEGORY
 import io.github.leand12.grocy.db.tables.references.LOCATION
 import io.github.leand12.grocy.db.tables.references.MEAL_SLOT
 import io.github.leand12.grocy.db.tables.references.STORE
@@ -96,7 +97,7 @@ class Services(
     val auth = AuthService(db, passwords)
     val setup = SetupService(users, setupCode)
 
-    val categories = NamedListService(db, CATEGORY, CATEGORY.ID, CATEGORY.NAME, CATEGORY.SORT_ORDER, "category_not_found")
+    val categories = CategoryService(db)
     val locations = NamedListService(db, LOCATION, LOCATION.ID, LOCATION.NAME, LOCATION.SORT_ORDER, "location_not_found")
     val stores = NamedListService(db, STORE, STORE.ID, STORE.NAME, STORE.SORT_ORDER, "store_not_found")
     val mealSlots = NamedListService(db, MEAL_SLOT, MEAL_SLOT.ID, MEAL_SLOT.NAME, MEAL_SLOT.SORT_ORDER, "meal_slot_not_found")
@@ -143,7 +144,7 @@ fun Application.module(db: DSLContext, services: Services, trustProxyHeaders: Bo
             authRoutes(services.auth, services.users, services.setup)
             authenticate(TOKEN_AUTH) {
                 userRoutes(services.users)
-                namedListRoutes("/categories", services.categories)
+                categoryRoutes(services.categories)
                 namedListRoutes("/locations", services.locations)
                 namedListRoutes("/stores", services.stores)
                 unitRoutes(services.units)

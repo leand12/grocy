@@ -1,6 +1,9 @@
 package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.CategoryInput
+import io.github.leand12.grocy.catalog.DueRuleInput
+import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
@@ -14,7 +17,7 @@ enum class NamedKind(val path: String) { Category("/categories"), Location("/loc
  * Editar o catálogo (docs/catalogo.md): produtos, códigos, conversões, unidades e as listas com nome.
  * Vai à API, por isso precisa de rede, e um pull traz o resultado.
  */
-class CatalogEditor(private val account: Account, private val sync: Sync) {
+class CatalogEditor(private val account: Account, private val sync: Sync, private val store: HouseStore) {
 
     /** Devolve o id do produto novo. */
     suspend fun createProduct(input: ProductInput): String = write { it.createProduct(input).product.id }
@@ -53,8 +56,14 @@ class CatalogEditor(private val account: Account, private val sync: Sync) {
     suspend fun mealSlots(): List<NamedItemDto> = account.api().mealSlots().sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
 
     /** Sem [id], cria; um item novo vai para o fim da lista ([sortOrder]). */
-    suspend fun saveNamed(kind: NamedKind, id: String?, input: NamedItemInput) = write {
-        if (id == null) it.createNamed(kind.path, input) else it.updateNamed(kind.path, id, input)
+    suspend fun saveNamed(kind: NamedKind, id: String?, input: NamedItemInput) {
+        write { api ->
+            when {
+                kind == NamedKind.Category -> saveCategory(api, id, input)
+                id == null -> api.createNamed(kind.path, input)
+                else -> api.updateNamed(kind.path, id, input)
+            }
+        }
     }
 
     suspend fun deleteNamed(kind: NamedKind, id: String) = write { it.deleteNamed(kind.path, id) }
@@ -62,8 +71,31 @@ class CatalogEditor(private val account: Account, private val sync: Sync) {
     /** Grava a ordem de [items]: cada um fica com a sua posição, e só se grava o que mudou. */
     suspend fun reorder(kind: NamedKind, items: List<NamedItemDto>) = write { api ->
         items.forEachIndexed { position, item ->
-            if (item.sortOrder != position) api.updateNamed(kind.path, item.id, NamedItemInput(item.name, position))
+            if (item.sortOrder == position) return@forEachIndexed
+            val input = NamedItemInput(item.name, position)
+            if (kind == NamedKind.Category) saveCategory(api, item.id, input) else api.updateNamed(kind.path, item.id, input)
         }
+    }
+
+    /**
+     * Uma categoria é gravada inteira (docs/catalogo.md, Categorias). Mudar só o nome ou a ordem mantém a
+     * categoria de cima, as regras e as sugestões que ela já tem.
+     */
+    private suspend fun saveCategory(api: Api, id: String?, input: NamedItemInput) {
+        val house = store.load()
+        val current = id?.let { house.categories[it] }
+        val category = CategoryInput(
+            name = input.name,
+            sortOrder = input.sortOrder,
+            parentId = current?.parentId,
+            dueKind = current?.dueKind,
+            dimension = current?.dimension,
+            displayUnitId = current?.displayUnitId,
+            stockMode = current?.stockMode,
+            dueRules = house.dueRules.values.filter { id != null && it.categoryId == id }.map { DueRuleInput(it.event, it.days) },
+            locationRules = house.locationRules.values.filter { id != null && it.categoryId == id }.map { LocationRuleInput(it.event, it.locationId) },
+        )
+        if (id == null) api.createCategory(category) else api.updateCategory(id, category)
     }
 
     private suspend fun <T> write(block: suspend (Api) -> T): T = block(account.api()).also { sync.pull() }

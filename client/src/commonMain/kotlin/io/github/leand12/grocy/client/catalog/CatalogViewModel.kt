@@ -114,7 +114,7 @@ class CatalogViewModel(store: HouseStore, private val editor: CatalogEditor, con
                 .map { ProductLine(it.id, it.name, it.categoryId?.let { c -> house.categories[c]?.name }, house.units[it.displayUnitId], it.stockMode == "presence", it.archived) },
             units = house.units.values.sortedWith(compareBy({ !it.isSystem }, { it.sortOrder }, { it.name.lowercase() })),
             named = mapOf(
-                NamedKind.Category to ordered(house.categories.values),
+                NamedKind.Category to ordered(house.categories.values.map { NamedItemDto(it.id, it.name, it.sortOrder) }),
                 NamedKind.Location to ordered(house.locations.values),
                 NamedKind.Store to ordered(house.stores.values),
                 NamedKind.MealSlot to mealSlots,

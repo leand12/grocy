@@ -23,6 +23,14 @@ CREATE INDEX ON category (parent_id);
 
 -- ═════════════════════════════ Variedades ═════════════════════════════
 
+-- A validade e a localização passam para as regras, e o due_kind a NULL herda (do pai, depois da categoria).
+ALTER TABLE product
+    DROP COLUMN default_location_id,
+    DROP COLUMN default_due_days,
+    DROP COLUMN default_due_days_after_open,
+    ALTER COLUMN due_kind DROP NOT NULL,
+    ALTER COLUMN due_kind DROP DEFAULT;
+
 -- Um só nível: o pai não tem pai, e a família tem a mesma dimensão e o mesmo modo. A FK aponta para
 -- (id, is_root, ...) com parent_is_root sempre true, por isso o pai tem de ser uma raiz; e um produto
 -- com variedades não passa a variedade, porque o is_root dele deixaria de bater com o das variedades.

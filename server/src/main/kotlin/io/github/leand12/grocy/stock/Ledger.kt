@@ -1,5 +1,8 @@
 package io.github.leand12.grocy.stock
 
+import io.github.leand12.grocy.catalog.CatalogTree
+import io.github.leand12.grocy.catalog.LotEvent
+import io.github.leand12.grocy.catalog.catalogTree
 import io.github.leand12.grocy.catalog.toBigDecimal
 import io.github.leand12.grocy.catalog.toQuantity
 import io.github.leand12.grocy.db.enums.MovementKind
@@ -61,15 +64,27 @@ internal class Ledger private constructor(val tx: DSLContext, val batchId: UUID,
         return create(part, kind)
     }
 
-    /** Abre [qty] de [lot] (NULL = o lote inteiro). A validade passa a min(validade, hoje + dias depois de aberto). */
-    fun open(lot: StockLotRecord, qty: Quantity?, daysAfterOpen: Int?): StockLotRecord =
-        split(lot, qty, MovementKind.open) {
+    /** O catálogo, para as regras dos lotes; só se lê se o batch precisar dele. */
+    val tree: CatalogTree by lazy { tx.catalogTree() }
+
+    /**
+     * Abre [qty] de [lot] (NULL = o lote inteiro), com as regras `open` efetivas do produto do lote: a
+     * validade passa a min(validade, hoje + dias), e o lote aberto vai para a localização da regra. Sem
+     * regra, ou com ela a NULL, fica onde estava: a lata de atum aberta vai para o frigorífico.
+     */
+    fun open(lot: StockLotRecord, qty: Quantity?): StockLotRecord {
+        val product = lot.productId.toString()
+        val days = tree.dueDays(product, LotEvent.OPEN).value
+        val location = tree.location(product, LotEvent.OPEN).value?.let(UUID::fromString)
+        return split(lot, qty, MovementKind.open) {
             openedOn = today
-            if (daysAfterOpen != null) {
-                val limit = today.plusDays(daysAfterOpen.toLong())
+            if (days != null) {
+                val limit = today.plusDays(days.toLong())
                 if (dueDate?.isBefore(limit) != true) dueDate = limit
             }
+            if (location != null) locationId = location
         }
+    }
 
     private fun record(lotId: UUID, kind: MovementKind, before: BigDecimal?, after: BigDecimal?) {
         tx.insertInto(STOCK_MOVEMENT)

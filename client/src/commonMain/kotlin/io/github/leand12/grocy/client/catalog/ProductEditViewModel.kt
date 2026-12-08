@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.CatalogTree
+import io.github.leand12.grocy.catalog.DueRuleInput
+import io.github.leand12.grocy.catalog.LocationRuleInput
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitInput
@@ -46,13 +50,16 @@ data class ProductForm(
     val name: String = "",
     val description: String = "",
     val categoryId: String? = null,
+    /** O pai de uma variedade; o formulário ainda não o muda, mas não o pode perder ao gravar. */
+    val parentId: String? = null,
     val locationId: String? = null,
     val dimension: String = "count",
     val stockMode: String = "quantity",
     val displayUnitId: String? = null,
     val minStock: String = "",
     val keepInStock: Boolean = false,
-    val dueKind: String = "best_before",
+    /** NULL herda. */
+    val dueKind: String? = null,
     val dueDays: String = "",
     val dueAfterOpen: String = "",
     val favoriteBarcodeId: String? = null,
@@ -72,6 +79,8 @@ data class ProductEditUi(
     /** A imagem do próprio produto, e não a mostrada: a das embalagens está em cada código. */
     val imageId: String? = null,
     val categories: List<NamedItemDto> = emptyList(),
+    /** O tipo de validade que vale quando o produto não tem o seu. */
+    val inheritedDueKind: String = CatalogTree.DEFAULT_DUE_KIND,
     val locations: List<NamedItemDto> = emptyList(),
     /** As unidades em que o produto se pode mostrar: as que convertem para ele. */
     val displayUnits: List<UnitDto> = emptyList(),
@@ -127,15 +136,19 @@ class ProductEditViewModel(
             name = current.name.trim(),
             description = current.description.trim().ifEmpty { null },
             categoryId = current.categoryId,
+            parentId = current.parentId,
             dimension = current.dimension,
             stockMode = current.stockMode,
             displayUnitId = display,
-            defaultLocationId = current.locationId,
             minStock = minStock?.toString(),
             keepInStock = current.stockMode == "presence" && current.keepInStock,
             dueKind = current.dueKind,
-            defaultDueDays = current.dueDays.toIntOrNull(),
-            defaultDueDaysAfterOpen = current.dueAfterOpen.toIntOrNull(),
+            dueRules = ownRules(house.dueRules.values.filter { it.productId == route.id }.associate { it.event to it.days }, dueForm(current))
+                .map { (event, days) -> DueRuleInput(event, days) },
+            locationRules = ownRules(
+                house.locationRules.values.filter { it.productId == route.id }.associate { it.event to it.locationId },
+                mapOf(LotEvent.PURCHASE to current.locationId),
+            ).map { (event, locationId) -> LocationRuleInput(event, locationId) },
             favoriteBarcodeId = current.favoriteBarcodeId,
         )
         val id = route.id
@@ -254,15 +267,16 @@ class ProductEditViewModel(
             name = product.name,
             description = product.description.orEmpty(),
             categoryId = product.categoryId,
-            locationId = product.defaultLocationId,
+            parentId = product.parentId,
+            locationId = house.locationRules.values.firstOrNull { it.productId == product.id && it.event == LotEvent.PURCHASE }?.locationId,
             dimension = product.dimension,
             stockMode = product.stockMode,
             displayUnitId = product.displayUnitId,
             minStock = minStock?.toString()?.replace('.', ',').orEmpty(),
             keepInStock = product.keepInStock,
             dueKind = product.dueKind,
-            dueDays = product.defaultDueDays?.toString().orEmpty(),
-            dueAfterOpen = product.defaultDueDaysAfterOpen?.toString().orEmpty(),
+            dueDays = ownDays(house, product.id, LotEvent.PURCHASE),
+            dueAfterOpen = ownDays(house, product.id, LotEvent.OPEN),
             favoriteBarcodeId = product.favoriteBarcodeId,
         )
     }
@@ -278,7 +292,8 @@ class ProductEditViewModel(
             form = form,
             archived = product?.archived ?: false,
             imageId = product?.imageId,
-            categories = ordered(house.categories.values),
+            categories = ordered(house.categories.values.map { NamedItemDto(it.id, it.name, it.sortOrder) }),
+            inheritedDueKind = product?.let { house.tree.dueKind(it.id).value } ?: CatalogTree.DEFAULT_DUE_KIND,
             locations = ordered(house.locations.values),
             displayUnits = units.filter { converter.isConvertible(it.id) },
             displayUnit = form.displayUnitId?.let { house.units[it] },
@@ -302,3 +317,25 @@ class ProductEditViewModel(
         )
     }
 }
+
+/** Os dias de validade do formulário, por evento: vazio é NULL. */
+private fun dueForm(form: ProductForm): Map<String, Int?> =
+    mapOf(LotEvent.PURCHASE to form.dueDays.toIntOrNull(), LotEvent.OPEN to form.dueAfterOpen.toIntOrNull())
+
+/** Os dias de uma regra própria do produto, para o campo; vazio se herda ou se é "sem validade". */
+private fun ownDays(house: House, productId: String, event: String): String =
+    house.dueRules.values.firstOrNull { it.productId == productId && it.event == event }?.days?.toString().orEmpty()
+
+/**
+ * As regras próprias do produto, com os campos do formulário por cima. O formulário só tem a validade na
+ * compra e depois de aberto e o sítio na compra; as outras regras ficam como estão. Um campo vazio herda,
+ * mas uma regra "sem valor" que o produto já tenha fica, porque o formulário ainda não a distingue.
+ */
+private fun <T : Any> ownRules(own: Map<String, T?>, form: Map<String, T?>): Map<String, T?> =
+    own.filterKeys { it !in form } + form.mapNotNull { (event, value) ->
+        when {
+            value != null -> event to value
+            own.containsKey(event) && own[event] == null -> event to null
+            else -> null
+        }
+    }

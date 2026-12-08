@@ -1,6 +1,7 @@
 package io.github.leand12.grocy.stock
 
 import io.github.leand12.grocy.ApiException
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.toBigDecimal
 import io.github.leand12.grocy.catalog.toMoney
 import io.github.leand12.grocy.catalog.toProductBase
@@ -154,17 +155,16 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 throw ApiException(HttpStatusCode.Conflict, "lot_already_opened", "O lote já está aberto")
             }
             val closed = lots.filter { it.openedOn == null }
-            val daysAfterOpen = product.defaultDueDaysAfterOpen
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
-                open(closed.firstOrNull() ?: throw notEnoughStock(null), null, daysAfterOpen)
+                open(closed.firstOrNull() ?: throw notEnoughStock(null), null)
                 return@operate
             }
             // Sem quantidade, abre uma embalagem do primeiro lote fechado.
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId) }
                 ?: closed.firstOrNull()?.let { lot -> minOf(tx.packOf(lot, product.dimension) ?: lot.quantity, lot.quantity) }
                 ?: throw notEnoughStock(Quantity.ZERO)
-            for ((lot, part) in portions(closed, qty)) open(lot, part, daysAfterOpen)
+            for ((lot, part) in portions(closed, qty)) open(lot, part)
         }
     }
 
@@ -524,18 +524,17 @@ private fun DSLContext.restoreItems(batchId: UUID) {
 
 /**
  * Tira [qty] de um produto por quantidade, dos [lots] pela ordem dada. A embalagem começada de um lote
- * fechado fica aberta, se o produto tiver dias depois de aberto; as embalagens inteiras continuam fechadas.
+ * fechado fica aberta, se o produto tiver uma regra de abertura efetiva; as embalagens inteiras continuam fechadas.
  */
 private fun Ledger.consumeFrom(product: ProductRecord, lots: List<StockLotRecord>, qty: Quantity, kind: MovementKind) {
-    val daysAfterOpen = product.defaultDueDaysAfterOpen
     for ((lot, part) in portions(lots, qty)) {
         val closed = lot.openedOn == null
         val left = lot.quantity - part
         change(lot, left, kind)
-        if (closed && left > Quantity.ZERO && daysAfterOpen != null) {
+        if (closed && left > Quantity.ZERO && tree.opensOnUse(lot.productId.toString())) {
             val pack = tx.packOf(lot, product.dimension)
             val started = if (pack == null) left else left % pack
-            if (started > Quantity.ZERO) open(lot, started, daysAfterOpen)
+            if (started > Quantity.ZERO) open(lot, started)
         }
     }
 }
@@ -553,7 +552,7 @@ private data class NewLot(
 )
 
 /**
- * Um lote novo de [product]. A validade e a localização em falta vêm do produto. Num lote por
+ * Um lote novo de [product]. A validade e a localização em falta vêm das regras `purchase` efetivas. Num lote por
  * quantidade, um preço sem pricePerQty é do lote inteiro e fica guardado por essa quantidade, para
  * continuar certo quando o lote for dividido ao abrir ou transferir.
  */
@@ -565,8 +564,8 @@ private fun Ledger.newLot(product: ProductRecord, qty: Quantity?, values: NewLot
         productId = product.id!!
         stockMode = product.stockMode!!
         this.qty = qty?.toBigDecimal()
-        dueDate = values.dueDate ?: product.defaultDueDays?.let { today.plusDays(it.toLong()) }
-        locationId = values.locationId ?: product.defaultLocationId
+        dueDate = values.dueDate ?: tree.dueDays(product.id!!.toString(), LotEvent.PURCHASE).value?.let { today.plusDays(it.toLong()) }
+        locationId = values.locationId ?: tree.location(product.id!!.toString(), LotEvent.PURCHASE).value?.let(UUID::fromString)
         purchasedOn = values.purchasedOn
         storeId = values.storeId
         barcodeId = values.barcodeId

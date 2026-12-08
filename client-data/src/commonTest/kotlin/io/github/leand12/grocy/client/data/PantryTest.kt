@@ -24,7 +24,7 @@ class PantryTest {
 
     private fun product(id: String, dimension: String = "volume", unit: String = "l", minStock: String? = null, presence: Boolean = false, keep: Boolean = false, archived: Boolean = false, favorite: String? = null, image: String? = null) =
         ProductDto(
-            id, id, null, null, dimension, if (presence) "presence" else "quantity", unit, null, minStock, keep, "best_before", null, null, image, favorite, archived,
+            id, id, null, null, null, dimension, if (presence) "presence" else "quantity", unit, minStock, keep, null, image, favorite, archived,
         )
 
     private fun lot(

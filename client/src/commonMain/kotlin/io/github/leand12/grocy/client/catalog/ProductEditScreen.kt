@@ -241,7 +241,7 @@ fun ProductEditScreen(
                     }
                 }
                 Label(Res.string.product_due)
-                RadioChoices(listOf("use_by" to stringResource(Res.string.due_use_by), "best_before" to stringResource(Res.string.due_best_before)), form.dueKind) { kind ->
+                RadioChoices(listOf("use_by" to stringResource(Res.string.due_use_by), "best_before" to stringResource(Res.string.due_best_before)), form.dueKind ?: state.inheritedDueKind) { kind ->
                     vm.update { it.copy(dueKind = kind) }
                 }
                 // Um por baixo do outro: lado a lado, as etiquetas partiam-se no telemóvel.

@@ -2,8 +2,14 @@ package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.auth.UserDto
 import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.CatalogTree
+import io.github.leand12.grocy.catalog.CategoryDto
+import io.github.leand12.grocy.catalog.CategoryNode
+import io.github.leand12.grocy.catalog.DueRuleDto
+import io.github.leand12.grocy.catalog.LocationRuleDto
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.ProductNode
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.settings.DEFAULT_DUE_SOON_DAYS
 import io.github.leand12.grocy.settings.SettingsDto
@@ -23,12 +29,14 @@ data class House(
     val cursor: Long = 0,
     val users: Map<String, UserDto> = emptyMap(),
     val units: Map<String, UnitDto> = emptyMap(),
-    val categories: Map<String, NamedItemDto> = emptyMap(),
+    val categories: Map<String, CategoryDto> = emptyMap(),
     val locations: Map<String, NamedItemDto> = emptyMap(),
     val stores: Map<String, NamedItemDto> = emptyMap(),
     val products: Map<String, ProductDto> = emptyMap(),
     val productUnits: Map<String, SyncProductUnitDto> = emptyMap(),
     val barcodes: Map<String, BarcodeDto> = emptyMap(),
+    val dueRules: Map<String, DueRuleDto> = emptyMap(),
+    val locationRules: Map<String, LocationRuleDto> = emptyMap(),
     val lots: Map<String, LotDto> = emptyMap(),
     val shoppingLists: Map<String, ShoppingListDto> = emptyMap(),
     val shoppingListItems: Map<String, ShoppingListItemDto> = emptyMap(),
@@ -36,6 +44,19 @@ data class House(
 ) {
     /** Uma casa acabada de criar: sem produtos, sem localizações e sem listas (docs/fluxos.md, Primeira utilização). */
     val isEmpty: Boolean get() = products.isEmpty() && locations.isEmpty() && shoppingLists.isEmpty()
+
+    /**
+     * O catálogo visto pelas famílias e pela herança, com as mesmas regras do servidor: a validade e o
+     * sítio por omissão, o tipo de validade e a família de um produto. Monta-se uma vez por casa.
+     */
+    val tree: CatalogTree by lazy {
+        CatalogTree(
+            products.values.map { ProductNode(it.id, it.parentId, it.categoryId, it.dueKind) },
+            categories.values.map { CategoryNode(it.id, it.parentId, it.dueKind) },
+            dueRules.values,
+            locationRules.values,
+        )
+    }
 }
 
 /**
@@ -67,7 +88,7 @@ internal class SyncedTable<T>(
 internal val syncedTables: List<SyncedTable<*>> = listOf(
     SyncedTable("app_user", UserDto.serializer(), { it.id }, { it.users }, { h, r -> h.copy(users = r) }, { it.users }),
     SyncedTable("unit", UnitDto.serializer(), { it.id }, { it.units }, { h, r -> h.copy(units = r) }, { it.units }),
-    SyncedTable("category", NamedItemDto.serializer(), { it.id }, { it.categories }, { h, r -> h.copy(categories = r) }, { it.categories }),
+    SyncedTable("category", CategoryDto.serializer(), { it.id }, { it.categories }, { h, r -> h.copy(categories = r) }, { it.categories }),
     SyncedTable("location", NamedItemDto.serializer(), { it.id }, { it.locations }, { h, r -> h.copy(locations = r) }, { it.locations }),
     SyncedTable("store", NamedItemDto.serializer(), { it.id }, { it.stores }, { h, r -> h.copy(stores = r) }, { it.stores }),
     SyncedTable("product", ProductDto.serializer(), { it.id }, { it.products }, { h, r -> h.copy(products = r) }, { it.products }),
@@ -75,6 +96,10 @@ internal val syncedTables: List<SyncedTable<*>> = listOf(
         "product_unit", SyncProductUnitDto.serializer(), { it.id }, { it.productUnits }, { h, r -> h.copy(productUnits = r) }, { it.productUnits },
     ),
     SyncedTable("product_barcode", BarcodeDto.serializer(), { it.id }, { it.barcodes }, { h, r -> h.copy(barcodes = r) }, { it.barcodes }),
+    SyncedTable("due_rule", DueRuleDto.serializer(), { it.id }, { it.dueRules }, { h, r -> h.copy(dueRules = r) }, { it.dueRules }),
+    SyncedTable(
+        "location_rule", LocationRuleDto.serializer(), { it.id }, { it.locationRules }, { h, r -> h.copy(locationRules = r) }, { it.locationRules },
+    ),
     SyncedTable("stock_lot", LotDto.serializer(), { it.id }, { it.lots }, { h, r -> h.copy(lots = r) }, { it.lots }),
     SyncedTable(
         "shopping_list", ShoppingListDto.serializer(), { it.id }, { it.shoppingLists }, { h, r -> h.copy(shoppingLists = r) }, { it.shoppingLists },
