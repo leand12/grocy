@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.client.recipes.ProductPickerSheet
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.barcode_brand
@@ -62,12 +63,9 @@ import io.github.leand12.grocy.client.resources.catalog_offline
 import io.github.leand12.grocy.client.resources.conversion_delete
 import io.github.leand12.grocy.client.resources.conversion_new
 import io.github.leand12.grocy.client.resources.conversion_text
-import io.github.leand12.grocy.client.resources.days
 import io.github.leand12.grocy.client.resources.dimension_count
 import io.github.leand12.grocy.client.resources.dimension_mass
 import io.github.leand12.grocy.client.resources.dimension_volume
-import io.github.leand12.grocy.client.resources.due_best_before
-import io.github.leand12.grocy.client.resources.due_use_by
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_cloud_off
@@ -76,37 +74,43 @@ import io.github.leand12.grocy.client.resources.item_quantity
 import io.github.leand12.grocy.client.resources.mode_presence
 import io.github.leand12.grocy.client.resources.mode_quantity
 import io.github.leand12.grocy.client.resources.new_product_dimension
-import io.github.leand12.grocy.client.resources.new_product_due_help
 import io.github.leand12.grocy.client.resources.product_add_barcode
 import io.github.leand12.grocy.client.resources.product_add_conversion
 import io.github.leand12.grocy.client.resources.product_archive
 import io.github.leand12.grocy.client.resources.product_archived_note
 import io.github.leand12.grocy.client.resources.product_barcodes
 import io.github.leand12.grocy.client.resources.product_category
+import io.github.leand12.grocy.client.resources.product_choose_parent
 import io.github.leand12.grocy.client.resources.product_conversions
 import io.github.leand12.grocy.client.resources.product_conversions_new
 import io.github.leand12.grocy.client.resources.product_delete
 import io.github.leand12.grocy.client.resources.product_description
 import io.github.leand12.grocy.client.resources.product_display_unit
-import io.github.leand12.grocy.client.resources.product_due
-import io.github.leand12.grocy.client.resources.product_due_after_open
-import io.github.leand12.grocy.client.resources.product_due_after_open_help
-import io.github.leand12.grocy.client.resources.product_due_days
 import io.github.leand12.grocy.client.resources.product_edit
 import io.github.leand12.grocy.client.resources.product_favorite
 import io.github.leand12.grocy.client.resources.product_favorite_help
+import io.github.leand12.grocy.client.resources.product_has_varieties
 import io.github.leand12.grocy.client.resources.product_image
 import io.github.leand12.grocy.client.resources.product_image_help
 import io.github.leand12.grocy.client.resources.product_keep_switch
-import io.github.leand12.grocy.client.resources.product_location
 import io.github.leand12.grocy.client.resources.product_min_stock
 import io.github.leand12.grocy.client.resources.product_min_stock_help
 import io.github.leand12.grocy.client.resources.product_mode
 import io.github.leand12.grocy.client.resources.product_name
 import io.github.leand12.grocy.client.resources.product_name_help
 import io.github.leand12.grocy.client.resources.product_new
+import io.github.leand12.grocy.client.resources.product_no_parent
 import io.github.leand12.grocy.client.resources.product_none
+import io.github.leand12.grocy.client.resources.product_parent
+import io.github.leand12.grocy.client.resources.product_parent_fixed
 import io.github.leand12.grocy.client.resources.product_unarchive
+import io.github.leand12.grocy.client.resources.rule_due_kind
+import io.github.leand12.grocy.client.resources.rule_location_none
+import io.github.leand12.grocy.client.resources.rule_location_stays
+import io.github.leand12.grocy.client.resources.rule_open_days
+import io.github.leand12.grocy.client.resources.rule_open_location
+import io.github.leand12.grocy.client.resources.rule_purchase_days
+import io.github.leand12.grocy.client.resources.rule_purchase_location
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
@@ -147,6 +151,7 @@ fun ProductEditScreen(
     var newBarcode by remember { mutableStateOf(false) }
     var conversion by remember { mutableStateOf<ConversionLine?>(null) }
     var newConversion by remember { mutableStateOf(false) }
+    var choosingParent by remember { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
@@ -193,29 +198,38 @@ fun ProductEditScreen(
                     Modifier.fillMaxWidth(),
                     label = { Text(stringResource(Res.string.product_description)) },
                 )
-                Label(Res.string.product_category)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(form.categoryId == null, { vm.update { it.copy(categoryId = null) } }, label = { Text(stringResource(Res.string.product_none)) })
-                    state.categories.forEach { category ->
-                        FilterChip(form.categoryId == category.id, { vm.update { it.copy(categoryId = category.id) } }, label = { Text(category.name) })
+                // A variedade de um pai (docs/catalogo.md, Variedades): usa a categoria, a dimensão e a maneira de contar dele.
+                Label(Res.string.product_parent)
+                if (state.hasVarieties) {
+                    Text(stringResource(Res.string.product_has_varieties), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FilterChip(form.parentId == null, { vm.setParent(null) }, label = { Text(stringResource(Res.string.product_no_parent)) })
+                        state.parentName?.let { name -> FilterChip(true, { choosingParent = true }, label = { Text(name) }) }
+                        TextButton({ choosingParent = true }) { Text(stringResource(Res.string.product_choose_parent)) }
                     }
                 }
-                Label(Res.string.product_location)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(form.locationId == null, { vm.update { it.copy(locationId = null) } }, label = { Text(stringResource(Res.string.product_none)) })
-                    state.locations.forEach { location ->
-                        FilterChip(form.locationId == location.id, { vm.update { it.copy(locationId = location.id) } }, label = { Text(location.name) })
+                if (form.parentId == null) {
+                    Label(Res.string.product_category)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(form.categoryId == null, { vm.setCategory(null) }, label = { Text(stringResource(Res.string.product_none)) })
+                        state.categories.forEach { category ->
+                            FilterChip(form.categoryId == category.id, { vm.setCategory(category.id) }, label = { Text(category.path) })
+                        }
                     }
-                }
-                Label(Res.string.new_product_dimension)
-                SegmentedChoices(
-                    listOf("mass" to stringResource(Res.string.dimension_mass), "volume" to stringResource(Res.string.dimension_volume), "count" to stringResource(Res.string.dimension_count)),
-                    form.dimension,
-                    onSelect = vm::setDimension,
-                )
-                Label(Res.string.product_mode)
-                RadioChoices(listOf("quantity" to stringResource(Res.string.mode_quantity), "presence" to stringResource(Res.string.mode_presence)), form.stockMode) { mode ->
-                    vm.update { it.copy(stockMode = mode) }
+                    Label(Res.string.new_product_dimension)
+                    SegmentedChoices(
+                        listOf("mass" to stringResource(Res.string.dimension_mass), "volume" to stringResource(Res.string.dimension_volume), "count" to stringResource(Res.string.dimension_count)),
+                        form.dimension,
+                        onSelect = vm::setDimension,
+                    )
+                    Label(Res.string.product_mode)
+                    RadioChoices(listOf("quantity" to stringResource(Res.string.mode_quantity), "presence" to stringResource(Res.string.mode_presence)), form.stockMode) { mode ->
+                        vm.update { it.copy(stockMode = mode) }
+                    }
+                } else {
+                    val category = state.parentCategory ?: stringResource(Res.string.product_none).lowercase()
+                    Text(stringResource(Res.string.product_parent_fixed, category), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Label(Res.string.product_display_unit)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -240,15 +254,35 @@ fun ProductEditScreen(
                         Switch(form.keepInStock, { value -> vm.update { it.copy(keepInStock = value) } })
                     }
                 }
-                Label(Res.string.product_due)
-                RadioChoices(listOf("use_by" to stringResource(Res.string.due_use_by), "best_before" to stringResource(Res.string.due_best_before)), form.dueKind ?: state.inheritedDueKind) { kind ->
-                    vm.update { it.copy(dueKind = kind) }
+                // Os valores herdados do pai e da categoria: herdar, sem valor, ou uma exceção, com o que se herdaria à vista.
+                val locations = state.locations.map { it.id to it.name }
+                InheritedChoiceField(
+                    stringResource(Res.string.rule_purchase_location),
+                    form.purchaseLocation,
+                    locations,
+                    stringResource(Res.string.rule_location_none),
+                    state.purchaseLocationHint,
+                ) { own -> vm.update { it.copy(purchaseLocation = own) } }
+                InheritedChoiceField(
+                    stringResource(Res.string.rule_due_kind),
+                    form.dueKind,
+                    dueKindOptions(),
+                    null,
+                    Hint(dueKindName(state.dueKindHint.value), state.dueKindHint.from),
+                ) { own -> vm.update { it.copy(dueKind = own) } }
+                InheritedDaysField(stringResource(Res.string.rule_purchase_days), form.purchaseDays, state.purchaseDaysHint, form.purchaseDays.invalidDays()) { own ->
+                    vm.update { it.copy(purchaseDays = own) }
                 }
-                // Um por baixo do outro: lado a lado, as etiquetas partiam-se no telemóvel.
-                DaysField(form.dueDays, Res.string.product_due_days, Res.string.new_product_due_help, Modifier.fillMaxWidth()) { value -> vm.update { it.copy(dueDays = value) } }
-                DaysField(form.dueAfterOpen, Res.string.product_due_after_open, Res.string.product_due_after_open_help, Modifier.fillMaxWidth()) { value ->
-                    vm.update { it.copy(dueAfterOpen = value) }
+                InheritedDaysField(stringResource(Res.string.rule_open_days), form.openDays, state.openDaysHint, form.openDays.invalidDays()) { own ->
+                    vm.update { it.copy(openDays = own) }
                 }
+                InheritedChoiceField(
+                    stringResource(Res.string.rule_open_location),
+                    form.openLocation,
+                    locations,
+                    stringResource(Res.string.rule_location_stays),
+                    state.openLocationHint,
+                ) { own -> vm.update { it.copy(openLocation = own) } }
                 if (state.isNew) {
                     InfoNote(stringResource(Res.string.product_conversions_new), Res.drawable.ic_info, Modifier)
                 } else {
@@ -274,6 +308,12 @@ fun ProductEditScreen(
         }
     }
 
+    if (choosingParent) {
+        ProductPickerSheet(state.parents, onDismiss = { choosingParent = false }) { id ->
+            vm.setParent(id)
+            choosingParent = false
+        }
+    }
     if (newBarcode || barcode != null) {
         val line = barcode
         BarcodeSheet(
@@ -329,20 +369,6 @@ fun ProductEditScreen(
 @Composable
 private fun Label(text: StringResource) {
     Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun DaysField(value: String, label: StringResource, help: StringResource, modifier: Modifier, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value,
-        { onChange(it.filter(Char::isDigit)) },
-        modifier,
-        label = { Text(stringResource(label)) },
-        suffix = { Text(stringResource(Res.string.days)) },
-        supportingText = { Text(stringResource(help)) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    )
 }
 
 /** Os códigos de barras do produto, cada um com a marca e a embalagem, e qual é o preferido. */

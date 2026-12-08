@@ -111,6 +111,25 @@ class CatalogTree(
     fun categoryDueKind(categoryId: String): Inherited<String> = firstDefined(categoryOwners(categoryId), DEFAULT_DUE_KIND, ::dueKindOf)
 
     /**
+     * O que um produto com [parentId] e [categoryId] herdaria, sem as regras dele: o formulário mostra-o
+     * enquanto o campo herda, também antes de gravar. Numa variedade, a categoria é a do pai. Para uma
+     * categoria, [parentId] é NULL e [categoryId] é a de cima.
+     */
+    fun inheritedDueDays(parentId: String?, categoryId: String?, event: String): Inherited<Int?> =
+        firstDefined(inheritedOwners(parentId, categoryId), null) { owner -> dueRules[owner to event]?.let { Defined(it.days) } }
+
+    fun inheritedLocation(parentId: String?, categoryId: String?, event: String): Inherited<String?> =
+        firstDefined(inheritedOwners(parentId, categoryId), null) { owner -> locationRules[owner to event]?.let { Defined(it.locationId) } }
+
+    fun inheritedDueKind(parentId: String?, categoryId: String?): Inherited<String> =
+        firstDefined(inheritedOwners(parentId, categoryId), DEFAULT_DUE_KIND, ::dueKindOf)
+
+    private fun inheritedOwners(parentId: String?, categoryId: String?): List<Pair<String, Origin>> = buildList {
+        parentId?.let { add(it to Origin.Parent(it)) }
+        categoryChain(parentId?.let { products[it]?.categoryId } ?: categoryId).forEach { add(it to Origin.Category(it)) }
+    }
+
+    /**
      * Se consumir parte de um lote fechado abre o resto da embalagem (docs/stock.md, Consumir): só com uma
      * regra de abertura efetiva, de validade ou de localização. As peras do pomar não abrem sozinhas.
      */

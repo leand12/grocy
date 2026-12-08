@@ -706,6 +706,11 @@
     <string name="image_removed">Imagem removida.</string>
     <string name="image_failed">Não consegui ler essa imagem.</string>
     <string name="named_new_category">Nova categoria</string>
+    <string name="category_parent">Dentro de</string>
+    <string name="category_root">Nenhuma: é uma raiz</string>
+    <string name="category_suggestions">Sugestões para um produto novo</string>
+    <string name="category_suggestions_help">Preenchem o formulário de um produto novo nesta categoria, ou nas de dentro dela, e depois mudam-se. Não mudam os produtos que já existem.</string>
+    <string name="category_delete_note">As subcategorias e os produtos passam para a categoria de cima.</string>
     <string name="named_new_location">Nova localização</string>
     <string name="named_new_store">Nova loja</string>
     <string name="named_new_meal_slot">Nova refeição</string>
@@ -730,6 +735,11 @@
     <string name="product_name_help">O nome genérico, sem a marca: a marca fica no código de barras.</string>
     <string name="product_description">Descrição</string>
     <string name="product_category">Categoria</string>
+    <string name="product_parent">Variedade de</string>
+    <string name="product_no_parent">Nenhum</string>
+    <string name="product_choose_parent">Escolher o pai</string>
+    <string name="product_has_varieties">Tem variedades: é um pai, por isso não pode ser variedade de outro.</string>
+    <string name="product_parent_fixed">A categoria (%1$s), a dimensão e a maneira de contar são as do pai.</string>
     <string name="product_location">Onde se guarda</string>
     <string name="product_none">Nenhuma</string>
     <string name="product_mode">Como se conta</string>
@@ -745,6 +755,25 @@
     <string name="product_due_days">Dias de validade</string>
     <string name="product_due_after_open">Dias depois de aberto</string>
     <string name="product_due_after_open_help">Opcional. Ao abrir, a validade passa a ser esta, se for mais cedo.</string>
+
+    <!-- Valores herdados (docs/catalogo.md, Valores herdados): herdar, sem valor, ou uma exceção -->
+    <string name="inherit">Herdar</string>
+    <string name="no_due">Sem validade</string>
+    <string name="inherited_from">Herda %1$s, de %2$s</string>
+    <string name="inherited_default">Herda %1$s, por omissão</string>
+    <string name="inherited_none_note">Sem validade, mesmo que o pai ou a categoria tenham.</string>
+    <plurals name="days_count">
+        <item quantity="one">%1$d dia</item>
+        <item quantity="other">%1$d dias</item>
+    </plurals>
+    <string name="days_count_invalid">Escreve um número de dias.</string>
+    <string name="rule_purchase_days">Validade ao comprar</string>
+    <string name="rule_open_days">Validade depois de aberto</string>
+    <string name="rule_purchase_location">Onde se guarda</string>
+    <string name="rule_open_location">Depois de aberto, vai para</string>
+    <string name="rule_location_none">Nenhuma</string>
+    <string name="rule_location_stays">Fica onde está</string>
+    <string name="rule_due_kind">Tipo de validade</string>
     <string name="product_favorite">Código preferido</string>
     <string name="product_favorite_help">É a embalagem que conta como «uma embalagem» sem código lido.</string>
     <string name="product_image">Imagem</string>

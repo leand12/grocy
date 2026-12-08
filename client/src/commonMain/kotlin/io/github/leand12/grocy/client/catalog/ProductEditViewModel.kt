@@ -9,19 +9,23 @@ import io.github.leand12.grocy.catalog.DueRuleInput
 import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemDto
+import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
 import io.github.leand12.grocy.client.resources.catalog_saved
+import io.github.leand12.grocy.client.resources.days_count_invalid
 import io.github.leand12.grocy.client.resources.err_invalid_quantity
 import io.github.leand12.grocy.client.resources.image_failed
 import io.github.leand12.grocy.client.resources.image_removed
@@ -45,23 +49,26 @@ import org.jetbrains.compose.resources.StringResource
 @Serializable
 data class ProductEditRoute(val id: String? = null)
 
-/** Os campos do produto como se escrevem: os números em texto, e o mínimo na unidade de visualização. */
+/**
+ * Os campos do produto como se escrevem: os números em texto, e o mínimo na unidade de visualização. Os
+ * valores herdados (docs/catalogo.md, Valores herdados) têm três estados: herdar, sem valor, ou um valor.
+ */
 data class ProductForm(
     val name: String = "",
     val description: String = "",
     val categoryId: String? = null,
-    /** O pai de uma variedade; o formulário ainda não o muda, mas não o pode perder ao gravar. */
+    /** O pai, numa variedade: a categoria, a dimensão e a maneira de contar são as dele. */
     val parentId: String? = null,
-    val locationId: String? = null,
     val dimension: String = "count",
     val stockMode: String = "quantity",
     val displayUnitId: String? = null,
     val minStock: String = "",
     val keepInStock: Boolean = false,
-    /** NULL herda. */
-    val dueKind: String? = null,
-    val dueDays: String = "",
-    val dueAfterOpen: String = "",
+    val dueKind: Own<String> = Own.Inherit,
+    val purchaseDays: Own<String> = Own.Inherit,
+    val openDays: Own<String> = Own.Inherit,
+    val purchaseLocation: Own<String> = Own.Inherit,
+    val openLocation: Own<String> = Own.Inherit,
     val favoriteBarcodeId: String? = null,
 )
 
@@ -78,10 +85,22 @@ data class ProductEditUi(
     val archived: Boolean = false,
     /** A imagem do próprio produto, e não a mostrada: a das embalagens está em cada código. */
     val imageId: String? = null,
-    val categories: List<NamedItemDto> = emptyList(),
-    /** O tipo de validade que vale quando o produto não tem o seu. */
-    val inheritedDueKind: String = CatalogTree.DEFAULT_DUE_KIND,
+    /** As categorias em árvore, com o caminho. */
+    val categories: List<CategoryLine> = emptyList(),
+    /** Os produtos que podem ser o pai: os que não têm pai. */
+    val parents: List<ProductDto> = emptyList(),
+    val parentName: String? = null,
+    /** Um pai não pode ser variedade de outro. */
+    val hasVarieties: Boolean = false,
+    /** A categoria que uma variedade usa: a do pai. */
+    val parentCategory: String? = null,
     val locations: List<NamedItemDto> = emptyList(),
+    /** O que cada campo herdaria, e de onde, com o pai e a categoria do formulário. */
+    val dueKindHint: Hint<String> = Hint(CatalogTree.DEFAULT_DUE_KIND, null),
+    val purchaseDaysHint: Hint<Int?> = Hint(null, null),
+    val openDaysHint: Hint<Int?> = Hint(null, null),
+    val purchaseLocationHint: Hint<String?> = Hint(null, null),
+    val openLocationHint: Hint<String?> = Hint(null, null),
     /** As unidades em que o produto se pode mostrar: as que convertem para ele. */
     val displayUnits: List<UnitDto> = emptyList(),
     val displayUnit: UnitDto? = null,
@@ -124,31 +143,63 @@ class ProductEditViewModel(
         current.copy(dimension = dimension, displayUnitId = base?.id, minStock = "")
     }
 
+    /**
+     * A categoria. Num produto novo, preenche a dimensão, a unidade e a maneira de contar com as sugestões
+     * da categoria mais próxima que as tiver (docs/catalogo.md, Categorias); depois podem mudar-se.
+     */
+    fun setCategory(categoryId: String?) {
+        val house = store.house.value ?: return
+        form.update { current ->
+            val chosen = current.copy(categoryId = categoryId)
+            if (route.id != null || categoryId == null) return@update chosen
+            val chain = house.tree.categoryChain(categoryId).mapNotNull { house.categories[it] }
+            val dimension = chain.firstOrNull { it.dimension != null }
+            val stockMode = chain.firstOrNull { it.stockMode != null }?.stockMode ?: chosen.stockMode
+            if (dimension == null) return@update chosen.copy(stockMode = stockMode)
+            val unit = dimension.displayUnitId ?: house.units.values.firstOrNull { it.isBase && it.dimension == dimension.dimension }?.id
+            chosen.copy(dimension = dimension.dimension!!, displayUnitId = unit, stockMode = stockMode, minStock = "")
+        }
+    }
+
+    /**
+     * O pai (docs/catalogo.md, Variedades). Uma variedade fica sem categoria e com a dimensão e a maneira de
+     * contar do pai; sair do pai propõe a categoria dele.
+     */
+    fun setParent(parentId: String?) {
+        val house = store.house.value ?: return
+        form.update { current ->
+            val parent = parentId?.let { house.products[it] }
+            if (parent == null) {
+                current.copy(parentId = null, categoryId = current.categoryId ?: current.parentId?.let { house.products[it]?.categoryId })
+            } else {
+                val unit = current.displayUnitId.takeIf { current.dimension == parent.dimension } ?: parent.displayUnitId
+                current.copy(parentId = parent.id, categoryId = null, dimension = parent.dimension, stockMode = parent.stockMode, displayUnitId = unit)
+            }
+        }
+    }
+
     fun save() {
         val house = store.house.value ?: return
         val current = form.value
         val display = current.displayUnitId ?: return
-        val converter = house.converter(current.dimension, route.id)
+        val converter = house.converter(current.dimension, route.id, current.parentId)
         val minStock = current.minStock.takeIf { current.stockMode == "quantity" && it.isNotBlank() }?.let { text ->
             parse(text)?.let { converter.toBase(it, display) } ?: return message(Res.string.err_invalid_quantity)
         }
+        val dueRules = dueRules(current.purchaseDays, current.openDays) ?: return message(Res.string.days_count_invalid)
         val input = ProductInput(
             name = current.name.trim(),
             description = current.description.trim().ifEmpty { null },
-            categoryId = current.categoryId,
+            categoryId = current.categoryId.takeIf { current.parentId == null },
             parentId = current.parentId,
             dimension = current.dimension,
             stockMode = current.stockMode,
             displayUnitId = display,
             minStock = minStock?.toString(),
             keepInStock = current.stockMode == "presence" && current.keepInStock,
-            dueKind = current.dueKind,
-            dueRules = ownRules(house.dueRules.values.filter { it.productId == route.id }.associate { it.event to it.days }, dueForm(current))
-                .map { (event, days) -> DueRuleInput(event, days) },
-            locationRules = ownRules(
-                house.locationRules.values.filter { it.productId == route.id }.associate { it.event to it.locationId },
-                mapOf(LotEvent.PURCHASE to current.locationId),
-            ).map { (event, locationId) -> LocationRuleInput(event, locationId) },
+            dueKind = (current.dueKind as? Own.Value)?.value,
+            dueRules = dueRules,
+            locationRules = locationRules(current.purchaseLocation, current.openLocation),
             favoriteBarcodeId = current.favoriteBarcodeId,
         )
         val id = route.id
@@ -263,38 +314,53 @@ class ProductEditViewModel(
             return ProductForm(displayUnitId = base?.id)
         }
         val minStock = product.minStock?.let { house.converter(product).fromBase(Quantity.parse(it), product.displayUnitId) }
+        val due = house.dueRules.values.filter { it.productId == product.id }.associateBy { it.event }
+        val location = house.locationRules.values.filter { it.productId == product.id }.associateBy { it.event }
         return ProductForm(
             name = product.name,
             description = product.description.orEmpty(),
             categoryId = product.categoryId,
             parentId = product.parentId,
-            locationId = house.locationRules.values.firstOrNull { it.productId == product.id && it.event == LotEvent.PURCHASE }?.locationId,
             dimension = product.dimension,
             stockMode = product.stockMode,
             displayUnitId = product.displayUnitId,
             minStock = minStock?.toString()?.replace('.', ',').orEmpty(),
             keepInStock = product.keepInStock,
-            dueKind = product.dueKind,
-            dueDays = ownDays(house, product.id, LotEvent.PURCHASE),
-            dueAfterOpen = ownDays(house, product.id, LotEvent.OPEN),
+            dueKind = product.dueKind?.let { Own.Value(it) } ?: Own.Inherit,
+            purchaseDays = own(LotEvent.PURCHASE in due, due[LotEvent.PURCHASE]?.days?.toString()),
+            openDays = own(LotEvent.OPEN in due, due[LotEvent.OPEN]?.days?.toString()),
+            purchaseLocation = own(LotEvent.PURCHASE in location, location[LotEvent.PURCHASE]?.locationId),
+            openLocation = own(LotEvent.OPEN in location, location[LotEvent.OPEN]?.locationId),
             favoriteBarcodeId = product.favoriteBarcodeId,
         )
     }
 
     private fun build(house: House, form: ProductForm, online: Boolean, busy: Boolean): ProductEditUi {
         val product = route.id?.let { house.products[it] }
-        val converter = house.converter(form.dimension, route.id)
-        val ordered = { items: Collection<NamedItemDto> -> items.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })) }
+        val converter = house.converter(form.dimension, route.id, form.parentId)
         val units = house.units.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+        val tree = house.tree
+        val parent = form.parentId?.let { house.products[it] }
+        fun locationHint(event: String) = house.hint(tree.inheritedLocation(form.parentId, form.categoryId, event)).let { hint ->
+            Hint(hint.value?.let { house.locations[it]?.name }, hint.from)
+        }
         return ProductEditUi(
             loaded = true,
             isNew = product == null,
             form = form,
             archived = product?.archived ?: false,
             imageId = product?.imageId,
-            categories = ordered(house.categories.values.map { NamedItemDto(it.id, it.name, it.sortOrder) }),
-            inheritedDueKind = product?.let { house.tree.dueKind(it.id).value } ?: CatalogTree.DEFAULT_DUE_KIND,
-            locations = ordered(house.locations.values),
+            categories = house.categoryTree(),
+            parents = house.products.values.filter { it.parentId == null && !it.archived && it.id != route.id }.sortedBy { it.name.lowercase() },
+            parentName = parent?.name,
+            hasVarieties = product != null && tree.varietiesOf(product.id).isNotEmpty(),
+            parentCategory = parent?.categoryId?.let { house.categoryTree().firstOrNull { line -> line.id == it }?.path },
+            locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })),
+            dueKindHint = house.hint(tree.inheritedDueKind(form.parentId, form.categoryId)),
+            purchaseDaysHint = house.hint(tree.inheritedDueDays(form.parentId, form.categoryId, LotEvent.PURCHASE)),
+            openDaysHint = house.hint(tree.inheritedDueDays(form.parentId, form.categoryId, LotEvent.OPEN)),
+            purchaseLocationHint = locationHint(LotEvent.PURCHASE),
+            openLocationHint = locationHint(LotEvent.OPEN),
             displayUnits = units.filter { converter.isConvertible(it.id) },
             displayUnit = form.displayUnitId?.let { house.units[it] },
             baseUnit = units.firstOrNull { it.isBase && it.dimension == form.dimension },
@@ -318,24 +384,25 @@ class ProductEditViewModel(
     }
 }
 
-/** Os dias de validade do formulário, por evento: vazio é NULL. */
-private fun dueForm(form: ProductForm): Map<String, Int?> =
-    mapOf(LotEvent.PURCHASE to form.dueDays.toIntOrNull(), LotEvent.OPEN to form.dueAfterOpen.toIntOrNull())
-
-/** Os dias de uma regra própria do produto, para o campo; vazio se herda ou se é "sem validade". */
-private fun ownDays(house: House, productId: String, event: String): String =
-    house.dueRules.values.firstOrNull { it.productId == productId && it.event == event }?.days?.toString().orEmpty()
-
 /**
- * As regras próprias do produto, com os campos do formulário por cima. O formulário só tem a validade na
- * compra e depois de aberto e o sítio na compra; as outras regras ficam como estão. Um campo vazio herda,
- * mas uma regra "sem valor" que o produto já tenha fica, porque o formulário ainda não a distingue.
+ * As regras de validade próprias, a partir dos campos: herdar não escreve nada, e "sem validade" escreve
+ * uma regra sem dias. Devolve null se um número de dias não for válido.
  */
-private fun <T : Any> ownRules(own: Map<String, T?>, form: Map<String, T?>): Map<String, T?> =
-    own.filterKeys { it !in form } + form.mapNotNull { (event, value) ->
-        when {
-            value != null -> event to value
-            own.containsKey(event) && own[event] == null -> event to null
-            else -> null
+internal fun dueRules(purchase: Own<String>, open: Own<String>): List<DueRuleInput>? =
+    listOf(LotEvent.PURCHASE to purchase, LotEvent.OPEN to open).mapNotNull { (event, own) ->
+        when (own) {
+            Own.Inherit -> null
+            Own.None -> DueRuleInput(event, null)
+            is Own.Value -> DueRuleInput(event, own.value.trim().toIntOrNull()?.takeIf { it >= 0 } ?: return null)
+        }
+    }
+
+/** As regras de localização próprias: "Nenhuma" ou "Fica onde está" escrevem uma regra sem localização. */
+internal fun locationRules(purchase: Own<String>, open: Own<String>): List<LocationRuleInput> =
+    listOf(LotEvent.PURCHASE to purchase, LotEvent.OPEN to open).mapNotNull { (event, own) ->
+        when (own) {
+            Own.Inherit -> null
+            Own.None -> LocationRuleInput(event, null)
+            is Own.Value -> LocationRuleInput(event, own.value)
         }
     }

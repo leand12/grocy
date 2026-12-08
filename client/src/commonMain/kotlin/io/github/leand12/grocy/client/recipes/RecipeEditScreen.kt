@@ -327,7 +327,7 @@ private fun IngredientCard(ingredient: EditedIngredient, first: Boolean, last: B
 /** O produto de um ingrediente novo: procura-se pelo nome, entre os que não estão arquivados. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProductPickerSheet(products: List<ProductDto>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun ProductPickerSheet(products: List<ProductDto>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val found = products.filter { query.isBlank() || query.trim().lowercase() in it.name.lowercase() }
     ModalBottomSheet(onDismissRequest = onDismiss) {

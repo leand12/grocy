@@ -147,6 +147,7 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     val snackbar = remember { SnackbarHostState() }
     var section by rememberSaveable { mutableStateOf(CatalogSection.Products) }
     var editingNamed by remember { mutableStateOf<Pair<NamedKind, NamedItemDto?>?>(null) }
+    var editingCategory by remember { mutableStateOf<CategoryForm?>(null) }
     var editingUnit by remember { mutableStateOf<UnitDto?>(null) }
     var creatingUnit by remember { mutableStateOf(false) }
     LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(getString(it)) } }
@@ -163,6 +164,7 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
                 val (label, onClick) = when (section) {
                     CatalogSection.Products -> Res.string.product_new to { onProduct(null) }
                     CatalogSection.Units -> Res.string.unit_new to { creatingUnit = true }
+                    CatalogSection.Categories -> Res.string.named_new_category to { editingCategory = CategoryForm() }
                     else -> section.kind!!.let { kind -> kind.newLabel to { editingNamed = kind to null } }
                 }
                 ExtendedFloatingActionButton(onClick = onClick, icon = { Icon(painterResource(Res.drawable.ic_add), null) }, text = { Text(stringResource(label)) })
@@ -180,6 +182,12 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
             when (section) {
                 CatalogSection.Products -> Products(state, vm, onProduct)
                 CatalogSection.Units -> Units(state.units, onUnit = { if (!it.isSystem && state.online) editingUnit = it })
+                CatalogSection.Categories -> CategoryTreeList(
+                    state.categoryTree,
+                    state.online && !state.busy,
+                    onEdit = { editingCategory = vm.categoryForm(it) },
+                    onMove = vm::moveCategory,
+                )
                 else -> {
                     val kind = section.kind!!
                     NamedList(state.named[kind].orEmpty(), state.online && !state.busy, onEdit = { editingNamed = kind to it }, onMove = { id, up -> vm.move(kind, id, up) })
@@ -188,6 +196,22 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
         }
     }
 
+    editingCategory?.let { form ->
+        CategorySheet(
+            form,
+            vm,
+            state.units,
+            state.named[NamedKind.Location].orEmpty(),
+            enabled = state.online && !state.busy,
+            onDismiss = { editingCategory = null },
+            onDelete = form.id?.let { id ->
+                {
+                    editingCategory = null
+                    vm.deleteNamed(NamedKind.Category, id)
+                }
+            },
+        )
+    }
     editingNamed?.let { (kind, item) ->
         NamedSheet(
             title = if (item == null) stringResource(kind.newLabel) else stringResource(Res.string.named_edit),

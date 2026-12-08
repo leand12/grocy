@@ -66,6 +66,11 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
         }
     }
 
+    /** Uma categoria inteira (docs/catalogo.md, Categorias); sem [id], cria. */
+    suspend fun saveCategory(id: String?, input: CategoryInput) {
+        write { api -> if (id == null) api.createCategory(input) else api.updateCategory(id, input) }
+    }
+
     suspend fun deleteNamed(kind: NamedKind, id: String) = write { it.deleteNamed(kind.path, id) }
 
     /** Grava a ordem de [items]: cada um fica com a sua posição, e só se grava o que mudou. */

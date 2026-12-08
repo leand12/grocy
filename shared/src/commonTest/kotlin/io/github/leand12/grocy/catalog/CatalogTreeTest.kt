@@ -78,6 +78,17 @@ class CatalogTreeTest {
     }
 
     @Test
+    fun `o que se herdaria, sem as regras próprias, para o formulário`() {
+        // A branca tem "sem validade" como exceção; sem ela, herdaria os 45 dias do pai
+        assertEquals(days(45, Origin.Parent("batata")), tree.inheritedDueDays("batata", null, LotEvent.PURCHASE))
+        // Um produto novo em Tubérculos herdaria os 30 dias dela; uma categoria nova dentro de Legumes, os 7
+        assertEquals(days(30, Origin.Category("tuberculos")), tree.inheritedDueDays(null, "tuberculos", LotEvent.PURCHASE))
+        assertEquals(days(7, Origin.Category("legumes")), tree.inheritedDueDays(null, "legumes", LotEvent.PURCHASE))
+        assertEquals(Inherited("use_by", Origin.Category("tuberculos")), tree.inheritedDueKind("batata", null))
+        assertEquals(place(null, Origin.System), tree.inheritedLocation(null, null, LotEvent.OPEN))
+    }
+
+    @Test
     fun `a família`() {
         assertEquals("batata", tree.topOf("batata-roxa"))
         assertEquals("batata", tree.topOf("batata"))

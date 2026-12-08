@@ -2,30 +2,36 @@ package io.github.leand12.grocy.client.catalog
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.catalog.CatalogTree
+import io.github.leand12.grocy.catalog.CategoryInput
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.catalog.UnitInput
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.CatalogEditor
+import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.NamedKind
+import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
 import io.github.leand12.grocy.client.resources.catalog_saved
+import io.github.leand12.grocy.client.resources.days_count_invalid
 import io.github.leand12.grocy.client.resources.err_barcode_taken
+import io.github.leand12.grocy.client.resources.err_category_cycle
 import io.github.leand12.grocy.client.resources.err_dimension_locked
 import io.github.leand12.grocy.client.resources.err_duplicate
-import io.github.leand12.grocy.client.resources.err_category_cycle
 import io.github.leand12.grocy.client.resources.err_image_too_large
-import io.github.leand12.grocy.client.resources.err_invalid_category
-import io.github.leand12.grocy.client.resources.err_invalid_parent
-import io.github.leand12.grocy.client.resources.err_invalid_rule
 import io.github.leand12.grocy.client.resources.err_in_use
 import io.github.leand12.grocy.client.resources.err_invalid_barcode
+import io.github.leand12.grocy.client.resources.err_invalid_category
 import io.github.leand12.grocy.client.resources.err_invalid_name
+import io.github.leand12.grocy.client.resources.err_invalid_parent
 import io.github.leand12.grocy.client.resources.err_invalid_quantity
+import io.github.leand12.grocy.client.resources.err_invalid_rule
 import io.github.leand12.grocy.client.resources.err_invalid_value
 import io.github.leand12.grocy.client.resources.err_product_in_use
 import io.github.leand12.grocy.client.resources.err_redundant_conversion
@@ -54,6 +60,31 @@ enum class CatalogSection { Products, Units, Categories, Locations, Stores, Meal
 /** Um produto na lista do catálogo. */
 data class ProductLine(val id: String, val name: String, val category: String?, val unit: UnitDto?, val presence: Boolean, val archived: Boolean)
 
+/** O formulário de uma categoria (docs/catalogo.md, Categorias); sem [id], de uma nova. */
+data class CategoryForm(
+    val id: String? = null,
+    val name: String = "",
+    val parentId: String? = null,
+    val dueKind: Own<String> = Own.Inherit,
+    val purchaseDays: Own<String> = Own.Inherit,
+    val openDays: Own<String> = Own.Inherit,
+    val purchaseLocation: Own<String> = Own.Inherit,
+    val openLocation: Own<String> = Own.Inherit,
+    /** As sugestões para um produto novo, que só se copiam ao criá-lo. */
+    val dimension: String? = null,
+    val displayUnitId: String? = null,
+    val stockMode: String? = null,
+)
+
+/** O que uma categoria herdaria das de cima, e de onde. */
+data class CategoryHints(
+    val dueKind: Hint<String>,
+    val purchaseDays: Hint<Int?>,
+    val openDays: Hint<Int?>,
+    val purchaseLocation: Hint<String?>,
+    val openLocation: Hint<String?>,
+)
+
 data class CatalogUi(
     val loaded: Boolean = false,
     val query: String = "",
@@ -62,6 +93,8 @@ data class CatalogUi(
     /** As do sistema primeiro, pela ordem delas; depois as da casa. */
     val units: List<UnitDto> = emptyList(),
     val named: Map<NamedKind, List<NamedItemDto>> = emptyMap(),
+    /** As categorias em árvore, cada uma logo a seguir à de cima. */
+    val categoryTree: List<CategoryLine> = emptyList(),
     val online: Boolean = true,
     val busy: Boolean = false,
 )
@@ -94,7 +127,7 @@ internal fun catalogError(e: Exception): StringResource = when ((e as? ApiFailur
  * O catálogo (docs/fluxos.md, Navegação): os produtos, as unidades e as listas com nome. Vê-se sem
  * rede, a partir da casa guardada; mudar precisa de rede.
  */
-class CatalogViewModel(store: HouseStore, private val editor: CatalogEditor, connectivity: Connectivity) : ViewModel() {
+class CatalogViewModel(private val store: HouseStore, private val editor: CatalogEditor, connectivity: Connectivity) : ViewModel() {
     private val query = MutableStateFlow("")
     private val showArchived = MutableStateFlow(false)
     private val mealSlots = MutableStateFlow<List<NamedItemDto>>(emptyList())
@@ -119,7 +152,7 @@ class CatalogViewModel(store: HouseStore, private val editor: CatalogEditor, con
             products = house.products.values
                 .filter { (showArchived || !it.archived) && text in it.name.lowercase() }
                 .sortedBy { it.name.lowercase() }
-                .map { ProductLine(it.id, it.name, it.categoryId?.let { c -> house.categories[c]?.name }, house.units[it.displayUnitId], it.stockMode == "presence", it.archived) },
+                .map { ProductLine(it.id, it.name, house.tree.categoryOf(it.id)?.let { c -> house.categories[c]?.name }, house.units[it.displayUnitId], it.stockMode == "presence", it.archived) },
             units = house.units.values.sortedWith(compareBy({ !it.isSystem }, { it.sortOrder }, { it.name.lowercase() })),
             named = mapOf(
                 NamedKind.Category to ordered(house.categories.values.map { NamedItemDto(it.id, it.name, it.sortOrder) }),
@@ -127,6 +160,7 @@ class CatalogViewModel(store: HouseStore, private val editor: CatalogEditor, con
                 NamedKind.Store to ordered(house.stores.values),
                 NamedKind.MealSlot to mealSlots,
             ),
+            categoryTree = house.categoryTree(),
             online = online,
             busy = busy,
         )
@@ -162,6 +196,79 @@ class CatalogViewModel(store: HouseStore, private val editor: CatalogEditor, con
         if (from < 0 || to !in list.indices) return
         list.add(to, list.removeAt(from))
         act(null, kind) { editor.reorder(kind, list) }
+    }
+
+    /** O formulário de uma categoria, com as regras que ela já tem; sem [id], de uma nova. */
+    fun categoryForm(id: String?): CategoryForm {
+        val house = store.house.value ?: return CategoryForm()
+        val category = id?.let { house.categories[it] } ?: return CategoryForm()
+        val due = house.dueRules.values.filter { it.categoryId == id }.associateBy { it.event }
+        val location = house.locationRules.values.filter { it.categoryId == id }.associateBy { it.event }
+        return CategoryForm(
+            id = category.id,
+            name = category.name,
+            parentId = category.parentId,
+            dueKind = category.dueKind?.let { Own.Value(it) } ?: Own.Inherit,
+            purchaseDays = own(LotEvent.PURCHASE in due, due[LotEvent.PURCHASE]?.days?.toString()),
+            openDays = own(LotEvent.OPEN in due, due[LotEvent.OPEN]?.days?.toString()),
+            purchaseLocation = own(LotEvent.PURCHASE in location, location[LotEvent.PURCHASE]?.locationId),
+            openLocation = own(LotEvent.OPEN in location, location[LotEvent.OPEN]?.locationId),
+            dimension = category.dimension,
+            displayUnitId = category.displayUnitId,
+            stockMode = category.stockMode,
+        )
+    }
+
+    /** O que uma categoria dentro de [parentId] herdaria. */
+    fun categoryHints(parentId: String?): CategoryHints {
+        val house = store.house.value ?: return CategoryHints(Hint(CatalogTree.DEFAULT_DUE_KIND, null), Hint(null, null), Hint(null, null), Hint(null, null), Hint(null, null))
+        val tree = house.tree
+        fun location(event: String) = house.hint(tree.inheritedLocation(null, parentId, event)).let { Hint(it.value?.let { id -> house.locations[id]?.name }, it.from) }
+        return CategoryHints(
+            dueKind = house.hint(tree.inheritedDueKind(null, parentId)),
+            purchaseDays = house.hint(tree.inheritedDueDays(null, parentId, LotEvent.PURCHASE)),
+            openDays = house.hint(tree.inheritedDueDays(null, parentId, LotEvent.OPEN)),
+            purchaseLocation = location(LotEvent.PURCHASE),
+            openLocation = location(LotEvent.OPEN),
+        )
+    }
+
+    /** As categorias que podem ficar por cima de [id]: todas menos ela e as que estão dentro dela. */
+    fun categoryParents(id: String?): List<CategoryLine> {
+        val house = store.house.value ?: return emptyList()
+        return house.categoryTree().filter { line -> id == null || id !in house.tree.categoryChain(line.id) }
+    }
+
+    /** Grava a categoria inteira; uma nova vai para o fim das irmãs. */
+    fun saveCategory(form: CategoryForm) {
+        val dueRules = dueRules(form.purchaseDays, form.openDays) ?: return run { messages.trySend(Res.string.days_count_invalid) }
+        val siblings = state.value.categoryTree.filter { it.parentId == form.parentId }
+        val order = form.id?.let { store.house.value?.categories?.get(it)?.sortOrder } ?: siblings.size
+        val input = CategoryInput(
+            name = form.name.trim(),
+            sortOrder = order,
+            parentId = form.parentId,
+            dueKind = (form.dueKind as? Own.Value)?.value,
+            dimension = form.dimension,
+            displayUnitId = form.displayUnitId.takeIf { form.dimension != null },
+            stockMode = form.stockMode,
+            dueRules = dueRules,
+            locationRules = locationRules(form.purchaseLocation, form.openLocation),
+        )
+        act(Res.string.catalog_saved) { editor.saveCategory(form.id, input) }
+    }
+
+    /** Sobe ou desce uma categoria uma posição, entre as irmãs. */
+    fun moveCategory(id: String, up: Boolean) {
+        val tree = state.value.categoryTree
+        val parentId = tree.firstOrNull { it.id == id }?.parentId
+        val sortOrders = store.house.value?.categories.orEmpty()
+        val siblings = tree.filter { it.parentId == parentId }.map { NamedItemDto(it.id, it.name, sortOrders[it.id]?.sortOrder ?: 0) }.toMutableList()
+        val from = siblings.indexOfFirst { it.id == id }
+        val to = if (up) from - 1 else from + 1
+        if (from < 0 || to !in siblings.indices) return
+        siblings.add(to, siblings.removeAt(from))
+        act(null, NamedKind.Category) { editor.reorder(NamedKind.Category, siblings) }
     }
 
     fun saveUnit(id: String?, input: UnitInput) = act(Res.string.catalog_saved) { editor.saveUnit(id, input) }

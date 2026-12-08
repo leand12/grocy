@@ -4,7 +4,7 @@ package io.github.leand12.grocy.client.data
  * Uma categoria na árvore (docs/catalogo.md, Categorias): a profundidade (0 numa raiz) e o caminho,
  * como aparece nas escolhas ("Legumes e vegetais › Tubérculos").
  */
-data class CategoryLine(val id: String, val name: String, val depth: Int, val path: String)
+data class CategoryLine(val id: String, val name: String, val parentId: String?, val depth: Int, val path: String)
 
 /** As categorias em árvore: cada uma logo a seguir à de cima, e as irmãs pela ordem e pelo nome. */
 fun House.categoryTree(): List<CategoryLine> {
@@ -16,7 +16,7 @@ fun House.categoryTree(): List<CategoryLine> {
             // O servidor recusa os ciclos; uma casa a meio de ser guardada não deve encravar aqui.
             if (!seen.add(category.id)) continue
             val here = path?.let { "$it › ${category.name}" } ?: category.name
-            lines += CategoryLine(category.id, category.name, depth, here)
+            lines += CategoryLine(category.id, category.name, parent, depth, here)
             visit(category.id, depth + 1, here)
         }
     }
