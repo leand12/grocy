@@ -76,12 +76,13 @@ internal fun ProductInput.toValues(): ProductValues {
     )
 }
 
-internal class BarcodeValues(val code: String, val brand: String?, val label: String?, val packQty: Quantity?) {
+internal class BarcodeValues(val code: String, val brand: String?, val label: String?, val packQty: Quantity?, val frozen: Boolean) {
     fun columns(): Map<Field<*>, Any?> = mapOf(
         PRODUCT_BARCODE.CODE to code,
         PRODUCT_BARCODE.BRAND to brand,
         PRODUCT_BARCODE.LABEL to label,
         PRODUCT_BARCODE.PACK_QTY to packQty?.toBigDecimal(),
+        PRODUCT_BARCODE.FROZEN to frozen,
     )
 }
 
@@ -98,6 +99,7 @@ internal fun BarcodeInput.toValues() = BarcodeValues(
     brand = brand?.trim()?.ifEmpty { null },
     label = label?.trim()?.ifEmpty { null },
     packQty = packQty?.let { parsePositiveQuantity("packQty", it) },
+    frozen = frozen,
 )
 
 // O jOOQ marca como anuláveis as colunas NOT NULL com valor por omissão; lidas da base vêm sempre preenchidas.
@@ -126,6 +128,7 @@ internal fun ProductBarcodeRecord.toDto() = BarcodeDto(
     label = label,
     packQty = packQty?.toQuantity()?.toString(),
     imageId = imageId?.toString(),
+    frozen = frozen!!,
 )
 
 internal fun ProductUnitRecord.toDto() = ProductUnitDto(unitId.toString(), unitQty.toQuantity().toString(), baseQty.toQuantity().toString())

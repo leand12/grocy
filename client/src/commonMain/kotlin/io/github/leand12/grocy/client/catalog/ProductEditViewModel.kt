@@ -263,7 +263,9 @@ class ProductEditViewModel(
         val packQty = pack.takeIf { it.isNotBlank() }?.let { text ->
             parse(text)?.let { house.converter(product).toBase(it, product.displayUnitId) } ?: return message(Res.string.err_invalid_quantity)
         }
-        val input = BarcodeInput(code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString())
+        // Editar substitui todos os campos: o congelado, que este formulário ainda não mostra, fica como estava.
+        val frozen = barcodeId?.let { house.barcodes[it]?.frozen } ?: false
+        val input = BarcodeInput(code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString(), frozen)
         act {
             editor.saveBarcode(id, barcodeId, input)
             ProductEditEvent.Message(Res.string.catalog_saved)

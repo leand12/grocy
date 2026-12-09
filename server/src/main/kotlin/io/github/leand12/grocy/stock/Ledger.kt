@@ -51,6 +51,7 @@ internal class Ledger private constructor(val tx: DSLContext, val batchId: UUID,
             this.qty = qty?.toBigDecimal()
             dueDate = lot.dueDate
             openedOn = lot.openedOn
+            frozenOn = lot.frozenOn
             purchasedOn = lot.purchasedOn
             storeId = lot.storeId
             barcodeId = lot.barcodeId
@@ -70,20 +71,53 @@ internal class Ledger private constructor(val tx: DSLContext, val batchId: UUID,
     /**
      * Abre [qty] de [lot] (NULL = o lote inteiro), com as regras `open` efetivas do produto do lote: a
      * validade passa a min(validade, hoje + dias), e o lote aberto vai para a localização da regra. Sem
-     * regra, ou com ela a NULL, fica onde estava: a lata de atum aberta vai para o frigorífico.
+     * regra, ou com ela a NULL, fica onde estava: a lata de atum aberta vai para o frigorífico. Num lote
+     * congelado, só marca a abertura, porque o saco aberto continua no congelador.
      */
     fun open(lot: StockLotRecord, qty: Quantity?): StockLotRecord {
-        val product = lot.productId.toString()
-        val days = tree.dueDays(product, LotEvent.OPEN).value
-        val location = tree.location(product, LotEvent.OPEN).value?.let(UUID::fromString)
+        if (lot.frozenOn != null) return split(lot, qty, MovementKind.open) { openedOn = today }
+        val (days, location) = rules(lot, LotEvent.OPEN)
         return split(lot, qty, MovementKind.open) {
             openedOn = today
-            if (days != null) {
-                val limit = today.plusDays(days.toLong())
-                if (dueDate?.isBefore(limit) != true) dueDate = limit
-            }
+            if (days != null) dueDate = shortened(dueDate, days)
             if (location != null) locationId = location
         }
+    }
+
+    /**
+     * Congela [qty] de [lot] (NULL = o lote inteiro), com as regras `freeze` efetivas: a validade passa a
+     * hoje + dias, mesmo que seja depois da que tinha, porque congelar alarga a validade, e o lote vai para a
+     * localização da regra. Sem regra, ou com ela a "sem validade" ou a NULL, a validade e o sítio ficam.
+     */
+    fun freeze(lot: StockLotRecord, qty: Quantity?): StockLotRecord {
+        val (days, location) = rules(lot, LotEvent.FREEZE)
+        return split(lot, qty, MovementKind.freeze) {
+            frozenOn = today
+            if (days != null) dueDate = today.plusDays(days.toLong())
+            if (location != null) locationId = location
+        }
+    }
+
+    /** Descongela [qty] de [lot] (NULL = o lote inteiro), com as regras `thaw` efetivas, como ao abrir. */
+    fun thaw(lot: StockLotRecord, qty: Quantity?): StockLotRecord {
+        val (days, location) = rules(lot, LotEvent.THAW)
+        return split(lot, qty, MovementKind.thaw) {
+            frozenOn = null
+            if (days != null) dueDate = shortened(dueDate, days)
+            if (location != null) locationId = location
+        }
+    }
+
+    /** Os dias de validade e a localização das regras efetivas de [event] para o produto do lote. */
+    private fun rules(lot: StockLotRecord, event: String): Pair<Int?, UUID?> {
+        val product = lot.productId.toString()
+        return tree.dueDays(product, event).value to tree.location(product, event).value?.let(UUID::fromString)
+    }
+
+    /** min(validade, hoje + [days]): abrir e descongelar nunca alargam a validade. */
+    private fun shortened(dueDate: LocalDate?, days: Int): LocalDate {
+        val limit = today.plusDays(days.toLong())
+        return if (dueDate?.isBefore(limit) == true) dueDate else limit
     }
 
     private fun record(lotId: UUID, kind: MovementKind, before: BigDecimal?, after: BigDecimal?) {

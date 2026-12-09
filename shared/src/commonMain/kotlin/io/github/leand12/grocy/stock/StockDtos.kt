@@ -5,7 +5,10 @@ import kotlinx.serialization.Serializable
 // Quantidades em texto decimal e na unidade base do produto; preços em euros, também em texto.
 // Datas em ISO 8601 ("2026-11-29"). Num pedido, `qty` vem na unidade `unitId` (por omissão, a base).
 
-/** `qty` NULL quer dizer "há", num produto por presença; 0 é um lote esgotado. */
+/**
+ * `qty` NULL quer dizer "há", num produto por presença; 0 é um lote esgotado. `frozenOn` NULL quer dizer não
+ * congelado; tem valor por omissão porque o telemóvel guarda lotes de antes de haver congelado.
+ */
 @Serializable
 data class LotDto(
     val id: String,
@@ -21,6 +24,7 @@ data class LotDto(
     val pricePerQty: String?,
     val sourceLotId: String?,
     val note: String?,
+    val frozenOn: String? = null,
 )
 
 /** Uma variação num lote. `qtyBefore` e `qtyAfter` NULL querem dizer "há". */
@@ -46,10 +50,11 @@ data class BatchDto(
     val lots: List<LotDto>,
 )
 
-/** Só aparecem produtos com stock. Num produto por presença, `qty` e `openedQty` são NULL. */
+/** Só aparecem produtos com stock. Num produto por presença, `qty`, `openedQty` e `frozenQty` são NULL. */
 @Serializable
-data class StockSummaryDto(val productId: String, val qty: String?, val openedQty: String?, val nextDueDate: String?)
+data class StockSummaryDto(val productId: String, val qty: String?, val openedQty: String?, val frozenQty: String?, val nextDueDate: String?)
 
+/** `frozen` NULL segue o código: o lote entra congelado se a embalagem vier congelada. */
 @Serializable
 data class PurchaseInput(
     val productId: String,
@@ -63,6 +68,7 @@ data class PurchaseInput(
     val price: String? = null,
     val pricePerQty: String? = null,
     val note: String? = null,
+    val frozen: Boolean? = null,
 )
 
 @Serializable
@@ -77,6 +83,16 @@ data class ConsumeInput(
 
 @Serializable
 data class OpenInput(
+    val productId: String,
+    val qty: String? = null,
+    val unitId: String? = null,
+    val lotId: String? = null,
+    val locationId: String? = null,
+)
+
+/** Congelar e descongelar (docs/stock.md, Congelar e descongelar): `qty`, ou `lotId` sem `qty` para o lote inteiro. */
+@Serializable
+data class FreezeInput(
     val productId: String,
     val qty: String? = null,
     val unitId: String? = null,

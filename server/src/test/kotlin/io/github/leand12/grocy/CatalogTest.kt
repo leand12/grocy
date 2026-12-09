@@ -257,6 +257,11 @@ class CatalogTest {
         // Editar substitui tudo: a embalagem passa a pack de 6 e a marca fica vazia
         val edited = put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", packQty = "6000")).body<BarcodeDto>()
         assertEquals("6000" to null, edited.packQty to edited.brand)
+
+        // Uma embalagem que vem congelada; editar sem dizer volta a fresca
+        assertEquals(false, agros.frozen)
+        assertEquals(true, put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", frozen = true)).body<BarcodeDto>().frozen)
+        assertEquals(false, put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002")).body<BarcodeDto>().frozen)
         assertError(HttpStatusCode.NotFound, "barcode_not_found", put("/products/$eggs/barcodes/${agros.id}", BarcodeInput("1")))
     }
 

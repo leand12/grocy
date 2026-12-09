@@ -92,6 +92,10 @@ data class ProductInput(
 @Serializable
 data class ArchivedRequest(val archived: Boolean)
 
+/**
+ * `frozen`: a embalagem vem congelada, e o lote comprado com ela entra congelado. Tem valor por omissão porque o
+ * telemóvel guarda códigos de antes de haver congelado.
+ */
 @Serializable
 data class BarcodeDto(
     val id: String,
@@ -101,10 +105,18 @@ data class BarcodeDto(
     val label: String?,
     val packQty: String?,
     val imageId: String?,
+    val frozen: Boolean = false,
 )
 
+/** Substitui todos os campos, `frozen` incluído (docs/catalogo.md, Códigos de barras). */
 @Serializable
-data class BarcodeInput(val code: String, val brand: String? = null, val label: String? = null, val packQty: String? = null)
+data class BarcodeInput(
+    val code: String,
+    val brand: String? = null,
+    val label: String? = null,
+    val packQty: String? = null,
+    val frozen: Boolean = false,
+)
 
 @Serializable
 data class BarcodeLookupDto(val barcode: BarcodeDto, val product: ProductDto)

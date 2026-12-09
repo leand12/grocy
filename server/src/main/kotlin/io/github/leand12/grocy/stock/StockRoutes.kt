@@ -33,6 +33,8 @@ fun Route.stockRoutes(stock: StockService) {
         post("/purchase") { call.respond(HttpStatusCode.Created, stock.purchase(call.user.userId, call.receive<PurchaseInput>())) }
         post("/consume") { call.respond(HttpStatusCode.Created, stock.consume(call.user.userId, call.receive<ConsumeInput>())) }
         post("/open") { call.respond(HttpStatusCode.Created, stock.open(call.user.userId, call.receive<OpenInput>())) }
+        post("/freeze") { call.respond(HttpStatusCode.Created, stock.freeze(call.user.userId, call.receive<FreezeInput>())) }
+        post("/thaw") { call.respond(HttpStatusCode.Created, stock.thaw(call.user.userId, call.receive<FreezeInput>())) }
         post("/transfer") { call.respond(HttpStatusCode.Created, stock.transfer(call.user.userId, call.receive<TransferInput>())) }
         post("/adjust") { call.respond(HttpStatusCode.Created, stock.adjust(call.user.userId, call.receive<AdjustInput>())) }
 

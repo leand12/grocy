@@ -14,6 +14,7 @@ import io.github.leand12.grocy.stock.ApplyInput
 import io.github.leand12.grocy.stock.ApplyResultDto
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.FreezeInput
 import io.github.leand12.grocy.stock.ItemVersion
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.LotInput
@@ -144,7 +145,7 @@ class StockTest {
         assertEquals(Triple("5.34", "6000", "2027-01-15"), Triple(priced.price, priced.pricePerQty, priced.dueDate))
         val perLiter = purchase(PurchaseInput(milk, qty = "3000", price = "0.89", pricePerQty = "1000")).lots.single()
         assertEquals("0.89" to "1000", perLiter.price to perLiter.pricePerQty)
-        assertEquals(StockSummaryDto(milk, "12000", "0", "2027-01-15"), summary().single())
+        assertEquals(StockSummaryDto(milk, "12000", "0", "0", "2027-01-15"), summary().single())
 
         assertError(HttpStatusCode.BadRequest, "unit_not_convertible", post("/stock/purchase", PurchaseInput(milk, qty = "1", unitId = unitId("pc"))))
         assertError(HttpStatusCode.BadRequest, "invalid_quantity", post("/stock/purchase", PurchaseInput(milk, qty = "0")))
@@ -212,7 +213,7 @@ class StockTest {
         val opened = batch.lots.single { it.id != closed.id }
         assertEquals(Triple("1000", TODAY.toString(), TODAY.plusDays(3).toString()), Triple(opened.qty, opened.openedOn, opened.dueDate))
         assertEquals(Triple(closed.id, "1.78", "2000"), Triple(opened.sourceLotId, opened.price, opened.pricePerQty))
-        assertEquals(StockSummaryDto(milk, "2000", "1000", TODAY.plusDays(3).toString()), summary().single())
+        assertEquals(StockSummaryDto(milk, "2000", "1000", "0", TODAY.plusDays(3).toString()), summary().single())
 
         assertError(HttpStatusCode.Conflict, "lot_already_opened", post("/stock/open", OpenInput(milk, lotId = opened.id)))
         assertError(HttpStatusCode.Conflict, "not_enough_stock", post("/stock/open", OpenInput(milk, qty = "5000")))
@@ -259,6 +260,110 @@ class StockTest {
         val sauce = createProduct(ProductInput("Molho de tomate", dimension = "volume", displayUnitId = unitId("ml"), dueRules = listOf(DueRuleInput("open", 5)))).product.id
         purchase(PurchaseInput(sauce, qty = "500"))
         assertEquals(listOf("400"), consume(ConsumeInput(sauce, qty = "100")).lots.filter { it.openedOn != null }.map { it.qty })
+    }
+
+    @Test
+    fun `congelar e descongelar criam lotes novos com as regras de congelado`() = loggedInTest {
+        val pantry = named("/locations", "Despensa")
+        val freezer = named("/locations", "Congelador")
+        val fridge = named("/locations", "Frigorífico")
+        val grams = unitId("g")
+        // As regras ficam no pai e servem as variedades
+        val onion = createProduct(
+            ProductInput(
+                "Cebola",
+                dimension = "mass",
+                displayUnitId = grams,
+                dueRules = listOf(DueRuleInput("purchase", 30), DueRuleInput("freeze", 180), DueRuleInput("thaw", 1)),
+                locationRules = listOf(LocationRuleInput("purchase", pantry), LocationRuleInput("freeze", freezer), LocationRuleInput("thaw", fridge)),
+            ),
+        ).product.id
+        val white = createProduct(ProductInput("Cebola branca", parentId = onion, dimension = "mass", displayUnitId = grams)).product.id
+        val fresh = purchase(PurchaseInput(white, qty = "600")).lots.single()
+
+        // Congelar alarga a validade e muda de sítio
+        val freezing = post("/stock/freeze", FreezeInput(white, qty = "300")).batch()
+        assertEquals(listOf("freeze" to "300", "freeze" to "300"), freezing.movements.map { it.kind to it.qtyAfter })
+        val frozen = freezing.lots.single { it.id != fresh.id }
+        assertEquals(
+            listOf(TODAY.toString(), TODAY.plusDays(180).toString(), freezer, fresh.id),
+            listOf(frozen.frozenOn, frozen.dueDate, frozen.locationId, frozen.sourceLotId),
+        )
+        assertEquals(StockSummaryDto(white, "600", "0", "300", TODAY.plusDays(30).toString()), summary().single())
+
+        assertError(HttpStatusCode.Conflict, "lot_already_frozen", post("/stock/freeze", FreezeInput(white, lotId = frozen.id)))
+        assertError(HttpStatusCode.Conflict, "lot_not_frozen", post("/stock/thaw", FreezeInput(white, lotId = fresh.id)))
+        assertError(HttpStatusCode.BadRequest, "invalid_quantity", post("/stock/freeze", FreezeInput(white)))
+        // Só se congela o que ainda não está congelado
+        assertError(HttpStatusCode.Conflict, "not_enough_stock", post("/stock/freeze", FreezeInput(white, qty = "400")))
+
+        // O pai descongela da família; descongelar encurta a validade e muda de sítio
+        val thawed = post("/stock/thaw", FreezeInput(onion, qty = "100")).batch().lots.single { it.id != frozen.id }
+        assertEquals(
+            listOf(null, TODAY.plusDays(1).toString(), fridge, frozen.id),
+            listOf(thawed.frozenOn, thawed.dueDate, thawed.locationId, thawed.sourceLotId),
+        )
+
+        // Transferir não congela nem descongela
+        val moved = post("/stock/transfer", TransferInput(white, toLocationId = pantry, lotId = frozen.id)).batch().lots.single { it.id != frozen.id }
+        assertEquals(TODAY.toString(), moved.frozenOn)
+
+        // Com o lote e sem quantidade, congela-o inteiro; desfazer devolve-o
+        val whole = post("/stock/freeze", FreezeInput(white, lotId = fresh.id)).batch()
+        assertEquals("0", whole.lots.single { it.id == fresh.id }.qty)
+        undo(whole.id)
+        assertEquals("300", lots(white).single { it.id == fresh.id }.qty)
+
+        // Num produto por presença, congela os lotes inteiros
+        val bread = createProduct(ProductInput("Pão", dimension = "count", stockMode = "presence", displayUnitId = unitId("pc"))).product.id
+        purchase(PurchaseInput(bread))
+        assertEquals(TODAY.toString(), post("/stock/freeze", FreezeInput(bread)).batch().lots.single { it.qty == null }.frozenOn)
+    }
+
+    @Test
+    fun `uma embalagem congelada entra congelada, e abrir um lote congelado só marca a abertura`() = loggedInTest {
+        val pantry = named("/locations", "Despensa")
+        val freezer = named("/locations", "Congelador")
+        val fridge = named("/locations", "Frigorífico")
+        val onion = createProduct(
+            ProductInput(
+                "Cebola",
+                dimension = "mass",
+                displayUnitId = unitId("g"),
+                dueRules = listOf(DueRuleInput("purchase", 30), DueRuleInput("freeze", 180), DueRuleInput("open", 3)),
+                locationRules = listOf(LocationRuleInput("purchase", pantry), LocationRuleInput("freeze", freezer), LocationRuleInput("open", fridge)),
+            ),
+        ).product.id
+        val net = barcode(onion, "5601234000011", packQty = "600")
+        val bag = barcode(onion, "5601234000012", packQty = "400", frozen = true)
+
+        // O código diz se a embalagem vem congelada, e o lote fica com as regras freeze
+        val fresh = purchase(PurchaseInput(onion, barcodeId = net)).lots.single()
+        assertEquals(listOf(null, TODAY.plusDays(30).toString(), pantry), listOf(fresh.frozenOn, fresh.dueDate, fresh.locationId))
+        val frozen = purchase(PurchaseInput(onion, barcodeId = bag)).lots.single()
+        assertEquals(
+            listOf("400", TODAY.toString(), TODAY.plusDays(180).toString(), freezer),
+            listOf(frozen.qty, frozen.frozenOn, frozen.dueDate, frozen.locationId),
+        )
+
+        // As regras são só uma proposta: a validade impressa no saco ganha, e o pedido ganha ao código
+        assertEquals("2027-03-01", purchase(PurchaseInput(onion, barcodeId = bag, dueDate = "2027-03-01")).lots.single().dueDate)
+        assertEquals(TODAY.toString(), purchase(PurchaseInput(onion, qty = "500", frozen = true)).lots.single().frozenOn)
+        assertNull(purchase(PurchaseInput(onion, barcodeId = bag, frozen = false)).lots.single().frozenOn)
+
+        // Abrir o saco congelado só marca a abertura: a validade e o sítio ficam
+        val opened = post("/stock/open", OpenInput(onion, lotId = frozen.id)).batch().lots.single { it.id != frozen.id }
+        assertEquals(
+            listOf(TODAY.toString(), TODAY.toString(), TODAY.plusDays(180).toString(), freezer),
+            listOf(opened.openedOn, opened.frozenOn, opened.dueDate, opened.locationId),
+        )
+
+        // Aplicar a lista com o código do saco também o congela
+        db.sql("INSERT INTO shopping_list (id, name) VALUES ('$LIST', 'Continente')")
+        db.sql("INSERT INTO shopping_list_item (id, list_id, product_id, barcode_id, in_cart, carted_at) VALUES ('$ONION_ITEM', '$LIST', '$onion', '$bag', true, now())")
+        val applied = post("/shopping-lists/apply", ApplyInput(listOf(ItemVersion(ONION_ITEM, version(ONION_ITEM))))).body<ApplyResultDto>()
+        val bagLot = applied.batch.lots.single()
+        assertEquals(listOf("400", TODAY.toString(), freezer), listOf(bagLot.qty, bagLot.frozenOn, bagLot.locationId))
     }
 
     @Test
@@ -318,7 +423,7 @@ class StockTest {
 
         val lot = purchase(PurchaseInput(thyme, price = "1.99")).lots.single()
         assertEquals(Triple(null, "1.99", null), Triple(lot.qty, lot.price, lot.pricePerQty))
-        assertEquals(StockSummaryDto(thyme, null, null, null), summary().single())
+        assertEquals(StockSummaryDto(thyme, null, null, null, null), summary().single())
         assertError(HttpStatusCode.BadRequest, "invalid_quantity", post("/stock/purchase", PurchaseInput(thyme, qty = "10")))
 
         val opened = post("/stock/open", OpenInput(thyme)).batch()
@@ -462,6 +567,7 @@ class StockTest {
         const val THYME_ITEM = "01900000-0000-7000-8000-000000000053"
         const val BATTERIES_ITEM = "01900000-0000-7000-8000-000000000054"
         const val BREAD_ITEM = "01900000-0000-7000-8000-000000000055"
+        const val ONION_ITEM = "01900000-0000-7000-8000-000000000056"
     }
 }
 
@@ -475,8 +581,8 @@ private suspend fun LoggedInApi.milk(defaultLocationId: String? = null) = Produc
 
 private suspend fun LoggedInApi.named(path: String, name: String): String = post(path, NamedItemInput(name)).body<NamedItemDto>().id
 
-private suspend fun LoggedInApi.barcode(productId: String, code: String, packQty: String): String =
-    post("/products/$productId/barcodes", BarcodeInput(code, packQty = packQty)).body<BarcodeDto>().id
+private suspend fun LoggedInApi.barcode(productId: String, code: String, packQty: String, frozen: Boolean = false): String =
+    post("/products/$productId/barcodes", BarcodeInput(code, packQty = packQty, frozen = frozen)).body<BarcodeDto>().id
 
 private suspend fun HttpResponse.batch(): BatchDto {
     assertEquals(HttpStatusCode.Created, status, bodyAsText())
