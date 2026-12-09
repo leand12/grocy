@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.recipes.ProductPickerSheet
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.already_in_cart
 import io.github.leand12.grocy.client.resources.cancel
@@ -98,6 +99,7 @@ import io.github.leand12.grocy.client.resources.list_add_text
 import io.github.leand12.grocy.client.resources.list_add_text_help
 import io.github.leand12.grocy.client.resources.list_all_in_cart
 import io.github.leand12.grocy.client.resources.list_already_on
+import io.github.leand12.grocy.client.resources.list_associate
 import io.github.leand12.grocy.client.resources.list_auto
 import io.github.leand12.grocy.client.resources.list_cart
 import io.github.leand12.grocy.client.resources.list_carted_by
@@ -126,8 +128,8 @@ import io.github.leand12.grocy.client.resources.price_last
 import io.github.leand12.grocy.client.resources.price_last_no_date
 import io.github.leand12.grocy.client.resources.price_moved
 import io.github.leand12.grocy.client.resources.price_new_item
-import io.github.leand12.grocy.client.resources.price_variety
 import io.github.leand12.grocy.client.resources.price_none
+import io.github.leand12.grocy.client.resources.price_variety
 import io.github.leand12.grocy.client.resources.put_away_action
 import io.github.leand12.grocy.client.resources.put_away_failed
 import io.github.leand12.grocy.client.resources.put_away_list_changed
@@ -160,9 +162,12 @@ import io.github.leand12.grocy.client.resources.unknown_title
 import io.github.leand12.grocy.client.scan.IdentifySheet
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
+import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.IconThumb
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductThumb
+import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
@@ -195,6 +200,7 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var editing by remember { mutableStateOf<ItemRow?>(null) }
+    var associating by remember { mutableStateOf<ItemRow?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var askingUntil by remember { mutableStateOf(false) }
     val scan by vm.scan.collectAsStateWithLifecycle()
@@ -236,7 +242,7 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
             when {
                 !state.loaded -> Unit
                 state.tabs.isEmpty() -> NoLists(vm)
-                else -> Lists(state, vm, onEdit = { editing = it }, onRefresh = { askingUntil = true })
+                else -> Lists(state, vm, onEdit = { editing = it }, onAssociate = { associating = it }, onRefresh = { askingUntil = true })
             }
         }
     }
@@ -267,15 +273,29 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
         }
     }
 
+    associating?.let { item ->
+        ProductPickerSheet(state.products, initialQuery = item.name, onDismiss = { associating = null }) {
+            vm.associate(item, it)
+            associating = null
+        }
+    }
+
     editing?.let { item ->
         // A versão atual do item: pode ter mudado com um pull enquanto o painel está aberto.
         val current = (state.groups.flatMap { it.items } + state.cart).firstOrNull { it.id == item.id }
-        if (current == null) editing = null else ItemSheet(current, state, vm, onDismiss = { editing = null })
+        if (current == null) {
+            editing = null
+        } else {
+            ItemSheet(current, state, vm, onDismiss = { editing = null }, onAssociate = {
+                editing = null
+                associating = current
+            })
+        }
     }
 }
 
 @Composable
-private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, onRefresh: () -> Unit) {
+private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, onAssociate: (ItemRow) -> Unit, onRefresh: () -> Unit) {
     var cartOpen by rememberSaveable { mutableStateOf(true) }
     if (state.tabs.size > 1) {
         PrimaryScrollableTabRow(selectedTabIndex = state.tabs.indexOf(state.selected).coerceAtLeast(0), edgePadding = 8.dp) {
@@ -288,7 +308,7 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
         if (!state.online && !state.web) item { Banner(Res.drawable.ic_cloud_off, stringResource(Res.string.list_offline_banner)) }
         item { AddField(state, vm) }
         items(state.suggestions, key = { "s-" + it.productId }) { suggestion ->
@@ -316,7 +336,7 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
         }
         for (group in state.groups) {
             item(key = "g-" + group.category) { Section(group.category ?: stringResource(Res.string.list_no_category)) }
-            items(group.items, key = { it.id }) { ItemLine(it, vm, onEdit) }
+            items(group.items, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate) }
         }
         if (state.groups.isEmpty() && state.cart.isNotEmpty()) {
             item { Banner(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_all_in_cart)) }
@@ -336,7 +356,7 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
                     Icon(painterResource(if (cartOpen) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null)
                 }
             }
-            if (cartOpen) items(state.cart, key = { it.id }) { ItemLine(it, vm, onEdit) }
+            if (cartOpen) items(state.cart, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate) }
         }
     }
 }
@@ -356,13 +376,20 @@ private fun AddField(state: ListUi, vm: ListViewModel) {
     )
 }
 
+/**
+ * Um item: sem quantidade, diz qual é a embalagem ("1 embalagem · Mimosa 1 L"); em texto livre, tem o
+ * atalho para o associar a um produto ([onAssociate]).
+ */
 @Composable
-private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit) {
+private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit, onAssociate: (ItemRow) -> Unit) {
     val details = buildList {
         when {
             item.productId == null -> add(stringResource(Res.string.list_free_text))
             item.amount != null -> add(item.amount.text())
-            else -> add(stringResource(Res.string.list_one_pack))
+            else -> {
+                add(stringResource(Res.string.list_one_pack))
+                listOfNotNull(item.packBrand, item.pack?.text()).joinToString(" ").ifEmpty { null }?.let(::add)
+            }
         }
         item.note?.let(::add)
         if (item.inCart) {
@@ -376,26 +403,36 @@ private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit
         }
     }
     val tickLabel = stringResource(if (item.inCart) Res.string.list_untick else Res.string.list_tick, item.name)
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(item.inCart, onCheckedChange = { vm.toggle(item) }, modifier = Modifier.semantics { contentDescription = tickLabel })
-        ProductThumb(item.productId, item.name, Modifier.padding(start = 4.dp))
-        Column(Modifier.weight(1f).clickable { onEdit(item) }.padding(vertical = 8.dp, horizontal = 4.dp)) {
-            Text(
-                item.name,
-                style = MaterialTheme.typography.bodyLarge,
-                textDecoration = if (item.inCart) TextDecoration.LineThrough else null,
-                color = if (item.inCart) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
-            Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(item.inCart, onCheckedChange = { vm.toggle(item) }, modifier = Modifier.semantics { contentDescription = tickLabel })
+            if (item.productId == null) IconThumb(Res.drawable.ic_edit_note, Modifier.padding(start = 4.dp)) else ProductThumb(item.productId, item.name, Modifier.padding(start = 4.dp))
+            // Os mesmos 16 dp entre a miniatura e o texto que as linhas da Despensa.
+            Column(Modifier.weight(1f).clickable { onEdit(item) }.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
+                Text(
+                    item.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textDecoration = if (item.inCart) TextDecoration.LineThrough else null,
+                    color = if (item.inCart) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+                Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            when (item.highlight) {
+                Highlight.New -> Highlighted(stringResource(Res.string.tag_new))
+                Highlight.Updated -> Highlighted(stringResource(Res.string.tag_updated))
+                null -> Unit
+            }
+            if (item.auto) Tag(Res.drawable.ic_auto_awesome, stringResource(Res.string.list_auto))
         }
-        when (item.highlight) {
-            Highlight.New -> Highlighted(stringResource(Res.string.tag_new))
-            Highlight.Updated -> Highlighted(stringResource(Res.string.tag_updated))
-            null -> Unit
+        // Numa linha à parte, alinhada com o texto: dentro da coluna, puxava o nome para cima da miniatura.
+        if (item.productId == null && !item.inCart) {
+            TextButton({ onAssociate(item) }, Modifier.padding(start = ITEM_TEXT_START - 12.dp)) { Text(stringResource(Res.string.list_associate)) }
         }
-        if (item.auto) Tag(Res.drawable.ic_auto_awesome, stringResource(Res.string.list_auto))
     }
 }
+
+/** Onde começa o texto de um item: a margem (4), a caixa de riscar (48), a miniatura (4 + 40) e o espaço (16). */
+private val ITEM_TEXT_START = 112.dp
 
 /**
  * Em baixo: o estado da sincronização (o que falta enviar, ou a hora do último pull) e, com itens
@@ -517,7 +554,7 @@ private fun UnknownSheet(vm: ListViewModel) {
 /** Ao tocar num item: a quantidade, a nota, passar para outra lista ou apagar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ItemSheet(item: ItemRow, state: ListUi, vm: ListViewModel, onDismiss: () -> Unit) {
+private fun ItemSheet(item: ItemRow, state: ListUi, vm: ListViewModel, onDismiss: () -> Unit, onAssociate: () -> Unit) {
     var quantity by rememberSaveable(item.id) { mutableStateOf(item.amount?.value?.toString()?.replace('.', ',') ?: "") }
     var note by rememberSaveable(item.id) { mutableStateOf(item.note.orEmpty()) }
     var invalid by remember(item.id) { mutableStateOf(false) }
@@ -528,7 +565,10 @@ private fun ItemSheet(item: ItemRow, state: ListUi, vm: ListViewModel, onDismiss
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(item.name, style = MaterialTheme.typography.headlineSmall)
             when {
-                item.productId == null -> Note(stringResource(Res.string.item_free_text_note))
+                item.productId == null -> {
+                    Note(stringResource(Res.string.item_free_text_note))
+                    OutlinedButton(onAssociate) { Text(stringResource(Res.string.list_associate)) }
+                }
                 item.auto -> Note(autoNote(item.why))
             }
             if (item.productId != null) {

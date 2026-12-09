@@ -4,12 +4,16 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,16 +23,23 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,38 +56,93 @@ import io.github.leand12.grocy.client.resources.pantry_empty_text
 import io.github.leand12.grocy.client.resources.pantry_empty_title
 import io.github.leand12.grocy.client.resources.pantry_hide_varieties
 import io.github.leand12.grocy.client.resources.pantry_nothing
+import io.github.leand12.grocy.client.resources.pantry_pick_text
+import io.github.leand12.grocy.client.resources.pantry_pick_title
 import io.github.leand12.grocy.client.resources.pantry_search
 import io.github.leand12.grocy.client.resources.pantry_show_varieties
 import io.github.leand12.grocy.client.resources.stock_finished
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
 import io.github.leand12.grocy.client.resources.tab_pantry
+import io.github.leand12.grocy.client.resources.variety_unknown
+import io.github.leand12.grocy.client.ui.CategoryMenu
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductThumb
+import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.text
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
-/** A Despensa (docs/fluxos.md, percurso 4): tocar num produto abre a ficha. */
+/** A partir desta largura (sem a barra lateral), a ficha do produto abre ao lado da lista. */
+private val TWO_PANES = 900.dp
+
+/** A largura da lista quando a ficha está ao lado. */
+private val LIST_PANE = 440.dp
+
+/**
+ * A Despensa (docs/fluxos.md, percurso 4): tocar num produto abre a ficha. Num ecrã largo, a ficha abre
+ * ao lado da lista, e a lista fica onde estava.
+ */
+@Composable
+fun PantryScreen(
+    menu: MenuActions,
+    onProduct: (String) -> Unit,
+    onEdit: (String) -> Unit,
+    fab: @Composable () -> Unit,
+    vm: PantryViewModel = koinViewModel(),
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth < TWO_PANES) {
+            PantryList(vm, menu, selected = null, onProduct = onProduct, fab = fab, modifier = Modifier.fillMaxSize())
+            return@BoxWithConstraints
+        }
+        var selected by rememberSaveable { mutableStateOf<String?>(null) }
+        Row(Modifier.fillMaxSize()) {
+            PantryList(vm, menu, selected, onProduct = { selected = it }, fab = fab, modifier = Modifier.width(LIST_PANE).fillMaxHeight())
+            VerticalDivider()
+            // Um Surface, e não uma Box: o painel vazio não tem Scaffold que lhe dê o fundo e a cor do texto.
+            Surface(Modifier.weight(1f).fillMaxHeight()) {
+                val id = selected
+                if (id == null) {
+                    EmptyState(Res.drawable.ic_kitchen, stringResource(Res.string.pantry_pick_title), stringResource(Res.string.pantry_pick_text))
+                } else {
+                    // Na ficha ao lado, o pai de uma variedade abre também ao lado.
+                    ProductScreen(ProductRoute(id), onBack = { selected = null }, onEdit = onEdit, onProduct = { selected = it }, fab = {}, inPane = true)
+                }
+            }
+        }
+    }
+}
+
+/** A lista da Despensa, com a pesquisa e os filtros; [selected] é o produto aberto ao lado. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun PantryScreen(menu: MenuActions, onProduct: (String) -> Unit, fab: @Composable () -> Unit, vm: PantryViewModel = koinViewModel()) {
+private fun PantryList(
+    vm: PantryViewModel,
+    menu: MenuActions,
+    selected: String?,
+    onProduct: (String) -> Unit,
+    fab: @Composable () -> Unit,
+    modifier: Modifier,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     Scaffold(
+        modifier = modifier,
         topBar = { TopAppBar(title = { Text(stringResource(Res.string.tab_pantry)) }, actions = { MoreMenu(menu) }) },
         floatingActionButton = fab,
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         if (!state.loaded) return@Scaffold
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        ReadableList(Modifier.fillMaxSize().padding(padding), bottom = FAB_CLEARANCE) {
             if (state.empty) {
                 item { EmptyState(Res.drawable.ic_kitchen, stringResource(Res.string.pantry_empty_title), stringResource(Res.string.pantry_empty_text)) }
-                return@LazyColumn
+                return@ReadableList
             }
             item {
                 OutlinedTextField(
@@ -92,22 +158,12 @@ fun PantryScreen(menu: MenuActions, onProduct: (String) -> Unit, fab: @Composabl
             }
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.categories.isNotEmpty()) CategoryFilter(state, vm)
                     FilterChip(state.location == null, onClick = { vm.setLocation(null) }, label = { Text(stringResource(Res.string.pantry_all)) })
                     state.locations.forEach { location ->
                         FilterChip(state.location == location.id, onClick = { vm.setLocation(location.id) }, label = { Text(location.name) })
                     }
                     FilterChip(state.alsoEmpty, onClick = vm::toggleAlsoEmpty, label = { Text(stringResource(Res.string.pantry_also_empty)) })
-                }
-            }
-            // A categoria de qualquer nível: "Tubérculos" mostra tudo o que está por baixo.
-            if (state.categories.isNotEmpty()) {
-                item {
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(state.category == null, onClick = { vm.setCategory(null) }, label = { Text(stringResource(Res.string.pantry_all_categories)) })
-                        state.categories.forEach { category ->
-                            FilterChip(state.category == category.id, onClick = { vm.setCategory(category.id) }, label = { Text(category.name) })
-                        }
-                    }
                 }
             }
             if (state.sections.isEmpty()) {
@@ -128,11 +184,11 @@ fun PantryScreen(menu: MenuActions, onProduct: (String) -> Unit, fab: @Composabl
                 }
                 for (row in section.rows) {
                     item(key = row.productId) {
-                        PantryLine(row, onExpand = { vm.toggleExpanded(row.productId) }.takeIf { row.varieties.isNotEmpty() }) { onProduct(row.productId) }
+                        PantryLine(row, row.productId == selected, onExpand = { vm.toggleExpanded(row.productId) }.takeIf { row.varieties.isNotEmpty() }) { onProduct(row.productId) }
                     }
                     if (row.expanded) {
-                        items(row.varieties, key = { it.productId }) { variety ->
-                            PantryLine(variety, onExpand = null, indent = true) { onProduct(variety.productId) }
+                        items(row.varieties, key = { it.key }) { variety ->
+                            PantryLine(variety, variety.productId == selected && !variety.unknownVariety, onExpand = null, indent = true) { onProduct(variety.productId) }
                         }
                     }
                 }
@@ -141,21 +197,25 @@ fun PantryScreen(menu: MenuActions, onProduct: (String) -> Unit, fab: @Composabl
     }
 }
 
-/** Uma linha da Despensa. Um pai tem [onExpand], que abre as variedades; uma variedade fica [indent]ada. */
+/** Uma linha da Despensa. Um pai tem [onExpand], que abre as variedades; uma variedade fica [indent]ada. [selected] é a que está aberta ao lado. */
 @Composable
-private fun PantryLine(row: PantryRow, onExpand: (() -> Unit)?, indent: Boolean = false, onClick: () -> Unit) {
+private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)?, indent: Boolean = false, onClick: () -> Unit) {
     val amount = when {
         !row.inStock -> stringResource(Res.string.stock_finished)
         row.amount == null -> stringResource(Res.string.stock_present)
-        else -> row.amount.text()
+        else -> row.packs?.text() ?: row.amount.text()
     }
     val details = buildList {
         add(amount)
+        // Em embalagens, o total também conta: "8 × 330 ml + 6 × 200 ml · 3,84 L".
+        if (row.packs != null) row.amount?.let { add(it.text()) }
         if (row.opened) add(stringResource(Res.string.stock_opened))
         if (row.locations.isNotEmpty()) add(row.locations.joinToString(", "))
     }
     ListItem(
-        headlineContent = { Text(row.name) },
+        headlineContent = {
+            if (row.unknownVariety) Text(stringResource(Res.string.variety_unknown), fontStyle = FontStyle.Italic) else Text(row.name)
+        },
         leadingContent = { ProductThumb(row.productId, row.name) },
         supportingContent = { Text(details.joinToString(" · ")) },
         trailingContent = {
@@ -171,6 +231,26 @@ private fun PantryLine(row: PantryRow, onExpand: (() -> Unit)?, indent: Boolean 
                 }
             }
         },
+        colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
         modifier = Modifier.clickable(onClick = onClick).then(if (indent) Modifier.padding(start = 24.dp) else Modifier),
     )
+}
+
+/**
+ * O filtro da categoria: um chip com a escolhida, que abre a árvore. Uma categoria de qualquer nível
+ * ("Tubérculos") mostra tudo o que está por baixo dela. Uma fila de chips crescia com cada categoria.
+ */
+@Composable
+private fun CategoryFilter(state: PantryUi, vm: PantryViewModel) {
+    var open by remember { mutableStateOf(false) }
+    val all = stringResource(Res.string.pantry_all_categories)
+    Box {
+        FilterChip(
+            state.category != null,
+            onClick = { open = true },
+            label = { Text(state.categories.firstOrNull { it.id == state.category }?.name ?: all) },
+            trailingIcon = { Icon(painterResource(if (open) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null, Modifier.size(18.dp)) },
+        )
+        CategoryMenu(open, onDismiss = { open = false }, state.categories, state.category, all, vm::setCategory)
+    }
 }

@@ -16,14 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -89,10 +88,10 @@ import io.github.leand12.grocy.client.resources.recipe_minutes
 import io.github.leand12.grocy.client.resources.recipe_missing_count
 import io.github.leand12.grocy.client.resources.recipe_more
 import io.github.leand12.grocy.client.resources.recipe_qb
-import io.github.leand12.grocy.client.resources.recipe_takes_first
-import io.github.leand12.grocy.client.resources.recipe_takes_only
 import io.github.leand12.grocy.client.resources.recipe_screen_on
 import io.github.leand12.grocy.client.resources.recipe_steps
+import io.github.leand12.grocy.client.resources.recipe_takes_first
+import io.github.leand12.grocy.client.resources.recipe_takes_only
 import io.github.leand12.grocy.client.resources.recipe_title
 import io.github.leand12.grocy.client.resources.recipe_to_list
 import io.github.leand12.grocy.client.resources.recipe_to_list_text
@@ -116,6 +115,7 @@ import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.KeepScreenOn
 import io.github.leand12.grocy.client.ui.MarkdownText
+import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.text
@@ -159,7 +159,7 @@ fun RecipeScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        ReadableList(Modifier.fillMaxSize().padding(padding)) {
             when {
                 !state.online -> item {
                     EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.recipes_needs_network_title), stringResource(Res.string.recipes_needs_network_text))

@@ -3,6 +3,7 @@ package io.github.leand12.grocy.client.catalog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -29,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -103,6 +107,10 @@ import io.github.leand12.grocy.client.resources.product_no_parent
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_parent
 import io.github.leand12.grocy.client.resources.product_parent_fixed
+import io.github.leand12.grocy.client.resources.product_rules_help
+import io.github.leand12.grocy.client.resources.product_section_main
+import io.github.leand12.grocy.client.resources.product_section_rules
+import io.github.leand12.grocy.client.resources.product_section_stock
 import io.github.leand12.grocy.client.resources.product_unarchive
 import io.github.leand12.grocy.client.resources.rule_due_kind
 import io.github.leand12.grocy.client.resources.rule_location_none
@@ -114,12 +122,13 @@ import io.github.leand12.grocy.client.resources.rule_purchase_location
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
+import io.github.leand12.grocy.client.ui.CategoryField
+import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
-import io.github.leand12.grocy.client.ui.ChipChoices
-import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
+import io.github.leand12.grocy.client.ui.displayUnitLabel
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
@@ -129,8 +138,11 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-/** Os formulários ficam estreitos num ecrã largo: lê-se melhor. */
-private val FORM_WIDTH = 720.dp
+/** Num ecrã largo, o formulário vai até aqui, em duas colunas; mais largo, lia-se mal. */
+private val WIDE_FORM_WIDTH = 1040.dp
+
+/** A partir desta largura, as secções ficam em duas colunas. */
+private val TWO_COLUMNS = 840.dp
 
 /**
  * O formulário de um produto (docs/catalogo.md, Produtos): o produto, e depois de criado os códigos
@@ -180,127 +192,177 @@ fun ProductEditScreen(
     ) { padding ->
         if (!state.loaded) return@Scaffold
         Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = FORM_WIDTH).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!state.online) InfoNote(stringResource(Res.string.catalog_offline), Res.drawable.ic_cloud_off, Modifier)
-                if (state.archived) InfoNote(stringResource(Res.string.product_archived_note), Res.drawable.ic_info, Modifier)
-                OutlinedTextField(
-                    form.name,
-                    { value -> vm.update { it.copy(name = value) } },
-                    Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(Res.string.product_name)) },
-                    supportingText = { Text(stringResource(Res.string.product_name_help)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    form.description,
-                    { value -> vm.update { it.copy(description = value) } },
-                    Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(Res.string.product_description)) },
-                )
-                // A variedade de um pai (docs/catalogo.md, Variedades): usa a categoria, a dimensão e a maneira de contar dele.
-                Label(Res.string.product_parent)
-                if (state.hasVarieties) {
-                    Text(stringResource(Res.string.product_has_varieties), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilterChip(form.parentId == null, { vm.setParent(null) }, label = { Text(stringResource(Res.string.product_no_parent)) })
-                        state.parentName?.let { name -> FilterChip(true, { choosingParent = true }, label = { Text(name) }) }
-                        TextButton({ choosingParent = true }) { Text(stringResource(Res.string.product_choose_parent)) }
-                    }
-                }
-                if (form.parentId == null) {
-                    Label(Res.string.product_category)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(form.categoryId == null, { vm.setCategory(null) }, label = { Text(stringResource(Res.string.product_none)) })
-                        state.categories.forEach { category ->
-                            FilterChip(form.categoryId == category.id, { vm.setCategory(category.id) }, label = { Text(category.path) })
+            BoxWithConstraints(Modifier.widthIn(max = WIDE_FORM_WIDTH).fillMaxWidth().padding(16.dp)) {
+                val twoColumns = maxWidth >= TWO_COLUMNS
+                val main = @Composable {
+                    FormSection(stringResource(Res.string.product_section_main)) {
+                        OutlinedTextField(
+                            form.name,
+                            { value -> vm.update { it.copy(name = value) } },
+                            Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(Res.string.product_name)) },
+                            supportingText = { Text(stringResource(Res.string.product_name_help)) },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            form.description,
+                            { value -> vm.update { it.copy(description = value) } },
+                            Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(Res.string.product_description)) },
+                        )
+                        // A variedade de um pai (docs/catalogo.md, Variedades): usa a categoria, a dimensão e a maneira de contar dele.
+                        Label(Res.string.product_parent)
+                        if (state.hasVarieties) {
+                            Text(stringResource(Res.string.product_has_varieties), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FilterChip(form.parentId == null, { vm.setParent(null) }, label = { Text(stringResource(Res.string.product_no_parent)) })
+                                state.parentName?.let { name -> FilterChip(true, { choosingParent = true }, label = { Text(name) }) }
+                                TextButton({ choosingParent = true }) { Text(stringResource(Res.string.product_choose_parent)) }
+                            }
+                        }
+                        if (form.parentId == null) {
+                            CategoryField(
+                                stringResource(Res.string.product_category),
+                                state.categories,
+                                form.categoryId,
+                                stringResource(Res.string.product_none),
+                                onSelect = vm::setCategory,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            val category = state.parentCategory ?: stringResource(Res.string.product_none).lowercase()
+                            Text(stringResource(Res.string.product_parent_fixed, category), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Label(Res.string.new_product_dimension)
-                    ChipChoices(
-                        listOf("mass" to stringResource(Res.string.dimension_mass), "volume" to stringResource(Res.string.dimension_volume), "count" to stringResource(Res.string.dimension_count)),
-                        form.dimension,
-                        onSelect = vm::setDimension,
-                    )
-                    Label(Res.string.product_mode)
-                    ChipChoices(listOf("quantity" to stringResource(Res.string.mode_quantity), "presence" to stringResource(Res.string.mode_presence)), form.stockMode) { mode ->
-                        vm.update { it.copy(stockMode = mode) }
-                    }
-                } else {
-                    val category = state.parentCategory ?: stringResource(Res.string.product_none).lowercase()
-                    Text(stringResource(Res.string.product_parent_fixed, category), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Label(Res.string.product_display_unit)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.displayUnits.forEach { unit ->
-                        FilterChip(form.displayUnitId == unit.id, { vm.update { it.copy(displayUnitId = unit.id) } }, label = { Text(unitLabel(unit)) })
-                    }
-                }
-                if (form.stockMode == "quantity") {
-                    OutlinedTextField(
-                        form.minStock,
-                        { value -> vm.update { it.copy(minStock = value) } },
-                        Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(Res.string.product_min_stock)) },
-                        suffix = state.displayUnit?.let { { Text(unitLabel(it)) } },
-                        supportingText = { Text(stringResource(Res.string.product_min_stock_help)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    )
-                } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.product_keep_switch), Modifier.weight(1f))
-                        Switch(form.keepInStock, { value -> vm.update { it.copy(keepInStock = value) } })
-                    }
-                }
-                // Os valores herdados do pai e da categoria: herdar, sem valor, ou uma exceção, com o que se herdaria à vista.
-                val locations = state.locations.map { it.id to it.name }
-                InheritedChoiceField(
-                    stringResource(Res.string.rule_purchase_location),
-                    form.purchaseLocation,
-                    locations,
-                    stringResource(Res.string.rule_location_none),
-                    state.purchaseLocationHint,
-                ) { own -> vm.update { it.copy(purchaseLocation = own) } }
-                InheritedChoiceField(
-                    stringResource(Res.string.rule_due_kind),
-                    form.dueKind,
-                    dueKindOptions(),
-                    null,
-                    Hint(dueKindName(state.dueKindHint.value), state.dueKindHint.from),
-                ) { own -> vm.update { it.copy(dueKind = own) } }
-                InheritedDaysField(stringResource(Res.string.rule_purchase_days), form.purchaseDays, state.purchaseDaysHint, form.purchaseDays.invalidDays()) { own ->
-                    vm.update { it.copy(purchaseDays = own) }
-                }
-                InheritedDaysField(stringResource(Res.string.rule_open_days), form.openDays, state.openDaysHint, form.openDays.invalidDays()) { own ->
-                    vm.update { it.copy(openDays = own) }
-                }
-                InheritedChoiceField(
-                    stringResource(Res.string.rule_open_location),
-                    form.openLocation,
-                    locations,
-                    stringResource(Res.string.rule_location_stays),
-                    state.openLocationHint,
-                ) { own -> vm.update { it.copy(openLocation = own) } }
-                if (state.isNew) {
-                    InfoNote(stringResource(Res.string.product_conversions_new), Res.drawable.ic_info, Modifier)
-                } else {
-                    SectionHeader(stringResource(Res.string.product_image))
-                    ImageField(
-                        state.imageId,
-                        editable,
-                        onPicked = { vm.setImage(null, it) },
-                        onRemove = { vm.setImage(null, null) },
-                        onFailed = vm::imageFailed,
-                    )
-                    Text(stringResource(Res.string.product_image_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Codes(state, editable, onEdit = { barcode = it }, onAdd = { newBarcode = true }, onFavorite = { id -> vm.update { it.copy(favoriteBarcodeId = id) } })
-                    Conversions(state, editable, onEdit = { conversion = it }, onAdd = { newConversion = true })
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(vm::toggleArchived, enabled = editable) {
-                            Text(stringResource(if (state.archived) Res.string.product_unarchive else Res.string.product_archive))
+                val stock = @Composable {
+                    FormSection(stringResource(Res.string.product_section_stock)) {
+                        if (form.parentId == null) {
+                            Label(Res.string.new_product_dimension)
+                            ChipChoices(
+                                listOf("mass" to stringResource(Res.string.dimension_mass), "volume" to stringResource(Res.string.dimension_volume), "count" to stringResource(Res.string.dimension_count)),
+                                form.dimension,
+                                onSelect = vm::setDimension,
+                            )
+                            Label(Res.string.product_mode)
+                            ChipChoices(listOf("quantity" to stringResource(Res.string.mode_quantity), "presence" to stringResource(Res.string.mode_presence)), form.stockMode) { mode ->
+                                vm.update { it.copy(stockMode = mode) }
+                            }
                         }
-                        TextButton(vm::delete, enabled = editable) { Text(stringResource(Res.string.product_delete), color = MaterialTheme.colorScheme.error) }
+                        Label(Res.string.product_display_unit)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.displayUnits.forEach { unit ->
+                                FilterChip(form.displayUnitId == unit.id, { vm.update { it.copy(displayUnitId = unit.id) } }, label = { Text(displayUnitLabel(unit)) })
+                            }
+                        }
+                        if (form.stockMode == "quantity") {
+                            OutlinedTextField(
+                                form.minStock,
+                                { value -> vm.update { it.copy(minStock = value) } },
+                                Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(Res.string.product_min_stock)) },
+                                suffix = state.displayUnit?.let { { Text(unitLabel(it)) } },
+                                supportingText = { Text(stringResource(Res.string.product_min_stock_help)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            )
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(Res.string.product_keep_switch), Modifier.weight(1f))
+                                Switch(form.keepInStock, { value -> vm.update { it.copy(keepInStock = value) } })
+                            }
+                        }
+                    }
+                }
+                val rules = @Composable {
+                    // Os valores herdados do pai e da categoria: cada um numa linha com o que vale e de onde vem; tocar abre-o.
+                    FormSection(stringResource(Res.string.product_section_rules), Arrangement.spacedBy(0.dp)) {
+                        Text(stringResource(Res.string.product_rules_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val locations = state.locations.map { it.id to it.name }
+                        InheritedChoiceField(
+                            stringResource(Res.string.rule_due_kind),
+                            form.dueKind,
+                            dueKindOptions(),
+                            null,
+                            Hint(dueKindName(state.dueKindHint.value), state.dueKindHint.from),
+                        ) { own -> vm.update { it.copy(dueKind = own) } }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        InheritedDaysField(stringResource(Res.string.rule_purchase_days), form.purchaseDays, state.purchaseDaysHint, form.purchaseDays.invalidDays()) { own ->
+                            vm.update { it.copy(purchaseDays = own) }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        InheritedDaysField(stringResource(Res.string.rule_open_days), form.openDays, state.openDaysHint, form.openDays.invalidDays()) { own ->
+                            vm.update { it.copy(openDays = own) }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        InheritedChoiceField(
+                            stringResource(Res.string.rule_purchase_location),
+                            form.purchaseLocation,
+                            locations,
+                            stringResource(Res.string.rule_location_none),
+                            state.purchaseLocationHint,
+                        ) { own -> vm.update { it.copy(purchaseLocation = own) } }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        InheritedChoiceField(
+                            stringResource(Res.string.rule_open_location),
+                            form.openLocation,
+                            locations,
+                            stringResource(Res.string.rule_location_stays),
+                            state.openLocationHint,
+                        ) { own -> vm.update { it.copy(openLocation = own) } }
+                    }
+                }
+                val packs = @Composable {
+                    if (state.isNew) {
+                        InfoNote(stringResource(Res.string.product_conversions_new), Res.drawable.ic_info, Modifier)
+                    } else {
+                        FormSection(stringResource(Res.string.product_image)) {
+                            ImageField(
+                                state.imageId,
+                                editable,
+                                onPicked = { vm.setImage(null, it) },
+                                onRemove = { vm.setImage(null, null) },
+                                onFailed = vm::imageFailed,
+                            )
+                            Text(stringResource(Res.string.product_image_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        FormSection(stringResource(Res.string.product_barcodes)) {
+                            Codes(state, editable, onEdit = { barcode = it }, onAdd = { newBarcode = true }, onFavorite = { id -> vm.update { it.copy(favoriteBarcodeId = id) } })
+                        }
+                        FormSection(stringResource(Res.string.product_conversions)) {
+                            Conversions(state, editable, onEdit = { conversion = it }, onAdd = { newConversion = true })
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (!state.online) InfoNote(stringResource(Res.string.catalog_offline), Res.drawable.ic_cloud_off, Modifier)
+                    if (state.archived) InfoNote(stringResource(Res.string.product_archived_note), Res.drawable.ic_info, Modifier)
+                    // Num ecrã largo, duas colunas: o produto e o que herda à esquerda; o stock e as embalagens à direita.
+                    if (twoColumns) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                main()
+                                rules()
+                            }
+                            Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                stock()
+                                packs()
+                            }
+                        }
+                    } else {
+                        main()
+                        stock()
+                        rules()
+                        packs()
+                    }
+                    if (!state.isNew) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(vm::toggleArchived, enabled = editable) {
+                                Text(stringResource(if (state.archived) Res.string.product_unarchive else Res.string.product_archive))
+                            }
+                            TextButton(vm::delete, enabled = editable) { Text(stringResource(Res.string.product_delete), color = MaterialTheme.colorScheme.error) }
+                        }
                     }
                 }
             }
@@ -370,11 +432,21 @@ private fun Label(text: StringResource) {
     Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** Uma secção do formulário: um cartão com o título e os campos. */
+@Composable
+private fun FormSection(title: String, arrangement: Arrangement.Vertical = Arrangement.spacedBy(12.dp), content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = arrangement) {
+            Text(title, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
+}
+
 /** Os códigos de barras do produto, cada um com a marca e a embalagem, e qual é o preferido. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (BarcodeLine) -> Unit, onAdd: () -> Unit, onFavorite: (String?) -> Unit) {
-    SectionHeader(stringResource(Res.string.product_barcodes))
     state.barcodes.forEach { line ->
         val details = listOfNotNull(line.barcode.brand, line.barcode.label, line.pack?.text()).joinToString(" · ")
         ListItem(
@@ -404,7 +476,6 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
 /** As conversões do produto: "1 pacote = 500 g", "250 ml = 120 g". */
 @Composable
 private fun ColumnScope.Conversions(state: ProductEditUi, editable: Boolean, onEdit: (ConversionLine) -> Unit, onAdd: () -> Unit) {
-    SectionHeader(stringResource(Res.string.product_conversions))
     state.conversions.forEach { line ->
         ListItem(
             headlineContent = { Text("${line.unitQty.display()} ${unitLabel(line.unit)} = ${line.base?.text().orEmpty()}") },

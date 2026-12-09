@@ -85,8 +85,9 @@ import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_parent
 import io.github.leand12.grocy.client.resources.rule_location_none
 import io.github.leand12.grocy.client.stock.SheetItemColors
-import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ChipChoices
+import io.github.leand12.grocy.client.ui.InfoNote
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -217,13 +218,14 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel) {
     }
     if (state.parentId == null) {
         if (state.categories.isNotEmpty()) {
-            Text(stringResource(Res.string.product_category), style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(state.categoryId == null, onClick = { vm.setCategory(null) }, label = { Text(stringResource(Res.string.product_none)) })
-                state.categories.forEach { category ->
-                    FilterChip(state.categoryId == category.id, onClick = { vm.setCategory(category.id) }, label = { Text(category.path) })
-                }
-            }
+            CategoryField(
+                stringResource(Res.string.product_category),
+                state.categories,
+                state.categoryId,
+                stringResource(Res.string.product_none),
+                onSelect = vm::setCategory,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         Text(stringResource(Res.string.new_product_dimension), style = MaterialTheme.typography.labelLarge)
         val dimensions = listOf("mass" to Res.string.dimension_mass, "volume" to Res.string.dimension_volume, "count" to Res.string.dimension_count)

@@ -4,17 +4,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.lotsInUse
-import io.github.leand12.grocy.client.data.total
+import io.github.leand12.grocy.client.data.packs
+import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.ui.DueTone
 import io.github.leand12.grocy.client.ui.dueTone
 import io.github.leand12.grocy.client.ui.today
+import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,20 +29,27 @@ import kotlinx.coroutines.flow.stateIn
 /**
  * Um produto na Despensa. [amount] null quer dizer "Há" (por presença) ou "Acabou" (sem stock), conforme
  * [inStock]; [nextDue] é a validade mais próxima. Um pai mostra a família toda, e [varieties] são as
- * linhas das variedades, que só se veem com [expanded].
+ * linhas das variedades, que só se veem com [expanded]. Os lotes do próprio pai (a batata da horta) são
+ * a linha da [unknownVariety], no fim das variedades, e abrem a ficha do pai.
  */
 data class PantryRow(
     val productId: String,
     val name: String,
     val inStock: Boolean,
     val amount: Amount?,
+    /** Quanto há em embalagens inteiras ("8 × 330 ml"), quando se conta assim. */
+    val packs: Packs? = null,
     val opened: Boolean,
     val locations: List<String>,
     val nextDue: String?,
     val tone: DueTone?,
     val varieties: List<PantryRow> = emptyList(),
     val expanded: Boolean = false,
-)
+    val unknownVariety: Boolean = false,
+) {
+    /** A chave na lista: a variedade desconhecida tem o produto do pai, que já é a chave dele. */
+    val key: String get() = if (unknownVariety) "$productId:desconhecida" else productId
+}
 
 /** Uma secção da Despensa: a categoria raiz ([title] null é "Sem categoria", no fim). */
 data class PantrySection(val title: String?, val rows: List<PantryRow>)
@@ -50,7 +62,7 @@ data class PantryUi(
     val locations: List<Choice> = emptyList(),
     val location: String? = null,
     /** As categorias, cada uma logo a seguir à de cima; escolher uma mostra também as de baixo. */
-    val categories: List<Choice> = emptyList(),
+    val categories: List<CategoryLine> = emptyList(),
     val category: String? = null,
     val alsoEmpty: Boolean = false,
     val sections: List<PantrySection> = emptyList(),
@@ -109,22 +121,23 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
         fun matches(product: ProductDto) =
             text in product.name.lowercase() || chains.getValue(product.id).any { id -> house.categories[id]?.name?.lowercase()?.contains(text) == true }
 
-        fun row(product: ProductDto): PantryRow? {
-            val all = house.lotsInUse(product.id)
+        fun row(product: ProductDto, all: List<LotDto> = house.lotsInUse(product.id), unknownVariety: Boolean = false): PantryRow? {
             val lots = if (filters.location == null) all else all.filter { it.locationId == filters.location }
-            // Sem stock só aparecem com "Também sem stock", e nunca filtrados por localização.
-            if (lots.isEmpty() && (!filters.alsoEmpty || filters.location != null)) return null
+            // Sem stock só aparecem com "Também sem stock", e nunca filtrados por localização; a variedade desconhecida, nunca.
+            if (lots.isEmpty() && (!filters.alsoEmpty || filters.location != null || unknownVariety)) return null
             val next = all.mapNotNull { it.dueDate }.minOrNull()
             return PantryRow(
                 productId = product.id,
                 name = product.name,
                 inStock = all.isNotEmpty(),
-                amount = if (product.byPresence || all.isEmpty()) null else house.amount(product, house.total(product.id)),
+                amount = if (product.byPresence || all.isEmpty()) null else house.amount(product, all.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }),
+                packs = if (product.byPresence) null else house.packs(product, all),
                 opened = all.any { it.isOpen },
                 locations = all.mapNotNull { lot -> lot.locationId?.let { house.locations[it] } }.distinct()
                     .sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { it.name },
                 nextDue = next,
                 tone = dueTone(next, today, house.settings.dueSoonDays),
+                unknownVariety = unknownVariety,
             )
         }
 
@@ -139,7 +152,9 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
                 val main = row(top) ?: return@mapNotNull null
                 // Uma variedade encontrada pela pesquisa abre o pai.
                 val open = top.id in filters.expanded || found.isNotEmpty()
-                main.copy(varieties = varieties.mapNotNull { row(it) }.sortedBy { it.name.lowercase() }, expanded = open)
+                // Os lotes do próprio pai, se ele tiver variedades, vêm no fim como "Variedade desconhecida".
+                val unknown = if (varieties.isEmpty()) null else row(top, house.lotsInUse(top.id).filter { it.productId == top.id }, unknownVariety = true)
+                main.copy(varieties = varieties.mapNotNull { row(it) }.sortedBy { it.name.lowercase() } + listOfNotNull(unknown), expanded = open)
             }
         val categories = house.categories
         val sections = rows.groupBy { tree.rootOf(tree.categoryOf(it.productId)) }
@@ -152,7 +167,7 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             query = filters.query,
             locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
             location = filters.location,
-            categories = house.categoryTree().map { Choice(it.id, it.name) },
+            categories = house.categoryTree(),
             category = filters.category,
             alsoEmpty = filters.alsoEmpty,
             sections = sections,

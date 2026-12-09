@@ -3,7 +3,6 @@ package io.github.leand12.grocy.client.stock
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +52,7 @@ import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.undo
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.whenText
 import io.github.leand12.grocy.stock.BatchDto
@@ -79,7 +79,7 @@ fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = koinViewModel()) {
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        ReadableList(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading -> Unit
                 state.failed -> item {

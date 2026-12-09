@@ -1,0 +1,97 @@
+package io.github.leand12.grocy.client.data
+
+import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.settings.SettingsDto
+import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.units.Quantity
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class HouseUnitsTest {
+
+    private val units = listOf(
+        UnitDto("g", "g", "grama", null, "g", "mass", "1", true, true, 0),
+        UnitDto("kg", "kg", "quilograma", null, "kg", "mass", "1000", false, true, 1),
+        UnitDto("ml", "ml", "mililitro", null, "ml", "volume", "1", true, true, 2),
+        UnitDto("l", "l", "litro", null, "L", "volume", "1000", false, true, 3),
+        UnitDto("pc", "pc", "unidade", null, "un", "count", "1", true, true, 4),
+    ).associateBy { it.id }
+
+    private val bases = mapOf("mass" to "g", "volume" to "ml", "count" to "pc")
+
+    private fun product(id: String, dimension: String, display: String = bases.getValue(dimension), favorite: String? = null) =
+        ProductDto(id, id, null, null, null, dimension, "quantity", display, null, false, null, null, favorite, false)
+
+    private fun lot(id: String, product: String, qty: String, barcode: String? = null, opened: String? = null) =
+        LotDto(id, product, null, qty, null, opened, null, null, barcode, null, null, null, null)
+
+    private fun barcode(id: String, product: String, pack: String) = BarcodeDto(id, product, "560$id", null, null, pack, null)
+
+    private fun house(products: List<ProductDto>, lots: List<LotDto> = emptyList(), barcodes: List<BarcodeDto> = emptyList()) = House(
+        units = units,
+        products = products.associateBy { it.id },
+        lots = lots.associateBy { it.id },
+        barcodes = barcodes.associateBy { it.id },
+        settings = SettingsDto(5),
+    )
+
+    private fun amount(value: String, unit: String) = Amount(Quantity.parse(value), units.getValue(unit))
+
+    @Test
+    fun `na unidade base, a unidade escolhe-se pela quantidade`() {
+        val rice = product("arroz", "mass")
+        val milk = product("leite", "volume")
+        val eggs = product("ovos", "count")
+        val house = house(listOf(rice, milk, eggs))
+        assertEquals(amount("850", "g"), house.amount(rice, Quantity.parse("850")))
+        assertEquals(amount("1", "kg"), house.amount(rice, Quantity.parse("1000")))
+        assertEquals(amount("1.25", "kg"), house.amount(rice, Quantity.parse("1250")))
+        // A partir de 10, uma casa decimal: 10 801 g lê-se 10,8 kg
+        assertEquals(amount("10.8", "kg"), house.amount(rice, Quantity.parse("10801")))
+        assertEquals(amount("330", "ml"), house.amount(milk, Quantity.parse("330")))
+        assertEquals(amount("1.5", "l"), house.amount(milk, Quantity.parse("1500")))
+        assertEquals(amount("12", "pc"), house.amount(eggs, Quantity.parse("12")))
+        // Com outra unidade escolhida no produto, fica nela, sem arredondar; abaixo de 1, na base
+        val flour = product("farinha", "mass", display = "kg")
+        assertEquals(amount("10.801", "kg"), house.amount(flour, Quantity.parse("10801")))
+        assertEquals(amount("500", "g"), house.amount(flour, Quantity.parse("500")))
+    }
+
+    @Test
+    fun `o stock conta-se em embalagens inteiras, e o resto à parte`() {
+        val beer = product("cerveja", "volume")
+        val rice = product("arroz", "mass")
+        val milk = product("leite", "volume", favorite = "mimosa")
+        val house = house(
+            listOf(beer, rice, milk, product("batata", "mass"), product("ovos", "count")),
+            lots = listOf(
+                lot("garrafas", "cerveja", "2640", barcode = "33cl"),
+                lot("mini", "cerveja", "1200", barcode = "20cl"),
+                lot("fechado", "arroz", "2000", barcode = "1kg"),
+                lot("aberto", "arroz", "500", barcode = "1kg", opened = "2026-12-01"),
+                lot("pacotes", "leite", "3000"),
+                lot("horta", "batata", "10801"),
+                lot("caixa", "ovos", "12", barcode = "duzia"),
+            ),
+            barcodes = listOf(
+                barcode("33cl", "cerveja", "330"),
+                barcode("20cl", "cerveja", "200"),
+                barcode("1kg", "arroz", "1000"),
+                barcode("mimosa", "leite", "1000"),
+                barcode("duzia", "ovos", "12"),
+            ),
+        )
+        fun packs(product: ProductDto) = house.packs(product, house.lotsInUse(product.id))
+        assertEquals(Packs(listOf(8 to amount("330", "ml"), 6 to amount("200", "ml")), null), packs(beer))
+        assertEquals(Packs(listOf(2 to amount("1", "kg")), amount("500", "g")), packs(rice))
+        // Sem código no lote, conta a embalagem preferida
+        assertEquals(Packs(listOf(3 to amount("1", "l")), null), packs(milk))
+        // Sem embalagens, contado à unidade ou com outra unidade escolhida, basta o total
+        assertNull(packs(house.products.getValue("batata")))
+        assertNull(packs(house.products.getValue("ovos")))
+        assertNull(house.packs(rice.copy(displayUnitId = "kg"), house.lotsInUse("arroz")))
+    }
+}

@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -65,20 +66,30 @@ class ProductImages(store: HouseStore, scope: CoroutineScope) {
 
 /**
  * Uma miniatura quadrada: a imagem [imageId] ou, sem ela, a primeira letra de [name], para as linhas
- * das listas ficarem alinhadas.
+ * das listas ficarem alinhadas. Uma embalagem mostra-se inteira com [ContentScale.Fit].
  */
 @Composable
-fun Thumb(imageId: String?, name: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+fun Thumb(imageId: String?, name: String, modifier: Modifier = Modifier, size: Dp = 40.dp, contentScale: ContentScale = ContentScale.Crop) {
     Box(
         modifier.size(size).clip(RoundedCornerShape(size / 5)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center,
     ) {
         if (imageId == null) {
-            Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val style = if (size >= 64.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium
+            Text(name.take(1).uppercase(), style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            RemoteImage(imageId, Modifier.size(size), ContentScale.Crop)
+            RemoteImage(imageId, Modifier.size(size), contentScale)
         }
     }
+}
+
+/** Uma miniatura com um ícone em vez de imagem: um item em texto livre, que ainda não tem produto. */
+@Composable
+fun IconThumb(icon: DrawableResource, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(size / 5)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(icon), null, Modifier.size(size * 0.55f), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
 /** A miniatura de um produto, com a imagem mostrada dele (docs/modelo-de-dados.md, Produtos). */

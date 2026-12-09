@@ -98,11 +98,11 @@ import io.github.leand12.grocy.client.resources.rule_check_label
 import io.github.leand12.grocy.client.resources.rule_consume_label
 import io.github.leand12.grocy.client.resources.rule_ignore_label
 import io.github.leand12.grocy.client.resources.save
+import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.SectionHeader
-import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -324,12 +324,20 @@ private fun IngredientCard(ingredient: EditedIngredient, first: Boolean, last: B
     }
 }
 
-/** O produto de um ingrediente novo: procura-se pelo nome, entre os que não estão arquivados. */
+/**
+ * O produto de um ingrediente novo, ou de um item em texto livre: procura-se pelo nome, entre os que não
+ * estão arquivados. [initialQuery] começa a pesquisa ("velas", o texto do item).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProductPickerSheet(products: List<ProductDto>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val found = products.filter { query.isBlank() || query.trim().lowercase() in it.name.lowercase() }
+internal fun ProductPickerSheet(products: List<ProductDto>, initialQuery: String = "", onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    val text = query.trim().lowercase()
+    val found = products.filter { text in it.name.lowercase() }.ifEmpty {
+        // O texto de um item raramente é o nome do produto ("velas de aniversário"): basta uma das palavras.
+        val words = text.split(' ').filter { it.length >= 3 }
+        products.filter { product -> words.any { it in product.name.lowercase() } }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(Res.string.recipe_pick_product), style = MaterialTheme.typography.headlineSmall)

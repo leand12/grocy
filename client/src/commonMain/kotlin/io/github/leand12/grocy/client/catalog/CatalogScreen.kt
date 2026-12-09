@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +57,9 @@ import io.github.leand12.grocy.client.resources.catalog_locations
 import io.github.leand12.grocy.client.resources.catalog_meal_slots
 import io.github.leand12.grocy.client.resources.catalog_nothing
 import io.github.leand12.grocy.client.resources.catalog_offline
+import io.github.leand12.grocy.client.resources.catalog_own_both
+import io.github.leand12.grocy.client.resources.catalog_own_due
+import io.github.leand12.grocy.client.resources.catalog_own_place
 import io.github.leand12.grocy.client.resources.catalog_pack_unit
 import io.github.leand12.grocy.client.resources.catalog_presence
 import io.github.leand12.grocy.client.resources.catalog_products
@@ -66,6 +68,7 @@ import io.github.leand12.grocy.client.resources.catalog_stores
 import io.github.leand12.grocy.client.resources.catalog_system_unit
 import io.github.leand12.grocy.client.resources.catalog_unit_factor
 import io.github.leand12.grocy.client.resources.catalog_units
+import io.github.leand12.grocy.client.resources.catalog_varieties
 import io.github.leand12.grocy.client.resources.delete
 import io.github.leand12.grocy.client.resources.dimension_count
 import io.github.leand12.grocy.client.resources.dimension_mass
@@ -75,7 +78,10 @@ import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_arrow_downward
 import io.github.leand12.grocy.client.resources.ic_arrow_upward
 import io.github.leand12.grocy.client.resources.ic_cloud_off
+import io.github.leand12.grocy.client.resources.ic_expand_less
+import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_search
+import io.github.leand12.grocy.client.resources.list_no_category
 import io.github.leand12.grocy.client.resources.named_delete_note
 import io.github.leand12.grocy.client.resources.named_down
 import io.github.leand12.grocy.client.resources.named_edit
@@ -85,6 +91,10 @@ import io.github.leand12.grocy.client.resources.named_new_location
 import io.github.leand12.grocy.client.resources.named_new_meal_slot
 import io.github.leand12.grocy.client.resources.named_new_store
 import io.github.leand12.grocy.client.resources.named_up
+import io.github.leand12.grocy.client.resources.pantry_hide_varieties
+import io.github.leand12.grocy.client.resources.pantry_show_varieties
+import io.github.leand12.grocy.client.resources.product_keep
+import io.github.leand12.grocy.client.resources.product_minimum
 import io.github.leand12.grocy.client.resources.product_new
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.resources.unit_abbreviation
@@ -98,14 +108,20 @@ import io.github.leand12.grocy.client.resources.unit_name
 import io.github.leand12.grocy.client.resources.unit_new
 import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
+import io.github.leand12.grocy.client.ui.ChipChoices
+import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ProductThumb
-import io.github.leand12.grocy.client.ui.ChipChoices
+import io.github.leand12.grocy.client.ui.ReadableList
+import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.displayUnitLabel
+import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -254,7 +270,7 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
 
 @Composable
 private fun Products(state: CatalogUi, vm: CatalogViewModel, onProduct: (String?) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
         item {
             OutlinedTextField(
                 value = state.query,
@@ -272,30 +288,68 @@ private fun Products(state: CatalogUi, vm: CatalogViewModel, onProduct: (String?
             }
         }
         if (state.products.isEmpty()) item { Nothing() }
-        items(state.products, key = { it.id }) { product ->
-            val details = listOfNotNull(
-                product.category,
-                if (product.presence) stringResource(Res.string.catalog_presence) else product.unit?.let { unitLabel(it) },
-            )
-            ListItem(
-                headlineContent = { Text(product.name) },
-                leadingContent = { ProductThumb(product.id, product.name) },
-                supportingContent = if (details.isEmpty()) null else ({ Text(details.joinToString(" · ")) }),
-                trailingContent = if (product.archived) {
-                    { Tag(stringResource(Res.string.catalog_archived_tag), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant) }
-                } else {
-                    null
-                },
-                modifier = Modifier.clickable { onProduct(product.id) },
-            )
+        // Por categoria, como a Despensa: a categoria já não se repete em cada linha.
+        for (section in state.products) {
+            item(key = "c-" + section.title) { SectionHeader(section.title ?: stringResource(Res.string.list_no_category)) }
+            items(section.products, key = { it.id }) { product -> ProductRow(product, vm, onProduct) }
         }
     }
+}
+
+/**
+ * Uma linha de um produto: a unidade, o mínimo (ou "manter sempre em casa") e, por baixo, as exceções
+ * que ele faz ao que herda. As variedades ficam por baixo do pai, recolhíveis.
+ */
+@Composable
+private fun ProductRow(product: ProductLine, vm: CatalogViewModel, onProduct: (String?) -> Unit) {
+    val details = listOfNotNull(
+        if (product.presence) stringResource(Res.string.catalog_presence) else product.unit?.let { displayUnitLabel(it) },
+        product.minimum?.let { stringResource(Res.string.product_minimum, it.text()) },
+        stringResource(Res.string.product_keep).takeIf { product.presence && product.keepInStock },
+    )
+    val exceptions = when {
+        product.ownDue && product.ownPlace -> stringResource(Res.string.catalog_own_both)
+        product.ownDue -> stringResource(Res.string.catalog_own_due)
+        product.ownPlace -> stringResource(Res.string.catalog_own_place)
+        else -> null
+    }
+    ListItem(
+        headlineContent = { Text(product.name) },
+        leadingContent = { ProductThumb(product.id, product.name) },
+        supportingContent = {
+            Column {
+                Text(details.joinToString(" · "))
+                exceptions?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
+            }
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (product.archived) {
+                    Tag(stringResource(Res.string.catalog_archived_tag), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (product.varieties > 0) {
+                    Tag(
+                        pluralStringResource(Res.plurals.catalog_varieties, product.varieties, product.varieties),
+                        MaterialTheme.colorScheme.surfaceContainerHighest,
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    IconButton({ vm.toggleExpanded(product.id) }) {
+                        Icon(
+                            painterResource(if (product.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
+                            stringResource(if (product.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties),
+                        )
+                    }
+                }
+            }
+        },
+        modifier = Modifier.clickable { onProduct(product.id) }.then(if (product.variety) Modifier.padding(start = 32.dp) else Modifier),
+    )
 }
 
 @Composable
 private fun Units(units: List<UnitDto>, onUnit: (UnitDto) -> Unit) {
     val bases = units.filter { it.isBase }.associateBy { it.dimension }
-    LazyColumn(Modifier.fillMaxSize()) {
+    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
         items(units, key = { it.id }) { unit ->
             val base = bases[unit.dimension]
             val details = when {
@@ -320,7 +374,7 @@ private fun Units(units: List<UnitDto>, onUnit: (UnitDto) -> Unit) {
 /** Uma lista com nome, pela ordem dela; as setas mudam a ordem. */
 @Composable
 private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (NamedItemDto) -> Unit, onMove: (String, Boolean) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
         if (items.isEmpty()) item { Nothing() }
         itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
             ListItem(

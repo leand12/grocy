@@ -10,6 +10,7 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.amount
@@ -19,6 +20,7 @@ import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.onePack
 import io.github.leand12.grocy.client.data.packOf
+import io.github.leand12.grocy.client.data.packs
 import io.github.leand12.grocy.client.data.preferredBarcode
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
@@ -69,9 +71,13 @@ data class ActionButton(val action: ProductAction, val amount: Amount?, val enab
  * "Abrir" abre, e [inDisplay] quanto tem na unidade de visualização, para começar o "Acertar".
  */
 data class LotLine(
-    /** O produto do lote; na ficha de um pai, pode ser uma variedade, e [variety] diz qual. */
+    /**
+     * O produto do lote; na ficha de um pai, pode ser uma variedade, e [variety] diz qual. Um lote do
+     * próprio pai, numa família, é de [unknownVariety] (a batata da horta).
+     */
     val productId: String,
     val variety: String?,
+    val unknownVariety: Boolean = false,
     val id: String,
     val amount: Amount?,
     val opened: Boolean,
@@ -88,6 +94,8 @@ data class LotLine(
     val barcodeId: String? = null,
     val brand: String? = null,
     val note: String? = null,
+    /** A imagem da embalagem do lote ou, sem ela, a mostrada do produto dele. */
+    val imageId: String? = null,
 )
 
 /**
@@ -113,6 +121,8 @@ data class ProductUi(
     val presence: Boolean = false,
     val inStock: Boolean = false,
     val total: Amount? = null,
+    /** O total em embalagens inteiras, quando se conta assim. */
+    val packs: Packs? = null,
     val opened: Amount? = null,
     val minimum: Amount? = null,
     val keepInStock: Boolean = false,
@@ -126,9 +136,8 @@ data class ProductUi(
     val code: String? = null,
     /** A imagem da embalagem lida ou, sem ela, a imagem mostrada do produto. */
     val imageId: String? = null,
-    /** Pela ordem em que aparecem; com [highlight], a primeira é a última usada. */
+    /** Pela ordem em que aparecem; a primeira é a última usada, se se puder usar. */
     val actions: List<ActionButton> = emptyList(),
-    val highlight: Boolean = false,
     /** A lista em que o produto já está, se estiver. */
     val onList: String? = null,
     val lots: List<LotLine> = emptyList(),
@@ -363,6 +372,7 @@ class ProductViewModel(
             presence = presence,
             inStock = stocked,
             total = if (presence || !stocked) null else house.amount(product, total),
+            packs = if (presence) null else house.packs(product, lots),
             opened = if (presence || opened == Quantity.ZERO) null else house.amount(product, opened),
             minimum = product.minStock?.let { house.amount(product, Quantity.parse(it)) },
             keepInStock = product.keepInStock,
@@ -374,7 +384,6 @@ class ProductViewModel(
             code = barcode?.code,
             imageId = route.barcodeId?.let { house.barcodes[it]?.imageId } ?: house.shownImageId(product),
             actions = ordered,
-            highlight = favorite >= 0,
             onList = onList?.let { house.shoppingLists[it.listId]?.name },
             lots = lots.map { lot ->
                 val barcode = lot.barcodeId?.let { house.barcodes[it] }
@@ -382,6 +391,7 @@ class ProductViewModel(
                     id = lot.id,
                     productId = lot.productId,
                     variety = lot.productId.takeIf { it != product.id }?.let { house.products[it]?.name },
+                    unknownVariety = lot.productId == product.id && product.parentId == null && family.isNotEmpty(),
                     amount = lot.quantity?.let { house.amount(product, it) },
                     opened = lot.isOpen,
                     location = lot.locationId?.let { house.locations[it]?.name },
@@ -397,6 +407,7 @@ class ProductViewModel(
                     barcodeId = lot.barcodeId,
                     brand = barcode?.let { brandText(it) },
                     note = lot.note,
+                    imageId = barcode?.imageId ?: house.products[lot.productId]?.let { house.shownImageId(it) },
                 )
             },
             moving = if (presence) null else quick,

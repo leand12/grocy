@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -57,10 +56,10 @@ import io.github.leand12.grocy.client.resources.named_down
 import io.github.leand12.grocy.client.resources.named_name
 import io.github.leand12.grocy.client.resources.named_new_category
 import io.github.leand12.grocy.client.resources.named_up
+import io.github.leand12.grocy.client.resources.new_product_dimension
 import io.github.leand12.grocy.client.resources.product_display_unit
 import io.github.leand12.grocy.client.resources.product_mode
 import io.github.leand12.grocy.client.resources.product_none
-import io.github.leand12.grocy.client.resources.new_product_dimension
 import io.github.leand12.grocy.client.resources.rule_due_kind
 import io.github.leand12.grocy.client.resources.rule_location_none
 import io.github.leand12.grocy.client.resources.rule_location_stays
@@ -69,7 +68,10 @@ import io.github.leand12.grocy.client.resources.rule_open_location
 import io.github.leand12.grocy.client.resources.rule_purchase_days
 import io.github.leand12.grocy.client.resources.rule_purchase_location
 import io.github.leand12.grocy.client.resources.save
-import io.github.leand12.grocy.client.ui.unitLabel
+import io.github.leand12.grocy.client.ui.CategoryField
+import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.ReadableList
+import io.github.leand12.grocy.client.ui.displayUnitLabel
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -79,7 +81,7 @@ import org.jetbrains.compose.resources.stringResource
  */
 @Composable
 internal fun CategoryTreeList(lines: List<CategoryLine>, editable: Boolean, onEdit: (String) -> Unit, onMove: (String, Boolean) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
         if (lines.isEmpty()) {
             item { Text(stringResource(Res.string.catalog_nothing), Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -131,11 +133,14 @@ internal fun CategorySheet(
             Text(stringResource(if (initial.id == null) Res.string.named_new_category else Res.string.category_edit), style = MaterialTheme.typography.headlineSmall)
             OutlinedTextField(form.name, { form = form.copy(name = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.named_name)) }, singleLine = true)
 
-            Text(stringResource(Res.string.category_parent), style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(form.parentId == null, { form = form.copy(parentId = null) }, label = { Text(stringResource(Res.string.category_root)) })
-                parents.forEach { line -> FilterChip(form.parentId == line.id, { form = form.copy(parentId = line.id) }, label = { Text(line.path) }) }
-            }
+            CategoryField(
+                stringResource(Res.string.category_parent),
+                parents,
+                form.parentId,
+                stringResource(Res.string.category_root),
+                onSelect = { form = form.copy(parentId = it) },
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             InheritedChoiceField(
                 stringResource(Res.string.rule_purchase_location),
@@ -185,7 +190,7 @@ internal fun CategorySheet(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(form.displayUnitId == null, { form = form.copy(displayUnitId = null) }, label = { Text(stringResource(Res.string.product_none)) })
                     units.filter { it.dimension == dimension }.forEach { unit ->
-                        FilterChip(form.displayUnitId == unit.id, { form = form.copy(displayUnitId = unit.id) }, label = { Text(unitLabel(unit)) })
+                        FilterChip(form.displayUnitId == unit.id, { form = form.copy(displayUnitId = unit.id) }, label = { Text(displayUnitLabel(unit)) })
                     }
                 }
             }

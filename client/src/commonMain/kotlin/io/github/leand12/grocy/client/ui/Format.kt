@@ -3,8 +3,10 @@ package io.github.leand12.grocy.client.ui
 import androidx.compose.runtime.Composable
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.months_short
+import io.github.leand12.grocy.client.resources.unit_automatic
 import io.github.leand12.grocy.client.resources.unit_cl
 import io.github.leand12.grocy.client.resources.unit_cup
 import io.github.leand12.grocy.client.resources.unit_dl
@@ -62,8 +64,23 @@ private fun systemUnit(unit: UnitDto): StringResource? = when (unit.code) {
 @Composable
 fun unitLabel(unit: UnitDto): String = systemUnit(unit)?.let { stringResource(it) } ?: unit.abbreviation ?: unit.name
 
+/**
+ * Uma unidade de visualização, para a escolher: a base da massa e do volume é automática, e passa a kg
+ * ou a L quando chega a 1 deles ("Automático (g, kg)").
+ */
+@Composable
+fun displayUnitLabel(unit: UnitDto): String = when (unit.code.takeIf { unit.isBase }) {
+    "g" -> stringResource(Res.string.unit_automatic, stringResource(Res.string.unit_g), stringResource(Res.string.unit_kg))
+    "ml" -> stringResource(Res.string.unit_automatic, stringResource(Res.string.unit_ml), stringResource(Res.string.unit_l))
+    else -> unitLabel(unit)
+}
+
 @Composable
 fun Amount.text(): String = "${value.display()} ${unitLabel(unit)}"
+
+/** "8 × 330 ml + 6 × 200 ml", e o resto no fim ("2 × 1 kg + 500 g"). */
+@Composable
+fun Packs.text(): String = (packs.map { (count, pack) -> "$count × ${pack.text()}" } + listOfNotNull(rest?.text())).joinToString(" + ")
 
 // As mesmas, fora da composição: para os avisos, que se montam numa corrotina.
 suspend fun unitLabelText(unit: UnitDto): String = systemUnit(unit)?.let { getString(it) } ?: unit.abbreviation ?: unit.name

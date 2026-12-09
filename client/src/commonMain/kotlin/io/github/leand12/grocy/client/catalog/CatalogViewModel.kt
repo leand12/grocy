@@ -7,14 +7,18 @@ import io.github.leand12.grocy.catalog.CategoryInput
 import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
+import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.catalog.UnitInput
+import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.Connectivity
+import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.NamedKind
+import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
@@ -40,6 +44,7 @@ import io.github.leand12.grocy.client.resources.err_unit_in_use
 import io.github.leand12.grocy.client.resources.err_unit_not_convertible
 import io.github.leand12.grocy.client.resources.err_unsupported_image
 import io.github.leand12.grocy.client.resources.stock_failed
+import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,8 +62,28 @@ data object CatalogRoute
 
 enum class CatalogSection { Products, Units, Categories, Locations, Stores, MealSlots }
 
-/** Um produto na lista do catálogo. */
-data class ProductLine(val id: String, val name: String, val category: String?, val unit: UnitDto?, val presence: Boolean, val archived: Boolean)
+/**
+ * Um produto na lista do catálogo: a unidade, o mínimo e se tem exceções na validade ([ownDue]) ou na
+ * arrumação ([ownPlace]). Um pai diz quantas [varieties] tem e se estão abertas ([expanded]); as
+ * variedades vêm logo a seguir a ele, com [variety].
+ */
+data class ProductLine(
+    val id: String,
+    val name: String,
+    val unit: UnitDto?,
+    val presence: Boolean,
+    val archived: Boolean,
+    val minimum: Amount? = null,
+    val keepInStock: Boolean = false,
+    val ownDue: Boolean = false,
+    val ownPlace: Boolean = false,
+    val varieties: Int = 0,
+    val expanded: Boolean = false,
+    val variety: Boolean = false,
+)
+
+/** Uma secção do catálogo: a categoria, com o caminho ("Legumes e vegetais › Tubérculos"); null é "Sem categoria". */
+data class ProductSection(val title: String?, val products: List<ProductLine>)
 
 /** O formulário de uma categoria (docs/catalogo.md, Categorias); sem [id], de uma nova. */
 data class CategoryForm(
@@ -89,7 +114,7 @@ data class CatalogUi(
     val loaded: Boolean = false,
     val query: String = "",
     val showArchived: Boolean = false,
-    val products: List<ProductLine> = emptyList(),
+    val products: List<ProductSection> = emptyList(),
     /** As do sistema primeiro, pela ordem delas; depois as da casa. */
     val units: List<UnitDto> = emptyList(),
     val named: Map<NamedKind, List<NamedItemDto>> = emptyMap(),
@@ -130,6 +155,7 @@ internal fun catalogError(e: Exception): StringResource = when ((e as? ApiFailur
 class CatalogViewModel(private val store: HouseStore, private val editor: CatalogEditor, connectivity: Connectivity) : ViewModel() {
     private val query = MutableStateFlow("")
     private val showArchived = MutableStateFlow(false)
+    private val expanded = MutableStateFlow(emptySet<String>())
     private val mealSlots = MutableStateFlow<List<NamedItemDto>>(emptyList())
     private val busy = MutableStateFlow(false)
     private val messages = Channel<StringResource>(Channel.BUFFERED)
@@ -137,11 +163,11 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
 
     val state: StateFlow<CatalogUi> = combine(
         store.house,
-        combine(query, showArchived) { q, a -> q to a },
+        combine(query, showArchived, expanded) { q, a, e -> Triple(q, a, e) },
         mealSlots,
         connectivity.online,
         busy,
-    ) { house, (query, showArchived), mealSlots, online, busy ->
+    ) { house, (query, showArchived, expanded), mealSlots, online, busy ->
         if (house == null) return@combine CatalogUi()
         val text = query.trim().lowercase()
         fun ordered(items: Collection<NamedItemDto>) = items.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
@@ -149,10 +175,7 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             loaded = true,
             query = query,
             showArchived = showArchived,
-            products = house.products.values
-                .filter { (showArchived || !it.archived) && text in it.name.lowercase() }
-                .sortedBy { it.name.lowercase() }
-                .map { ProductLine(it.id, it.name, house.tree.categoryOf(it.id)?.let { c -> house.categories[c]?.name }, house.units[it.displayUnitId], it.stockMode == "presence", it.archived) },
+            products = productSections(house, text, showArchived, expanded),
             units = house.units.values.sortedWith(compareBy({ !it.isSystem }, { it.sortOrder }, { it.name.lowercase() })),
             named = mapOf(
                 NamedKind.Category to ordered(house.categories.values.map { NamedItemDto(it.id, it.name, it.sortOrder) }),
@@ -177,6 +200,11 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
 
     fun toggleArchived() {
         showArchived.value = !showArchived.value
+    }
+
+    /** Abre ou fecha as variedades de um pai. */
+    fun toggleExpanded(productId: String) {
+        expanded.value = if (productId in expanded.value) expanded.value - productId else expanded.value + productId
     }
 
     /** Sem [id], acrescenta no fim da lista. */
@@ -304,4 +332,45 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             message?.let { messages.send(it) }
         }
     }
+}
+
+/**
+ * Os produtos por categorias e, dentro delas, por famílias (docs/clientes.md, Catálogo): uma secção por
+ * categoria, pela ordem da árvore, e "Sem categoria" no fim; cada pai com as variedades logo a seguir,
+ * quando abertas. A pesquisa encontra o pai ou uma variedade; uma variedade encontrada abre o pai.
+ */
+private fun productSections(house: House, text: String, showArchived: Boolean, expanded: Set<String>): List<ProductSection> {
+    val ownDue = house.dueRules.values.mapNotNull { it.productId }.toSet() + house.products.values.filter { it.dueKind != null }.map { it.id }
+    val ownPlace = house.locationRules.values.mapNotNull { it.productId }.toSet()
+    fun line(product: ProductDto, varieties: Int = 0, open: Boolean = false, variety: Boolean = false) = ProductLine(
+        id = product.id,
+        name = product.name,
+        unit = house.units[product.displayUnitId],
+        presence = product.stockMode == "presence",
+        archived = product.archived,
+        minimum = product.minStock?.let { house.amount(product, Quantity.parse(it)) },
+        keepInStock = product.keepInStock,
+        ownDue = product.id in ownDue,
+        ownPlace = product.id in ownPlace,
+        varieties = varieties,
+        expanded = open,
+        variety = variety,
+    )
+    val shown = { product: ProductDto -> showArchived || !product.archived }
+    val families = house.products.values
+        .filter { it.parentId == null && shown(it) }
+        .sortedBy { it.name.lowercase() }
+        .mapNotNull { top ->
+            val varieties = house.tree.varietiesOf(top.id).mapNotNull { house.products[it] }.filter(shown).sortedBy { it.name.lowercase() }
+            val found = varieties.filter { text.isNotEmpty() && text in it.name.lowercase() }
+            if (text !in top.name.lowercase() && found.isEmpty()) return@mapNotNull null
+            val open = varieties.isNotEmpty() && (top.id in expanded || found.isNotEmpty())
+            top.categoryId?.takeIf { it in house.categories } to listOf(line(top, varieties.size, open)) + if (open) varieties.map { line(it, variety = true) } else emptyList()
+        }
+        .groupBy({ it.first }, { it.second })
+    // A ordem da árvore, a mesma do separador das categorias.
+    val order = house.categoryTree().withIndex().associate { (i, line) -> line.id to (i to line.path) }
+    return families.entries
+        .sortedBy { (category, _) -> order[category]?.first ?: Int.MAX_VALUE }
+        .map { (category, lines) -> ProductSection(order[category]?.second, lines.flatten()) }
 }

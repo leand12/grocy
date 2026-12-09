@@ -3,6 +3,7 @@ package io.github.leand12.grocy.client.data
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.catalog.inheritConversions
+import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.units.Conversion
 import io.github.leand12.grocy.units.Dimension
 import io.github.leand12.grocy.units.Factor
@@ -33,16 +34,76 @@ private fun House.conversionsOf(productId: String?): List<Conversion> = productU
 
 /**
  * [baseQty] na unidade de visualização do produto. Abaixo de 1 numa unidade maior do que a base
- * (500 g num produto em kg), fica na base: "500 g" lê-se melhor do que "0,5 kg".
+ * (500 g num produto em kg), fica na base: "500 g" lê-se melhor do que "0,5 kg". Na unidade base, a
+ * unidade escolhe-se pela quantidade ([automatic]).
  */
 fun House.amount(product: ProductDto, baseQty: Quantity): Amount? {
     val base = units.values.firstOrNull { it.isBase && it.dimension == product.dimension }
     val display = units[product.displayUnitId]
-    val shown = display?.let { converter(product).fromBase(baseQty, it.id) }
-    if (display != null && shown != null && (shown >= Quantity.ONE || display.dimension == null || display.id == base?.id)) {
+    if (display == null || display.id == base?.id) return base?.let { automatic(it, baseQty) }
+    val shown = converter(product).fromBase(baseQty, display.id)
+    if (shown != null && (shown >= Quantity.ONE || display.dimension == null)) {
         return Amount(shown, display)
     }
     return base?.let { Amount(baseQty, it) }
+}
+
+/**
+ * A unidade automática (docs/fluxos.md, Regras comuns): 850 g, mas 10,8 kg; 330 ml, mas 1,5 L. Na unidade
+ * maior ficam duas casas decimais, e uma a partir de 10: "10,801 kg" diz mais do que se precisa de ler.
+ */
+private fun House.automatic(base: UnitDto, baseQty: Quantity): Amount {
+    val bigger = BIGGER[base.code]?.let { code -> units.values.firstOrNull { it.code == code } }
+    val factor = bigger?.toBase?.let(Quantity::parse)
+    if (bigger == null || factor == null || baseQty < factor) return Amount(baseQty, base)
+    val value = baseQty.scale(Quantity.ONE, factor)
+    return Amount(value.rounded(if (value >= TEN) 1 else 2), bigger)
+}
+
+/** A unidade para onde passa a base quando chega a 1 dela. */
+private val BIGGER = mapOf("g" to "kg", "ml" to "l")
+
+private val TEN = Quantity.parse("10")
+
+/** Arredondada a [decimals] casas, com a metade para cima (as quantidades que se mostram nunca são negativas). */
+private fun Quantity.rounded(decimals: Int): Quantity {
+    var step = 1L
+    repeat(Quantity.SCALE - decimals) { step *= 10 }
+    return Quantity((milli + step / 2) / step * step)
+}
+
+/**
+ * Quanto há em embalagens inteiras e o resto (docs/fluxos.md, Regras comuns): "8 × 330 ml + 6 × 200 ml",
+ * ou "2 × 1 kg + 500 g". [packs] são o número de embalagens e o conteúdo de cada uma, as maiores primeiro.
+ */
+data class Packs(val packs: List<Pair<Int, Amount>>, val rest: Amount?)
+
+/**
+ * [lots] contados em embalagens, só com a unidade automática (a base) e fora das contagens à unidade
+ * (8 iogurtes leem-se melhor do que "2 × 4 un"). Uma embalagem é a do código do lote ou, sem código, a
+ * do código preferido; um lote aberto, ou o que não chega a uma embalagem, fica no resto. Null se não
+ * houver nenhuma embalagem inteira, porque aí o total chega.
+ */
+fun House.packs(product: ProductDto, lots: List<LotDto>): Packs? {
+    val automatic = units[product.displayUnitId]?.let { it.isBase && it.dimension == product.dimension } ?: true
+    if (!automatic || product.dimension == "count") return null
+    val whole = mutableMapOf<Quantity, Int>()
+    var rest = Quantity.ZERO
+    for (lot in lots) {
+        val qty = lot.quantity ?: continue
+        val owner = products[lot.productId] ?: product
+        val pack = (lot.barcodeId?.let { barcodes[it] } ?: preferredBarcode(owner))?.packQty?.let(Quantity::parse)
+        if (pack == null || pack <= Quantity.ZERO || lot.isOpen) {
+            rest += qty
+            continue
+        }
+        val count = (qty.milli / pack.milli).toInt()
+        if (count > 0) whole[pack] = (whole[pack] ?: 0) + count
+        rest += qty % pack
+    }
+    if (whole.isEmpty()) return null
+    val packs = whole.entries.sortedByDescending { it.key }.mapNotNull { (pack, count) -> amount(product, pack)?.let { count to it } }
+    return Packs(packs, rest.takeIf { it > Quantity.ZERO }?.let { amount(product, it) })
 }
 
 /** Uma quantidade escrita na unidade de visualização, na unidade base do produto; null se não converter. */

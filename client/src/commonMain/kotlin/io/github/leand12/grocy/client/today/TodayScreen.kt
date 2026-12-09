@@ -2,10 +2,10 @@ package io.github.leand12.grocy.client.today
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -94,10 +93,12 @@ import io.github.leand12.grocy.client.resources.today_yes_consume
 import io.github.leand12.grocy.client.stock.PutOnListSheet
 import io.github.leand12.grocy.client.stock.StockSnackbars
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductThumb
+import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dueText
@@ -135,7 +136,7 @@ fun TodayScreen(
     ) { padding ->
         if (!state.loaded) return@Scaffold
         val actionsOn = state.online && !state.busy
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        ReadableList(Modifier.fillMaxSize().padding(padding), bottom = FAB_CLEARANCE) {
             if (state.empty) {
                 item { EmptyState(Res.drawable.ic_today, stringResource(Res.string.today_empty_title), stringResource(Res.string.today_empty_text)) }
             } else {
@@ -202,25 +203,37 @@ private fun <T> Group(rows: List<T>, row: @Composable (T) -> Unit) {
     }
 }
 
-/** A miniatura e o nome (que abrem a ficha), o que é, o tipo de validade e as ações. */
+/**
+ * A miniatura e o nome (que abrem a ficha), o que é, o tipo de validade e, por baixo, as ações. As ações
+ * ocupam a largura toda do cartão, e não só a coluna do texto, para caberem numa linha no telemóvel.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlertRow(productId: String, name: String, details: String, kind: String?, onProduct: () -> Unit, actions: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        ProductThumb(productId, name, Modifier.clickable(onClick = onProduct))
-        Column(Modifier.weight(1f)) {
-            Text(name, Modifier.clickable(onClick = onProduct), style = MaterialTheme.typography.titleMedium)
-            Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (kind != null) Text(kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(
-                Modifier.padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) { actions() }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            ProductThumb(productId, name, Modifier.clickable(onClick = onProduct))
+            Column(Modifier.weight(1f)) {
+                Text(name, Modifier.clickable(onClick = onProduct), style = MaterialTheme.typography.titleMedium)
+                Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (kind != null) Text(kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) { actions() }
     }
 }
+
+/** O espaço dentro dos botões de um alerta: o do Material (24 dp) não deixava caber três num telemóvel. */
+private val AlertButtonPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+
+/** O texto de um botão de um alerta: numa linha só; se não couber, é o botão que passa para baixo. */
+@Composable
+private fun ButtonText(text: String) = Text(text, maxLines = 1, softWrap = false)
 
 @Composable
 private fun lotDetails(alert: LotAlert, today: LocalDate?): String {
@@ -240,13 +253,13 @@ private fun ExpiredRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayVi
         val consume = if (alert.presence) stringResource(Res.string.action_finished) else alert.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) }.orEmpty()
         if (alert.useBy) {
             val spoil = alert.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
-            Button({ vm.spoil(alert) }, enabled = on) { Text(spoil) }
-            TextButton({ vm.consume(alert) }, enabled = on) { Text(consume) }
+            Button({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(spoil) }
+            TextButton({ vm.consume(alert) }, enabled = on) { ButtonText(consume) }
         } else {
             Text(stringResource(Res.string.today_still_good), Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelLarge)
             val yes = if (alert.presence) consume else alert.quick?.let { stringResource(Res.string.today_yes_consume, it.text()) }.orEmpty()
-            FilledTonalButton({ vm.consume(alert) }, enabled = on) { Text(yes) }
-            FilledTonalButton({ vm.spoil(alert) }, enabled = on) { Text(stringResource(Res.string.today_no_spoil)) }
+            Button({ vm.consume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(yes) }
+            FilledTonalButton({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(stringResource(Res.string.today_no_spoil)) }
         }
     }
 }
@@ -256,9 +269,9 @@ private fun SoonRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayViewM
     val kind = if (alert.useBy) stringResource(Res.string.today_use_by) else null
     AlertRow(alert.productId, alert.name, lotDetails(alert, state.today), kind, onProduct = { onProduct(alert.productId) }) {
         val consume = if (alert.presence) stringResource(Res.string.action_finished) else alert.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) }.orEmpty()
-        FilledTonalButton({ vm.consume(alert) }, enabled = on) { Text(consume) }
-        if (!alert.opened) OutlinedButton({ vm.open(alert) }, enabled = on) { Text(stringResource(Res.string.action_open)) }
-        TextButton({ vm.spoil(alert) }, enabled = on) { Text(stringResource(Res.string.action_spoil)) }
+        FilledTonalButton({ vm.consume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(consume) }
+        if (!alert.opened) OutlinedButton({ vm.open(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(stringResource(Res.string.action_open)) }
+        TextButton({ vm.spoil(alert) }, enabled = on) { ButtonText(stringResource(Res.string.action_spoil)) }
     }
 }
 
@@ -282,7 +295,7 @@ private fun MissingRow(alert: MissingAlert, onProduct: (String) -> Unit, onList:
             FilledTonalButton({ onList(alert) }) {
                 Icon(painterResource(Res.drawable.ic_add_shopping_cart), null, Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
-                Text(stringResource(Res.string.action_put_on_list))
+                ButtonText(stringResource(Res.string.action_put_on_list))
             }
         }
     }
@@ -305,13 +318,18 @@ private fun Meals(meals: MealsUi, onRecipe: (String, String?, MealRef?) -> Unit)
 /** Tocar numa receita abre-a com as porções e a refeição (docs/fluxos.md, percurso 5); a feita diz quem a fez. */
 @Composable
 private fun MealRow(meal: MealLine, onRecipe: (String, String?, MealRef?) -> Unit) {
-    val onlyToday = @Composable { Tag(stringResource(Res.string.meal_only_today), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer) }
-    SlotRow(meal.slot, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), trailing = onlyToday.takeIf { meal.onlyToday }) {
+    SlotRow(meal.slot, Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
         if (meal.entries.isEmpty()) {
             Text(stringResource(Res.string.meal_skipped), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(Res.string.meal_skipped_text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         MealEntries(meal.entries, onRecipe = { id, servings -> onRecipe(id, servings, meal.meal) })
-        meal.done?.let { Box(Modifier.padding(top = 4.dp)) { DoneTag(it) } }
+        // As marcas vão por baixo, e não à direita: a seta de abrir a receita fica na ponta da linha.
+        if (meal.onlyToday || meal.done != null) {
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (meal.onlyToday) Tag(stringResource(Res.string.meal_only_today), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                meal.done?.let { DoneTag(it) }
+            }
+        }
     }
 }

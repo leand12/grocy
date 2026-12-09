@@ -1,21 +1,34 @@
 package io.github.leand12.grocy.client.plan
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -40,14 +53,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.data.weekOf
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_calendar_month
 import io.github.leand12.grocy.client.resources.ic_calendar_view_week
+import io.github.leand12.grocy.client.resources.ic_check_circle
 import io.github.leand12.grocy.client.resources.ic_chevron_left
 import io.github.leand12.grocy.client.resources.ic_chevron_right
 import io.github.leand12.grocy.client.resources.ic_cloud_off
@@ -72,6 +93,7 @@ import io.github.leand12.grocy.client.resources.meal_skipped
 import io.github.leand12.grocy.client.resources.meal_skipped_text
 import io.github.leand12.grocy.client.resources.pick_text_day
 import io.github.leand12.grocy.client.resources.pick_title_day
+import io.github.leand12.grocy.client.resources.plan_add_meal
 import io.github.leand12.grocy.client.resources.plan_failed
 import io.github.leand12.grocy.client.resources.plan_needs_network_text
 import io.github.leand12.grocy.client.resources.plan_needs_network_title
@@ -87,10 +109,13 @@ import io.github.leand12.grocy.client.resources.plan_week_range
 import io.github.leand12.grocy.client.resources.plan_week_rotation
 import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.tab_plan
+import io.github.leand12.grocy.client.resources.weekdays_short
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
@@ -102,6 +127,7 @@ import kotlinx.datetime.plus
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -237,12 +263,130 @@ private fun WeekPage(state: WeekState?, onRetry: () -> Unit, onRotations: () -> 
         WeekState.Failed -> EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.plan_failed)) {
             Button(onRetry) { Text(stringResource(Res.string.retry)) }
         }
-        is WeekState.Loaded -> LazyColumn(Modifier.fillMaxSize()) {
-            items(state.week.days, key = { it.date.toString() }) { day -> DayCard(day, onMeal) }
-            item {
-                OutlinedButton(onRotations, Modifier.padding(16.dp)) {
-                    Icon(painterResource(Res.drawable.ic_calendar_view_week), null)
-                    Text(stringResource(Res.string.plan_rotations), Modifier.padding(start = 8.dp))
+        is WeekState.Loaded -> BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxWidth >= GRID_WIDTH) {
+                WeekGrid(state.week, onRotations, onMeal)
+                return@BoxWithConstraints
+            }
+            ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
+                items(state.week.days, key = { it.date.toString() }) { day -> DayCard(day, onMeal) }
+                item { RotationsButton(onRotations, Modifier.padding(16.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RotationsButton(onRotations: () -> Unit, modifier: Modifier) {
+    OutlinedButton(onRotations, modifier) {
+        Icon(painterResource(Res.drawable.ic_calendar_view_week), null)
+        Text(stringResource(Res.string.plan_rotations), Modifier.padding(start = 8.dp))
+    }
+}
+
+/** A partir desta largura, a semana é uma grelha: as refeições nas linhas, os dias nas colunas. */
+private val GRID_WIDTH = 840.dp
+
+/** A coluna com o nome das refeições, na grelha. */
+private val GRID_SLOT_COLUMN = 104.dp
+
+/**
+ * A semana em grelha (docs/fluxos.md, percurso 6). Uma refeição vazia é só um "+", que se destaca ao
+ * passar o rato: "Nada planeado" catorze vezes era ruído.
+ */
+@Composable
+private fun WeekGrid(week: PlanWeek, onRotations: () -> Unit, onMeal: (LocalDate, DayMeal) -> Unit) {
+    // Todos os dias têm as mesmas refeições, pela ordem da casa.
+    val slots = week.days.firstOrNull()?.meals.orEmpty().map { it.slotId to it.slot }
+    val names = stringArrayResource(Res.array.weekdays_short)
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = FAB_CLEARANCE),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.width(GRID_SLOT_COLUMN))
+            week.days.forEach { day -> DayHeader(day, names.getOrNull(day.date.dayOfWeek.isoDayNumber - 1).orEmpty(), Modifier.weight(1f)) }
+        }
+        slots.forEach { (slotId, slot) ->
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    slot,
+                    Modifier.width(GRID_SLOT_COLUMN).align(Alignment.CenterVertically),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                week.days.forEach { day ->
+                    val meal = day.meals.firstOrNull { it.slotId == slotId }
+                    val cell = Modifier.weight(1f).fillMaxHeight().heightIn(min = 72.dp)
+                    if (meal == null) Spacer(cell) else MealCell(day, meal, cell) { onMeal(day.date, meal) }
+                }
+            }
+        }
+        RotationsButton(onRotations, Modifier.padding(start = GRID_SLOT_COLUMN + 8.dp, top = 8.dp))
+    }
+}
+
+/** O dia no topo de uma coluna: "Ter" e "8", hoje em destaque. */
+@Composable
+private fun DayHeader(day: PlanDay, weekday: String, modifier: Modifier) {
+    val (background, content) = if (day.isToday) {
+        MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
+    } else {
+        Color.Transparent to MaterialTheme.colorScheme.onSurface
+    }
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).background(background).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val label = if (day.isToday) "$weekday · ${stringResource(Res.string.plan_today)}" else weekday
+        Text(label, style = MaterialTheme.typography.labelMedium, color = if (day.isToday) content else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(day.date.day.toString(), style = MaterialTheme.typography.titleMedium, color = content)
+    }
+}
+
+/** Uma refeição num dia da grelha: o que tem, saltada, mudada só nesse dia, ou feita. */
+@Composable
+private fun MealCell(day: PlanDay, meal: DayMeal, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    if (meal.entries.isEmpty() && !meal.skipped) {
+        val hover = remember { MutableInteractionSource() }
+        val hovered by hover.collectIsHoveredAsState()
+        val label = stringResource(Res.string.plan_add_meal, meal.slot, longDateText(day.date).replaceFirstChar { it.lowercase() })
+        Box(
+            modifier.clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).hoverable(hover).clickable(onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(Res.drawable.ic_add), null, tint = if (hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+        }
+        return
+    }
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = shape,
+        color = if (meal.skipped) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = when {
+            meal.skipped -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            day.isToday -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+            else -> null
+        },
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (meal.skipped) {
+                Text(stringResource(Res.string.meal_skipped), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(Res.string.meal_skipped_text), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            meal.entries.forEach { entry ->
+                Text(entry.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+            if (meal.source == "override" && !meal.skipped) {
+                Text(stringResource(Res.string.meal_only_today), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+            }
+            meal.done?.let { done ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(painterResource(Res.drawable.ic_check_circle), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(doneText(done), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
