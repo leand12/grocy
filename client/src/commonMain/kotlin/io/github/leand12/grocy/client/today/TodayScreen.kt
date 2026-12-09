@@ -25,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -95,6 +94,7 @@ import io.github.leand12.grocy.client.stock.StockSnackbars
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductThumb
@@ -123,7 +123,7 @@ fun TodayScreen(
     vm: TodayViewModel = koinViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = LocalMessages.current.host
     var listing by remember { mutableStateOf<MissingAlert?>(null) }
     StockSnackbars(vm.actions, snackbar)
     LaunchedEffect(Unit) { vm.refresh() }

@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.tab_recipes
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.RemoteImage
@@ -102,6 +104,7 @@ fun RecipesScreen(
             )
         },
         floatingActionButton = fab,
+        snackbarHost = { SnackbarHost(LocalMessages.current.host) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {

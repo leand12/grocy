@@ -28,7 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,6 +77,7 @@ import io.github.leand12.grocy.client.resources.undo_done
 import io.github.leand12.grocy.client.scan.IdentifySheet
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.text
@@ -101,7 +101,7 @@ import kotlin.time.Instant
 @Composable
 fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = LocalMessages.current.host
     var dating by remember { mutableStateOf<LotDto?>(null) }
     var associating by remember { mutableStateOf<WaitingItem?>(null) }
     // O item que se está a associar lendo a embalagem.

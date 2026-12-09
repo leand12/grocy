@@ -2,8 +2,6 @@ package io.github.leand12.grocy.client.catalog
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.leand12.grocy.catalog.CatalogTree
-import io.github.leand12.grocy.catalog.CategoryInput
 import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
@@ -23,6 +21,8 @@ import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
 import io.github.leand12.grocy.client.resources.catalog_saved
+import io.github.leand12.grocy.client.resources.category_created
+import io.github.leand12.grocy.client.resources.category_saved
 import io.github.leand12.grocy.client.resources.days_count_invalid
 import io.github.leand12.grocy.client.resources.err_barcode_taken
 import io.github.leand12.grocy.client.resources.err_category_cycle
@@ -124,6 +124,9 @@ data class CatalogUi(
     val busy: Boolean = false,
 )
 
+/** Um aviso do catálogo; [name] entra no texto, se ele o pedir. */
+data class CatalogMessage(val text: StringResource, val name: String? = null)
+
 /** O que o servidor recusou, em palavras (docs/catalogo.md, Erros). */
 internal fun catalogError(e: Exception): StringResource = when ((e as? ApiFailure)?.code) {
     "duplicate" -> Res.string.err_duplicate
@@ -158,7 +161,7 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     private val expanded = MutableStateFlow(emptySet<String>())
     private val mealSlots = MutableStateFlow<List<NamedItemDto>>(emptyList())
     private val busy = MutableStateFlow(false)
-    private val messages = Channel<StringResource>(Channel.BUFFERED)
+    private val messages = Channel<CatalogMessage>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
 
     val state: StateFlow<CatalogUi> = combine(
@@ -247,43 +250,13 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
         )
     }
 
-    /** O que uma categoria dentro de [parentId] herdaria. */
-    fun categoryHints(parentId: String?): CategoryHints {
-        val house = store.house.value ?: return CategoryHints(Hint(CatalogTree.DEFAULT_DUE_KIND, null), Hint(null, null), Hint(null, null), Hint(null, null), Hint(null, null))
-        val tree = house.tree
-        fun location(event: String) = house.hint(tree.inheritedLocation(null, parentId, event)).let { Hint(it.value?.let { id -> house.locations[id]?.name }, it.from) }
-        return CategoryHints(
-            dueKind = house.hint(tree.inheritedDueKind(null, parentId)),
-            purchaseDays = house.hint(tree.inheritedDueDays(null, parentId, LotEvent.PURCHASE)),
-            openDays = house.hint(tree.inheritedDueDays(null, parentId, LotEvent.OPEN)),
-            purchaseLocation = location(LotEvent.PURCHASE),
-            openLocation = location(LotEvent.OPEN),
-        )
-    }
-
-    /** As categorias que podem ficar por cima de [id]: todas menos ela e as que estão dentro dela. */
-    fun categoryParents(id: String?): List<CategoryLine> {
-        val house = store.house.value ?: return emptyList()
-        return house.categoryTree().filter { line -> id == null || id !in house.tree.categoryChain(line.id) }
-    }
+    /** O que o formulário de uma categoria tira da casa. */
+    fun categoryOptions(): CategoryOptions? = store.house.value?.let(::CategoryOptions)
 
     /** Grava a categoria inteira; uma nova vai para o fim das irmãs. */
     fun saveCategory(form: CategoryForm) {
-        val dueRules = dueRules(form.purchaseDays, form.openDays) ?: return run { messages.trySend(Res.string.days_count_invalid) }
-        val siblings = state.value.categoryTree.filter { it.parentId == form.parentId }
-        val order = form.id?.let { store.house.value?.categories?.get(it)?.sortOrder } ?: siblings.size
-        val input = CategoryInput(
-            name = form.name.trim(),
-            sortOrder = order,
-            parentId = form.parentId,
-            dueKind = (form.dueKind as? Own.Value)?.value,
-            dimension = form.dimension,
-            displayUnitId = form.displayUnitId.takeIf { form.dimension != null },
-            stockMode = form.stockMode,
-            dueRules = dueRules,
-            locationRules = locationRules(form.purchaseLocation, form.openLocation),
-        )
-        act(Res.string.catalog_saved) { editor.saveCategory(form.id, input) }
+        val input = categoryOptions()?.input(form) ?: return run { messages.trySend(CatalogMessage(Res.string.days_count_invalid)) }
+        act(if (form.id == null) Res.string.category_created else Res.string.category_saved, name = input.name) { editor.saveCategory(form.id, input) }
     }
 
     /** Sobe ou desce uma categoria uma posição, entre as irmãs. */
@@ -314,18 +287,19 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
         }
     }
 
-    private fun act(done: StringResource?, kind: NamedKind? = null, block: suspend () -> Unit) {
+    /** [name] entra no aviso: "Categoria «Fruta» guardada.". */
+    private fun act(done: StringResource?, kind: NamedKind? = null, name: String? = null, block: suspend () -> Unit) {
         if (busy.value) return
         busy.value = true
         viewModelScope.launch {
             val message = try {
                 block()
                 if (kind == NamedKind.MealSlot) mealSlots.value = editor.mealSlots()
-                done
+                done?.let { CatalogMessage(it, name) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                catalogError(e)
+                CatalogMessage(catalogError(e))
             } finally {
                 busy.value = false
             }

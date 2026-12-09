@@ -25,6 +25,7 @@ import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
 import io.github.leand12.grocy.client.resources.catalog_saved
+import io.github.leand12.grocy.client.resources.category_created
 import io.github.leand12.grocy.client.resources.days_count_invalid
 import io.github.leand12.grocy.client.resources.err_invalid_quantity
 import io.github.leand12.grocy.client.resources.image_failed
@@ -45,9 +46,12 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.StringResource
 
-/** O formulário de um produto; sem [id], de um produto novo. */
+/**
+ * O formulário de um produto; sem [id], de um produto novo. [created] diz que acabou de ser criado: o
+ * ecrã desce até aos códigos e às conversões (docs/fluxos.md, Regras comuns).
+ */
 @Serializable
-data class ProductEditRoute(val id: String? = null)
+data class ProductEditRoute(val id: String? = null, val created: Boolean = false)
 
 /**
  * Os campos do produto como se escrevem: os números em texto, e o mínimo na unidade de visualização. Os
@@ -111,11 +115,15 @@ data class ProductEditUi(
     val conversionUnits: List<UnitDto> = emptyList(),
     val online: Boolean = true,
     val busy: Boolean = false,
+    /** Há alterações por guardar. */
+    val dirty: Boolean = false,
 )
 
 sealed interface ProductEditEvent {
-    data class Message(val message: StringResource) : ProductEditEvent
-    data class Created(val id: String) : ProductEditEvent
+    /** [name] entra no texto, se ele o pedir. */
+    data class Message(val message: StringResource, val name: String? = null) : ProductEditEvent
+    data class Saved(val name: String) : ProductEditEvent
+    data class Created(val id: String, val name: String) : ProductEditEvent
     data object Deleted : ProductEditEvent
 }
 
@@ -127,12 +135,15 @@ class ProductEditViewModel(
     connectivity: Connectivity,
 ) : ViewModel() {
     private val form = MutableStateFlow(initialForm())
+
+    /** O que está gravado: o formulário tem alterações quando é diferente. */
+    private val saved = MutableStateFlow(form.value)
     private val busy = MutableStateFlow(false)
     private val eventChannel = Channel<ProductEditEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
-    val state: StateFlow<ProductEditUi> = combine(store.house, form, connectivity.online, busy) { house, form, online, busy ->
-        if (house == null) ProductEditUi() else build(house, form, online, busy)
+    val state: StateFlow<ProductEditUi> = combine(store.house, form, saved, connectivity.online, busy) { house, form, saved, online, busy ->
+        if (house == null) ProductEditUi() else build(house, form, online, busy).copy(dirty = form != saved)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProductEditUi())
 
     fun update(change: (ProductForm) -> ProductForm) = form.update(change)
@@ -204,12 +215,26 @@ class ProductEditViewModel(
         )
         val id = route.id
         act {
-            if (id == null) {
-                ProductEditEvent.Created(editor.createProduct(input))
+            val event = if (id == null) {
+                ProductEditEvent.Created(editor.createProduct(input), input.name)
             } else {
                 editor.updateProduct(id, input)
-                ProductEditEvent.Message(Res.string.catalog_saved)
+                ProductEditEvent.Saved(input.name)
             }
+            saved.value = current
+            event
+        }
+    }
+
+    /** O que o formulário de uma categoria nova tira da casa. */
+    fun categoryOptions(): CategoryOptions? = store.house.value?.let(::CategoryOptions)
+
+    /** Cria a categoria onde se escolhe (docs/fluxos.md, Criar onde se escolhe), e escolhe-a. */
+    fun createCategory(category: CategoryForm) {
+        val input = categoryOptions()?.input(category) ?: return message(Res.string.days_count_invalid)
+        act {
+            setCategory(editor.saveCategory(null, input))
+            ProductEditEvent.Message(Res.string.category_created, input.name)
         }
     }
 

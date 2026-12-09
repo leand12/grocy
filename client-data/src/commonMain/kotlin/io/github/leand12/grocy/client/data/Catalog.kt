@@ -96,15 +96,26 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
      * visualização sai da embalagem sugerida: 1 L mostra-se em litros, 330 ml em mililitros.
      */
     suspend fun create(product: NewProduct, code: String, suggestion: OffSuggestionDto?, importImage: Boolean): CodeLookup.Known {
-        val house = store.load()
         val pack = suggestion?.takeIf { it.dimension == product.dimension }?.packQty?.let(Quantity::parse)
+        return addBarcode(newProduct(product, pack), code, suggestion, importImage)
+    }
+
+    /**
+     * Cria um produto sem código, onde se escolhe um e ele não existe (docs/fluxos.md, Criar onde se
+     * escolhe): um ingrediente, um item em texto livre. Devolve o id.
+     */
+    suspend fun create(product: NewProduct): String = newProduct(product, pack = null).id.also { sync.pull() }
+
+    /** Sem embalagem, a unidade de visualização é a base: g, ml ou un. */
+    private suspend fun newProduct(product: NewProduct, pack: Quantity?): ProductDto {
+        val house = store.load()
         val unitCode = when (product.dimension) {
             "mass" -> if (pack != null && pack >= THOUSAND) "kg" else "g"
             "volume" -> if (pack != null && pack >= THOUSAND) "l" else "ml"
             else -> "pc"
         }
         val unit = house.units.values.firstOrNull { it.code == unitCode } ?: error("Falta a unidade do sistema '$unitCode'")
-        val created = account.api().createProduct(
+        return account.api().createProduct(
             ProductInput(
                 name = product.name.trim(),
                 categoryId = product.categoryId.takeIf { product.parentId == null },
@@ -115,8 +126,7 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
                 dueRules = listOfNotNull(product.dueDays?.let { DueRuleInput(LotEvent.PURCHASE, it) }),
                 locationRules = listOfNotNull(product.locationId?.let { LocationRuleInput(LotEvent.PURCHASE, it) }),
             ),
-        )
-        return addBarcode(created.product, code, suggestion, importImage)
+        ).product
     }
 
     private suspend fun addBarcode(product: ProductDto, code: String, suggestion: OffSuggestionDto?, importImage: Boolean): CodeLookup.Known {

@@ -84,7 +84,7 @@ fun appModules(platform: Module): List<Module> = listOf(
         // A rota vem como parâmetro, como na ficha do produto.
         viewModelOf(::RecipeViewModel)
         viewModelOf(::RecipeEditViewModel)
-        // O código vem como parâmetro: koinViewModel { parametersOf(UnknownCode(code)) }.
+        // O código vem como parâmetro: koinViewModel { parametersOf(IdentifyRequest(code)) }.
         viewModelOf(::IdentifyViewModel)
         // A rota vem como parâmetro: koinViewModel { parametersOf(route) }.
         viewModelOf(::ProductViewModel)

@@ -14,7 +14,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import io.github.leand12.grocy.client.resources.plan_needs_network_title
 import io.github.leand12.grocy.client.resources.plan_rotations
 import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.rotation_active
+import io.github.leand12.grocy.client.resources.rotation_created
 import io.github.leand12.grocy.client.resources.rotation_new
 import io.github.leand12.grocy.client.resources.rotation_since
 import io.github.leand12.grocy.client.resources.rotation_until
@@ -46,6 +46,7 @@ import io.github.leand12.grocy.client.resources.rotations_empty_text
 import io.github.leand12.grocy.client.resources.rotations_empty_title
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
@@ -65,7 +66,8 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun RotationsScreen(onBack: () -> Unit, onRotation: (RotationRoute) -> Unit, vm: RotationsViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val messages = LocalMessages.current
+    val snackbar = messages.host
     var creating by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.load() }
     LaunchedEffect(vm) {
@@ -73,6 +75,7 @@ fun RotationsScreen(onBack: () -> Unit, onRotation: (RotationRoute) -> Unit, vm:
             when (event) {
                 is RotationsEvent.Created -> {
                     creating = false
+                    messages.show(getString(Res.string.rotation_created, event.name))
                     onRotation(RotationRoute(event.id))
                 }
                 is RotationsEvent.Failed -> snackbar.showSnackbar(getString(event.message))

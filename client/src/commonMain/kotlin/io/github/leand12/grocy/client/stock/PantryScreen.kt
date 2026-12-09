@@ -27,6 +27,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -69,6 +70,7 @@ import io.github.leand12.grocy.client.ui.CategoryMenu
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductThumb
@@ -136,6 +138,8 @@ private fun PantryList(
         modifier = modifier,
         topBar = { TopAppBar(title = { Text(stringResource(Res.string.tab_pantry)) }, actions = { MoreMenu(menu) }) },
         floatingActionButton = fab,
+        // Com um produto aberto ao lado, o aviso aparece na ficha dele.
+        snackbarHost = { if (selected == null) SnackbarHost(LocalMessages.current.host) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         if (!state.loaded) return@Scaffold

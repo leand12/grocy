@@ -30,6 +30,13 @@ As regras do servidor estão nos outros docs, e este só as refere.
 - **Desfazer:** a resposta de cada operação de stock traz o batch, por isso a app mostra sempre "Desfazer" logo a seguir. Para mais tarde, há o histórico (ver [Desfazer](stock.md#desfazer)).
 - **Sem confirmações:** arrumar, gastar e cozinhar fazem-se com um toque. O ecrã já mostra o que vai acontecer, e o desfazer faz as vezes da confirmação.
 - **O que não se desfaz pergunta antes:** apagar uma receita perde as instruções e os ingredientes, por isso pede confirmação e lembra que arquivar a esconde sem perder nada.
+- **Sair com alterações por guardar** pergunta "Descartar alterações?", pela mesma razão: o que se escreveu e não se guardou não se recupera.
+- **Guardar um formulário** (um produto, uma receita, uma rotação, uma categoria):
+  - "Guardar" só fica ativo quando há alterações, e enquanto o pedido corre mostra que está a guardar. Depois de guardar, desliga-se outra vez, e é isso que confirma que não ficou nada por guardar;
+  - guardar uma edição volta ao ecrã de onde se veio, com "«Arroz» guardado" num aviso em baixo. Um aviso no próprio formulário passava despercebido, sobretudo num formulário comprido;
+  - criar um produto é a exceção: fica no formulário, porque o passo seguinte é juntar os códigos e as conversões. O aviso diz "«Arroz» criado. Junta agora os códigos e as conversões.", e o ecrã desce até eles. Uma receita nova abre-se no lugar do formulário;
+  - o que se grava à parte do "Guardar" (um código, uma conversão, uma imagem) fecha o painel e mostra o mesmo aviso.
+- **Criar onde se escolhe:** onde se escolhe um produto ou uma categoria, e o que se procura não existe, cria-se ali, já com o texto escrito, sem sair do que se estava a fazer. O que se criou fica escolhido. Precisa de rede, como tudo o que muda o catálogo.
 - **O telemóvel sem rede:**
   - a lista de compras funciona toda (ver [Offline](arquitetura.md#offline));
   - o stock vê-se, porque os lotes estão guardados no telemóvel, mas as ações ficam desligadas;
@@ -78,7 +85,7 @@ O botão para ler códigos aparece em todos os ecrãs do Android.
 3. **Código desconhecido** (precisa de rede):
    1. a app pede a sugestão ao [Open Food Facts](open-food-facts.md) e mostra o nome, a marca, a embalagem e a imagem;
    2. pergunta "Que produto é?". Pesquisa-se nos produtos genéricos, já com o nome sugerido, ou cria-se um novo;
-   3. um produto novo pede só o nome genérico (sem a marca), a categoria ou o pai, a dimensão, a localização e os dias de validade. A categoria e o pai preenchem os outros campos, e a localização e a validade mostram de onde vêm. O resto completa-se depois, na web;
+   3. um produto novo pede só o nome genérico (sem a marca), a categoria ou o pai, a dimensão, a localização e os dias de validade. A categoria e o pai preenchem os outros campos, e a localização e a validade mostram de onde vêm. Uma categoria que ainda não existe cria-se ali (ver [Criar onde se escolhe](#regras-comuns)). O resto completa-se depois, na web;
    4. a app cria o código com a marca e a embalagem sugeridas, importa a imagem e volta ao passo 2, já com o produto.
 
 **Decisões:**
@@ -134,6 +141,7 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
 - **O "feito" vem do "Cozinhei":** não há outro botão. Desfazer o "Cozinhei" desmarca a refeição, e uma refeição feita deixa de contar para o [o que falta](lista-de-compras.md#o-que-falta). Assim, uma receita cozinhada hoje não volta à lista.
 - **Duas pessoas a cozinhar a mesma refeição:** a segunda é avisada antes. Se as duas carregarem ao mesmo tempo, o servidor só liga uma (`409 meal_already_done`), e a app mostra o mesmo aviso.
 - **Escrever receitas:** o formulário (ingredientes com produto, quantidade, unidade, secção e regra de stock) desenha-se para a web. No telemóvel também funciona, mas lá serve sobretudo para ler e cozinhar.
+- **Um ingrediente tem sempre produto:** se o produto ainda não existe, cria-se no próprio formulário da receita (ver [Criar onde se escolhe](#regras-comuns)). Um ingrediente só com texto não contava para a disponibilidade, nem para o "Cozinhei", nem para o "Pôr na lista o que falta". O detalhe ("maduro", "da horta") vai na nota do ingrediente.
 - **A variedade escolhe-se ao cozinhar, e não ao planear:** a receita no plano fica genérica. Fixá-la no plano repetia a escolha em todas as voltas da rotação, e o "o que falta" mandava comprar arroz agulha com basmati em casa. É ao cozinhar que se sabe qual está aberto.
 
 ## 6. Planear a semana e encher a lista

@@ -7,6 +7,8 @@ compose-multiplatform = "1.12.2"
 compose-material3 = "1.12.0-alpha03"
 androidx-lifecycle = "2.11.0"
 androidx-navigation = "2.10.0"
+# O voltar do sistema num formulário (NavigationBackHandler); é a versão que a navegação já traz.
+androidx-navigationevent = "1.1.0"
 androidx-activity = "1.13.0"
 kotlinx-coroutines = "1.11.0"
 ksp = "2.3.14"
@@ -63,6 +65,7 @@ compose-components-resources = { module = "org.jetbrains.compose.components:comp
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
 androidx-lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidx-lifecycle" }
 androidx-navigation-compose = { module = "org.jetbrains.androidx.navigation:navigation-compose", version.ref = "androidx-navigation" }
+androidx-navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "androidx-navigationevent" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }

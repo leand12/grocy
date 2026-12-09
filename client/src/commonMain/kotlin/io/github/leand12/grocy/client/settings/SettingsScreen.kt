@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -111,6 +110,7 @@ import io.github.leand12.grocy.client.resources.setup_username
 import io.github.leand12.grocy.client.resources.setup_username_help
 import io.github.leand12.grocy.client.resources.sign_out
 import io.github.leand12.grocy.client.stock.SheetColumn
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.today
@@ -144,7 +144,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
     val accountState by account.current.collectAsStateWithLifecycle()
     val signedIn = accountState as? AccountState.SignedIn ?: return
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = LocalMessages.current.host
     val scope = rememberCoroutineScope()
     var adding by remember { mutableStateOf(false) }
     var changingPassword by remember { mutableStateOf(false) }

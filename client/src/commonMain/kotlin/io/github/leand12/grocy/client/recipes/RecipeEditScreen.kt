@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -32,7 +31,6 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -55,12 +53,15 @@ import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.catalog_search
 import io.github.leand12.grocy.client.resources.delete
 import io.github.leand12.grocy.client.resources.ic_add
+import io.github.leand12.grocy.client.resources.ic_add_circle
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_arrow_downward
 import io.github.leand12.grocy.client.resources.ic_arrow_upward
 import io.github.leand12.grocy.client.resources.ic_close
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_info
+import io.github.leand12.grocy.client.resources.identify_create
+import io.github.leand12.grocy.client.resources.identify_create_text
 import io.github.leand12.grocy.client.resources.ingredient_note
 import io.github.leand12.grocy.client.resources.ingredient_note_hint
 import io.github.leand12.grocy.client.resources.ingredient_qty_help
@@ -73,6 +74,7 @@ import io.github.leand12.grocy.client.resources.named_up
 import io.github.leand12.grocy.client.resources.recipe_add_ingredient
 import io.github.leand12.grocy.client.resources.recipe_archive
 import io.github.leand12.grocy.client.resources.recipe_archived_note
+import io.github.leand12.grocy.client.resources.recipe_created
 import io.github.leand12.grocy.client.resources.recipe_delete
 import io.github.leand12.grocy.client.resources.recipe_delete_text
 import io.github.leand12.grocy.client.resources.recipe_delete_title
@@ -90,6 +92,7 @@ import io.github.leand12.grocy.client.resources.recipe_new
 import io.github.leand12.grocy.client.resources.recipe_no_ingredients
 import io.github.leand12.grocy.client.resources.recipe_pick_product
 import io.github.leand12.grocy.client.resources.recipe_qb
+import io.github.leand12.grocy.client.resources.recipe_saved
 import io.github.leand12.grocy.client.resources.recipe_servings
 import io.github.leand12.grocy.client.resources.recipe_source
 import io.github.leand12.grocy.client.resources.recipe_steps
@@ -97,12 +100,15 @@ import io.github.leand12.grocy.client.resources.recipe_unarchive
 import io.github.leand12.grocy.client.resources.rule_check_label
 import io.github.leand12.grocy.client.resources.rule_consume_label
 import io.github.leand12.grocy.client.resources.rule_ignore_label
-import io.github.leand12.grocy.client.resources.save
+import io.github.leand12.grocy.client.scan.NewProductSheet
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.rememberLeave
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -128,30 +134,45 @@ fun RecipeEditScreen(
     vm: RecipeEditViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val messages = LocalMessages.current
+    val snackbar = messages.host
     var picking by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
                 is RecipeEditEvent.Message -> snackbar.showSnackbar(getString(event.message))
-                is RecipeEditEvent.Saved -> onCreated(event.id)
+                // Guardar volta à receita, e o aviso aparece lá (docs/fluxos.md, Regras comuns).
+                is RecipeEditEvent.Saved -> {
+                    messages.show(getString(Res.string.recipe_saved, event.name))
+                    onBack()
+                }
+                is RecipeEditEvent.Created -> {
+                    messages.show(getString(Res.string.recipe_created, event.name))
+                    onCreated(event.id)
+                }
                 RecipeEditEvent.Deleted -> onDeleted()
             }
         }
     }
     val form = state.form
     val editable = state.online && !state.busy && !state.loading && !state.failed
+    val leave = rememberLeave(state.dirty, onBack)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (state.isNew) Res.string.recipe_new else Res.string.recipe_edit)) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconButton(leave) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
                 actions = {
-                    Button(vm::save, Modifier.padding(end = 8.dp), enabled = editable && form.name.isNotBlank()) {
-                        Text(stringResource(Res.string.save))
-                    }
+                    SaveButton(
+                        vm::save,
+                        dirty = state.dirty,
+                        busy = state.busy,
+                        modifier = Modifier.padding(end = 8.dp),
+                        enabled = state.online && !state.loading && !state.failed && form.name.isNotBlank(),
+                    )
                 },
             )
         },
@@ -254,10 +275,21 @@ fun RecipeEditScreen(
         )
     }
     if (picking) {
-        ProductPickerSheet(state.products, onDismiss = { picking = false }) { productId ->
+        // Um produto que ainda não existe cria-se aqui (docs/fluxos.md, Criar onde se escolhe).
+        ProductPickerSheet(
+            state.products,
+            onDismiss = { picking = false },
+            onCreate = if (state.online) ({ name -> picking = false; creating = name }) else null,
+        ) { productId ->
             picking = false
             vm.addIngredient(productId)
         }
+    }
+    creating?.let { name ->
+        NewProductSheet(name, onCreated = { productId ->
+            creating = null
+            vm.addIngredient(productId)
+        }, onDismiss = { creating = null })
     }
 }
 
@@ -326,11 +358,19 @@ private fun IngredientCard(ingredient: EditedIngredient, first: Boolean, last: B
 
 /**
  * O produto de um ingrediente novo, ou de um item em texto livre: procura-se pelo nome, entre os que não
- * estão arquivados. [initialQuery] começa a pesquisa ("velas", o texto do item).
+ * estão arquivados. [initialQuery] começa a pesquisa ("velas", o texto do item). Com [onCreate], a lista
+ * acaba em "Criar «…»", com o texto da pesquisa, se nenhum produto tiver esse nome (docs/fluxos.md,
+ * Criar onde se escolhe).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ProductPickerSheet(products: List<ProductDto>, initialQuery: String = "", onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun ProductPickerSheet(
+    products: List<ProductDto>,
+    initialQuery: String = "",
+    onDismiss: () -> Unit,
+    onCreate: ((String) -> Unit)? = null,
+    onPick: (String) -> Unit,
+) {
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     val text = query.trim().lowercase()
     val found = products.filter { text in it.name.lowercase() }.ifEmpty {
@@ -346,6 +386,17 @@ internal fun ProductPickerSheet(products: List<ProductDto>, initialQuery: String
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(bottom = 16.dp)) {
             items(found, key = { it.id }) { product ->
                 ListItem(headlineContent = { Text(product.name) }, modifier = Modifier.clickable { onPick(product.id) }.padding(horizontal = 8.dp))
+            }
+            val name = query.trim()
+            if (onCreate != null && name.isNotEmpty() && products.none { it.name.equals(name, ignoreCase = true) }) {
+                item(key = "create") {
+                    ListItem(
+                        headlineContent = { Text(stringResource(Res.string.identify_create, name)) },
+                        supportingContent = { Text(stringResource(Res.string.identify_create_text)) },
+                        leadingContent = { Icon(painterResource(Res.drawable.ic_add_circle), null) },
+                        modifier = Modifier.clickable { onCreate(name) }.padding(horizontal = 8.dp),
+                    )
+                }
             }
         }
     }

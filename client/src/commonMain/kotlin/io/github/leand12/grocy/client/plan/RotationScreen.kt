@@ -26,7 +26,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -69,6 +68,7 @@ import io.github.leand12.grocy.client.resources.weekdays_short
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ChipChoices
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.units.Quantity
@@ -93,13 +93,13 @@ fun RotationScreen(
     vm: RotationViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = LocalMessages.current.host
     var editing by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<DayMeal?>(null) }
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
-                is RotationEvent.Message -> snackbar.showSnackbar(event.week?.let { getString(event.message, it) } ?: getString(event.message))
+                is RotationEvent.Message -> snackbar.showSnackbar(event.arg?.let { getString(event.message, it) } ?: getString(event.message))
                 RotationEvent.Deleted -> onBack()
             }
         }

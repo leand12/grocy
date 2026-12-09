@@ -38,11 +38,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.catalog.CategoryForm
+import io.github.leand12.grocy.client.catalog.CategorySheet
 import io.github.leand12.grocy.client.data.CodeLookup
 import io.github.leand12.grocy.client.data.OffLookup
 import io.github.leand12.grocy.client.recipes.ProductPickerSheet
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.back
+import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.days
 import io.github.leand12.grocy.client.resources.days_count
 import io.github.leand12.grocy.client.resources.dimension_count
@@ -80,6 +83,7 @@ import io.github.leand12.grocy.client.resources.new_product_title
 import io.github.leand12.grocy.client.resources.no_due
 import io.github.leand12.grocy.client.resources.product_category
 import io.github.leand12.grocy.client.resources.product_choose_parent
+import io.github.leand12.grocy.client.resources.product_created_short
 import io.github.leand12.grocy.client.resources.product_no_parent
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_parent
@@ -88,6 +92,8 @@ import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.LocalMessages
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -98,13 +104,42 @@ import org.koin.core.parameter.parametersOf
  * Um código que a casa não conhece (docs/fluxos.md, percurso 3). [onIdentified] recebe o produto e o
  * código já criado: em casa abre a ficha, na lista abre o painel do preço, e em "O que entrou" associa.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun IdentifySheet(
     code: String,
     onIdentified: (CodeLookup.Known) -> Unit,
     onDismiss: () -> Unit,
-    vm: IdentifyViewModel = koinViewModel(key = "identify-$code") { parametersOf(UnknownCode(code)) },
+    vm: IdentifyViewModel = koinViewModel(key = "identify-$code") { parametersOf(IdentifyRequest(code)) },
+) {
+    IdentifyPanel(vm, onIdentified = onIdentified, onCreated = { _, _ -> }, onDismiss = onDismiss)
+}
+
+/**
+ * Um produto novo, sem código, onde se escolhe um e ele não existe (docs/fluxos.md, Criar onde se
+ * escolhe): o mesmo formulário de um código desconhecido, já com o [name] escrito. [onCreated] recebe o
+ * id, e o aviso diz que foi criado.
+ */
+@Composable
+fun NewProductSheet(
+    name: String,
+    onCreated: (String) -> Unit,
+    onDismiss: () -> Unit,
+    vm: IdentifyViewModel = koinViewModel(key = "new-product-$name") { parametersOf(IdentifyRequest(code = null, name = name)) },
+) {
+    val messages = LocalMessages.current
+    IdentifyPanel(vm, onIdentified = {}, onCreated = { id, created ->
+        messages.show(getString(Res.string.product_created_short, created))
+        onCreated(id)
+    }, onDismiss = onDismiss)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IdentifyPanel(
+    vm: IdentifyViewModel,
+    onIdentified: (CodeLookup.Known) -> Unit,
+    onCreated: suspend (String, String) -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var failed by remember { mutableStateOf(false) }
@@ -112,6 +147,7 @@ fun IdentifySheet(
         vm.events.collect { event ->
             when (event) {
                 is IdentifyEvent.Identified -> onIdentified(event.known)
+                is IdentifyEvent.Created -> onCreated(event.productId, event.name)
                 IdentifyEvent.Failed -> failed = true
             }
         }
@@ -125,7 +161,7 @@ fun IdentifySheet(
             if (failed) InfoNote(stringResource(Res.string.identify_failed), modifier = Modifier)
             when (state.step) {
                 IdentifyStep.Pick -> Pick(state, vm)
-                IdentifyStep.Create -> Create(state, vm)
+                IdentifyStep.Create -> Create(state, vm, onDismiss)
             }
         }
     }
@@ -134,7 +170,7 @@ fun IdentifySheet(
 @Composable
 private fun Pick(state: IdentifyUi, vm: IdentifyViewModel) {
     Text(stringResource(Res.string.identify_title), style = MaterialTheme.typography.headlineSmall)
-    Text(state.code, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(state.code.orEmpty(), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     state.suggestion?.let { suggestion ->
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -186,7 +222,7 @@ private fun Pick(state: IdentifyUi, vm: IdentifyViewModel) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun Create(state: IdentifyUi, vm: IdentifyViewModel) {
+private fun Create(state: IdentifyUi, vm: IdentifyViewModel, onDismiss: () -> Unit) {
     Text(stringResource(Res.string.new_product_title), style = MaterialTheme.typography.headlineSmall)
     val pack = state.suggestion?.let { listOfNotNull(it.brand, it.quantity).joinToString(" · ") }?.takeIf { it.isNotEmpty() }
     Text(
@@ -217,15 +253,22 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel) {
         }
     }
     if (state.parentId == null) {
-        if (state.categories.isNotEmpty()) {
-            CategoryField(
-                stringResource(Res.string.product_category),
-                state.categories,
-                state.categoryId,
-                stringResource(Res.string.product_none),
-                onSelect = vm::setCategory,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        // Uma categoria que ainda não existe cria-se aqui (docs/fluxos.md, Criar onde se escolhe).
+        var creatingCategory by remember { mutableStateOf(false) }
+        CategoryField(
+            stringResource(Res.string.product_category),
+            state.categories,
+            state.categoryId,
+            stringResource(Res.string.product_none),
+            onSelect = vm::setCategory,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !state.busy,
+            onCreate = { creatingCategory = true },
+        )
+        if (creatingCategory) {
+            remember { vm.categoryOptions() }?.let { options ->
+                CategorySheet(CategoryForm(), options, enabled = !state.busy, onSave = vm::createCategory, onDismiss = { creatingCategory = false })
+            }
         }
         Text(stringResource(Res.string.new_product_dimension), style = MaterialTheme.typography.labelLarge)
         val dimensions = listOf("mass" to Res.string.dimension_mass, "volume" to Res.string.dimension_volume, "count" to Res.string.dimension_count)
@@ -266,7 +309,12 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel) {
     )
     ImageChoice(state, vm)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-        TextButton(vm::back, enabled = !state.busy) { Text(stringResource(Res.string.back)) }
+        // Sem código, não há pergunta para onde voltar.
+        if (state.code == null) {
+            TextButton(onDismiss, enabled = !state.busy) { Text(stringResource(Res.string.cancel)) }
+        } else {
+            TextButton(vm::back, enabled = !state.busy) { Text(stringResource(Res.string.back)) }
+        }
         Button(vm::create, enabled = !state.busy && state.name.isNotBlank()) { Text(stringResource(Res.string.new_product_create)) }
     }
 }

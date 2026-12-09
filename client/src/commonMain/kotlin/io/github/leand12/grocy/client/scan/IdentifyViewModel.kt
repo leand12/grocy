@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.client.catalog.CategoryForm
+import io.github.leand12.grocy.client.catalog.CategoryOptions
 import io.github.leand12.grocy.client.catalog.Hint
 import io.github.leand12.grocy.client.catalog.hint
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.Catalog
+import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.CodeLookup
 import io.github.leand12.grocy.client.data.HouseStore
@@ -25,13 +28,18 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Um código que a casa não conhece, à espera de ser juntado a um produto. */
-data class UnknownCode(val code: String)
+/**
+ * O que o painel identifica: um código que a casa não conhece, à espera de ser juntado a um produto, ou,
+ * sem [code], só um produto novo com o nome [name], onde se escolhe um e ele não existe (docs/fluxos.md,
+ * Criar onde se escolhe).
+ */
+data class IdentifyRequest(val code: String?, val name: String = "")
 
 enum class IdentifyStep { Pick, Create }
 
 data class IdentifyUi(
-    val code: String,
+    /** Sem código, é só um produto novo. */
+    val code: String?,
     val loading: Boolean = true,
     val suggestion: OffSuggestionDto? = null,
     /** Porque não há sugestão: não conhece o código, está desligado ou não respondeu. */
@@ -61,16 +69,24 @@ data class IdentifyUi(
 
 sealed interface IdentifyEvent {
     data class Identified(val known: CodeLookup.Known) : IdentifyEvent
+
+    /** Um produto novo, sem código. */
+    data class Created(val productId: String, val name: String) : IdentifyEvent
     data object Failed : IdentifyEvent
 }
 
 /**
  * Um código desconhecido (docs/fluxos.md, percurso 3): mostra a sugestão do Open Food Facts e pergunta
  * "Que produto é?". Escolhe-se um produto genérico, ou cria-se um novo só com o nome, a dimensão, a
- * localização e os dias de validade.
+ * localização e os dias de validade. Sem código, começa logo no produto novo.
  */
-class IdentifyViewModel(unknown: UnknownCode, private val store: HouseStore, private val catalog: Catalog) : ViewModel() {
-    private val ui = MutableStateFlow(IdentifyUi(unknown.code))
+class IdentifyViewModel(
+    request: IdentifyRequest,
+    private val store: HouseStore,
+    private val catalog: Catalog,
+    private val editor: CatalogEditor,
+) : ViewModel() {
+    private val ui = MutableStateFlow(IdentifyUi(request.code))
     val state: StateFlow<IdentifyUi> = ui.asStateFlow()
     private val eventChannel = Channel<IdentifyEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
@@ -85,9 +101,18 @@ class IdentifyViewModel(unknown: UnknownCode, private val store: HouseStore, pri
                 parents = house?.products?.values.orEmpty().filter { p -> p.parentId == null && !p.archived }.sortedBy { p -> p.name.lowercase() },
             ).withHints()
         }
+        val code = request.code
+        if (code == null) {
+            ui.update { it.copy(loading = false, step = IdentifyStep.Create, name = request.name) }
+        } else {
+            lookUp(code)
+        }
+    }
+
+    private fun lookUp(code: String) {
         viewModelScope.launch {
             val lookup = try {
-                catalog.suggestion(unknown.code)
+                catalog.suggestion(code)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -104,7 +129,10 @@ class IdentifyViewModel(unknown: UnknownCode, private val store: HouseStore, pri
     }
 
     /** Junta o código a um produto que já existe. */
-    fun pick(productId: String) = save { catalog.addTo(productId, it.code, it.suggestion, it.importImage) }
+    fun pick(productId: String) {
+        val code = ui.value.code ?: return
+        save { IdentifyEvent.Identified(catalog.addTo(productId, code, it.suggestion, it.importImage)) }
+    }
 
     /** Passa ao produto novo, com o nome escrito na pesquisa e a dimensão da embalagem sugerida. */
     fun startCreate() = ui.update {
@@ -148,7 +176,38 @@ class IdentifyViewModel(unknown: UnknownCode, private val store: HouseStore, pri
         val stockMode = current.parentId?.let { store.house.value?.products?.get(it)?.stockMode }
             ?: current.categoryId?.let { id -> store.house.value?.let { h -> h.tree.categoryChain(id).firstNotNullOfOrNull { c -> h.categories[c]?.stockMode } } }
             ?: "quantity"
-        save { catalog.create(NewProduct(it.name, it.dimension, it.locationId, days, it.categoryId, it.parentId, stockMode), it.code, it.suggestion, it.importImage) }
+        val product = NewProduct(current.name, current.dimension, current.locationId, days, current.categoryId, current.parentId, stockMode)
+        save {
+            val code = it.code
+            if (code == null) {
+                IdentifyEvent.Created(catalog.create(product), product.name.trim())
+            } else {
+                IdentifyEvent.Identified(catalog.create(product, code, it.suggestion, it.importImage))
+            }
+        }
+    }
+
+    /** O que o formulário de uma categoria nova tira da casa. */
+    fun categoryOptions(): CategoryOptions? = store.house.value?.let(::CategoryOptions)
+
+    /** Cria a categoria onde se escolhe (docs/fluxos.md, Criar onde se escolhe), e escolhe-a. */
+    fun createCategory(category: CategoryForm) {
+        val input = categoryOptions()?.input(category) ?: return
+        if (ui.value.busy) return
+        ui.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            try {
+                val id = editor.saveCategory(null, input)
+                ui.update { it.copy(categories = store.house.value?.categoryTree().orEmpty()) }
+                setCategory(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                eventChannel.send(IdentifyEvent.Failed)
+            } finally {
+                ui.update { it.copy(busy = false) }
+            }
+        }
     }
 
     /** O que o produto novo herdaria com a categoria ou o pai escolhidos, para o formulário mostrar. */
@@ -161,19 +220,20 @@ class IdentifyViewModel(unknown: UnknownCode, private val store: HouseStore, pri
         )
     }
 
-    private fun save(block: suspend (IdentifyUi) -> CodeLookup.Known) {
+    private fun save(block: suspend (IdentifyUi) -> IdentifyEvent) {
         val current = ui.value
         if (current.busy) return
         ui.update { it.copy(busy = true) }
         viewModelScope.launch {
             val event = try {
-                IdentifyEvent.Identified(block(current))
+                block(current)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiFailure) {
                 // Outra pessoa juntou o mesmo código entretanto: fica o produto dela.
-                if (e.code == "barcode_taken") {
-                    (catalog.lookup(current.code, online = true) as? CodeLookup.Known)?.let { IdentifyEvent.Identified(it) } ?: IdentifyEvent.Failed
+                val code = current.code
+                if (e.code == "barcode_taken" && code != null) {
+                    (catalog.lookup(code, online = true) as? CodeLookup.Known)?.let { IdentifyEvent.Identified(it) } ?: IdentifyEvent.Failed
                 } else {
                     IdentifyEvent.Failed
                 }

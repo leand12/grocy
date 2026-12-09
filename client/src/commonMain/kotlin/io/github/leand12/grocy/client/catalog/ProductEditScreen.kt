@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,7 +33,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -45,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -87,6 +89,7 @@ import io.github.leand12.grocy.client.resources.product_category
 import io.github.leand12.grocy.client.resources.product_choose_parent
 import io.github.leand12.grocy.client.resources.product_conversions
 import io.github.leand12.grocy.client.resources.product_conversions_new
+import io.github.leand12.grocy.client.resources.product_created
 import io.github.leand12.grocy.client.resources.product_delete
 import io.github.leand12.grocy.client.resources.product_description
 import io.github.leand12.grocy.client.resources.product_display_unit
@@ -108,6 +111,7 @@ import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_parent
 import io.github.leand12.grocy.client.resources.product_parent_fixed
 import io.github.leand12.grocy.client.resources.product_rules_help
+import io.github.leand12.grocy.client.resources.product_saved
 import io.github.leand12.grocy.client.resources.product_section_main
 import io.github.leand12.grocy.client.resources.product_section_rules
 import io.github.leand12.grocy.client.resources.product_section_stock
@@ -126,9 +130,12 @@ import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.displayUnitLabel
+import io.github.leand12.grocy.client.ui.rememberLeave
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
@@ -157,33 +164,56 @@ fun ProductEditScreen(
     vm: ProductEditViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val messages = LocalMessages.current
+    val snackbar = messages.host
     var barcode by remember { mutableStateOf<BarcodeLine?>(null) }
     var newBarcode by remember { mutableStateOf(false) }
     var conversion by remember { mutableStateOf<ConversionLine?>(null) }
     var newConversion by remember { mutableStateOf(false) }
     var choosingParent by remember { mutableStateOf(false) }
+    var creatingCategory by remember { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
-                is ProductEditEvent.Message -> snackbar.showSnackbar(getString(event.message))
-                is ProductEditEvent.Created -> onCreated(event.id)
+                is ProductEditEvent.Message -> snackbar.showSnackbar(event.name?.let { getString(event.message, it) } ?: getString(event.message))
+                // Guardar volta ao ecrã de onde se veio, e o aviso aparece lá (docs/fluxos.md, Regras comuns).
+                is ProductEditEvent.Saved -> {
+                    messages.show(getString(Res.string.product_saved, event.name))
+                    onBack()
+                }
+                is ProductEditEvent.Created -> {
+                    messages.show(getString(Res.string.product_created, event.name))
+                    onCreated(event.id)
+                }
                 ProductEditEvent.Deleted -> onBack()
             }
         }
     }
     val form = state.form
     val editable = state.online && !state.busy
+    val leave = rememberLeave(state.dirty, onBack)
+    // Acabado de criar, o formulário desce até às embalagens, que é o passo seguinte.
+    val packsView = remember { BringIntoViewRequester() }
+    LaunchedEffect(state.loaded) {
+        if (route.created && state.loaded) {
+            withFrameNanos {}
+            packsView.bringIntoView()
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (state.isNew) Res.string.product_new else Res.string.product_edit)) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconButton(leave) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
                 actions = {
-                    Button(vm::save, Modifier.padding(end = 8.dp), enabled = editable && form.name.isNotBlank() && form.displayUnitId != null) {
-                        Text(stringResource(Res.string.save))
-                    }
+                    SaveButton(
+                        vm::save,
+                        dirty = state.dirty,
+                        busy = state.busy,
+                        modifier = Modifier.padding(end = 8.dp),
+                        enabled = state.online && form.name.isNotBlank() && form.displayUnitId != null,
+                    )
                 },
             )
         },
@@ -229,6 +259,8 @@ fun ProductEditScreen(
                                 stringResource(Res.string.product_none),
                                 onSelect = vm::setCategory,
                                 modifier = Modifier.fillMaxWidth(),
+                                enabled = editable,
+                                onCreate = { creatingCategory = true },
                             )
                         } else {
                             val category = state.parentCategory ?: stringResource(Res.string.product_none).lowercase()
@@ -314,24 +346,26 @@ fun ProductEditScreen(
                     }
                 }
                 val packs = @Composable {
-                    if (state.isNew) {
-                        InfoNote(stringResource(Res.string.product_conversions_new), Res.drawable.ic_info, Modifier)
-                    } else {
-                        FormSection(stringResource(Res.string.product_image)) {
-                            ImageField(
-                                state.imageId,
-                                editable,
-                                onPicked = { vm.setImage(null, it) },
-                                onRemove = { vm.setImage(null, null) },
-                                onFailed = vm::imageFailed,
-                            )
-                            Text(stringResource(Res.string.product_image_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        FormSection(stringResource(Res.string.product_barcodes)) {
-                            Codes(state, editable, onEdit = { barcode = it }, onAdd = { newBarcode = true }, onFavorite = { id -> vm.update { it.copy(favoriteBarcodeId = id) } })
-                        }
-                        FormSection(stringResource(Res.string.product_conversions)) {
-                            Conversions(state, editable, onEdit = { conversion = it }, onAdd = { newConversion = true })
+                    Column(Modifier.bringIntoViewRequester(packsView), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (state.isNew) {
+                            InfoNote(stringResource(Res.string.product_conversions_new), Res.drawable.ic_info, Modifier)
+                        } else {
+                            FormSection(stringResource(Res.string.product_image)) {
+                                ImageField(
+                                    state.imageId,
+                                    editable,
+                                    onPicked = { vm.setImage(null, it) },
+                                    onRemove = { vm.setImage(null, null) },
+                                    onFailed = vm::imageFailed,
+                                )
+                                Text(stringResource(Res.string.product_image_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            FormSection(stringResource(Res.string.product_barcodes)) {
+                                Codes(state, editable, onEdit = { barcode = it }, onAdd = { newBarcode = true }, onFavorite = { id -> vm.update { it.copy(favoriteBarcodeId = id) } })
+                            }
+                            FormSection(stringResource(Res.string.product_conversions)) {
+                                Conversions(state, editable, onEdit = { conversion = it }, onAdd = { newConversion = true })
+                            }
                         }
                     }
                 }
@@ -373,6 +407,11 @@ fun ProductEditScreen(
         ProductPickerSheet(state.parents, onDismiss = { choosingParent = false }) { id ->
             vm.setParent(id)
             choosingParent = false
+        }
+    }
+    if (creatingCategory) {
+        remember { vm.categoryOptions() }?.let { options ->
+            CategorySheet(CategoryForm(), options, enabled = editable, onSave = vm::createCategory, onDismiss = { creatingCategory = false })
         }
     }
     if (newBarcode || barcode != null) {

@@ -25,7 +25,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -111,6 +110,7 @@ import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
@@ -160,13 +160,13 @@ private val NamedKind.newLabel: StringResource
 @Composable
 fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = LocalMessages.current.host
     var section by rememberSaveable { mutableStateOf(CatalogSection.Products) }
     var editingNamed by remember { mutableStateOf<Pair<NamedKind, NamedItemDto?>?>(null) }
     var editingCategory by remember { mutableStateOf<CategoryForm?>(null) }
     var editingUnit by remember { mutableStateOf<UnitDto?>(null) }
     var creatingUnit by remember { mutableStateOf(false) }
-    LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(getString(it)) } }
+    LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(it.name?.let { name -> getString(it.text, name) } ?: getString(it.text)) } }
 
     Scaffold(
         topBar = {
@@ -213,12 +213,12 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     }
 
     editingCategory?.let { form ->
+        val options = remember(form) { vm.categoryOptions() } ?: return@let
         CategorySheet(
             form,
-            vm,
-            state.units,
-            state.named[NamedKind.Location].orEmpty(),
+            options,
             enabled = state.online && !state.busy,
+            onSave = vm::saveCategory,
             onDismiss = { editingCategory = null },
             onDelete = form.id?.let { id ->
                 {

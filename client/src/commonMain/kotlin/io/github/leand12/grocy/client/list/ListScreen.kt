@@ -38,7 +38,6 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -160,10 +159,12 @@ import io.github.leand12.grocy.client.resources.unknown_hint
 import io.github.leand12.grocy.client.resources.unknown_text
 import io.github.leand12.grocy.client.resources.unknown_title
 import io.github.leand12.grocy.client.scan.IdentifySheet
+import io.github.leand12.grocy.client.scan.NewProductSheet
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconThumb
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductThumb
@@ -198,9 +199,10 @@ import kotlin.time.Instant
 @Composable
 fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = LocalMessages.current.host
     var editing by remember { mutableStateOf<ItemRow?>(null) }
     var associating by remember { mutableStateOf<ItemRow?>(null) }
+    var creating by remember { mutableStateOf<Pair<ItemRow, String>?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var askingUntil by remember { mutableStateOf(false) }
     val scan by vm.scan.collectAsStateWithLifecycle()
@@ -274,10 +276,22 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     }
 
     associating?.let { item ->
-        ProductPickerSheet(state.products, initialQuery = item.name, onDismiss = { associating = null }) {
+        // Com rede, um produto que ainda não existe cria-se aqui (docs/fluxos.md, Criar onde se escolhe).
+        ProductPickerSheet(
+            state.products,
+            initialQuery = item.name,
+            onDismiss = { associating = null },
+            onCreate = if (state.online) ({ name -> associating = null; creating = item to name }) else null,
+        ) {
             vm.associate(item, it)
             associating = null
         }
+    }
+    creating?.let { (item, name) ->
+        NewProductSheet(name, onCreated = { productId ->
+            creating = null
+            vm.associate(item, productId)
+        }, onDismiss = { creating = null })
     }
 
     editing?.let { item ->

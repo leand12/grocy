@@ -716,6 +716,21 @@
     <string name="catalog_nothing">Ainda não há nada aqui.</string>
     <string name="catalog_saved">Guardado.</string>
     <string name="catalog_deleted">Apagado.</string>
+    <!-- Guardar um formulário (docs/fluxos.md, Regras comuns) -->
+    <string name="product_saved">Produto «%1$s» guardado.</string>
+    <string name="product_created">Produto «%1$s» criado. Junta agora os códigos e as conversões.</string>
+    <string name="product_created_short">Produto «%1$s» criado.</string>
+    <string name="recipe_saved">Receita «%1$s» guardada.</string>
+    <string name="recipe_created">Receita «%1$s» criada.</string>
+    <string name="rotation_saved">Rotação «%1$s» guardada.</string>
+    <string name="rotation_created">Rotação «%1$s» criada.</string>
+    <string name="category_saved">Categoria «%1$s» guardada.</string>
+    <string name="category_created">Categoria «%1$s» criada.</string>
+    <string name="category_new_option">Nova categoria…</string>
+    <string name="discard_title">Descartar alterações?</string>
+    <string name="discard_text">O que mudaste ainda não foi guardado, e perde-se.</string>
+    <string name="discard">Descartar</string>
+    <string name="keep_editing">Continuar a editar</string>
     <string name="image_pick">Escolher imagem</string>
     <string name="image_photo">Tirar fotografia</string>
     <string name="image_remove">Remover imagem</string>

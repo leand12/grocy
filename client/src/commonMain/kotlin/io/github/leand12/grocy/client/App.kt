@@ -21,6 +21,7 @@ import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,8 +72,10 @@ import io.github.leand12.grocy.client.stock.PantryScreen
 import io.github.leand12.grocy.client.stock.ProductRoute
 import io.github.leand12.grocy.client.stock.ProductScreen
 import io.github.leand12.grocy.client.today.TodayScreen
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.imageLoader
+import io.github.leand12.grocy.client.ui.rememberMessages
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -111,36 +114,39 @@ fun App() {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= WIDE
-        // O botão de ler aparece em todos os ecrãs do Android; na web, só num ecrã estreito, porque num
-        // largo o campo está na barra lateral. A Lista tem o seu, que risca.
-        val fab = @Composable { if (canScanBarcodes || !wide) ScanFab { scanning = true } }
-        if (wide) {
-            Row(Modifier.fillMaxSize()) {
-                Sidebar(isAt, goTo, onCode = homeScan::read)
-                Screens(navController, fab, Modifier.weight(1f))
-            }
-        } else {
-            // Cada ecrã desenha a sua barra de topo, que já trata da barra de estado.
-            Scaffold(
-                contentWindowInsets = WindowInsets(0),
-                bottomBar = {
-                    NavigationBar {
-                        Tab.entries.forEach { tab ->
-                            val selected = isAt(tab.route)
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { goTo(tab.route) },
-                                icon = { Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null) },
-                                label = { Text(stringResource(tab.label)) },
-                            )
+    // Os avisos são da app, para sobreviverem ao ecrã que os pede (docs/clientes.md, Formulários).
+    CompositionLocalProvider(LocalMessages provides rememberMessages()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= WIDE
+            // O botão de ler aparece em todos os ecrãs do Android; na web, só num ecrã estreito, porque num
+            // largo o campo está na barra lateral. A Lista tem o seu, que risca.
+            val fab = @Composable { if (canScanBarcodes || !wide) ScanFab { scanning = true } }
+            if (wide) {
+                Row(Modifier.fillMaxSize()) {
+                    Sidebar(isAt, goTo, onCode = homeScan::read)
+                    Screens(navController, fab, Modifier.weight(1f))
+                }
+            } else {
+                // Cada ecrã desenha a sua barra de topo, que já trata da barra de estado.
+                Scaffold(
+                    contentWindowInsets = WindowInsets(0),
+                    bottomBar = {
+                        NavigationBar {
+                            Tab.entries.forEach { tab ->
+                                val selected = isAt(tab.route)
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { goTo(tab.route) },
+                                    icon = { Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null) },
+                                    label = { Text(stringResource(tab.label)) },
+                                )
+                            }
                         }
-                    }
-                },
-            ) { padding -> Screens(navController, fab, Modifier.padding(padding)) }
+                    },
+                ) { padding -> Screens(navController, fab, Modifier.padding(padding)) }
+            }
+            HomeScan(scanning, onClose = { scanning = false }, onProduct = { navController.navigate(ProductRoute(it.productId, it.barcodeId)) }, vm = homeScan)
         }
-        HomeScan(scanning, onClose = { scanning = false }, onProduct = { navController.navigate(ProductRoute(it.productId, it.barcodeId)) }, vm = homeScan)
     }
 }
 
@@ -233,7 +239,7 @@ private fun Screens(navController: NavHostController, fab: @Composable () -> Uni
                 entry.toRoute<ProductEditRoute>(),
                 onBack = back,
                 // O produto acabado de criar abre no lugar do formulário novo, para lhe juntar os códigos.
-                onCreated = { id -> navController.navigate(ProductEditRoute(id)) { popUpTo<ProductEditRoute> { inclusive = true } } },
+                onCreated = { id -> navController.navigate(ProductEditRoute(id, created = true)) { popUpTo<ProductEditRoute> { inclusive = true } } },
             )
         }
         composable<HistoryRoute> { HistoryScreen(onBack = back) }

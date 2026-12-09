@@ -66,10 +66,9 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
         }
     }
 
-    /** Uma categoria inteira (docs/catalogo.md, Categorias); sem [id], cria. */
-    suspend fun saveCategory(id: String?, input: CategoryInput) {
-        write { api -> if (id == null) api.createCategory(input) else api.updateCategory(id, input) }
-    }
+    /** Uma categoria inteira (docs/catalogo.md, Categorias); sem [id], cria. Devolve o id. */
+    suspend fun saveCategory(id: String?, input: CategoryInput): String =
+        write { api -> if (id == null) api.createCategory(input) else api.updateCategory(id, input) }.category.id
 
     suspend fun deleteNamed(kind: NamedKind, id: String) = write { it.deleteNamed(kind.path, id) }
 
