@@ -182,8 +182,9 @@ class ClientTest {
         val carton = api.createBarcode(milk.id, BarcodeInput("5601234000011", packQty = "1000"))
         val stock = Stock(phone.account, phone.sync)
 
-        val bought = stock.purchase(PurchaseInput(milk.id, qty = "2000", barcodeId = carton.id)).summary()
-        assertEquals(BatchSummary(BatchKind.Purchase, listOf(milk.id), Quantity.parse("2000"), null, null), bought)
+        val purchase = stock.purchase(PurchaseInput(milk.id, qty = "2000", barcodeId = carton.id))
+        val bought = purchase.summary()
+        assertEquals(BatchSummary(BatchKind.Purchase, listOf(milk.id), Quantity.parse("2000"), null, null, purchase.lots.map { it.id }), bought)
         assertEquals(Quantity.parse("2000"), phone.store.house.value!!.total(milk.id))
 
         val moved = stock.transfer(TransferInput(milk.id, fridge.id, qty = "500")).summary()

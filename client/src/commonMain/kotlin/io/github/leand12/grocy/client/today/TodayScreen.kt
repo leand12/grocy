@@ -65,6 +65,7 @@ import io.github.leand12.grocy.client.resources.meal_only_today
 import io.github.leand12.grocy.client.resources.meal_servings
 import io.github.leand12.grocy.client.resources.meal_skipped
 import io.github.leand12.grocy.client.resources.meal_skipped_text
+import io.github.leand12.grocy.client.resources.stock_frozen
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
 import io.github.leand12.grocy.client.resources.tab_today
@@ -238,8 +239,8 @@ private fun ButtonText(text: String) = Text(text, maxLines = 1, softWrap = false
 @Composable
 private fun lotDetails(alert: LotAlert, today: LocalDate?): String {
     val amount = alert.amount?.text() ?: stringResource(Res.string.stock_present)
-    val opened = if (alert.opened) " ${stringResource(Res.string.stock_opened)}" else ""
-    return listOfNotNull(amount + opened, alert.location, today?.let { dueText(alert.dueDate, it) }).joinToString(" · ")
+    val state = listOfNotNull(Res.string.stock_opened.takeIf { alert.opened }, Res.string.stock_frozen.takeIf { alert.frozen }).map { " ${stringResource(it)}" }
+    return listOfNotNull(amount + state.joinToString(","), alert.location, today?.let { dueText(alert.dueDate, it) }).joinToString(" · ")
 }
 
 /**

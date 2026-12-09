@@ -31,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.leand12.grocy.catalog.CategoryInput
-import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.CategoryLine
@@ -63,12 +62,6 @@ import io.github.leand12.grocy.client.resources.product_display_unit
 import io.github.leand12.grocy.client.resources.product_mode
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.rule_due_kind
-import io.github.leand12.grocy.client.resources.rule_location_none
-import io.github.leand12.grocy.client.resources.rule_location_stays
-import io.github.leand12.grocy.client.resources.rule_open_days
-import io.github.leand12.grocy.client.resources.rule_open_location
-import io.github.leand12.grocy.client.resources.rule_purchase_days
-import io.github.leand12.grocy.client.resources.rule_purchase_location
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.ReadableList
@@ -120,15 +113,7 @@ class CategoryOptions(private val house: House) {
 
     /** O que uma categoria dentro de [parentId] herdaria. */
     fun hints(parentId: String?): CategoryHints {
-        val tree = house.tree
-        fun location(event: String) = house.hint(tree.inheritedLocation(null, parentId, event)).let { Hint(it.value?.let { id -> house.locations[id]?.name }, it.from) }
-        return CategoryHints(
-            dueKind = house.hint(tree.inheritedDueKind(null, parentId)),
-            purchaseDays = house.hint(tree.inheritedDueDays(null, parentId, LotEvent.PURCHASE)),
-            openDays = house.hint(tree.inheritedDueDays(null, parentId, LotEvent.OPEN)),
-            purchaseLocation = location(LotEvent.PURCHASE),
-            openLocation = location(LotEvent.OPEN),
-        )
+        return CategoryHints(dueKind = house.hint(house.tree.inheritedDueKind(null, parentId)), rules = house.ruleHints(null, parentId))
     }
 
     /** As categorias que podem ficar por cima de [id]: todas menos ela e as que estão dentro dela. */
@@ -137,7 +122,7 @@ class CategoryOptions(private val house: House) {
 
     /** A categoria inteira, para gravar; uma nova vai para o fim das irmãs. Null se um número de dias não servir. */
     fun input(form: CategoryForm): CategoryInput? {
-        val dueRules = dueRules(form.purchaseDays, form.openDays) ?: return null
+        val dueRules = form.rules.dueInputs() ?: return null
         val order = form.id?.let { house.categories[it]?.sortOrder } ?: house.categories.values.count { it.parentId == form.parentId }
         return CategoryInput(
             name = form.name.trim(),
@@ -148,7 +133,7 @@ class CategoryOptions(private val house: House) {
             displayUnitId = form.displayUnitId.takeIf { form.dimension != null },
             stockMode = form.stockMode,
             dueRules = dueRules,
-            locationRules = locationRules(form.purchaseLocation, form.openLocation),
+            locationRules = form.rules.locationInputs(),
         )
     }
 }
@@ -191,32 +176,13 @@ internal fun CategorySheet(
             )
 
             InheritedChoiceField(
-                stringResource(Res.string.rule_purchase_location),
-                form.purchaseLocation,
-                places,
-                stringResource(Res.string.rule_location_none),
-                hints.purchaseLocation,
-            ) { form = form.copy(purchaseLocation = it) }
-            InheritedChoiceField(
                 stringResource(Res.string.rule_due_kind),
                 form.dueKind,
                 dueKindOptions(),
                 null,
                 Hint(dueKindName(hints.dueKind.value), hints.dueKind.from),
             ) { form = form.copy(dueKind = it) }
-            InheritedDaysField(stringResource(Res.string.rule_purchase_days), form.purchaseDays, hints.purchaseDays, form.purchaseDays.invalidDays()) {
-                form = form.copy(purchaseDays = it)
-            }
-            InheritedDaysField(stringResource(Res.string.rule_open_days), form.openDays, hints.openDays, form.openDays.invalidDays()) {
-                form = form.copy(openDays = it)
-            }
-            InheritedChoiceField(
-                stringResource(Res.string.rule_open_location),
-                form.openLocation,
-                places,
-                stringResource(Res.string.rule_location_stays),
-                hints.openLocation,
-            ) { form = form.copy(openLocation = it) }
+            RuleFields(form.rules, hints.rules, places, onChange = { form = form.copy(rules = it) })
 
             // Só se copiam para um produto novo, porque dão significado às quantidades guardadas.
             Text(stringResource(Res.string.category_suggestions), style = MaterialTheme.typography.titleSmall)
@@ -262,7 +228,7 @@ internal fun CategorySheet(
                         },
                         dirty = form != initial,
                         busy = false,
-                        enabled = enabled && form.name.isNotBlank() && !form.purchaseDays.invalidDays() && !form.openDays.invalidDays(),
+                        enabled = enabled && form.name.isNotBlank() && !form.rules.invalid,
                     )
                 }
             }

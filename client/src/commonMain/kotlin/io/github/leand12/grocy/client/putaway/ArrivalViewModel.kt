@@ -65,7 +65,7 @@ class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private 
             ArrivalLot(
                 lot = lot,
                 name = product?.name.orEmpty(),
-                amount = product?.let { p -> lot.qty?.let { house.amount(p, Quantity.parse(it)) } },
+                amount = product?.let { p -> lot.qty?.let { house.amount(p, lot, Quantity.parse(it)) } },
                 location = lot.locationId?.let { house.locations[it]?.name },
                 needsDate = lot.dueDate == null && product?.stockMode == "quantity",
             )

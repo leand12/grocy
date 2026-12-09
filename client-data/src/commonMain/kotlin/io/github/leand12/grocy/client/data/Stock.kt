@@ -3,6 +3,7 @@ package io.github.leand12.grocy.client.data
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.FreezeInput
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.LotInput
 import io.github.leand12.grocy.stock.OpenInput
@@ -22,6 +23,10 @@ class Stock(private val account: Account, private val sync: Sync) {
     suspend fun consume(input: ConsumeInput): BatchDto = operate { it.consume(input) }
 
     suspend fun open(input: OpenInput): BatchDto = operate { it.open(input) }
+
+    suspend fun freeze(input: FreezeInput): BatchDto = operate { it.freeze(input) }
+
+    suspend fun thaw(input: FreezeInput): BatchDto = operate { it.thaw(input) }
 
     suspend fun transfer(input: TransferInput): BatchDto = operate { it.transfer(input) }
 
@@ -56,12 +61,13 @@ class Stock(private val account: Account, private val sync: Sync) {
 }
 
 /** O que um batch fez, pela operação que o criou (docs/stock.md, Operações). */
-enum class BatchKind { Cook, Purchase, Consume, Spoil, Open, Transfer, Adjust }
+enum class BatchKind { Cook, Purchase, Consume, Spoil, Open, Freeze, Thaw, Transfer, Adjust }
 
 /**
  * Um batch resumido para o histórico e para o aviso com "Desfazer". [productId] e [amount] só vêm
  * quando o batch mexeu num só produto; [amount] é quanto mudou, na unidade base (num acerto, com
- * sinal), e null num produto por presença.
+ * sinal), e null num produto por presença. [lotIds] são os lotes que contam para [amount]: os que
+ * entraram numa compra ou num acerto, e de onde se tirou nas outras operações.
  */
 data class BatchSummary(
     val kind: BatchKind,
@@ -70,6 +76,7 @@ data class BatchSummary(
     /** Para onde, numa transferência. */
     val locationId: String?,
     val recipeId: String?,
+    val lotIds: List<String> = emptyList(),
 ) {
     val productId: String? get() = productIds.singleOrNull()
 }
@@ -83,6 +90,8 @@ fun BatchDto.summary(): BatchSummary {
         // Consumir parte de uma embalagem fechada também a abre, no mesmo batch.
         "consume" in kinds -> BatchKind.Consume
         "open" in kinds -> BatchKind.Open
+        "freeze" in kinds -> BatchKind.Freeze
+        "thaw" in kinds -> BatchKind.Thaw
         "transfer" in kinds -> BatchKind.Transfer
         else -> BatchKind.Adjust
     }
@@ -94,12 +103,13 @@ fun BatchDto.summary(): BatchSummary {
         products.size != 1 || changes.any { (before, after) -> before == null || after == null } -> null
         kind == BatchKind.Purchase -> changes.fold(Quantity.ZERO) { sum, (before, after) -> sum + after!! - before!! }
         kind == BatchKind.Adjust -> changes.fold(Quantity.ZERO) { sum, (before, after) -> sum + after!! - before!! }
-        // Abrir e transferir criam lotes novos: conta só o que saiu dos antigos.
+        // Abrir, congelar, descongelar e transferir criam lotes novos: conta só o que saiu dos antigos.
         else -> changes.fold(Quantity.ZERO) { sum, (before, after) -> sum + maxOf(before!! - after!!, Quantity.ZERO) }
     }
     val created = main.filter { it.qtyBefore == "0" }.map { it.lotId }.toSet()
     val destination = if (kind == BatchKind.Transfer) lots.firstOrNull { it.id in created }?.locationId else null
-    return BatchSummary(kind, products, amount, destination, recipeId)
+    val counted = if (kind == BatchKind.Purchase || kind == BatchKind.Adjust) main else main.filter { it.lotId !in created }
+    return BatchSummary(kind, products, amount, destination, recipeId, counted.map { it.lotId }.distinct())
 }
 
 private val BatchKind.movement: String
@@ -109,6 +119,8 @@ private val BatchKind.movement: String
         BatchKind.Consume -> "consume"
         BatchKind.Spoil -> "spoil"
         BatchKind.Open -> "open"
+        BatchKind.Freeze -> "freeze"
+        BatchKind.Thaw -> "thaw"
         BatchKind.Transfer -> "transfer"
         BatchKind.Adjust -> "adjust"
     }

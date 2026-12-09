@@ -61,6 +61,7 @@ import io.github.leand12.grocy.client.resources.pantry_pick_text
 import io.github.leand12.grocy.client.resources.pantry_pick_title
 import io.github.leand12.grocy.client.resources.pantry_search
 import io.github.leand12.grocy.client.resources.pantry_show_varieties
+import io.github.leand12.grocy.client.resources.product_frozen
 import io.github.leand12.grocy.client.resources.stock_finished
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
@@ -204,15 +205,17 @@ private fun PantryList(
 /** Uma linha da Despensa. Um pai tem [onExpand], que abre as variedades; uma variedade fica [indent]ada. [selected] é a que está aberta ao lado. */
 @Composable
 private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)?, indent: Boolean = false, onClick: () -> Unit) {
-    val amount = when {
-        !row.inStock -> stringResource(Res.string.stock_finished)
-        row.amount == null -> stringResource(Res.string.stock_present)
-        else -> row.packs?.text() ?: row.amount.text()
-    }
+    val main = row.packs?.text() ?: row.amount?.text()
     val details = buildList {
-        add(amount)
+        when {
+            !row.inStock -> add(stringResource(Res.string.stock_finished))
+            main == null && row.frozen == null -> add(stringResource(Res.string.stock_present))
+        }
+        main?.let(::add)
         // Em embalagens, o total também conta: "8 × 330 ml + 6 × 200 ml · 3,84 L".
         if (row.packs != null) row.amount?.let { add(it.text()) }
+        // O congelado conta-se à parte, na unidade base: "4 un · 400 g congelado".
+        row.frozen?.let { add(stringResource(Res.string.product_frozen, it.text())) }
         if (row.opened) add(stringResource(Res.string.stock_opened))
         if (row.locations.isNotEmpty()) add(row.locations.joinToString(", "))
     }

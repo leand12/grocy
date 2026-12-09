@@ -5,9 +5,6 @@ import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.CatalogTree
-import io.github.leand12.grocy.catalog.DueRuleInput
-import io.github.leand12.grocy.catalog.LocationRuleInput
-import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
@@ -20,6 +17,7 @@ import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.resources.Res
@@ -69,14 +67,14 @@ data class ProductForm(
     val minStock: String = "",
     val keepInStock: Boolean = false,
     val dueKind: Own<String> = Own.Inherit,
-    val purchaseDays: Own<String> = Own.Inherit,
-    val openDays: Own<String> = Own.Inherit,
-    val purchaseLocation: Own<String> = Own.Inherit,
-    val openLocation: Own<String> = Own.Inherit,
+    val rules: OwnRules = OwnRules(),
     val favoriteBarcodeId: String? = null,
 )
 
-/** Um código do produto, com o conteúdo da embalagem na unidade de visualização. */
+/**
+ * Um código do produto, com o conteúdo da embalagem na unidade de visualização; numa embalagem que vem
+ * congelada, na unidade base, como os lotes congelados (docs/fluxos.md, Regras comuns).
+ */
 data class BarcodeLine(val barcode: BarcodeDto, val pack: Amount?, val packInDisplay: Quantity?)
 
 /** "1 pacote = 500 g": [unitQty] da unidade vale [base] na unidade base do produto. */
@@ -101,10 +99,7 @@ data class ProductEditUi(
     val locations: List<NamedItemDto> = emptyList(),
     /** O que cada campo herdaria, e de onde, com o pai e a categoria do formulário. */
     val dueKindHint: Hint<String> = Hint(CatalogTree.DEFAULT_DUE_KIND, null),
-    val purchaseDaysHint: Hint<Int?> = Hint(null, null),
-    val openDaysHint: Hint<Int?> = Hint(null, null),
-    val purchaseLocationHint: Hint<String?> = Hint(null, null),
-    val openLocationHint: Hint<String?> = Hint(null, null),
+    val ruleHints: RuleHints = RuleHints(),
     /** As unidades em que o produto se pode mostrar: as que convertem para ele. */
     val displayUnits: List<UnitDto> = emptyList(),
     val displayUnit: UnitDto? = null,
@@ -197,7 +192,7 @@ class ProductEditViewModel(
         val minStock = current.minStock.takeIf { current.stockMode == "quantity" && it.isNotBlank() }?.let { text ->
             parse(text)?.let { converter.toBase(it, display) } ?: return message(Res.string.err_invalid_quantity)
         }
-        val dueRules = dueRules(current.purchaseDays, current.openDays) ?: return message(Res.string.days_count_invalid)
+        val dueRules = current.rules.dueInputs() ?: return message(Res.string.days_count_invalid)
         val input = ProductInput(
             name = current.name.trim(),
             description = current.description.trim().ifEmpty { null },
@@ -210,7 +205,7 @@ class ProductEditViewModel(
             keepInStock = current.stockMode == "presence" && current.keepInStock,
             dueKind = (current.dueKind as? Own.Value)?.value,
             dueRules = dueRules,
-            locationRules = locationRules(current.purchaseLocation, current.openLocation),
+            locationRules = current.rules.locationInputs(),
             favoriteBarcodeId = current.favoriteBarcodeId,
         )
         val id = route.id
@@ -255,21 +250,34 @@ class ProductEditViewModel(
         }
     }
 
-    /** O conteúdo da embalagem escreve-se na unidade de visualização; vazio, não se sabe. */
-    fun saveBarcode(barcodeId: String?, code: String, brand: String, label: String, pack: String) {
+    /**
+     * O conteúdo da embalagem escreve-se na unidade de visualização ou, numa que vem [frozen], na base;
+     * vazio, não se sabe.
+     */
+    fun saveBarcode(barcodeId: String?, code: String, brand: String, label: String, pack: String, frozen: Boolean) {
         val id = route.id ?: return
         val house = store.house.value ?: return
         val product = house.products[id] ?: return
         val packQty = pack.takeIf { it.isNotBlank() }?.let { text ->
-            parse(text)?.let { house.converter(product).toBase(it, product.displayUnitId) } ?: return message(Res.string.err_invalid_quantity)
+            parse(text)?.let { if (frozen) it else house.converter(product).toBase(it, product.displayUnitId) } ?: return message(Res.string.err_invalid_quantity)
         }
-        // Editar substitui todos os campos: o congelado, que este formulário ainda não mostra, fica como estava.
-        val frozen = barcodeId?.let { house.barcodes[it]?.frozen } ?: false
         val input = BarcodeInput(code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString(), frozen)
         act {
             editor.saveBarcode(id, barcodeId, input)
             ProductEditEvent.Message(Res.string.catalog_saved)
         }
+    }
+
+    /**
+     * O conteúdo [text] quando a embalagem passa a vir congelada ([frozen]) ou deixa de vir: passa da
+     * unidade de visualização para a base, ou ao contrário. Null se não for um número.
+     */
+    fun repack(text: String, frozen: Boolean): Quantity? {
+        val house = store.house.value ?: return null
+        val product = route.id?.let { house.products[it] } ?: return null
+        val value = parse(text) ?: return null
+        val converter = house.converter(product)
+        return if (frozen) converter.toBase(value, product.displayUnitId) else converter.fromBase(value, product.displayUnitId)
     }
 
     fun deleteBarcode(barcodeId: String) {
@@ -341,8 +349,6 @@ class ProductEditViewModel(
             return ProductForm(displayUnitId = base?.id)
         }
         val minStock = product.minStock?.let { house.converter(product).fromBase(Quantity.parse(it), product.displayUnitId) }
-        val due = house.dueRules.values.filter { it.productId == product.id }.associateBy { it.event }
-        val location = house.locationRules.values.filter { it.productId == product.id }.associateBy { it.event }
         return ProductForm(
             name = product.name,
             description = product.description.orEmpty(),
@@ -354,10 +360,7 @@ class ProductEditViewModel(
             minStock = minStock?.toString()?.replace('.', ',').orEmpty(),
             keepInStock = product.keepInStock,
             dueKind = product.dueKind?.let { Own.Value(it) } ?: Own.Inherit,
-            purchaseDays = own(LotEvent.PURCHASE in due, due[LotEvent.PURCHASE]?.days?.toString()),
-            openDays = own(LotEvent.OPEN in due, due[LotEvent.OPEN]?.days?.toString()),
-            purchaseLocation = own(LotEvent.PURCHASE in location, location[LotEvent.PURCHASE]?.locationId),
-            openLocation = own(LotEvent.OPEN in location, location[LotEvent.OPEN]?.locationId),
+            rules = house.productRules(product.id),
             favoriteBarcodeId = product.favoriteBarcodeId,
         )
     }
@@ -368,9 +371,6 @@ class ProductEditViewModel(
         val units = house.units.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
         val tree = house.tree
         val parent = form.parentId?.let { house.products[it] }
-        fun locationHint(event: String) = house.hint(tree.inheritedLocation(form.parentId, form.categoryId, event)).let { hint ->
-            Hint(hint.value?.let { house.locations[it]?.name }, hint.from)
-        }
         return ProductEditUi(
             loaded = true,
             isNew = product == null,
@@ -384,17 +384,18 @@ class ProductEditViewModel(
             parentCategory = parent?.categoryId?.let { house.categoryTree().firstOrNull { line -> line.id == it }?.path },
             locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })),
             dueKindHint = house.hint(tree.inheritedDueKind(form.parentId, form.categoryId)),
-            purchaseDaysHint = house.hint(tree.inheritedDueDays(form.parentId, form.categoryId, LotEvent.PURCHASE)),
-            openDaysHint = house.hint(tree.inheritedDueDays(form.parentId, form.categoryId, LotEvent.OPEN)),
-            purchaseLocationHint = locationHint(LotEvent.PURCHASE),
-            openLocationHint = locationHint(LotEvent.OPEN),
+            ruleHints = house.ruleHints(form.parentId, form.categoryId),
             displayUnits = units.filter { converter.isConvertible(it.id) },
             displayUnit = form.displayUnitId?.let { house.units[it] },
             baseUnit = units.firstOrNull { it.isBase && it.dimension == form.dimension },
             barcodes = product?.let { p ->
                 house.barcodes.values.filter { it.productId == p.id }.sortedBy { it.id }.map { barcode ->
                     val pack = barcode.packQty?.let(Quantity::parse)
-                    BarcodeLine(barcode, pack?.let { house.amount(p, it) }, pack?.let { house.converter(p).fromBase(it, p.displayUnitId) })
+                    if (barcode.frozen) {
+                        BarcodeLine(barcode, pack?.let { house.baseAmount(p, it) }, pack)
+                    } else {
+                        BarcodeLine(barcode, pack?.let { house.amount(p, it) }, pack?.let { house.converter(p).fromBase(it, p.displayUnitId) })
+                    }
                 }
             }.orEmpty(),
             conversions = product?.let { p ->
@@ -410,26 +411,3 @@ class ProductEditViewModel(
         )
     }
 }
-
-/**
- * As regras de validade próprias, a partir dos campos: herdar não escreve nada, e "sem validade" escreve
- * uma regra sem dias. Devolve null se um número de dias não for válido.
- */
-internal fun dueRules(purchase: Own<String>, open: Own<String>): List<DueRuleInput>? =
-    listOf(LotEvent.PURCHASE to purchase, LotEvent.OPEN to open).mapNotNull { (event, own) ->
-        when (own) {
-            Own.Inherit -> null
-            Own.None -> DueRuleInput(event, null)
-            is Own.Value -> DueRuleInput(event, own.value.trim().toIntOrNull()?.takeIf { it >= 0 } ?: return null)
-        }
-    }
-
-/** As regras de localização próprias: "Nenhuma" ou "Fica onde está" escrevem uma regra sem localização. */
-internal fun locationRules(purchase: Own<String>, open: Own<String>): List<LocationRuleInput> =
-    listOf(LotEvent.PURCHASE to purchase, LotEvent.OPEN to open).mapNotNull { (event, own) ->
-        when (own) {
-            Own.Inherit -> null
-            Own.None -> LocationRuleInput(event, null)
-            is Own.Value -> LocationRuleInput(event, own.value)
-        }
-    }

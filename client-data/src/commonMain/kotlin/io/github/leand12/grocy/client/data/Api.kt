@@ -50,6 +50,7 @@ import io.github.leand12.grocy.stock.CookInput
 import io.github.leand12.grocy.stock.CookResultDto
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.LotInput
+import io.github.leand12.grocy.stock.FreezeInput
 import io.github.leand12.grocy.stock.OpenInput
 import io.github.leand12.grocy.stock.PurchaseInput
 import io.github.leand12.grocy.stock.TransferInput
@@ -197,6 +198,10 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
     suspend fun consume(input: ConsumeInput): BatchDto = call { post(url("/api/v1/stock/consume")) { auth(); json(input) } }.body()
 
     suspend fun open(input: OpenInput): BatchDto = call { post(url("/api/v1/stock/open")) { auth(); json(input) } }.body()
+
+    suspend fun freeze(input: FreezeInput): BatchDto = call { post(url("/api/v1/stock/freeze")) { auth(); json(input) } }.body()
+
+    suspend fun thaw(input: FreezeInput): BatchDto = call { post(url("/api/v1/stock/thaw")) { auth(); json(input) } }.body()
 
     suspend fun transfer(input: TransferInput): BatchDto = call { post(url("/api/v1/stock/transfer")) { auth(); json(input) } }.body()
 

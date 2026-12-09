@@ -322,6 +322,7 @@
     <string name="stock_absent">Não há</string>
     <string name="stock_finished">Acabou</string>
     <string name="stock_opened">aberto</string>
+    <string name="stock_frozen">congelado</string>
     <string name="stock_amount_of">%1$s de %2$s</string>
 
     <!-- Despensa (docs/fluxos.md, percurso 4) -->
@@ -339,6 +340,7 @@
 
     <!-- A ficha do produto (docs/fluxos.md, percurso 3) -->
     <string name="product_opened">%1$s aberto</string>
+    <string name="product_frozen">%1$s congelado</string>
     <string name="product_variety_of">Variedade de %1$s</string>
     <string name="variety_unknown">Variedade desconhecida</string>
     <string name="product_minimum">mínimo %1$s</string>
@@ -358,6 +360,10 @@
     <string name="action_spoil">Deitar fora</string>
     <string name="action_spoil_amount">Deitar fora %1$s</string>
     <string name="action_move">Mudar de sítio</string>
+    <string name="action_freeze">Congelar</string>
+    <string name="action_freeze_amount">Congelar %1$s</string>
+    <string name="action_thaw">Descongelar</string>
+    <string name="action_thaw_amount">Descongelar %1$s</string>
     <string name="action_adjust">Acertar</string>
     <string name="action_put_on_list">Pôr na lista</string>
     <string name="action_on_list">Na lista %1$s</string>
@@ -379,6 +385,7 @@
     <string name="purchase_due">Validade</string>
     <string name="purchase_no_due">Sem validade</string>
     <string name="purchase_location">Onde fica</string>
+    <string name="purchase_frozen">Já vem congelado</string>
     <string name="purchase_action">Comprar</string>
     <string name="other_invalid">Escreve uma quantidade maior do que zero.</string>
     <string name="other_too_much">Só há %1$s.</string>
@@ -410,6 +417,8 @@
     <string name="stock_undone">Desfeito: %1$s</string>
     <string name="stock_already_undone">Já estava desfeito.</string>
     <string name="stock_not_in_family">Esse produto não é da mesma família.</string>
+    <string name="stock_already_frozen">Já está congelado.</string>
+    <string name="stock_not_frozen">Já não está congelado.</string>
 
     <!-- O que um batch fez: no aviso com "Desfazer" e no histórico. %1$s é o produto, já com a quantidade. -->
     <string name="did_purchase">Compraste %1$s</string>
@@ -417,6 +426,8 @@
     <string name="did_spoil">Deitaste fora %1$s</string>
     <string name="did_open">Abriste %1$s</string>
     <string name="did_transfer">Mudaste %1$s para %2$s</string>
+    <string name="did_freeze">Congelaste %1$s</string>
+    <string name="did_thaw">Descongelaste %1$s</string>
     <string name="did_adjust">Acertaste %1$s</string>
     <string name="did_cook">Cozinhaste %1$s</string>
     <string name="other_did_purchase">%1$s comprou %2$s</string>
@@ -424,6 +435,8 @@
     <string name="other_did_spoil">%1$s deitou fora %2$s</string>
     <string name="other_did_open">%1$s abriu %2$s</string>
     <string name="other_did_transfer">%1$s mudou %2$s para %3$s</string>
+    <string name="other_did_freeze">%1$s congelou %2$s</string>
+    <string name="other_did_thaw">%1$s descongelou %2$s</string>
     <string name="other_did_adjust">%1$s acertou %2$s</string>
     <string name="other_did_cook">%1$s cozinhou %2$s</string>
     <string name="did_finish">Acabou: %1$s</string>
@@ -811,6 +824,10 @@
     <string name="rule_open_days">Validade depois de aberto</string>
     <string name="rule_purchase_location">Onde se guarda</string>
     <string name="rule_open_location">Depois de aberto, vai para</string>
+    <string name="rule_freeze_days">Validade depois de congelar</string>
+    <string name="rule_freeze_location">Ao congelar, vai para</string>
+    <string name="rule_thaw_days">Validade depois de descongelar</string>
+    <string name="rule_thaw_location">Ao descongelar, vai para</string>
     <string name="rule_location_none">Nenhuma</string>
     <string name="rule_location_stays">Fica onde está</string>
     <string name="rule_due_kind">Tipo de validade</string>
@@ -833,6 +850,8 @@
     <string name="barcode_label">Descrição</string>
     <string name="barcode_label_hint">Ex.: pacote de 6</string>
     <string name="barcode_pack">Conteúdo da embalagem</string>
+    <string name="barcode_frozen">Vem congelada</string>
+    <string name="barcode_frozen_help">O que se compra com este código entra congelado, com a validade e o sítio de congelado.</string>
     <string name="barcode_delete">Apagar o código</string>
     <string name="barcode_image">Imagem da embalagem</string>
     <string name="conversion_new">Nova conversão</string>

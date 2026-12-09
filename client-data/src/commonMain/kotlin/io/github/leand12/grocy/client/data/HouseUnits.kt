@@ -49,6 +49,17 @@ fun House.amount(product: ProductDto, baseQty: Quantity): Amount? {
 }
 
 /**
+ * [baseQty] na unidade base, com a unidade automática (g ou kg, ml ou L). É como se mostra um lote congelado
+ * (docs/fluxos.md, Regras comuns): o que se congela vai quase sempre ao peso, mesmo num produto contado à
+ * unidade, e "400 g" diz mais do que "2,667 un".
+ */
+fun House.baseAmount(product: ProductDto, baseQty: Quantity): Amount? =
+    units.values.firstOrNull { it.isBase && it.dimension == product.dimension }?.let { automatic(it, baseQty) }
+
+/** Um lote na unidade em que se mostra: a de visualização ou, congelado, a base ([baseAmount]). */
+fun House.amount(product: ProductDto, lot: LotDto, qty: Quantity): Amount? = if (lot.isFrozen) baseAmount(product, qty) else amount(product, qty)
+
+/**
  * A unidade automática (docs/fluxos.md, Regras comuns): 850 g, mas 10,8 kg; 330 ml, mas 1,5 L. Na unidade
  * maior ficam duas casas decimais, e uma a partir de 10: "10,801 kg" diz mais do que se precisa de ler.
  */
@@ -81,8 +92,8 @@ data class Packs(val packs: List<Pair<Int, Amount>>, val rest: Amount?)
 /**
  * [lots] contados em embalagens, só com a unidade automática (a base) e fora das contagens à unidade
  * (8 iogurtes leem-se melhor do que "2 × 4 un"). Uma embalagem é a do código do lote ou, sem código, a
- * do código preferido; um lote aberto, ou o que não chega a uma embalagem, fica no resto. Null se não
- * houver nenhuma embalagem inteira, porque aí o total chega.
+ * do código preferido; um lote aberto, ou o que não chega a uma embalagem, fica no resto. Os congelados
+ * contam-se à parte, por isso ficam de fora. Null se não houver nenhuma embalagem inteira, porque aí o total chega.
  */
 fun House.packs(product: ProductDto, lots: List<LotDto>): Packs? {
     val automatic = units[product.displayUnitId]?.let { it.isBase && it.dimension == product.dimension } ?: true
@@ -90,6 +101,7 @@ fun House.packs(product: ProductDto, lots: List<LotDto>): Packs? {
     val whole = mutableMapOf<Quantity, Int>()
     var rest = Quantity.ZERO
     for (lot in lots) {
+        if (lot.isFrozen) continue
         val qty = lot.quantity ?: continue
         val owner = products[lot.productId] ?: product
         val pack = (lot.barcodeId?.let { barcodes[it] } ?: preferredBarcode(owner))?.packQty?.let(Quantity::parse)

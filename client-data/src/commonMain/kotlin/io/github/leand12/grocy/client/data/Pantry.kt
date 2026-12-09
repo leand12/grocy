@@ -16,6 +16,8 @@ val LotDto.inStock: Boolean get() = quantity?.let { it > Quantity.ZERO } ?: true
 
 val LotDto.isOpen: Boolean get() = openedOn != null
 
+val LotDto.isFrozen: Boolean get() = frozenOn != null
+
 /** A quantidade de um lote por quantidade; num lote por presença, null. */
 val LotDto.quantity: Quantity? get() = qty?.let(Quantity::parse)
 

@@ -70,6 +70,8 @@ import io.github.leand12.grocy.client.resources.action_buy_amount
 import io.github.leand12.grocy.client.resources.action_consume
 import io.github.leand12.grocy.client.resources.action_consume_amount
 import io.github.leand12.grocy.client.resources.action_finished
+import io.github.leand12.grocy.client.resources.action_freeze
+import io.github.leand12.grocy.client.resources.action_freeze_amount
 import io.github.leand12.grocy.client.resources.action_move
 import io.github.leand12.grocy.client.resources.action_on_list
 import io.github.leand12.grocy.client.resources.action_open
@@ -79,6 +81,8 @@ import io.github.leand12.grocy.client.resources.action_purchase_other
 import io.github.leand12.grocy.client.resources.action_put_on_list
 import io.github.leand12.grocy.client.resources.action_spoil
 import io.github.leand12.grocy.client.resources.action_spoil_amount
+import io.github.leand12.grocy.client.resources.action_thaw
+import io.github.leand12.grocy.client.resources.action_thaw_amount
 import io.github.leand12.grocy.client.resources.adjust_field
 import io.github.leand12.grocy.client.resources.adjust_invalid
 import io.github.leand12.grocy.client.resources.adjust_lot_text
@@ -104,8 +108,10 @@ import io.github.leand12.grocy.client.resources.ic_lock_open
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.ic_remove_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_shopping_cart
+import io.github.leand12.grocy.client.resources.ic_snowflake
 import io.github.leand12.grocy.client.resources.ic_swap_horiz
 import io.github.leand12.grocy.client.resources.ic_tune
+import io.github.leand12.grocy.client.resources.ic_water_drop
 import io.github.leand12.grocy.client.resources.item_quantity
 import io.github.leand12.grocy.client.resources.lot_brand
 import io.github.leand12.grocy.client.resources.lot_brand_help
@@ -129,6 +135,7 @@ import io.github.leand12.grocy.client.resources.other_title
 import io.github.leand12.grocy.client.resources.other_too_much
 import io.github.leand12.grocy.client.resources.other_unit
 import io.github.leand12.grocy.client.resources.product_edit
+import io.github.leand12.grocy.client.resources.product_frozen
 import io.github.leand12.grocy.client.resources.product_keep
 import io.github.leand12.grocy.client.resources.product_lots
 import io.github.leand12.grocy.client.resources.product_lots_hint
@@ -141,6 +148,7 @@ import io.github.leand12.grocy.client.resources.product_opened
 import io.github.leand12.grocy.client.resources.product_variety_of
 import io.github.leand12.grocy.client.resources.purchase_action
 import io.github.leand12.grocy.client.resources.purchase_due
+import io.github.leand12.grocy.client.resources.purchase_frozen
 import io.github.leand12.grocy.client.resources.purchase_location
 import io.github.leand12.grocy.client.resources.purchase_no_due
 import io.github.leand12.grocy.client.resources.purchase_text
@@ -151,6 +159,7 @@ import io.github.leand12.grocy.client.resources.put_list_title
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.resources.stock_absent
 import io.github.leand12.grocy.client.resources.stock_amount_of
+import io.github.leand12.grocy.client.resources.stock_frozen
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
 import io.github.leand12.grocy.client.resources.variety_unknown
@@ -272,10 +281,9 @@ fun ProductScreen(
             }
             val today = today()
             items(state.lots, key = { it.id }) { lot ->
-                val amount = lot.amount?.text() ?: stringResource(Res.string.stock_present)
                 // Tocar num lote mexe só nele: gastar o do Pingo Doce antes do Continente, ou corrigi-lo.
                 ListItem(
-                    headlineContent = { Text(if (lot.opened) "$amount · ${stringResource(Res.string.stock_opened)}" else amount) },
+                    headlineContent = { Text(lotAmount(lot)) },
                     supportingContent = { Text(listOfNotNull(lotVariety(lot), lot.location, dueText(lot.dueDate, today), lot.brand ?: lot.store).joinToString(" · ")) },
                     // A seta diz que a linha abre o painel do lote.
                     trailingContent = {
@@ -337,7 +345,8 @@ fun ProductScreen(
                 state.name,
                 presence = false,
                 current = lot.inDisplay,
-                unit = state.displayUnit,
+                // Um lote congelado mostra-se, e acerta-se, na unidade base.
+                unit = if (lot.frozen) state.baseUnit else state.displayUnit,
                 onAdjust = { vm.adjustLot(lot.id, it) },
                 onPresence = {},
                 onDismiss = close,
@@ -355,10 +364,13 @@ fun ProductScreen(
 private fun Header(state: ProductUi, onParent: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
+            // O congelado conta-se à parte (docs/fluxos.md, Regras comuns); só é o título quando é tudo o que há.
+            val frozen = state.frozen?.let { stringResource(Res.string.product_frozen, it.text()) }
+            val main = state.packs?.text() ?: state.total?.text()
             val headline = when {
                 !state.inStock -> stringResource(Res.string.stock_absent)
                 state.presence -> stringResource(Res.string.stock_present)
-                else -> state.packs?.text() ?: state.total?.text().orEmpty()
+                else -> main ?: frozen.orEmpty()
             }
             // Uma variedade liga ao pai, que mostra a família toda.
             state.parentName?.let { parent ->
@@ -368,6 +380,7 @@ private fun Header(state: ProductUi, onParent: () -> Unit) {
             Text(headline, style = if (state.packs != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
             val details = buildList {
                 if (state.packs != null) state.total?.let { add(it.text()) }
+                if (main != null) frozen?.let { add(it) }
                 state.opened?.let { add(stringResource(Res.string.product_opened, it.text())) }
                 state.minimum?.let { add(stringResource(Res.string.product_minimum, it.text())) }
                 if (state.presence && state.keepInStock) add(stringResource(Res.string.product_keep))
@@ -476,6 +489,8 @@ private fun actionContent(button: ActionButton, state: ProductUi): Pair<Drawable
         ProductAction.Purchase -> Res.drawable.ic_add to (amount?.let { stringResource(Res.string.action_buy_amount, it) } ?: stringResource(Res.string.action_buy))
         ProductAction.Spoil -> Res.drawable.ic_delete to (amount?.let { stringResource(Res.string.action_spoil_amount, it) } ?: stringResource(Res.string.action_spoil))
         ProductAction.Move -> Res.drawable.ic_swap_horiz to stringResource(Res.string.action_move)
+        ProductAction.Freeze -> Res.drawable.ic_snowflake to (amount?.let { stringResource(Res.string.action_freeze_amount, it) } ?: stringResource(Res.string.action_freeze))
+        ProductAction.Thaw -> Res.drawable.ic_water_drop to (amount?.let { stringResource(Res.string.action_thaw_amount, it) } ?: stringResource(Res.string.action_thaw))
         ProductAction.Adjust -> Res.drawable.ic_tune to stringResource(Res.string.action_adjust)
         ProductAction.PutOnList -> state.onList?.let { Res.drawable.ic_shopping_cart to stringResource(Res.string.action_on_list, it) }
             ?: (Res.drawable.ic_add_shopping_cart to stringResource(Res.string.action_put_on_list))
@@ -573,12 +588,15 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(stringResource(Res.string.other_title, state.name), style = MaterialTheme.typography.headlineSmall)
-            state.total?.let { Text(stringResource(Res.string.other_text, it.text()), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            // Gastar também tira dos congelados, por isso contam no que há.
+            val has = listOfNotNull(state.total?.text(), state.frozen?.let { stringResource(Res.string.product_frozen, it.text()) })
+                .joinToString(" · ").ifEmpty { null }
+            has?.let { Text(stringResource(Res.string.other_text, it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             var unitId by rememberSaveable { mutableStateOf(state.displayUnit?.id ?: state.units.firstOrNull()?.id) }
             var value by rememberSaveable { mutableStateOf("") }
             var error by remember { mutableStateOf<String?>(null) }
             val invalidText = stringResource(Res.string.other_invalid)
-            val tooMuch = state.total?.text()?.let { stringResource(Res.string.other_too_much, it) }
+            val tooMuch = has?.let { stringResource(Res.string.other_too_much, it) }
             val go = { spoiled: Boolean ->
                 when (val check = vm.consumeOther(value, unitId ?: "", spoiled)) {
                     OtherCheck.Ok -> onDismiss()
@@ -617,19 +635,21 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
 
 /**
  * Comprar outra quantidade (docs/fluxos.md, percurso 3): quanto, numa unidade do produto, a validade
- * (por omissão, hoje mais os dias do produto) e onde fica (por omissão, o sítio do produto).
+ * (por omissão, hoje mais os dias do produto) e onde fica (por omissão, o sítio do produto). O que já vem
+ * congelado propõe a validade e o sítio de congelado, que também se podem mudar.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalTime::class)
 @Composable
 private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> Unit) {
     var unitId by rememberSaveable { mutableStateOf(state.displayUnit?.id ?: state.units.firstOrNull()?.id) }
     var value by rememberSaveable { mutableStateOf("") }
-    var due by rememberSaveable { mutableStateOf(state.defaultDueDate?.toString()) }
-    var locationId by rememberSaveable { mutableStateOf(state.defaultLocationId) }
+    var frozen by rememberSaveable { mutableStateOf(state.purchaseFrozen) }
+    var due by rememberSaveable { mutableStateOf((if (frozen) state.frozenDueDate else state.defaultDueDate)?.toString()) }
+    var locationId by rememberSaveable { mutableStateOf(if (frozen) state.frozenLocationId else state.defaultLocationId) }
     var picking by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
     val go = {
-        if (vm.purchaseOther(value, unitId ?: "", due?.let(LocalDate::parse), locationId)) onDismiss() else invalid = true
+        if (vm.purchaseOther(value, unitId ?: "", due?.let(LocalDate::parse), locationId, frozen)) onDismiss() else invalid = true
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -654,6 +674,17 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { go() }),
+                )
+                // Mudar o estado propõe outra vez a validade e o sítio, os de compra ou os de congelado.
+                FilterChip(
+                    frozen,
+                    {
+                        frozen = !frozen
+                        due = (if (frozen) state.frozenDueDate else state.defaultDueDate)?.toString()
+                        locationId = if (frozen) state.frozenLocationId else state.defaultLocationId
+                    },
+                    label = { Text(stringResource(Res.string.purchase_frozen)) },
+                    leadingIcon = { Icon(painterResource(Res.drawable.ic_snowflake), null, Modifier.size(18.dp)) },
                 )
                 ListItem(
                     headlineContent = { Text(stringResource(Res.string.purchase_due)) },
@@ -702,8 +733,7 @@ private fun LotActionsSheet(
                 Thumb(lot.imageId, lot.variety ?: state.name, size = 64.dp, contentScale = ContentScale.Fit)
                 Column {
                     Text(lotVariety(lot) ?: state.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val amount = lot.amount?.text() ?: stringResource(Res.string.stock_present)
-                    Text(if (lot.opened) "$amount · ${stringResource(Res.string.stock_opened)}" else amount, style = MaterialTheme.typography.headlineSmall)
+                    Text(lotAmount(lot), style = MaterialTheme.typography.headlineSmall)
                 }
             }
             Column {
@@ -723,6 +753,14 @@ private fun LotActionsSheet(
                 if (!lot.opened) {
                     val open = lot.pack?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
                     LotButton(Res.drawable.ic_lock_open, open, enabled) { onAction(LotAction.Open) }
+                }
+                // Congelar e descongelar levam o lote inteiro, como mudar de sítio.
+                if (lot.frozen) {
+                    val thaw = lot.amount?.let { stringResource(Res.string.action_thaw_amount, it.text()) } ?: stringResource(Res.string.action_thaw)
+                    LotButton(Res.drawable.ic_water_drop, thaw, enabled) { onAction(LotAction.Thaw) }
+                } else {
+                    val freeze = lot.amount?.let { stringResource(Res.string.action_freeze_amount, it.text()) } ?: stringResource(Res.string.action_freeze)
+                    LotButton(Res.drawable.ic_snowflake, freeze, enabled) { onAction(LotAction.Freeze) }
                 }
                 val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
                 LotButton(Res.drawable.ic_delete, spoil, enabled) { onAction(LotAction.Spoil) }
@@ -904,6 +942,14 @@ internal val SheetItemColors: ListItemColors
 internal fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
+
+/** Quanto tem um lote e em que estado: "400 g · aberto · congelado". */
+@Composable
+private fun lotAmount(lot: LotLine): String = listOfNotNull(
+    lot.amount?.text() ?: stringResource(Res.string.stock_present),
+    stringResource(Res.string.stock_opened).takeIf { lot.opened },
+    stringResource(Res.string.stock_frozen).takeIf { lot.frozen },
+).joinToString(" · ")
 
 /** A variedade de um lote na ficha de um pai: o nome dela, ou "Variedade desconhecida" num lote do próprio pai. */
 @Composable

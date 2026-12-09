@@ -62,6 +62,8 @@ import io.github.leand12.grocy.client.resources.barcode_delete
 import io.github.leand12.grocy.client.resources.barcode_edit
 import io.github.leand12.grocy.client.resources.barcode_image
 import io.github.leand12.grocy.client.resources.barcode_label
+import io.github.leand12.grocy.client.resources.barcode_frozen
+import io.github.leand12.grocy.client.resources.barcode_frozen_help
 import io.github.leand12.grocy.client.resources.barcode_label_hint
 import io.github.leand12.grocy.client.resources.barcode_pack
 import io.github.leand12.grocy.client.resources.cancel
@@ -117,12 +119,6 @@ import io.github.leand12.grocy.client.resources.product_section_rules
 import io.github.leand12.grocy.client.resources.product_section_stock
 import io.github.leand12.grocy.client.resources.product_unarchive
 import io.github.leand12.grocy.client.resources.rule_due_kind
-import io.github.leand12.grocy.client.resources.rule_location_none
-import io.github.leand12.grocy.client.resources.rule_location_stays
-import io.github.leand12.grocy.client.resources.rule_open_days
-import io.github.leand12.grocy.client.resources.rule_open_location
-import io.github.leand12.grocy.client.resources.rule_purchase_days
-import io.github.leand12.grocy.client.resources.rule_purchase_location
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
@@ -138,6 +134,7 @@ import io.github.leand12.grocy.client.ui.displayUnitLabel
 import io.github.leand12.grocy.client.ui.rememberLeave
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
+import io.github.leand12.grocy.units.Quantity
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
@@ -319,30 +316,9 @@ fun ProductEditScreen(
                             null,
                             Hint(dueKindName(state.dueKindHint.value), state.dueKindHint.from),
                         ) { own -> vm.update { it.copy(dueKind = own) } }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        InheritedDaysField(stringResource(Res.string.rule_purchase_days), form.purchaseDays, state.purchaseDaysHint, form.purchaseDays.invalidDays()) { own ->
-                            vm.update { it.copy(purchaseDays = own) }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        InheritedDaysField(stringResource(Res.string.rule_open_days), form.openDays, state.openDaysHint, form.openDays.invalidDays()) { own ->
-                            vm.update { it.copy(openDays = own) }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        InheritedChoiceField(
-                            stringResource(Res.string.rule_purchase_location),
-                            form.purchaseLocation,
-                            locations,
-                            stringResource(Res.string.rule_location_none),
-                            state.purchaseLocationHint,
-                        ) { own -> vm.update { it.copy(purchaseLocation = own) } }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        InheritedChoiceField(
-                            stringResource(Res.string.rule_open_location),
-                            form.openLocation,
-                            locations,
-                            stringResource(Res.string.rule_location_stays),
-                            state.openLocationHint,
-                        ) { own -> vm.update { it.copy(openLocation = own) } }
+                        val divider = @Composable { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+                        divider()
+                        RuleFields(form.rules, state.ruleHints, locations, onChange = { rules -> vm.update { it.copy(rules = rules) } }, separator = divider)
                     }
                 }
                 val packs = @Composable {
@@ -419,6 +395,8 @@ fun ProductEditScreen(
         BarcodeSheet(
             line,
             state.displayUnit,
+            state.baseUnit,
+            vm::repack,
             // A imagem muda com o pull, depois de enviada: lê-se do estado, e não da linha aberta.
             imageId = line?.let { open -> state.barcodes.firstOrNull { it.barcode.id == open.barcode.id }?.barcode?.imageId },
             imageEnabled = editable,
@@ -428,10 +406,10 @@ fun ProductEditScreen(
                 barcode = null
                 newBarcode = false
             },
-            onSave = { code, brand, label, pack ->
+            onSave = { code, brand, label, pack, frozen ->
                 barcode = null
                 newBarcode = false
-                vm.saveBarcode(line?.barcode?.id, code, brand, label, pack)
+                vm.saveBarcode(line?.barcode?.id, code, brand, label, pack, frozen)
             },
             onDelete = line?.let {
                 {
@@ -487,7 +465,12 @@ private fun FormSection(title: String, arrangement: Arrangement.Vertical = Arran
 @Composable
 private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (BarcodeLine) -> Unit, onAdd: () -> Unit, onFavorite: (String?) -> Unit) {
     state.barcodes.forEach { line ->
-        val details = listOfNotNull(line.barcode.brand, line.barcode.label, line.pack?.text()).joinToString(" · ")
+        val details = listOfNotNull(
+            line.barcode.brand,
+            line.barcode.label,
+            line.pack?.text(),
+            stringResource(Res.string.barcode_frozen).lowercase().takeIf { line.barcode.frozen },
+        ).joinToString(" · ")
         ListItem(
             headlineContent = { Text(line.barcode.code) },
             supportingContent = if (details.isEmpty()) null else ({ Text(details) }),
@@ -533,18 +516,24 @@ private fun ColumnScope.Conversions(state: ProductEditUi, editable: Boolean, onE
 private fun BarcodeSheet(
     line: BarcodeLine?,
     displayUnit: UnitDto?,
+    baseUnit: UnitDto?,
+    repack: (String, Boolean) -> Quantity?,
     imageId: String?,
     imageEnabled: Boolean,
     onImage: (ByteArray?) -> Unit,
     onImageFailed: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit,
+    onSave: (String, String, String, String, Boolean) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     var code by rememberSaveable { mutableStateOf(line?.barcode?.code.orEmpty()) }
     var brand by rememberSaveable { mutableStateOf(line?.barcode?.brand.orEmpty()) }
     var label by rememberSaveable { mutableStateOf(line?.barcode?.label.orEmpty()) }
     var pack by rememberSaveable { mutableStateOf(line?.packInDisplay?.display().orEmpty()) }
+    var frozen by rememberSaveable { mutableStateOf(line?.barcode?.frozen ?: false) }
+    // O conteúdo como estava antes de mudar "Vem congelada": voltar atrás repõe-no, em vez de converter outra
+    // vez o que já foi arredondado (400 g → 2,667 un → 400,05 g). Escrever no campo esquece-o.
+    var before by rememberSaveable { mutableStateOf<String?>(null) }
     // Com a imagem, o painel fica alto: abre inteiro e desliza.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -560,12 +549,28 @@ private fun BarcodeSheet(
                     placeholder = { Text(stringResource(Res.string.barcode_label_hint)) },
                     singleLine = true,
                 )
+                // Uma embalagem congelada conta-se na unidade base: mudar passa o conteúdo escrito para a outra unidade.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(Res.string.barcode_frozen))
+                        Text(stringResource(Res.string.barcode_frozen_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(frozen, { value ->
+                        val converted = before ?: repack(pack, value)?.display()
+                        before = pack
+                        if (converted != null) pack = converted
+                        frozen = value
+                    })
+                }
                 OutlinedTextField(
                     pack,
-                    { pack = it },
+                    {
+                        pack = it
+                        before = null
+                    },
                     Modifier.fillMaxWidth(),
                     label = { Text(stringResource(Res.string.barcode_pack)) },
-                    suffix = displayUnit?.let { { Text(unitLabel(it)) } },
+                    suffix = (if (frozen) baseUnit else displayUnit)?.let { { Text(unitLabel(it)) } },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
@@ -574,7 +579,7 @@ private fun BarcodeSheet(
                     Label(Res.string.barcode_image)
                     ImageField(imageId, imageEnabled, onPicked = onImage, onRemove = { onImage(null) }, onFailed = onImageFailed)
                 }
-                SheetButtons(onDismiss, { onSave(code, brand, label, pack) }, code.isNotBlank(), onDelete, Res.string.barcode_delete)
+                SheetButtons(onDismiss, { onSave(code, brand, label, pack, frozen) }, code.isNotBlank(), onDelete, Res.string.barcode_delete)
             }
         }
     }

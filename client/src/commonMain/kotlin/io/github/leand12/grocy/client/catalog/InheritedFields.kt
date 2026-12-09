@@ -25,7 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.leand12.grocy.catalog.DueRuleInput
 import io.github.leand12.grocy.catalog.Inherited
+import io.github.leand12.grocy.catalog.LocationRuleInput
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.Origin
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.resources.Res
@@ -44,6 +47,16 @@ import io.github.leand12.grocy.client.resources.inherited_origin_from
 import io.github.leand12.grocy.client.resources.inherited_own
 import io.github.leand12.grocy.client.resources.no_due
 import io.github.leand12.grocy.client.resources.product_due_days
+import io.github.leand12.grocy.client.resources.rule_freeze_days
+import io.github.leand12.grocy.client.resources.rule_freeze_location
+import io.github.leand12.grocy.client.resources.rule_location_none
+import io.github.leand12.grocy.client.resources.rule_location_stays
+import io.github.leand12.grocy.client.resources.rule_open_days
+import io.github.leand12.grocy.client.resources.rule_open_location
+import io.github.leand12.grocy.client.resources.rule_purchase_days
+import io.github.leand12.grocy.client.resources.rule_purchase_location
+import io.github.leand12.grocy.client.resources.rule_thaw_days
+import io.github.leand12.grocy.client.resources.rule_thaw_location
 import io.github.leand12.grocy.client.ui.Tag
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -80,6 +93,121 @@ internal fun <T> own(defined: Boolean, value: T?): Own<T> = when {
     value == null -> Own.None
     else -> Own.Value(value)
 }
+
+/** Os eventos com regras de validade e de localização, pela ordem em que aparecem nos formulários. */
+internal val ruleEvents = listOf(LotEvent.PURCHASE, LotEvent.OPEN, LotEvent.FREEZE, LotEvent.THAW)
+
+/**
+ * As regras próprias de um produto ou de uma categoria, por evento: os dias de validade e a localização.
+ * Começam todas a herdar, para dois formulários iguais serem iguais.
+ */
+data class OwnRules(
+    val days: Map<String, Own<String>> = ruleEvents.associateWith { Own.Inherit },
+    val places: Map<String, Own<String>> = ruleEvents.associateWith { Own.Inherit },
+) {
+    fun days(event: String): Own<String> = days[event] ?: Own.Inherit
+
+    fun place(event: String): Own<String> = places[event] ?: Own.Inherit
+
+    fun withDays(event: String, own: Own<String>) = copy(days = days + (event to own))
+
+    fun withPlace(event: String, own: Own<String>) = copy(places = places + (event to own))
+
+    /** Algum número de dias escrito não serve. */
+    val invalid: Boolean get() = days.values.any { it.invalidDays() }
+
+    /**
+     * As regras de validade a gravar: herdar não escreve nada, e "sem validade" escreve uma regra sem dias.
+     * Null se um número de dias não for válido.
+     */
+    fun dueInputs(): List<DueRuleInput>? = ruleEvents.mapNotNull { event ->
+        when (val own = days(event)) {
+            Own.Inherit -> null
+            Own.None -> DueRuleInput(event, null)
+            is Own.Value -> DueRuleInput(event, own.value.trim().toIntOrNull()?.takeIf { it >= 0 } ?: return null)
+        }
+    }
+
+    /** As regras de localização a gravar: "Nenhuma" ou "Fica onde está" escrevem uma regra sem localização. */
+    fun locationInputs(): List<LocationRuleInput> = ruleEvents.mapNotNull { event ->
+        when (val own = place(event)) {
+            Own.Inherit -> null
+            Own.None -> LocationRuleInput(event, null)
+            is Own.Value -> LocationRuleInput(event, own.value)
+        }
+    }
+}
+
+/** As regras guardadas de um produto. */
+internal fun House.productRules(productId: String): OwnRules = ownRules(
+    dueRules.values.filter { it.productId == productId }.associate { it.event to it.days },
+    locationRules.values.filter { it.productId == productId }.associate { it.event to it.locationId },
+)
+
+/** As regras guardadas de uma categoria. */
+internal fun House.categoryRules(categoryId: String): OwnRules = ownRules(
+    dueRules.values.filter { it.categoryId == categoryId }.associate { it.event to it.days },
+    locationRules.values.filter { it.categoryId == categoryId }.associate { it.event to it.locationId },
+)
+
+private fun ownRules(days: Map<String, Int?>, places: Map<String, String?>) = OwnRules(
+    ruleEvents.associateWith { own(it in days, days[it]?.toString()) },
+    ruleEvents.associateWith { own(it in places, places[it]) },
+)
+
+/** O que cada regra herdaria, por evento, e de onde; a localização já com o nome. */
+data class RuleHints(val days: Map<String, Hint<Int?>> = emptyMap(), val places: Map<String, Hint<String?>> = emptyMap()) {
+    fun days(event: String): Hint<Int?> = days[event] ?: Hint(null, null)
+
+    fun place(event: String): Hint<String?> = places[event] ?: Hint(null, null)
+}
+
+/** O que um produto com [parentId] e [categoryId] herdaria; uma categoria dentro de [categoryId] usa [parentId] null. */
+internal fun House.ruleHints(parentId: String?, categoryId: String?): RuleHints = RuleHints(
+    ruleEvents.associateWith { hint(tree.inheritedDueDays(parentId, categoryId, it)) },
+    ruleEvents.associateWith { event ->
+        hint(tree.inheritedLocation(parentId, categoryId, event)).let { Hint(it.value?.let { id -> locations[id]?.name }, it.from) }
+    },
+)
+
+/**
+ * As regras de validade e de localização, evento a evento: a validade e para onde vai o lote. [locations]
+ * são os pares (id, nome); [separator] desenha-se entre as linhas.
+ */
+@Composable
+internal fun RuleFields(
+    rules: OwnRules,
+    hints: RuleHints,
+    locations: List<Pair<String, String>>,
+    onChange: (OwnRules) -> Unit,
+    separator: @Composable () -> Unit = {},
+) {
+    ruleEvents.forEachIndexed { index, event ->
+        if (index > 0) separator()
+        val days = rules.days(event)
+        InheritedDaysField(stringResource(daysLabels.getValue(event)), days, hints.days(event), days.invalidDays()) { onChange(rules.withDays(event, it)) }
+        separator()
+        // NULL quer dizer "sem localização" numa compra, e "fica onde está" nos outros eventos.
+        val none = stringResource(if (event == LotEvent.PURCHASE) Res.string.rule_location_none else Res.string.rule_location_stays)
+        InheritedChoiceField(stringResource(placeLabels.getValue(event)), rules.place(event), locations, none, hints.place(event)) {
+            onChange(rules.withPlace(event, it))
+        }
+    }
+}
+
+private val daysLabels = mapOf(
+    LotEvent.PURCHASE to Res.string.rule_purchase_days,
+    LotEvent.OPEN to Res.string.rule_open_days,
+    LotEvent.FREEZE to Res.string.rule_freeze_days,
+    LotEvent.THAW to Res.string.rule_thaw_days,
+)
+
+private val placeLabels = mapOf(
+    LotEvent.PURCHASE to Res.string.rule_purchase_location,
+    LotEvent.OPEN to Res.string.rule_open_location,
+    LotEvent.FREEZE to Res.string.rule_freeze_location,
+    LotEvent.THAW to Res.string.rule_thaw_location,
+)
 
 /** Os dias de validade de um evento: herdar, sem validade, ou um número de dias. */
 @OptIn(ExperimentalLayoutApi::class)

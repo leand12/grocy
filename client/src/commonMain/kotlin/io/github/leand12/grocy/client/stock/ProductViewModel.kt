@@ -14,8 +14,10 @@ import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.converter
+import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.onePack
@@ -34,6 +36,8 @@ import io.github.leand12.grocy.client.ui.dueTone
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.ConsumeInput
+import io.github.leand12.grocy.stock.FreezeInput
+import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.LotInput
 import io.github.leand12.grocy.stock.OpenInput
 import io.github.leand12.grocy.stock.PurchaseInput
@@ -56,7 +60,7 @@ import kotlinx.serialization.Serializable
 data class ProductRoute(val id: String, val barcodeId: String? = null)
 
 /** As ações da ficha (docs/fluxos.md, percurso 3). */
-enum class ProductAction { Consume, Open, Purchase, Spoil, Move, Adjust, PutOnList }
+enum class ProductAction { Consume, Open, Purchase, Spoil, Move, Freeze, Thaw, Adjust, PutOnList }
 
 /** A última ação usada, que aparece primeiro e em destaque: arrumar cinco compras é ler, tocar, ler, tocar. */
 class LastAction {
@@ -68,7 +72,8 @@ data class ActionButton(val action: ProductAction, val amount: Amount?, val enab
 
 /**
  * Um lote da ficha, com o que o painel dele precisa: [quick] é o que "Gastar" tira dele, [pack] o que
- * "Abrir" abre, e [inDisplay] quanto tem na unidade de visualização, para começar o "Acertar".
+ * "Abrir" abre, e [inDisplay] quanto tem na unidade em que se mostra, para começar o "Acertar". Um lote
+ * [frozen] mostra-se na unidade base (docs/fluxos.md, Regras comuns).
  */
 data class LotLine(
     /**
@@ -81,6 +86,7 @@ data class LotLine(
     val id: String,
     val amount: Amount?,
     val opened: Boolean,
+    val frozen: Boolean = false,
     val location: String?,
     val dueDate: String?,
     val tone: DueTone?,
@@ -105,7 +111,7 @@ data class LotLine(
 data class BrandChoice(val id: String, val name: String, val pack: Amount?, val code: String)
 
 /** As ações de um toque no painel de um lote; mudar de sítio, acertar e editar abrem outro painel. */
-enum class LotAction { Consume, Open, Spoil }
+enum class LotAction { Consume, Open, Freeze, Thaw, Spoil }
 
 /** Os campos de um lote que se corrigem (docs/stock.md, Editar um lote). */
 data class LotEdit(val productId: String, val dueDate: LocalDate?, val purchasedOn: LocalDate?, val storeId: String?, val barcodeId: String?, val note: String)
@@ -124,6 +130,8 @@ data class ProductUi(
     /** O total em embalagens inteiras, quando se conta assim. */
     val packs: Packs? = null,
     val opened: Amount? = null,
+    /** Quanto está congelado, na unidade base, que se conta à parte de [total] e de [packs]. */
+    val frozen: Amount? = null,
     val minimum: Amount? = null,
     val keepInStock: Boolean = false,
     val category: String? = null,
@@ -155,11 +163,19 @@ data class ProductUi(
     /** As unidades que convertem para o produto, para gastar outra quantidade. */
     val units: List<UnitDto> = emptyList(),
     val displayUnit: UnitDto? = null,
+    /** A unidade base, em que se acerta um lote congelado. */
+    val baseUnit: UnitDto? = null,
     /** Quanto há, na unidade de visualização, para começar o "Acertar". */
     val totalInDisplay: Quantity? = null,
-    /** Para "Comprar outra quantidade": a validade e o sítio das regras de compra do produto, já com a herança. */
+    /**
+     * Para "Comprar outra quantidade": a validade e o sítio das regras de compra do produto, já com a
+     * herança, e os de congelado, para o que já vem congelado; [purchaseFrozen] diz se a embalagem lida vem.
+     */
     val defaultDueDate: LocalDate? = null,
     val defaultLocationId: String? = null,
+    val frozenDueDate: LocalDate? = null,
+    val frozenLocationId: String? = null,
+    val purchaseFrozen: Boolean = false,
     val online: Boolean = true,
     val busy: Boolean = false,
 )
@@ -208,6 +224,17 @@ class ProductViewModel(
                 actions.run { open(OpenInput(product.id, lotId = closed.id)) }
             }
             ProductAction.Purchase -> actions.run { purchase(PurchaseInput(product.id, barcodeId = route.barcodeId)) }
+            // Como mudar de sítio: o que o botão rápido mexe, do primeiro lote que ainda não está assim; por presença, tudo.
+            ProductAction.Freeze, ProductAction.Thaw -> {
+                val freeze = action == ProductAction.Freeze
+                val input = if (product.byPresence) {
+                    FreezeInput(product.id)
+                } else {
+                    val lot = lots.firstOrNull { it.isFrozen != freeze } ?: return
+                    FreezeInput(product.id, qty = house.quickAmount(product, lot)?.toString(), lotId = lot.id)
+                }
+                actions.run { if (freeze) freeze(input) else thaw(input) }
+            }
             ProductAction.Move, ProductAction.Adjust, ProductAction.PutOnList -> return
         }
         last.value.value = action
@@ -254,13 +281,21 @@ class ProductViewModel(
 
     /**
      * Compra [text] em [unitId], com a validade e o sítio escolhidos: serve também para o que não tem
-     * código, como os legumes da horta. Sem [dueDate], o servidor usa a do produto, se tiver.
+     * código, como os legumes da horta, e para o que já vem [frozen]. Sem [dueDate], o servidor usa a do
+     * produto, se tiver.
      */
-    fun purchaseOther(text: String, unitId: String, dueDate: LocalDate?, locationId: String?): Boolean {
+    fun purchaseOther(text: String, unitId: String, dueDate: LocalDate?, locationId: String?, frozen: Boolean): Boolean {
         val (house, product) = current() ?: return true
         val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
         house.converter(product).toBase(value, unitId)?.takeIf { it > Quantity.ZERO } ?: return false
-        val input = PurchaseInput(product.id, qty = value.toString(), unitId = unitId, dueDate = dueDate?.toString(), locationId = locationId)
+        val input = PurchaseInput(
+            product.id,
+            qty = value.toString(),
+            unitId = unitId,
+            dueDate = dueDate?.toString(),
+            locationId = locationId,
+            frozen = frozen,
+        )
         actions.run { purchase(input) }
         return true
     }
@@ -278,6 +313,8 @@ class ProductViewModel(
                 actions.run { consume(ConsumeInput(product.id, qty = qty?.toString(), lotId = lot.id)) }
             }
             LotAction.Open -> actions.run { open(OpenInput(product.id, lotId = lot.id)) }
+            LotAction.Freeze -> actions.run { freeze(FreezeInput(product.id, lotId = lot.id)) }
+            LotAction.Thaw -> actions.run { thaw(FreezeInput(product.id, lotId = lot.id)) }
             LotAction.Spoil -> actions.run { consume(ConsumeInput(product.id, lotId = lot.id, spoiled = true)) }
         }
     }
@@ -288,11 +325,12 @@ class ProductViewModel(
         actions.run { transfer(TransferInput(product.id, locationId, lotId = lotId)) }
     }
 
-    /** Acerta o lote para [text] na unidade de visualização. Devolve false se não for um número. */
+    /** Acerta o lote para [text] na unidade em que se mostra (num congelado, a base). Devolve false se não for um número. */
     fun adjustLot(lotId: String, text: String): Boolean {
-        val (_, product) = current() ?: return true
+        val (house, product) = current() ?: return true
         val value = parse(text)?.takeIf { it >= Quantity.ZERO } ?: return false
-        actions.run { adjust(AdjustInput(product.id, lotId = lotId, qty = value.toString(), unitId = product.displayUnitId)) }
+        val unitId = if (house.lots[lotId]?.isFrozen == true) null else product.displayUnitId
+        actions.run { adjust(AdjustInput(product.id, lotId = lotId, qty = value.toString(), unitId = unitId)) }
         return true
     }
 
@@ -341,7 +379,11 @@ class ProductViewModel(
         val stocked = lots.isNotEmpty()
         val first = lots.firstOrNull()
         val closed = lots.firstOrNull { !it.isOpen }
-        val quick = first?.let { house.quickAmount(product, it) }?.let { house.amount(product, it) }
+        // O que o botão rápido mexe, na unidade em que o lote se mostra.
+        fun quickOf(lot: LotDto?) = lot?.let { house.quickAmount(product, it)?.let { qty -> house.amount(product, it, qty) } }
+        val quick = quickOf(first)
+        val fresh = lots.firstOrNull { !it.isFrozen }
+        val frozenLot = lots.firstOrNull { it.isFrozen }
         val offline = !inputs.online
         val onList = house.shoppingListItems.values.firstOrNull { it.productId == product.id && it.appliedBatchId == null }
         val buttons = buildList {
@@ -350,11 +392,14 @@ class ProductViewModel(
                 add(ActionButton(ProductAction.Purchase, null, !offline))
             } else {
                 add(ActionButton(ProductAction.Consume, quick, !offline && quick != null))
-                add(ActionButton(ProductAction.Open, closed?.let { house.packOf(product, it) }?.let { house.amount(product, it) }, !offline && closed != null))
+                add(ActionButton(ProductAction.Open, closed?.let { lot -> house.packOf(product, lot)?.let { house.amount(product, lot, it) } }, !offline && closed != null))
                 add(ActionButton(ProductAction.Purchase, house.onePack(product, route.barcodeId)?.let { house.amount(product, it) }, !offline))
                 add(ActionButton(ProductAction.Spoil, quick, !offline && quick != null))
                 add(ActionButton(ProductAction.Move, null, !offline && stocked))
             }
+            add(ActionButton(ProductAction.Freeze, quickOf(fresh).takeIf { !presence }, !offline && fresh != null))
+            // Descongelar só aparece quando há alguma coisa congelada.
+            if (frozenLot != null) add(ActionButton(ProductAction.Thaw, quickOf(frozenLot).takeIf { !presence }, !offline))
             add(ActionButton(ProductAction.Adjust, null, !offline))
             add(ActionButton(ProductAction.PutOnList, null, onList == null))
         }
@@ -365,15 +410,19 @@ class ProductViewModel(
         // A família do produto, o pai primeiro; vazia num produto sem pai nem variedades.
         val family = house.tree.familyOf(product.id).takeIf { it.size > 1 }.orEmpty()
         val total = house.total(product.id)
-        val opened = lots.filter { it.isOpen }.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
+        fun sum(of: List<LotDto>) = of.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
+        val opened = sum(lots.filter { it.isOpen })
+        val frozen = sum(lots.filter { it.isFrozen })
+        val notFrozen = total - frozen
         return ProductUi(
             loaded = true,
             name = product.name,
             presence = presence,
             inStock = stocked,
-            total = if (presence || !stocked) null else house.amount(product, total),
+            total = if (presence || notFrozen == Quantity.ZERO) null else house.amount(product, notFrozen),
             packs = if (presence) null else house.packs(product, lots),
             opened = if (presence || opened == Quantity.ZERO) null else house.amount(product, opened),
+            frozen = if (presence || frozen == Quantity.ZERO) null else house.baseAmount(product, frozen),
             minimum = product.minStock?.let { house.amount(product, Quantity.parse(it)) },
             keepInStock = product.keepInStock,
             category = house.tree.categoryOf(product.id)?.let { house.categories[it]?.name },
@@ -392,14 +441,15 @@ class ProductViewModel(
                     productId = lot.productId,
                     variety = lot.productId.takeIf { it != product.id }?.let { house.products[it]?.name },
                     unknownVariety = lot.productId == product.id && product.parentId == null && family.isNotEmpty(),
-                    amount = lot.quantity?.let { house.amount(product, it) },
+                    amount = lot.quantity?.let { house.amount(product, lot, it) },
                     opened = lot.isOpen,
+                    frozen = lot.isFrozen,
                     location = lot.locationId?.let { house.locations[it]?.name },
                     dueDate = lot.dueDate,
                     tone = dueTone(lot.dueDate, today, house.settings.dueSoonDays),
-                    quick = house.quickAmount(product, lot)?.let { house.amount(product, it) },
-                    pack = house.packOf(product, lot)?.let { house.amount(product, it) },
-                    inDisplay = lot.quantity?.let { converter.fromBase(it, product.displayUnitId) },
+                    quick = quickOf(lot),
+                    pack = house.packOf(product, lot)?.let { house.amount(product, lot, it) },
+                    inDisplay = lot.quantity?.let { if (lot.isFrozen) it else converter.fromBase(it, product.displayUnitId) },
                     locationId = lot.locationId,
                     purchasedOn = lot.purchasedOn,
                     storeId = lot.storeId,
@@ -425,9 +475,13 @@ class ProductViewModel(
             },
             units = house.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name })),
             displayUnit = house.units[product.displayUnitId],
+            baseUnit = house.units.values.firstOrNull { it.isBase && it.dimension == product.dimension },
             totalInDisplay = converter.fromBase(total, product.displayUnitId),
             defaultDueDate = house.tree.dueDays(product.id, LotEvent.PURCHASE).value?.let { today.plus(DatePeriod(days = it)) },
             defaultLocationId = house.tree.location(product.id, LotEvent.PURCHASE).value,
+            frozenDueDate = house.tree.dueDays(product.id, LotEvent.FREEZE).value?.let { today.plus(DatePeriod(days = it)) },
+            frozenLocationId = house.tree.location(product.id, LotEvent.FREEZE).value,
+            purchaseFrozen = route.barcodeId?.let { house.barcodes[it]?.frozen } ?: false,
             online = inputs.online,
             busy = inputs.busy,
         )

@@ -187,7 +187,7 @@ class PantryTest {
 
         // Gastar 1 L que estava em dois lotes.
         val consumed = batch(move("a", "consume", "600", "0"), move("b", "consume", "2000", "1600")).summary()
-        assertEquals(BatchSummary(BatchKind.Consume, listOf("leite"), Quantity.parse("1000"), null, null), consumed)
+        assertEquals(BatchSummary(BatchKind.Consume, listOf("leite"), Quantity.parse("1000"), null, null, listOf("a", "b")), consumed)
 
         // Consumir parte de um pacote fechado abre o resto, no mesmo batch.
         val opening = batch(move("a", "consume", "1000", "750"), move("a2", "open", "750", "0"), move("c", "open", "0", "750")).summary()
@@ -196,6 +196,11 @@ class PantryTest {
         // Mudar de sítio cria um lote no destino.
         val moved = batch(move("a", "transfer", "1000", "0"), move("c", "transfer", "0", "1000"), lots = listOf(lot("c", location = "frig"))).summary()
         assertEquals(Triple(BatchKind.Transfer, Quantity.parse("1000"), "frig"), Triple(moved.kind, moved.amount, moved.locationId))
+
+        // Congelar e descongelar também criam lotes novos: conta o que saiu dos antigos.
+        val frozen = batch(move("a", "freeze", "1000", "600"), move("f", "freeze", "0", "400")).summary()
+        assertEquals(Triple(BatchKind.Freeze, Quantity.parse("400"), listOf("a")), Triple(frozen.kind, frozen.amount, frozen.lotIds))
+        assertEquals(BatchKind.Thaw, batch(move("f", "thaw", "400", "0"), move("t", "thaw", "0", "400")).summary().kind)
 
         // Arrumar a lista mexe em vários produtos; por presença, não há quantidade.
         val applied = batch(move("a", "purchase", "0", "1000"), move("s", "purchase", "0", null, product = "sal")).summary()

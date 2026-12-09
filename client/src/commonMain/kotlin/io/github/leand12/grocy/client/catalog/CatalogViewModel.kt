@@ -2,7 +2,6 @@ package io.github.leand12.grocy.client.catalog
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductDto
@@ -91,10 +90,7 @@ data class CategoryForm(
     val name: String = "",
     val parentId: String? = null,
     val dueKind: Own<String> = Own.Inherit,
-    val purchaseDays: Own<String> = Own.Inherit,
-    val openDays: Own<String> = Own.Inherit,
-    val purchaseLocation: Own<String> = Own.Inherit,
-    val openLocation: Own<String> = Own.Inherit,
+    val rules: OwnRules = OwnRules(),
     /** As sugestões para um produto novo, que só se copiam ao criá-lo. */
     val dimension: String? = null,
     val displayUnitId: String? = null,
@@ -102,13 +98,7 @@ data class CategoryForm(
 )
 
 /** O que uma categoria herdaria das de cima, e de onde. */
-data class CategoryHints(
-    val dueKind: Hint<String>,
-    val purchaseDays: Hint<Int?>,
-    val openDays: Hint<Int?>,
-    val purchaseLocation: Hint<String?>,
-    val openLocation: Hint<String?>,
-)
+data class CategoryHints(val dueKind: Hint<String>, val rules: RuleHints)
 
 data class CatalogUi(
     val loaded: Boolean = false,
@@ -233,17 +223,12 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     fun categoryForm(id: String?): CategoryForm {
         val house = store.house.value ?: return CategoryForm()
         val category = id?.let { house.categories[it] } ?: return CategoryForm()
-        val due = house.dueRules.values.filter { it.categoryId == id }.associateBy { it.event }
-        val location = house.locationRules.values.filter { it.categoryId == id }.associateBy { it.event }
         return CategoryForm(
             id = category.id,
             name = category.name,
             parentId = category.parentId,
             dueKind = category.dueKind?.let { Own.Value(it) } ?: Own.Inherit,
-            purchaseDays = own(LotEvent.PURCHASE in due, due[LotEvent.PURCHASE]?.days?.toString()),
-            openDays = own(LotEvent.OPEN in due, due[LotEvent.OPEN]?.days?.toString()),
-            purchaseLocation = own(LotEvent.PURCHASE in location, location[LotEvent.PURCHASE]?.locationId),
-            openLocation = own(LotEvent.OPEN in location, location[LotEvent.OPEN]?.locationId),
+            rules = house.categoryRules(category.id),
             dimension = category.dimension,
             displayUnitId = category.displayUnitId,
             stockMode = category.stockMode,

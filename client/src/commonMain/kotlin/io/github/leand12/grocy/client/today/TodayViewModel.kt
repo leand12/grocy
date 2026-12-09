@@ -16,6 +16,7 @@ import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.attention
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.doneMeal
+import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
@@ -52,6 +53,7 @@ data class LotAlert(
     val amount: Amount?,
     val quick: Amount?,
     val opened: Boolean,
+    val frozen: Boolean = false,
     val location: String?,
     val dueDate: String,
     val useBy: Boolean,
@@ -172,9 +174,10 @@ class TodayViewModel(
                 lotId = lot.id,
                 productId = product.id,
                 name = product.name,
-                amount = lot.quantity?.let { house.amount(product, it) },
-                quick = house.quickAmount(product, lot)?.let { house.amount(product, it) },
+                amount = lot.quantity?.let { house.amount(product, lot, it) },
+                quick = house.quickAmount(product, lot)?.let { house.amount(product, lot, it) },
                 opened = lot.isOpen,
+                frozen = lot.isFrozen,
                 location = lot.locationId?.let { house.locations[it]?.name },
                 dueDate = lot.dueDate ?: return null,
                 useBy = house.tree.dueKind(product.id).value == "use_by",

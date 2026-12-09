@@ -9,8 +9,10 @@ import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.categoryTree
+import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.packs
@@ -36,9 +38,11 @@ data class PantryRow(
     val productId: String,
     val name: String,
     val inStock: Boolean,
+    /** Quanto há fora do congelador; o congelado conta-se à parte, em [frozen], na unidade base. */
     val amount: Amount?,
     /** Quanto há em embalagens inteiras ("8 × 330 ml"), quando se conta assim. */
     val packs: Packs? = null,
+    val frozen: Amount? = null,
     val opened: Boolean,
     val locations: List<String>,
     val nextDue: String?,
@@ -126,12 +130,16 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             // Sem stock só aparecem com "Também sem stock", e nunca filtrados por localização; a variedade desconhecida, nunca.
             if (lots.isEmpty() && (!filters.alsoEmpty || filters.location != null || unknownVariety)) return null
             val next = all.mapNotNull { it.dueDate }.minOrNull()
+            fun sum(of: List<LotDto>) = of.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
+            val frozen = sum(all.filter { it.isFrozen })
+            val fresh = sum(all) - frozen
             return PantryRow(
                 productId = product.id,
                 name = product.name,
                 inStock = all.isNotEmpty(),
-                amount = if (product.byPresence || all.isEmpty()) null else house.amount(product, all.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }),
+                amount = if (product.byPresence || fresh == Quantity.ZERO) null else house.amount(product, fresh),
                 packs = if (product.byPresence) null else house.packs(product, all),
+                frozen = if (product.byPresence || frozen == Quantity.ZERO) null else house.baseAmount(product, frozen),
                 opened = all.any { it.isOpen },
                 locations = all.mapNotNull { lot -> lot.locationId?.let { house.locations[it] } }.distinct()
                     .sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { it.name },
