@@ -320,6 +320,30 @@ class SchemaTest {
     }
 
     @Test
+    fun `congelado`() {
+        // Um código não vem congelado, a não ser que se diga
+        assertEquals("false", db.value("SELECT frozen::text FROM product_barcode WHERE id = '$MIMOSA'"))
+        db.sql("UPDATE product_barcode SET frozen = true WHERE id = '$MIMOSA'")
+        db.rejects("23502", "UPDATE product_barcode SET frozen = NULL WHERE id = '$MIMOSA'")
+
+        // Congelado e aberto são independentes: um saco aberto pode estar congelado
+        db.sql(
+            """
+            INSERT INTO stock_lot (id, product_id, stock_mode, qty, opened_on, frozen_on)
+            VALUES ('$LOTE', '$LEITE', 'quantity', 500, '2026-12-01', '2026-12-02')
+            """,
+        )
+        db.sql("INSERT INTO stock_batch (id) VALUES ('$BATCH')")
+        db.sql("INSERT INTO stock_movement (batch_id, lot_id, kind, qty_before, qty_after) VALUES ('$BATCH', '$LOTE', 'freeze', 0, 500)")
+        db.sql("INSERT INTO stock_movement (batch_id, lot_id, kind, qty_before, qty_after) VALUES ('$BATCH', '$LOTE', 'thaw', 500, 0)")
+
+        // Regras próprias para congelar e descongelar, uma por dono e evento
+        db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'freeze', 90), ('$LEITE', 'thaw', 1)")
+        db.sql("INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'freeze', '$FRIGORIFICO')")
+        db.rejects("23505", "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'freeze', 30)")
+    }
+
+    @Test
     fun `unidades`() {
         db.rejects(
             "23505",

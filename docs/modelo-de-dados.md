@@ -2,7 +2,7 @@
 
 Modelo do servidor (PostgreSQL 18). O esquema está em
 [`V1__esquema_inicial.sql`](../server/src/main/resources/db/migration/V1__esquema_inicial.sql) e as unidades do sistema em
-[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`, e a [`V6__hierarquia_do_catalogo.sql`](../server/src/main/resources/db/migration/V6__hierarquia_do_catalogo.sql) a árvore das categorias, as variedades e as regras dos lotes.
+[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`, e a [`V6__hierarquia_do_catalogo.sql`](../server/src/main/resources/db/migration/V6__hierarquia_do_catalogo.sql) a árvore das categorias, as variedades e as regras dos lotes, e a [`V7__congelado.sql`](../server/src/main/resources/db/migration/V7__congelado.sql) o [congelado](#congelado).
 As colunas estão nas migrações. Aqui ficam o porquê e as regras.
 
 Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso não há `household_id`: tudo o que está numa base pertence a uma só casa.
@@ -115,6 +115,7 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
 - **`product_barcode`:** os vários códigos (marcas e embalagens) de um produto genérico.
   - Cada código é único na casa.
   - Tem a marca (`brand`), o conteúdo da embalagem em unidade base (`pack_qty`) e a imagem da embalagem.
+  - `frozen`: a embalagem vem congelada, como o saco de cebola picada. O lote comprado com este código entra congelado (ver [Congelado](#congelado)).
 - **`product.favorite_barcode_id`:** escolha opcional do utilizador, entre os códigos do próprio produto. O **código preferido** é o favorito; sem favorito, o mais comprado do produto; num pai sem nenhum dos dois, o mais comprado da família. Serve para:
   - a imagem do produto;
   - o arredondamento à embalagem;
@@ -167,22 +168,23 @@ A validade, a localização e o `due_kind` herdam-se ao vivo: mudar a categoria 
 
 **Cadeia:** variedade → pai → categoria → categorias de cima → sistema. Vale o primeiro nível que define o valor.
 
-**`lot_event`:** o que acontece a um lote e lhe pode dar validade ou localização. Por agora, `purchase` (comprar, aplicar a lista ou acertar para cima) e `open` (abrir).
+**`lot_event`:** o que acontece a um lote e lhe pode dar validade ou localização: `purchase` (comprar, aplicar a lista ou acertar para cima), `open` (abrir), `freeze` (congelar, ou comprar uma embalagem congelada) e `thaw` (descongelar).
 
 - **`due_rule`:** `(product_id ou category_id, event, days)`.
   - Sem linha, herda.
   - Uma linha com `days` NULL quer dizer "sem validade": o sal numa categoria com 365 dias.
-  - Uma linha com `days` dá `hoje + days`; ao abrir, `min(validade, hoje + days)`.
+  - Uma linha com `days` dá `hoje + days`; ao abrir e ao descongelar, `min(validade, hoje + days)`. Congelar dá sempre `hoje + days`, porque congelar alarga a validade.
 - **`location_rule`:** `(product_id ou category_id, event, location_id)`.
   - Sem linha, herda.
-  - Uma linha com `location_id` NULL quer dizer "sem localização" na compra, e "fica onde está" ao abrir.
+  - Uma linha com `location_id` NULL quer dizer "sem localização" numa compra (também a de uma embalagem congelada), e "fica onde está" nos outros eventos.
   - A lata de atum: `purchase` → Despensa, `open` → Frigorífico.
+  - A cebola: `purchase` → Despensa e `freeze` → Congelador, no pai, para todas as variedades.
   - Apagar uma localização apaga as regras que a usam (`CASCADE`), por isso esses produtos voltam a herdar.
 - **Em cada regra,** exatamente um dono (`num_nonnulls(product_id, category_id) = 1`) e no máximo uma linha por dono e evento. As regras vão com o dono quando ele é apagado.
 - **`due_kind`:** é uma coluna do produto e da categoria. NULL herda.
-- **O sistema:** sem validade, sem localização ao comprar, fica onde está ao abrir, e `best_before`.
+- **O sistema:** ao comprar, sem validade e sem localização; nos outros eventos, a validade e a localização ficam como estão; e `best_before`.
 
-O cálculo está no módulo `shared`, e corre igual no servidor e nos clientes. Devolve o valor e de onde veio, para a app mostrar "herdado de Tubérculos" ao lado do campo. Porque tabelas de regras e não colunas: os três estados (herda, sem valor, um valor) ficam sem flags nem valores especiais, e os eventos que vierem depois (congelar, descongelar, cozinhar) são só valores novos no enum.
+O cálculo está no módulo `shared`, e corre igual no servidor e nos clientes. Devolve o valor e de onde veio, para a app mostrar "herdado de Tubérculos" ao lado do campo. Porque tabelas de regras e não colunas: os três estados (herda, sem valor, um valor) ficam sem flags nem valores especiais, e um evento novo é só um valor novo no enum, como foram `freeze` e `thaw`.
 - **`image`:** só os metadados. O ficheiro fica no volume em `images/{id}` e o código acede-lhe por uma interface, para mais tarde se poder mudar para S3. As rotas e as regras estão em [imagens.md](imagens.md).
 
 ## Stock
@@ -198,10 +200,23 @@ As rotas e as regras das operações estão em [stock.md](stock.md).
 | `NULL` | "há", quantidade desconhecida (só `presence`) |
 
 - Os lotes **nunca são apagados**, exceto ao desfazer o batch que os criou. Um lote esgotado fica com `qty = 0` e serve de histórico, incluindo o de preços.
-- **A localização é opcional.** `opened_on` NULL quer dizer fechado.
-- **Abrir ou transferir cria sempre um lote novo** (`source_lot_id` aponta para a origem). O original perde a quantidade correspondente. Assim, os atributos de um lote nunca mudam em operações de stock, e desfazer não precisa de valores antigos. O lote aberto fica com `due_date = min(validade, hoje + dias)` e com a localização das [regras](#valores-herdados) `open` do produto.
+- **A localização é opcional.** `opened_on` NULL quer dizer fechado, e `frozen_on` NULL quer dizer não congelado.
+- **Abrir, congelar, descongelar ou transferir cria sempre um lote novo** (`source_lot_id` aponta para a origem). O original perde a quantidade correspondente. Assim, os atributos de um lote nunca mudam em operações de stock, e desfazer não precisa de valores antigos. O lote aberto fica com `due_date = min(validade, hoje + dias)` e com a localização das [regras](#valores-herdados) `open` do produto.
 - **O produto de um lote** só muda dentro da família, ao [reclassificar](#variedades). Não é uma operação de stock, como as outras edições de um lote.
 - **Último preço** de um produto, código e loja: o lote mais recente com preço e sem `source_lot_id`, ou seja, uma compra e não o resultado de dividir um lote. O índice `stock_lot_last_price_idx` serve esta consulta. O telemóvel recebe os lotes, por isso também calcula o último preço offline.
+
+### Congelado
+
+- **É um estado do lote, como aberto,** e não um produto nem uma localização. A cebola que se congela em casa continua a ser "Cebola": as receitas e o que falta contam-na, e só a validade e o sítio mudam.
+- **Porque não uma variedade:** o mesmo alimento passaria a outro produto só por mudar de estado. As variedades ficam para o que distingue o alimento (branca e roxa), e as regras de congelado ficam no pai, para todas.
+- **Porque não a localização:** o Grocy congela o que se transfere para uma localização marcada como congelador. Mas o estado nem sempre segue o sítio, por isso aqui congelar e descongelar são operações explícitas, como abrir, e transferir é só mudar de sítio.
+- **Independente de aberto:** um saco aberto pode estar congelado, por isso são duas colunas e não um enum.
+- **O que já vem congelado:** é o código que o diz (`product_barcode.frozen`). Na "Cebola branca", o código das 4 cebolas entra fresco e o do saco de 400 g de cebola picada entra congelado.
+- **As unidades:** a dimensão é do produto e não do lote. Uma família com cebolas à unidade e sacos ao peso fica em g, com `1 un ≈ 150 g` no pai (ver [Unidades](#unidades)), e os códigos com `pack_qty` 600 e 400.
+- **A validade:** dias fixos, como no Grocy e nas tabelas de segurança alimentar ("congelado: 3 meses", "depois de descongelar: 1 dia"), sem parar a contagem. Parar a contagem obrigava a guardar os dias que faltam e a ter lotes sem validade enquanto estão congelados. As regras são as `freeze` e `thaw` (ver [Valores herdados](#valores-herdados)), e a validade proposta pode sempre mudar-se.
+- **Cozinhado não é um estado:** o cheesecake e as bolachas caseiras são produtos, cada um com as suas regras (ver [Fora da v1](#fora-da-v1)).
+
+As operações estão em [stock.md](stock.md#congelar-e-descongelar).
 
 ### Movimentos (`stock_batch`, `stock_movement`)
 
@@ -371,12 +386,12 @@ As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [s
 | Ingrediente "só verificar se há" | `stock_rule = check`, ou `stock_mode = presence` no produto |
 | Produtos-pai de um nível; o stock mínimo das variedades soma-se só com `cumulate_min_stock_amount_of_sub_products` | Variedades de um nível; quem pede o pai conta sempre a família |
 | Grupos de produtos planos; a validade e a localização só no produto | Categorias em árvore, com a validade, a localização e o `due_kind` herdados ao vivo |
+| Congelado = estar numa localização marcada como congelador | Estado do lote (`frozen_on`), com congelar e descongelar explícitos; o código diz se a embalagem vem congelada |
 
 ## Fora da v1
 
 Sub-receitas, códigos de peso variável (prefixo 2, fruta e talho), tara, calorias, etiquetas, desfazer edições de lotes e rotações em paralelo.
 
-**A validade mais rica** entra com uma migração que só acrescenta valores ao `lot_event`, e as regras ficam como estão:
-- **congelar e descongelar:** dias fixos, como no Grocy e nas tabelas de segurança alimentar ("congelado: 3 meses", "depois de descongelar: 1 dia"), e não parar a contagem. Transferir para uma localização marcada como congelador dá `hoje + dias de freeze`, e tirar de lá `hoje + dias de thaw`. Parar a contagem obrigava a guardar os dias que faltam e a ter lotes sem validade enquanto estão congelados;
+**A validade mais rica** entra com valores novos no `lot_event`, e as regras ficam como estão (congelar e descongelar já entraram assim, ver [Congelado](#congelado)):
 - **cozinhar** (camarão cru, 1–2 dias; cozido, 3–4): um lote novo a partir do cru, como ao abrir, com as regras `cook`;
 - **sobras:** uma receita que produz um produto ("Bolachas caseiras", "Refeições feitas"). As sobras são lotes desse produto, com as regras dele ou da categoria. As regras ficam no produto, e não na receita.

@@ -76,7 +76,7 @@ class CatalogTest {
         // Uma regra por evento, eventos conhecidos e dias positivos
         val twice = listOf(DueRuleInput("purchase", 30), DueRuleInput("purchase", 45))
         assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = twice)))
-        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = listOf(DueRuleInput("freeze", 90)))))
+        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = listOf(DueRuleInput("cook", 2)))))
         assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = listOf(DueRuleInput("open", -1)))))
 
         val pantry = post("/locations", NamedItemInput("Despensa")).body<NamedItemDto>().id

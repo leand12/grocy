@@ -2,10 +2,12 @@ package io.github.leand12.grocy.catalog
 
 import io.github.leand12.grocy.units.Conversion
 
-/** Os eventos de um lote que têm regras (`lot_event`). Congelar, descongelar e cozinhar vêm depois. */
+/** Os eventos de um lote que têm regras (`lot_event`). */
 object LotEvent {
     const val PURCHASE = "purchase"
     const val OPEN = "open"
+    const val FREEZE = "freeze"
+    const val THAW = "thaw"
 }
 
 /** O que a herança precisa de um produto: o pai, a categoria e o `due_kind` (NULL herda). */

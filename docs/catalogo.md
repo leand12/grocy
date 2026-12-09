@@ -86,7 +86,8 @@ As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herd
 "locationRules": [{"event": "open", "locationId": "…"}]
 ```
 
-- **Um evento que não vem herda.** `"days": null` quer dizer "sem validade", e `"locationId": null` quer dizer "sem localização" (na compra) ou "fica onde está" (ao abrir).
+- **Eventos:** `purchase`, `open`, `freeze` e `thaw` (ver [Valores herdados](modelo-de-dados.md#valores-herdados)).
+- **Um evento que não vem herda.** `"days": null` quer dizer "sem validade", e `"locationId": null` quer dizer "sem localização" (numa compra) ou "fica onde está" (nos outros eventos).
 - **Substituir:** as regras que vêm substituem as que havia. Um evento que deixa de vir passa a herdar.
 - **Validar:** um evento repetido ou desconhecido, ou dias negativos, dão `400 invalid_rule`. Uma localização que não existe dá `400 invalid_reference`.
 - **No pull,** as regras vêm à parte (`dueRules`, `locationRules`), com `id`, `productId` ou `categoryId`, e versão, como as conversões. Os clientes calculam com elas o valor efetivo e a origem, com o código do `shared`.
@@ -95,7 +96,8 @@ As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herd
 
 - **Formato:** de 1 a 64 caracteres, sem espaços; os espaços à volta são retirados (`400 invalid_barcode`).
 - **Únicos:** cada código pertence a um só produto da casa. O erro `409 barcode_taken` diz a que produto pertence.
-- **Editar substitui todos os campos:** o código, a marca, a descrição e `packQty` (o conteúdo da embalagem, em unidade base).
+- **Editar substitui todos os campos:** o código, a marca, a descrição, `packQty` (o conteúdo da embalagem, em unidade base) e `frozen`.
+- **`frozen`:** a embalagem vem congelada, e o lote comprado com ela entra congelado (ver [Comprar](stock.md#comprar)). Por omissão, `false`.
 - **Mudar de produto:** um código não muda de produto; apaga-se e cria-se no outro.
 - **Num pai:** também pode ter códigos, para as embalagens que não dizem a variedade ("Batata 3 kg").
 - **`GET /barcodes/{code}`:** é o que a app usa quando está online. Sem rede, procura o código nos dados guardados no telemóvel. Para um código desconhecido, há a sugestão do [Open Food Facts](open-food-facts.md).
