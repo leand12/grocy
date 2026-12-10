@@ -84,6 +84,7 @@ import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_search
 import io.github.leand12.grocy.client.resources.list_no_category
+import io.github.leand12.grocy.client.resources.location_edit
 import io.github.leand12.grocy.client.resources.location_storage
 import io.github.leand12.grocy.client.resources.location_storage_help
 import io.github.leand12.grocy.client.resources.named_delete_note
@@ -235,7 +236,14 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     }
     editingNamed?.let { (kind, item) ->
         NamedSheet(
-            title = if (item == null) stringResource(kind.newLabel) else stringResource(Res.string.named_edit),
+            // Numa localização muda-se também o tipo de armazenamento, por isso não é só o nome.
+            title = stringResource(
+                when {
+                    item == null -> kind.newLabel
+                    kind == NamedKind.Location -> Res.string.location_edit
+                    else -> Res.string.named_edit
+                },
+            ),
             item = item,
             // Só as localizações têm tipo de armazenamento.
             withStorage = kind == NamedKind.Location,

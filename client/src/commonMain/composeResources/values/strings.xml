@@ -764,6 +764,7 @@
     <string name="named_new_store">Nova loja</string>
     <string name="named_new_meal_slot">Nova refeição</string>
     <string name="named_edit">Mudar o nome</string>
+    <string name="location_edit">Editar a localização</string>
     <string name="named_name">Nome</string>
     <string name="named_up">Subir</string>
     <string name="named_down">Descer</string>
