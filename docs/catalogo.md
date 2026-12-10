@@ -82,12 +82,12 @@ As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herd
 
 ```json
 "dueKind": null,
-"dueRules": [{"event": "purchase", "days": 365}, {"event": "open", "days": null}],
+"dueRules": [{"event": "ambient", "days": 365}, {"event": "fridge", "days": 30}, {"event": "open", "days": null}],
 "locationRules": [{"event": "open", "locationId": "…"}]
 ```
 
-- **Eventos:** `purchase`, `open`, `freeze` e `thaw` (ver [Valores herdados](modelo-de-dados.md#valores-herdados)).
-- **Um evento que não vem herda.** `"days": null` quer dizer "sem validade", e `"locationId": null` quer dizer "sem localização" (numa compra) ou "fica onde está" (nos outros eventos).
+- **Eventos:** nas regras de validade, `ambient`, `fridge`, `freezer` (os dias em cada tipo de armazenamento) e `open`; nas de localização, `purchase` e `open` (ver [Valores herdados](modelo-de-dados.md#valores-herdados)).
+- **Um evento que não vem herda.** `"days": null` quer dizer "sem validade", e `"locationId": null` quer dizer "sem localização" (na compra) ou "fica onde está" (ao abrir).
 - **Substituir:** as regras que vêm substituem as que havia. Um evento que deixa de vir passa a herdar.
 - **Validar:** um evento repetido ou desconhecido, ou dias negativos, dão `400 invalid_rule`. Uma localização que não existe dá `400 invalid_reference`.
 - **No pull,** as regras vêm à parte (`dueRules`, `locationRules`), com `id`, `productId` ou `categoryId`, e versão, como as conversões. Os clientes calculam com elas o valor efetivo e a origem, com o código do `shared`.
@@ -96,8 +96,8 @@ As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herd
 
 - **Formato:** de 1 a 64 caracteres, sem espaços; os espaços à volta são retirados (`400 invalid_barcode`).
 - **Únicos:** cada código pertence a um só produto da casa. O erro `409 barcode_taken` diz a que produto pertence.
-- **Editar substitui todos os campos:** o código, a marca, a descrição, `packQty` (o conteúdo da embalagem, em unidade base) e `frozen`.
-- **`frozen`:** a embalagem vem congelada, e o lote comprado com ela entra congelado (ver [Comprar](stock.md#comprar)). Por omissão, `false`.
+- **Editar substitui todos os campos:** o código, a marca, a descrição, `packQty` (o conteúdo da embalagem, em unidade base) e `storage`.
+- **`storage`:** como se arruma o que se compra com este código (`ambient`, `fridge` ou `freezer`): o saco de cebola picada congelada vai para o congelador (ver [Comprar](stock.md#comprar)). NULL, por omissão, segue o produto.
 - **Mudar de produto:** um código não muda de produto; apaga-se e cria-se no outro.
 - **Num pai:** também pode ter códigos, para as embalagens que não dizem a variedade ("Batata 3 kg").
 - **`GET /barcodes/{code}`:** é o que a app usa quando está online. Sem rede, procura o código nos dados guardados no telemóvel. Para um código desconhecido, há a sugestão do [Open Food Facts](open-food-facts.md).
@@ -142,7 +142,8 @@ As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herd
 
 ## Localizações e lojas
 
-- **Campos:** só nome (até 100 caracteres, único sem distinguir maiúsculas) e `sortOrder`.
+- **Campos:** o nome (até 100 caracteres, único sem distinguir maiúsculas) e `sortOrder`; a localização tem também `storage` (`ambient`, por omissão, `fridge` ou `freezer`), o [tipo de armazenamento](modelo-de-dados.md#armazenamento).
+- **Mudar o tipo de uma localização** não mexe na validade dos lotes que lá estão: muda só o que acontece daí para a frente.
 - **Apagar:** deixa NULL onde a localização ou a loja era usada (lotes, listas). As [regras de localização](#valores-herdados) que usavam a localização são apagadas, e esses produtos voltam a herdar.
 
 ## Erros

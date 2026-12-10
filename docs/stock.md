@@ -11,14 +11,12 @@ Todas exigem token e ficam em `/api/v1`.
 
 | Rota | O que faz |
 |---|---|
-| `GET /stock` | Resumo por produto com stock: quantidade, quantidade aberta, quantidade congelada e próxima validade, só dos lotes do próprio produto (o de um pai não soma as variedades) |
+| `GET /stock` | Resumo por produto com stock: quantidade, quantidade aberta, quantidade congelada (a dos lotes em congeladores) e próxima validade, só dos lotes do próprio produto (o de um pai não soma as variedades) |
 | `GET /stock/lots` | Lotes com stock; filtros `productId` e `locationId`, e `includeEmpty=true` para ver também os esgotados |
 | `PUT /stock/lots/{id}` | Editar a validade, a data de compra, a loja, o código, a nota e o produto (dentro da família) de um lote |
 | `POST /stock/purchase` | Comprar fora da lista: cria um lote |
 | `POST /stock/consume` | Consumir, ou deitar fora com `"spoiled": true` |
 | `POST /stock/open` | Abrir |
-| `POST /stock/freeze` | Congelar |
-| `POST /stock/thaw` | Descongelar |
 | `POST /stock/transfer` | Transferir para outra localização |
 | `POST /stock/adjust` | Acertar o inventário de um produto ou de um lote |
 | `GET /stock/batches` | Histórico, do mais recente para o mais antigo; filtros `productId` e `limit` (50 por omissão, até 200) |
@@ -66,12 +64,11 @@ Cada operação é um batch, e cada operação sobre um produto bloqueia a linha
 | Campo | Por omissão |
 |---|---|
 | `qty` | uma embalagem (ver [Quantidades](#quantidades)) |
-| `frozen` | o `frozen` do código indicado; sem código, `false` |
-| `dueDate` | hoje + os dias da regra `purchase` do produto (`freeze`, se o lote entra congelado); sem validade, se ela disser isso ou se não houver nenhuma |
-| `locationId` | a localização da regra `purchase` do produto (`freeze`, se o lote entra congelado), se houver |
+| `locationId` | se o código indicado tiver tipo de armazenamento, um sítio desse tipo (ver [Armazenamento](modelo-de-dados.md#armazenamento)); senão, a localização da regra `purchase` do produto, se houver |
+| `dueDate` | hoje + os dias do tipo de armazenamento do sítio onde o lote fica (sem sítio, `ambient`); sem validade, se a regra disser isso ou se não houver nenhuma |
 | `purchasedOn` | hoje |
 
-As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de-dados.md#valores-herdados)). São só uma proposta: a validade e a localização que vêm no pedido ganham à regra. Um lote que entra congelado fica com `frozenOn` = `purchasedOn`. `frozen` também serve sem código, para o peixe que já se compra congelado. O `barcodeId` (a marca comprada) tem de ser do produto. A loja, o preço e a nota são opcionais. Comprar um pai cria o lote no pai: é a batata de variedade desconhecida.
+As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de-dados.md#valores-herdados)). São só uma proposta: a validade e a localização que vêm no pedido ganham à regra. Com uma localização no pedido, a validade é a do tipo dela: o peixe que já se compra congelado compra-se para o congelador, e entra com os dias de congelador. O `barcodeId` (a marca comprada) tem de ser do produto. A loja, o preço e a nota são opcionais. Comprar um pai cria o lote no pai: é a batata de variedade desconhecida.
 
 ### Consumir e deitar fora
 
@@ -88,7 +85,7 @@ As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de
   - num produto sem regras de abertura, como as peras do pomar, nada abre sozinho;
   - na lata de atum, com `open` → Frigorífico, gastar metade passa a outra metade para o frigorífico.
 
-  Deitar fora parte de uma embalagem também a abre. Num lote congelado, abrir a embalagem começada é como em [Abrir](#abrir): só marca a abertura.
+  Deitar fora parte de uma embalagem também a abre. Num congelador, abrir a embalagem começada é como em [Abrir](#abrir): só marca a abertura.
 
 ### Abrir
 
@@ -98,23 +95,12 @@ As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de
 - **Localização:** passa à da regra `open` efetiva. Sem ela, ou com ela a NULL, fica onde estava. Se não for a certa (um segundo frigorífico), muda-se depois, ou desfaz-se.
 - **Por presença:** abre o primeiro lote fechado, ou o indicado, inteiro.
 - **Já aberto:** um lote aberto não se abre outra vez (`409 lot_already_opened`).
-- **Congelado:** abrir um lote congelado só marca a abertura. A validade e a localização ficam, porque o saco aberto continua no congelador.
-
-### Congelar e descongelar
-
-As regras gerais estão em [Congelado](modelo-de-dados.md#congelado).
-- **Lote novo:** congelar tira dos lotes não congelados, pela ordem de uso, e cria, por cada um, um lote com os mesmos atributos, `frozenOn` = hoje e `sourceLotId` = a origem. Descongelar faz o mesmo com os congelados, e o lote novo fica com `frozenOn` NULL. Os movimentos são `freeze` e `thaw`.
-- **Quanto:** `qty`, ou `lotId` sem `qty` para o lote inteiro, como ao transferir. Sem nenhum dos dois, a resposta é `400 invalid_quantity`. `locationId` restringe a origem.
-- **Validade:** congelar dá `hoje + dias` da regra `freeze` efetiva, mesmo que seja depois da validade que o lote tinha. Descongelar dá `min(validade, hoje + dias)`, com a regra `thaw`. Sem regra, ou com ela a "sem validade", fica igual. Depois, muda-se no lote, se for preciso.
-- **Localização:** passa à da regra efetiva. Sem ela, ou com ela a NULL, fica onde estava.
-- **A abertura** fica como estava.
-- **Por presença:** congela ou descongela os lotes inteiros: todos, os da localização indicada ou o lote indicado.
-- **Já no estado:** um `lotId` já congelado dá `409 lot_already_frozen` ao congelar, e um não congelado dá `409 lot_not_frozen` ao descongelar.
-- **Congelar outra vez** o que já foi descongelado é permitido: o serviço não sabe se é seguro.
+- **No congelador:** abrir um lote que está num congelador só marca a abertura. A validade e a localização ficam, porque o saco aberto continua no congelador.
 
 ### Transferir
 
-- **Lotes novos:** tira `qty` dos lotes que ainda não estão no destino, pela ordem de uso, e cria lotes novos em `toLocationId`. Ficam com os mesmos atributos, incluindo a abertura, o congelado e a validade. Os dois movimentos são `transfer`. Transferir não congela nem descongela.
+- **Lotes novos:** tira `qty` dos lotes que ainda não estão no destino, pela ordem de uso, e cria lotes novos em `toLocationId`. Ficam com os mesmos atributos, incluindo a abertura. Os dois movimentos são `transfer`.
+- **Validade:** muda só ao entrar num congelador ou ao sair de um, com os dias do tipo de armazenamento (ver [Armazenamento](modelo-de-dados.md#armazenamento)). Transferir para o congelador é congelar, e tirar de lá é descongelar; a app tem atalhos para isso, mas o serviço só vê uma transferência.
 - **Restringir:** com `lotId` e sem `qty`, transfere o lote inteiro; `fromLocationId` restringe a origem.
 - **Por presença:** transfere os lotes inteiros: todos, os da origem ou o indicado.
 - **Já no destino:** transferir um lote para onde ele já está dá `400 same_location`.
@@ -124,7 +110,7 @@ As regras gerais estão em [Congelado](modelo-de-dados.md#congelado).
 Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`.
 - **Do produto:** `qty` é o novo total, que pode ser 0.
   - Se baixar, tira a diferença pela ordem de uso, sem abrir nada.
-  - Se subir, cria um lote com a diferença. Aceita `dueDate`, `locationId` e `note`, com os valores por omissão de comprar, mas não tem data de compra e não entra congelado.
+  - Se subir, cria um lote com a diferença. Aceita `dueDate`, `locationId` e `note`, com os valores por omissão de comprar, mas não tem data de compra.
   - Num pai, o total é o da família, e o lote que sobe fica no pai.
 - **De um lote:** com `lotId`, `qty` é a nova quantidade desse lote. Serve também para reavivar um lote esgotado.
 - **Por presença:** leva `present` em vez de `qty`. Sem lote indicado, `false` põe a 0 todos os lotes e `true` cria um lote, se ainda não houver nenhum.
@@ -134,7 +120,7 @@ Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`.
 
 `PUT /stock/lots/{id}` substitui a validade, a data de compra, a loja, o código, a nota e o produto. Um campo em falta fica vazio; sem `productId`, o produto fica o mesmo.
 - **Reclassificar:** `productId` muda o lote para outro produto da família: do pai para uma variedade ("afinal era roxa"), de uma variedade para outra, ou de volta ao pai. Fora da família, a resposta é `400 not_in_family`. O código tem de ser do produto novo (`400 invalid_reference`); por isso, ao reclassificar, a app envia o código a NULL, a não ser que se escolha outro.
-- **O que não muda aqui:** a quantidade muda só por operações, a localização ao transferir, a abertura ao abrir e o congelado ao congelar e descongelar. O painel do lote, na app, junta a edição e as operações sobre esse lote (ver [clientes.md](clientes.md#stock)).
+- **O que não muda aqui:** a quantidade muda só por operações, a localização ao transferir e a abertura ao abrir. O painel do lote, na app, junta a edição e as operações sobre esse lote (ver [clientes.md](clientes.md#stock)).
 - **Histórico:** as edições não ficam no histórico nem se desfazem (ver [Movimentos](modelo-de-dados.md#movimentos-stock_batch-stock_movement)).
 
 ## Preços
@@ -160,7 +146,7 @@ O histórico (`GET /stock/batches`) não mostra os batches que ficaram sem movim
 `POST /shopping-lists/apply` recebe `{"items": [{"id": "…", "version": 42}, …]}`: os itens riscados e ainda não aplicados de todas as listas, com a versão que a app está a mostrar.
 O fluxo está em [Aplicar ao stock](modelo-de-dados.md#aplicar-ao-stock); aqui ficam os pormenores:
 - **Conferir:** os itens têm de ser exatamente os do servidor, nas mesmas versões. Se faltar um, sobrar um ou uma versão for diferente, a resposta é `409 list_changed`, e a app sincroniza antes de tentar outra vez.
-- **Lotes:** cria um lote por item com produto, como numa compra. Leva a loja da lista do item, o código lido e o preço do item, e um item sem quantidade conta como uma embalagem. Se o código lido for congelado, o lote entra congelado, com as regras `freeze`.
+- **Lotes:** cria um lote por item com produto, como numa compra. Leva a loja da lista do item, o código lido e o preço do item, e um item sem quantidade conta como uma embalagem. A localização e a validade são as de uma compra: um código lido com tipo de armazenamento manda o lote para um sítio desse tipo.
 - **Texto livre:** os itens sem produto ficam na lista, e a resposta traz os ids deles em `pendingItemIds`.
 - **Nada para aplicar:** sem itens riscados com produto, a resposta é `400 nothing_to_apply`.
 
@@ -175,7 +161,6 @@ As validades, as datas de compra e as de abertura usam a data no fuso da casa: a
 | `not_enough_stock` | 409 | os lotes não chegam para a quantidade pedida |
 | `not_in_family` | 400 | reclassificar um lote para um produto de outra família |
 | `lot_already_opened` | 409 | abrir um lote que já está aberto |
-| `lot_already_frozen`, `lot_not_frozen` | 409 | congelar um lote congelado, ou descongelar um que não está |
 | `undo_conflict` | 409 | um lote do batch mudou depois dele |
 | `already_undone` | 409 | o batch já foi desfeito |
 | `list_changed` | 409 | os itens riscados não batem com os do servidor |
