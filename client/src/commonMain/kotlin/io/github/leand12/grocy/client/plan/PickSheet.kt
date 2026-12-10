@@ -17,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -25,7 +24,6 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +58,8 @@ import io.github.leand12.grocy.client.resources.recipe_more
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.parse
+import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.unitLabel
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
@@ -86,7 +86,7 @@ fun PickSheet(
     var chosen by remember { mutableStateOf<RecipeSummaryDto?>(null) }
     var servings by remember { mutableStateOf(Quantity.ONE) }
     var note by rememberSaveable { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -97,15 +97,14 @@ fun PickSheet(
             if (recipes.isEmpty()) Text(stringResource(Res.string.pick_no_recipes), color = MaterialTheme.colorScheme.onSurfaceVariant)
             recipes.forEach { recipe ->
                 val selected = chosen?.id == recipe.id
-                ListItem(
-                    headlineContent = { Text(recipe.name) },
+                ListRow(
                     supportingContent = { Text(servingsText(Quantity.parse(recipe.servings))) },
                     colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else SheetItemColors,
                     modifier = Modifier.clickable {
                         chosen = recipe
                         servings = Quantity.parse(recipe.servings)
                     },
-                )
+                ) { Text(recipe.name) }
             }
             chosen?.let { recipe ->
                 // Escolhida a receita, acertam-se as porções e guarda-se.
@@ -162,26 +161,24 @@ private fun ProductPick(onPick: (List<MealEntryInput>) -> Unit) {
             val found = current.products.values.filter { !it.archived && words in it.name.lowercase() }.sortedBy { it.name.lowercase() }.take(6)
             if (found.isEmpty()) Text(stringResource(Res.string.pick_no_products), color = MaterialTheme.colorScheme.onSurfaceVariant)
             found.forEach { option ->
-                ListItem(
-                    headlineContent = { Text(option.name) },
+                ListRow(
                     colors = SheetItemColors,
                     modifier = Modifier.clickable {
                         chosen = option.id
                         unitId = option.displayUnitId
                         qty = ""
                     },
-                )
+                ) { Text(option.name) }
             }
         }
         return
     }
     val converter = current.converter(product)
     val units = current.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
-    ListItem(
-        headlineContent = { Text(product.name) },
+    ListRow(
         trailingContent = { TextButton({ chosen = null }) { Text(stringResource(Res.string.pick_other_product)) } },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    )
+    ) { Text(product.name) }
     OutlinedTextField(
         qty,
         { qty = it },

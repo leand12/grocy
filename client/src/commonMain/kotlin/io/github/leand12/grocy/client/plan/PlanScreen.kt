@@ -21,7 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -89,6 +88,7 @@ import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.tab_plan
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.Tag
@@ -332,11 +332,10 @@ private fun MealSheet(
 
 @Composable
 private fun Option(icon: DrawableResource, title: String, text: String?, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
+    ListRow(
         supportingContent = text?.let { { Text(it) } },
         leadingContent = { Icon(painterResource(icon), null) },
         colors = SheetItemColors,
         modifier = Modifier.clickable(onClick = onClick),
-    )
+    ) { Text(title) }
 }

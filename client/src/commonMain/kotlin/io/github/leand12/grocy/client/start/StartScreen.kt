@@ -21,6 +21,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -28,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,8 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.leand12.grocy.client.data.Preparation
 import io.github.leand12.grocy.client.resources.Res
@@ -152,8 +154,8 @@ private fun SetupStep(state: StartState, vm: StartViewModel) {
     var code by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    val submit = { vm.submitSetup(code, username, name, password) }
+    val password = rememberTextFieldState()
+    val submit = { vm.submitSetup(code, username, name, password.text.toString()) }
     Page(Res.drawable.ic_key, Res.string.setup_title, state.error) {
         Paragraph(Res.string.setup_text)
         Text(
@@ -165,7 +167,7 @@ private fun SetupStep(state: StartState, vm: StartViewModel) {
         Field(code, { code = it }, Res.string.setup_code, keyboardType = KeyboardType.Ascii)
         Field(username, { username = it }, Res.string.setup_username, Res.string.setup_username_help, KeyboardType.Ascii)
         Field(name, { name = it }, Res.string.setup_display_name)
-        Field(password, { password = it }, Res.string.password, Res.string.setup_password_help, KeyboardType.Password, ImeAction.Done, onImeAction = submit)
+        PasswordField(password, Res.string.password, Res.string.setup_password_help, ImeAction.Done, onImeAction = submit)
         Button(submit, Modifier.fillMaxWidth(), enabled = !state.busy) { Text(stringResource(Res.string.setup_action)) }
         if (state.askServer) ChangeServer(vm)
     }
@@ -174,15 +176,15 @@ private fun SetupStep(state: StartState, vm: StartViewModel) {
 @Composable
 private fun LoginStep(state: StartState, vm: StartViewModel) {
     var username by rememberSaveable { mutableStateOf(state.username) }
-    var password by rememberSaveable { mutableStateOf("") }
+    val password = rememberTextFieldState()
     var device by rememberSaveable { mutableStateOf(state.deviceName) }
-    val submit = { vm.submitLogin(username, password, device) }
+    val submit = { vm.submitLogin(username, password.text.toString(), device) }
     Page(Res.drawable.ic_login, Res.string.login_title, state.error) {
         if (state.askServer) Paragraph(stringResource(Res.string.login_at, state.server.substringAfter("://")))
         if (state.expired) Notice(stringResource(Res.string.login_expired))
         Field(username, { username = it }, Res.string.login_username, keyboardType = KeyboardType.Ascii)
         val passwordAction = if (state.askServer) ImeAction.Next else ImeAction.Done
-        Field(password, { password = it }, Res.string.password, keyboardType = KeyboardType.Password, imeAction = passwordAction, onImeAction = submit)
+        PasswordField(password, Res.string.password, imeAction = passwordAction, onImeAction = submit)
         if (state.askServer) {
             Field(device, { device = it }, Res.string.login_device, Res.string.login_device_help, imeAction = ImeAction.Done, onImeAction = submit)
         }
@@ -328,9 +330,29 @@ private fun Field(
         label = { Text(stringResource(label)) },
         supportingText = help?.let { { Text(stringResource(it)) } },
         singleLine = true,
-        visualTransformation = if (keyboardType == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
         keyboardActions = KeyboardActions(onDone = { onImeAction() }, onGo = { onImeAction() }),
+    )
+}
+
+/** Um [Field] para a password, que nunca se mostra. */
+@Composable
+private fun PasswordField(
+    state: TextFieldState,
+    label: StringResource,
+    help: StringResource? = null,
+    imeAction: ImeAction = ImeAction.Next,
+    onImeAction: () -> Unit = {},
+) {
+    OutlinedSecureTextField(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(label)) },
+        supportingText = help?.let { { Text(stringResource(it)) } },
+        textObfuscationMode = TextObfuscationMode.Hidden,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction, autoCorrectEnabled = false),
+        // Como no Field: Done e Go chamam onImeAction, e as outras ações (Next) fazem o habitual.
+        onKeyboardAction = { default -> if (imeAction == ImeAction.Done || imeAction == ImeAction.Go) onImeAction() else default() },
     )
 }
 

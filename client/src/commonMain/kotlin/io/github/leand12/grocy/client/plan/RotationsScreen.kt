@@ -11,7 +11,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -46,6 +45,7 @@ import io.github.leand12.grocy.client.resources.rotation_weeks
 import io.github.leand12.grocy.client.resources.rotations_empty_text
 import io.github.leand12.grocy.client.resources.rotations_empty_title
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.today
@@ -124,8 +124,7 @@ private fun RotationLine(rotation: RotationSummaryDto, onClick: () -> Unit) {
         // O fim é exclusivo: mostra-se o último dia.
         rotation.endsOn?.let { stringResource(Res.string.rotation_until, dateText(LocalDate.parse(it).minus(DatePeriod(days = 1)).toString())) },
     )
-    ListItem(
-        headlineContent = { Text(rotation.name) },
+    ListRow(
         supportingContent = { Text(details.joinToString(" · ")) },
         trailingContent = if (rotation.isActiveOn(today())) {
             { Tag(stringResource(Res.string.rotation_active), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer) }
@@ -133,5 +132,5 @@ private fun RotationLine(rotation: RotationSummaryDto, onClick: () -> Unit) {
             null
         },
         modifier = Modifier.clickable(onClick = onClick),
-    )
+    ) { Text(rotation.name) }
 }

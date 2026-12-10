@@ -21,7 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -79,6 +78,7 @@ import io.github.leand12.grocy.client.resources.undo_done
 import io.github.leand12.grocy.client.scan.IdentifySheet
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.stock.LotDto
@@ -154,13 +154,12 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
                 item { Section(stringResource(Res.string.arrival_pending)) }
                 if (state.waiting.any { !it.hasProduct }) item { Note(stringResource(Res.string.arrival_pending_text)) }
                 items(state.waiting, key = { it.id }) { item ->
-                    ListItem(
-                        headlineContent = { Text(item.name) },
+                    ListRow(
                         supportingContent = if (item.hasProduct) ({ Text(stringResource(Res.string.arrival_ready)) }) else null,
                         trailingContent = if (item.hasProduct) null else ({
                             TextButton({ associating = item }, enabled = !state.busy) { Text(stringResource(Res.string.arrival_associate)) }
                         }),
-                    )
+                    ) { Text(item.name) }
                 }
                 val ready = state.waiting.count { it.hasProduct }
                 if (ready > 0) {
@@ -205,8 +204,7 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
 private fun LotLine(item: ArrivalLot, onDate: () -> Unit) {
     val details = listOfNotNull(item.amount?.text(), item.location).joinToString(" · ")
     val due = item.lot.dueDate
-    ListItem(
-        headlineContent = { Text(item.name) },
+    ListRow(
         supportingContent = { Text(details) },
         trailingContent = {
             TextButton(onDate) {
@@ -219,7 +217,7 @@ private fun LotLine(item: ArrivalLot, onDate: () -> Unit) {
             ListItemDefaults.colors()
         },
         modifier = Modifier.clickable(onClick = onDate),
-    )
+    ) { Text(item.name) }
 }
 
 /** O calendário do Material 3. Trabalha em milissegundos UTC à meia-noite; a API, em datas ISO. */
@@ -277,13 +275,12 @@ private fun AssociateSheet(item: WaitingItem, onDismiss: () -> Unit, onPick: (St
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.associate_search)) }, singleLine = true)
             if (products.isEmpty()) Text(stringResource(Res.string.associate_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
             products.forEach { product ->
-                ListItem(
-                    headlineContent = { Text(product.name) },
+                ListRow(
                     modifier = Modifier.clickable {
                         onPick(product.id)
                         onDismiss()
                     },
-                )
+                ) { Text(product.name) }
             }
         }
     }

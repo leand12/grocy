@@ -24,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -101,6 +100,7 @@ import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.SegmentedChoices
 import io.github.leand12.grocy.client.ui.unitLabel
@@ -337,7 +337,7 @@ private fun ProductPickerSheet(products: List<ProductDto>, onDismiss: () -> Unit
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(bottom = 16.dp)) {
             items(found, key = { it.id }) { product ->
-                ListItem(headlineContent = { Text(product.name) }, modifier = Modifier.clickable { onPick(product.id) }.padding(horizontal = 8.dp))
+                ListRow(Modifier.clickable { onPick(product.id) }.padding(horizontal = 8.dp)) { Text(product.name) }
             }
         }
     }

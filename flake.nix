@@ -15,7 +15,7 @@
         };
       }));
       # Têm de bater com compileSdk e buildToolsVersion em gradle/libs.versions.toml.
-      androidPlatform = "37.0";
+      androidPlatform = "37.1";
       buildTools = "36.0.0";
     in
     {

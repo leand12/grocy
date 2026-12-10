@@ -18,14 +18,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,7 +71,9 @@ import io.github.leand12.grocy.client.resources.new_product_text
 import io.github.leand12.grocy.client.resources.new_product_text_plain
 import io.github.leand12.grocy.client.resources.new_product_title
 import io.github.leand12.grocy.client.stock.SheetItemColors
+import io.github.leand12.grocy.client.stock.rememberFullSheetState
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.SegmentedChoices
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -103,7 +103,7 @@ fun IdentifySheet(
         }
     }
     // O painel abre inteiro: tem um campo de pesquisa e, ao criar, um formulário.
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -150,22 +150,20 @@ private fun Pick(state: IdentifyUi, vm: IdentifyViewModel) {
         enabled = !state.busy,
     )
     state.matches.forEach { product ->
-        ListItem(
-            headlineContent = { Text(product.name) },
+        ListRow(
             supportingContent = { Text(stringResource(Res.string.identify_add_here)) },
             leadingContent = { Icon(painterResource(Res.drawable.ic_link), null) },
             colors = SheetItemColors,
             modifier = Modifier.clickable(enabled = !state.busy) { vm.pick(product.id) },
-        )
+        ) { Text(product.name) }
     }
     if (state.query.isNotBlank()) {
-        ListItem(
-            headlineContent = { Text(stringResource(Res.string.identify_create, state.query.trim())) },
+        ListRow(
             supportingContent = { Text(stringResource(Res.string.identify_create_text)) },
             leadingContent = { Icon(painterResource(Res.drawable.ic_add_circle), null) },
             colors = SheetItemColors,
             modifier = Modifier.clickable(enabled = !state.busy, onClick = vm::startCreate),
-        )
+        ) { Text(stringResource(Res.string.identify_create, state.query.trim())) }
     }
     ImageChoice(state, vm)
 }
