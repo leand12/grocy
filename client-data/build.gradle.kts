@@ -17,7 +17,11 @@ kotlin {
     jvm()
     androidLibrary {
         namespace = "io.github.leand12.grocy.client.data"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
     }
     // Os testes correm no Node.js; quem usa o módulo no browser é o client.

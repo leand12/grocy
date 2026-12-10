@@ -13,7 +13,11 @@ kotlin {
     jvm()
     androidLibrary {
         namespace = "io.github.leand12.grocy.shared"
-        compileSdk = libs.versions.android.compileSdk.get().toInt()
+        compileSdk {
+            version = release(libs.versions.android.compileSdk.get().toInt()) {
+                minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+            }
+        }
         minSdk = libs.versions.android.minSdk.get().toInt()
     }
     // Os testes do Wasm correm no Node.js; a app web, no client, é que é para o browser.
