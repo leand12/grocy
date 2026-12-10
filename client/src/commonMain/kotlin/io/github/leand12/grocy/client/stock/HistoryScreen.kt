@@ -8,7 +8,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -55,6 +54,7 @@ import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.undo
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
@@ -111,8 +111,7 @@ private fun BatchLine(batch: BatchDto, state: HistoryUi, onUndo: () -> Unit) {
     val summary = remember(batch, house) { batch.summary { id -> house?.storageOf(id) ?: Storage.AMBIENT } }
     // describe é uma função suspensa: o texto chega depois do primeiro desenho.
     val text by produceState("", batch, house, state.recipes) { house?.let { value = describe(batch, it, me, state.recipes) } }
-    ListItem(
-        headlineContent = { Text(text) },
+    ListRow(
         supportingContent = { Text(whenText(batch.createdAt)) },
         leadingContent = { Icon(painterResource(summary.icon()), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         trailingContent = {
@@ -122,7 +121,7 @@ private fun BatchLine(batch: BatchDto, state: HistoryUi, onUndo: () -> Unit) {
                 TextButton(onUndo, enabled = state.online && !state.busy) { Text(stringResource(Res.string.undo)) }
             }
         },
-    )
+    ) { Text(text) }
 }
 
 private fun BatchSummary.icon(): DrawableResource = when (kind) {

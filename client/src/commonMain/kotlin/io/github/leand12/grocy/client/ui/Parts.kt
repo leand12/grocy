@@ -2,7 +2,9 @@ package io.github.leand12.grocy.client.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,14 +12,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.due_in
@@ -150,6 +159,44 @@ fun InfoNote(text: String, icon: DrawableResource? = null, modifier: Modifier = 
             Spacer(Modifier.size(10.dp))
         }
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * Uma linha de lista: o ListItem do Material3 com as medidas de antes do Compose 1.13. O da 1.13
+ * arredonda os cantos, tem mais margem em cima e em baixo e aperta o espaço à volta do texto; nas
+ * linhas com fundo e nas miniaturas, isso notava-se.
+ */
+@Composable
+fun ListRow(
+    modifier: Modifier = Modifier,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    supportingContent: (@Composable () -> Unit)? = null,
+    colors: ListItemColors = ListItemDefaults.colors(),
+    content: @Composable () -> Unit,
+) {
+    val touchSize = LocalMinimumInteractiveComponentSize.current
+    ListItem(
+        modifier = modifier,
+        leadingContent = leadingContent?.let { { RowSide(PaddingValues(end = 4.dp), touchSize, it) } },
+        trailingContent = trailingContent?.let { { RowSide(PaddingValues(start = 4.dp), touchSize, it) } },
+        supportingContent = supportingContent,
+        shapes = ListItemDefaults.shapes(shape = RectangleShape),
+        colors = colors,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        content = content,
+    )
+}
+
+/**
+ * O que fica de um lado do texto numa [ListRow]. O ListItem deixa 12dp até ao texto, e antes eram 16; e
+ * desconta a margem à área de toque dos botões, que assim encolhiam, por isso repõe-se a de fora.
+ */
+@Composable
+private fun RowSide(gap: PaddingValues, touchSize: Dp, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides touchSize) {
+        Box(Modifier.padding(gap)) { content() }
     }
 }
 

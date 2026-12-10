@@ -20,7 +20,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -116,6 +115,7 @@ import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
@@ -328,8 +328,7 @@ private fun ProductRow(product: ProductLine, vm: CatalogViewModel, onProduct: (S
         product.ownPlace -> stringResource(Res.string.catalog_own_place)
         else -> null
     }
-    ListItem(
-        headlineContent = { Text(product.name) },
+    ListRow(
         leadingContent = { ProductThumb(product.id, product.name) },
         supportingContent = {
             Column {
@@ -358,7 +357,7 @@ private fun ProductRow(product: ProductLine, vm: CatalogViewModel, onProduct: (S
             }
         },
         modifier = Modifier.clickable { onProduct(product.id) }.then(if (product.variety) Modifier.padding(start = 32.dp) else Modifier),
-    )
+    ) { Text(product.name) }
 }
 
 @Composable
@@ -372,8 +371,7 @@ private fun Units(units: List<UnitDto>, onUnit: (UnitDto) -> Unit) {
                 unit.isBase || base == null -> null
                 else -> stringResource(Res.string.catalog_unit_factor, "1 ${unitLabel(unit)}", "${unit.toBase?.replace('.', ',')} ${unitLabel(base)}")
             }
-            ListItem(
-                headlineContent = { Text(unit.name) },
+            ListRow(
                 supportingContent = details?.let { { Text(it) } },
                 trailingContent = if (unit.isSystem) {
                     { Tag(stringResource(Res.string.catalog_system_unit), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -381,7 +379,7 @@ private fun Units(units: List<UnitDto>, onUnit: (UnitDto) -> Unit) {
                     null
                 },
                 modifier = Modifier.clickable { onUnit(unit) },
-            )
+            ) { Text(unit.name) }
         }
     }
 }
@@ -392,8 +390,7 @@ private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (Nam
     ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
         if (items.isEmpty()) item { Nothing() }
         itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
-            ListItem(
-                headlineContent = { Text(item.name) },
+            ListRow(
                 // Numa localização, o tipo de armazenamento, se não for o de omissão.
                 supportingContent = item.storage?.takeIf { it != Storage.AMBIENT }?.let { { Text(stringResource(storageNames.getValue(it))) } },
                 trailingContent = {
@@ -407,7 +404,7 @@ private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (Nam
                     }
                 },
                 modifier = Modifier.clickable(enabled = editable) { onEdit(item) },
-            )
+            ) { Text(item.name) }
         }
     }
 }

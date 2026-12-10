@@ -6,7 +6,11 @@ plugins {
 // Só o arranque no Android (Activity, manifesto e ícone); a app está no módulo client.
 android {
     namespace = "io.github.leand12.grocy.android"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
+    }
     buildToolsVersion = libs.versions.android.buildTools.get()
 
     defaultConfig {

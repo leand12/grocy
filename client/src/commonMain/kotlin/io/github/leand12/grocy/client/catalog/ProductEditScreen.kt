@@ -26,7 +26,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -38,7 +37,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,10 +122,12 @@ import io.github.leand12.grocy.client.resources.rule_due_kind
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
+import io.github.leand12.grocy.client.stock.rememberFullSheetState
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.Thumb
@@ -473,13 +473,12 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
             line.pack?.text(),
             line.barcode.storage?.let { stringResource(storageNames.getValue(it)).lowercase() },
         ).joinToString(" · ")
-        ListItem(
-            headlineContent = { Text(line.barcode.code) },
+        ListRow(
             supportingContent = if (details.isEmpty()) null else ({ Text(details) }),
             leadingContent = { Thumb(line.barcode.imageId, line.barcode.brand ?: line.barcode.code) },
             colors = SheetItemColors,
             modifier = Modifier.clickable(enabled = editable) { onEdit(line) },
-        )
+        ) { Text(line.barcode.code) }
     }
     OutlinedButton(onAdd, enabled = editable) {
         Icon(painterResource(Res.drawable.ic_add), null)
@@ -501,11 +500,10 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
 @Composable
 private fun ColumnScope.Conversions(state: ProductEditUi, editable: Boolean, onEdit: (ConversionLine) -> Unit, onAdd: () -> Unit) {
     state.conversions.forEach { line ->
-        ListItem(
-            headlineContent = { Text("${line.unitQty.display()} ${unitLabel(line.unit)} = ${line.base?.text().orEmpty()}") },
+        ListRow(
             colors = SheetItemColors,
             modifier = Modifier.clickable(enabled = editable) { onEdit(line) },
-        )
+        ) { Text("${line.unitQty.display()} ${unitLabel(line.unit)} = ${line.base?.text().orEmpty()}") }
     }
     OutlinedButton(onAdd, enabled = editable && state.conversionUnits.isNotEmpty()) {
         Icon(painterResource(Res.drawable.ic_add), null)
@@ -538,7 +536,7 @@ private fun BarcodeSheet(
     // outra vez o que já foi arredondado (400 g → 2,667 un → 400,05 g). Escrever no campo esquece-o.
     var before by rememberSaveable { mutableStateOf<String?>(null) }
     // Com a imagem, o painel fica alto: abre inteiro e desliza.
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetColumn {
                 Text(stringResource(Res.string.barcode_edit), style = MaterialTheme.typography.headlineSmall)

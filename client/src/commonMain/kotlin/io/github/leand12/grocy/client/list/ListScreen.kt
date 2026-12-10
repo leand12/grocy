@@ -29,7 +29,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -164,6 +163,7 @@ import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconThumb
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
@@ -326,21 +326,19 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
         if (!state.online && !state.web) item { Banner(Res.drawable.ic_cloud_off, stringResource(Res.string.list_offline_banner)) }
         item { AddField(state, vm) }
         items(state.suggestions, key = { "s-" + it.productId }) { suggestion ->
-            ListItem(
-                headlineContent = { Text(suggestion.name) },
+            ListRow(
                 supportingContent = suggestion.onList?.let { { Text(stringResource(Res.string.list_already_on, it)) } },
                 leadingContent = { Icon(painterResource(Res.drawable.ic_add), null) },
                 modifier = Modifier.clickable { vm.addProduct(suggestion.productId) },
-            )
+            ) { Text(suggestion.name) }
         }
         if (state.query.isNotBlank()) {
             item(key = "text") {
-                ListItem(
-                    headlineContent = { Text(stringResource(Res.string.list_add_text, state.query.trim())) },
+                ListRow(
                     supportingContent = { Text(stringResource(Res.string.list_add_text_help)) },
                     leadingContent = { Icon(painterResource(Res.drawable.ic_edit_note), null) },
                     modifier = Modifier.clickable { vm.addText() },
-                )
+                ) { Text(stringResource(Res.string.list_add_text, state.query.trim())) }
             }
         }
         if (state.query.isBlank()) item(key = "refresh") { RefreshRow(state, onRefresh) }
@@ -624,14 +622,13 @@ private fun ItemSheet(item: ItemRow, state: ListUi, vm: ListViewModel, onDismiss
                 HorizontalDivider()
                 Text(stringResource(Res.string.item_not_here), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 others.forEach { list ->
-                    ListItem(
-                        headlineContent = { Text(stringResource(Res.string.item_move_to, list.name)) },
+                    ListRow(
                         leadingContent = { Icon(painterResource(Res.drawable.ic_swap_horiz), null) },
                         modifier = Modifier.clickable {
                             vm.move(item, list.id)
                             onDismiss()
                         },
-                    )
+                    ) { Text(stringResource(Res.string.item_move_to, list.name)) }
                 }
             }
         }

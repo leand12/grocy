@@ -23,7 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -105,6 +104,7 @@ import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.SectionHeader
@@ -385,17 +385,16 @@ internal fun ProductPickerSheet(
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(bottom = 16.dp)) {
             items(found, key = { it.id }) { product ->
-                ListItem(headlineContent = { Text(product.name) }, modifier = Modifier.clickable { onPick(product.id) }.padding(horizontal = 8.dp))
+                ListRow(Modifier.clickable { onPick(product.id) }.padding(horizontal = 8.dp)) { Text(product.name) }
             }
             val name = query.trim()
             if (onCreate != null && name.isNotEmpty() && products.none { it.name.equals(name, ignoreCase = true) }) {
                 item(key = "create") {
-                    ListItem(
-                        headlineContent = { Text(stringResource(Res.string.identify_create, name)) },
+                    ListRow(
                         supportingContent = { Text(stringResource(Res.string.identify_create_text)) },
                         leadingContent = { Icon(painterResource(Res.drawable.ic_add_circle), null) },
                         modifier = Modifier.clickable { onCreate(name) }.padding(horizontal = 8.dp),
-                    )
+                    ) { Text(stringResource(Res.string.identify_create, name)) }
                 }
             }
         }

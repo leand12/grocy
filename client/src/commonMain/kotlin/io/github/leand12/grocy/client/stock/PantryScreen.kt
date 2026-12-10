@@ -22,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -71,6 +70,7 @@ import io.github.leand12.grocy.client.ui.CategoryMenu
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
@@ -219,10 +219,7 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
         if (row.opened) add(stringResource(Res.string.stock_opened))
         if (row.locations.isNotEmpty()) add(row.locations.joinToString(", "))
     }
-    ListItem(
-        headlineContent = {
-            if (row.unknownVariety) Text(stringResource(Res.string.variety_unknown), fontStyle = FontStyle.Italic) else Text(row.name)
-        },
+    ListRow(
         leadingContent = { ProductThumb(row.productId, row.name) },
         supportingContent = { Text(details.joinToString(" · ")) },
         trailingContent = {
@@ -240,7 +237,9 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
         },
         colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
         modifier = Modifier.clickable(onClick = onClick).then(if (indent) Modifier.padding(start = 24.dp) else Modifier),
-    )
+    ) {
+        if (row.unknownVariety) Text(stringResource(Res.string.variety_unknown), fontStyle = FontStyle.Italic) else Text(row.name)
+    }
 }
 
 /**

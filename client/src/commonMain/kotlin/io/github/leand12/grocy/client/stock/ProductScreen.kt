@@ -31,7 +31,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
@@ -40,12 +39,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -166,6 +167,7 @@ import io.github.leand12.grocy.client.resources.variety_unknown
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.InfoNote
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
@@ -282,8 +284,7 @@ fun ProductScreen(
             val today = today()
             items(state.lots, key = { it.id }) { lot ->
                 // Tocar num lote mexe só nele: gastar o do Pingo Doce antes do Continente, ou corrigi-lo.
-                ListItem(
-                    headlineContent = { Text(lotAmount(lot)) },
+                ListRow(
                     supportingContent = { Text(listOfNotNull(lotVariety(lot), lot.location, dueText(lot.dueDate, today), lot.brand ?: lot.store).joinToString(" · ")) },
                     // A seta diz que a linha abre o painel do lote.
                     trailingContent = {
@@ -293,7 +294,7 @@ fun ProductScreen(
                         }
                     },
                     modifier = Modifier.clickable { lotSheet = LotSheet.Actions(lot.id) },
-                )
+                ) { Text(lotAmount(lot)) }
             }
         }
     }
@@ -513,13 +514,12 @@ private fun MoveSheet(what: String, places: List<Place>, onDismiss: () -> Unit, 
             Text(stringResource(Res.string.move_title), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(Res.string.move_what, what), color = MaterialTheme.colorScheme.onSurfaceVariant)
             places.forEach { place ->
-                ListItem(
-                    headlineContent = { Text(place.name) },
+                ListRow(
                     supportingContent = if (place.possible) null else ({ Text(stringResource(Res.string.move_all_here)) }),
                     leadingContent = { Icon(painterResource(Res.drawable.ic_swap_horiz), null) },
                     colors = SheetItemColors,
                     modifier = if (place.possible) Modifier.clickable { onPick(place.id) } else Modifier,
-                )
+                ) { Text(place.name) }
             }
         }
     }
@@ -653,7 +653,7 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
     val go = {
         if (vm.purchaseOther(value, unitId ?: "", due?.let(LocalDate::parse), locationId)) onDismiss() else invalid = true
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetColumn {
                 Text(stringResource(Res.string.purchase_title, state.name), style = MaterialTheme.typography.headlineSmall)
@@ -677,13 +677,12 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { go() }),
                 )
-                ListItem(
-                    headlineContent = { Text(stringResource(Res.string.purchase_due)) },
+                ListRow(
                     supportingContent = { Text(due?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.purchase_no_due)) },
                     leadingContent = { Icon(painterResource(Res.drawable.ic_event), null) },
                     colors = SheetItemColors,
                     modifier = Modifier.clickable { picking = true },
-                )
+                ) { Text(stringResource(Res.string.purchase_due)) }
                 if (state.places.isNotEmpty()) {
                     Text(stringResource(Res.string.purchase_location), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -788,24 +787,22 @@ private fun LotEditSheet(state: ProductUi, lot: LotLine, onDismiss: () -> Unit, 
     var barcodeId by rememberSaveable(lot.id) { mutableStateOf(lot.barcodeId) }
     var note by rememberSaveable(lot.id) { mutableStateOf(lot.note.orEmpty()) }
     var picking by remember { mutableStateOf<LotDate?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetColumn {
                 Text(stringResource(Res.string.lot_edit_title, state.name), style = MaterialTheme.typography.headlineSmall)
-                ListItem(
-                    headlineContent = { Text(stringResource(Res.string.purchase_due)) },
+                ListRow(
                     supportingContent = { Text(due?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.purchase_no_due)) },
                     leadingContent = { Icon(painterResource(Res.drawable.ic_event), null) },
                     colors = SheetItemColors,
                     modifier = Modifier.clickable { picking = LotDate.Due },
-                )
-                ListItem(
-                    headlineContent = { Text(stringResource(Res.string.lot_purchased_on)) },
+                ) { Text(stringResource(Res.string.purchase_due)) }
+                ListRow(
                     supportingContent = { Text(purchased?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.lot_no_date)) },
                     leadingContent = { Icon(painterResource(Res.drawable.ic_event), null) },
                     colors = SheetItemColors,
                     modifier = Modifier.clickable { picking = LotDate.Purchased },
-                )
+                ) { Text(stringResource(Res.string.lot_purchased_on)) }
                 if (state.stores.isNotEmpty()) {
                     Text(stringResource(Res.string.lot_store), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -918,12 +915,11 @@ internal fun ListPickerSheet(title: String, text: String, lists: List<Choice>, o
             }
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
             lists.forEach { list ->
-                ListItem(
-                    headlineContent = { Text(list.name) },
+                ListRow(
                     leadingContent = { Icon(painterResource(Res.drawable.ic_shopping_cart), null) },
                     colors = SheetItemColors,
                     modifier = Modifier.clickable { onPick(list.id) },
-                )
+                ) { Text(list.name) }
             }
         }
     }
@@ -932,6 +928,12 @@ internal fun ListPickerSheet(title: String, text: String, lists: List<Choice>, o
 /** Dentro de um painel, as linhas ficam sem fundo próprio. */
 internal val SheetItemColors: ListItemColors
     @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+/** O estado de um painel em baixo que abre logo inteiro, sem parar a meio. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun rememberFullSheetState(): SheetState =
+    rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
 
 /** O conteúdo de um painel em baixo, com as margens de todos. */
 @Composable

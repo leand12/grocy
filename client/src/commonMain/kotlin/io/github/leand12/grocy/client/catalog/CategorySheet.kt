@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -64,6 +63,7 @@ import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.rule_due_kind
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.displayUnitLabel
@@ -84,8 +84,7 @@ internal fun CategoryTreeList(lines: List<CategoryLine>, editable: Boolean, onEd
         items(lines, key = { it.id }) { line ->
             val siblings = lines.filter { it.parentId == line.parentId }
             val index = siblings.indexOfFirst { it.id == line.id }
-            ListItem(
-                headlineContent = { Text(line.name) },
+            ListRow(
                 trailingContent = {
                     Row {
                         IconButton({ onMove(line.id, true) }, enabled = editable && index > 0) {
@@ -97,7 +96,7 @@ internal fun CategoryTreeList(lines: List<CategoryLine>, editable: Boolean, onEd
                     }
                 },
                 modifier = Modifier.clickable(enabled = editable) { onEdit(line.id) }.padding(start = (24 * line.depth).dp),
-            )
+            ) { Text(line.name) }
         }
     }
 }

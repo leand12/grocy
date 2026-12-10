@@ -11,7 +11,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,7 +95,8 @@ class FormSheetState(val sheet: SheetState, val leave: () -> Unit)
 fun rememberFormSheetState(dirty: Boolean, onDismiss: () -> Unit): FormSheetState {
     val current by rememberUpdatedState(dirty)
     var asking by remember { mutableStateOf(false) }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { value ->
+    // Abre logo inteiro, sem parar a meio, como os outros painéis (rememberFullSheetState).
+    val sheet = rememberBottomSheetState(SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded), confirmValueChange = { value ->
         if (value == SheetValue.Hidden && current) {
             asking = true
             false
