@@ -21,7 +21,6 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +50,7 @@ import io.github.leand12.grocy.client.resources.rotation_starts
 import io.github.leand12.grocy.client.resources.rotation_weeks
 import io.github.leand12.grocy.client.resources.rotation_weeks_label
 import io.github.leand12.grocy.client.resources.save
+import io.github.leand12.grocy.client.stock.rememberFullSheetState
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.plan.RotationDto
@@ -85,7 +85,7 @@ fun RotationFormSheet(rotation: RotationDto?, busy: Boolean, onSave: (RotationIn
     var lastDay by remember { mutableStateOf(rotation?.endsOn?.let { LocalDate.parse(it).minus(DatePeriod(days = 1)) }) }
     var picking by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

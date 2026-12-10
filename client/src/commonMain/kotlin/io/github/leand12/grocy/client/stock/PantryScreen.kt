@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -43,6 +42,7 @@ import io.github.leand12.grocy.client.resources.stock_present
 import io.github.leand12.grocy.client.resources.tab_pantry
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductThumb
@@ -115,11 +115,10 @@ private fun PantryLine(row: PantryRow, onClick: () -> Unit) {
         if (row.opened) add(stringResource(Res.string.stock_opened))
         if (row.locations.isNotEmpty()) add(row.locations.joinToString(", "))
     }
-    ListItem(
-        headlineContent = { Text(row.name) },
+    ListRow(
         leadingContent = { ProductThumb(row.productId, row.name) },
         supportingContent = { Text(details.joinToString(" · ")) },
         trailingContent = row.nextDue?.let { { DueTag(it, row.tone) } },
         modifier = Modifier.clickable(onClick = onClick),
-    )
+    ) { Text(row.name) }
 }

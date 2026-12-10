@@ -12,17 +12,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -30,7 +32,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -111,6 +111,8 @@ import io.github.leand12.grocy.client.resources.setup_username
 import io.github.leand12.grocy.client.resources.setup_username_help
 import io.github.leand12.grocy.client.resources.sign_out
 import io.github.leand12.grocy.client.stock.SheetColumn
+import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.today
@@ -177,18 +179,16 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
         Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = FORM_WIDTH).fillMaxWidth()) {
                 Section(Res.string.settings_you)
-                ListItem(headlineContent = { Text(signedIn.user.displayName) }, supportingContent = { Text(signedIn.user.username) })
-                ListItem(
-                    headlineContent = { Text(stringResource(Res.string.password_change)) },
+                ListRow(supportingContent = { Text(signedIn.user.username) }) { Text(signedIn.user.displayName) }
+                ListRow(
                     leadingContent = { Icon(painterResource(Res.drawable.ic_key), null) },
                     modifier = Modifier.clickable(enabled = state.online) {
                         vm.clearSheetError()
                         changingPassword = true
                     },
-                )
+                ) { Text(stringResource(Res.string.password_change)) }
                 Section(Res.string.settings_house)
-                ListItem(
-                    headlineContent = { Text(stringResource(Res.string.settings_due_soon)) },
+                ListRow(
                     supportingContent = {
                         val days = pluralStringResource(Res.plurals.settings_due_soon_days, state.dueSoonDays, state.dueSoonDays)
                         Text(if (state.online) days else "$days · ${stringResource(Res.string.settings_needs_network)}")
@@ -205,8 +205,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                             ) { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.settings_more_days)) }
                         }
                     },
-                )
-                ListItem(headlineContent = { Text(signedIn.server.substringAfter("://")) })
+                ) { Text(stringResource(Res.string.settings_due_soon)) }
+                ListRow { Text(signedIn.server.substringAfter("://")) }
                 Section(Res.string.settings_people)
                 People(state, signedIn.user.id, onToggle = { toggling = it }, onAdd = {
                     vm.clearSheetError()
@@ -270,8 +270,7 @@ private fun Devices(state: SettingsUi, onRevoke: (TokenDto) -> Unit, onRetry: ()
         devices == null -> Unit
         else -> devices.forEach { token ->
             val kind = stringResource(if (token.kind == "device") Res.string.devices_phone else Res.string.devices_browser)
-            ListItem(
-                headlineContent = { Text(deviceLabel(token), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            ListRow(
                 supportingContent = { Text("$kind · ${if (token.current) since(token) else lastUsed(token)}") },
                 leadingContent = { Icon(painterResource(if (token.kind == "device") Res.drawable.ic_smartphone else Res.drawable.ic_computer), null) },
                 trailingContent = if (token.current) {
@@ -280,7 +279,7 @@ private fun Devices(state: SettingsUi, onRevoke: (TokenDto) -> Unit, onRetry: ()
                     null
                 },
                 modifier = Modifier.clickable(enabled = !token.current && !state.busy) { onRevoke(token) },
-            )
+            ) { Text(deviceLabel(token), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }
@@ -327,8 +326,7 @@ private fun People(state: SettingsUi, me: String, onToggle: (UserDto) -> Unit, o
         else -> {
             people.forEach { user ->
                 val isMe = user.id == me
-                ListItem(
-                    headlineContent = { Text(user.displayName) },
+                ListRow(
                     supportingContent = { Text(user.username) },
                     trailingContent = when {
                         isMe -> ({ Tag(stringResource(Res.string.people_you), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer) })
@@ -336,7 +334,7 @@ private fun People(state: SettingsUi, me: String, onToggle: (UserDto) -> Unit, o
                         else -> null
                     },
                     modifier = Modifier.clickable(enabled = !isMe && !state.busy) { onToggle(user) },
-                )
+                ) { Text(user.displayName) }
             }
             OutlinedButton(onAdd, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), enabled = !state.busy) {
                 Icon(painterResource(Res.drawable.ic_add), null)
@@ -353,7 +351,7 @@ private fun NewPersonSheet(state: SettingsUi, onDismiss: () -> Unit, onSave: (St
     var name by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         SheetColumn {
             Text(stringResource(Res.string.people_new_title), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(Res.string.people_new_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -387,33 +385,32 @@ private fun NewPersonSheet(state: SettingsUi, onDismiss: () -> Unit, onSave: (St
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PasswordSheet(state: SettingsUi, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var current by remember { mutableStateOf("") }
-    var new by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val current = remember { TextFieldState() }
+    val new = remember { TextFieldState() }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         SheetColumn {
             Text(stringResource(Res.string.password_change), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(Res.string.password_change_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedTextField(
+            // O teclado por omissão destes campos é o de password, sem correção automática.
+            OutlinedSecureTextField(
                 current,
-                { current = it },
                 Modifier.fillMaxWidth(),
                 label = { Text(stringResource(Res.string.password_current)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                textObfuscationMode = TextObfuscationMode.Hidden,
             )
-            OutlinedTextField(
+            OutlinedSecureTextField(
                 new,
-                { new = it },
                 Modifier.fillMaxWidth(),
                 label = { Text(stringResource(Res.string.password_new)) },
                 supportingText = { Text(stringResource(Res.string.setup_password_help)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password),
+                textObfuscationMode = TextObfuscationMode.Hidden,
             )
             state.sheetError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            SheetButtons(onDismiss, { onSave(current, new) }, enabled = !state.busy && current.isNotEmpty() && new.length >= 8)
+            SheetButtons(
+                onDismiss,
+                { onSave(current.text.toString(), new.text.toString()) },
+                enabled = !state.busy && current.text.isNotEmpty() && new.text.length >= 8,
+            )
         }
     }
 }

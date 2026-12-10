@@ -11,7 +11,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import io.github.leand12.grocy.client.resources.recipes_needs_network_title
 import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.tab_recipes
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.Tag
@@ -105,8 +105,7 @@ fun RecipesScreen(
 @Composable
 private fun RecipeLine(recipe: RecipeSummaryDto, onClick: () -> Unit) {
     val details = listOfNotNull(recipe.prepMinutes?.let { stringResource(Res.string.recipe_minutes, it) }, servingsText(Quantity.parse(recipe.servings)))
-    ListItem(
-        headlineContent = { Text(recipe.name) },
+    ListRow(
         leadingContent = { Thumb(recipe.imageId, recipe.name) },
         supportingContent = { Text(details.joinToString(" · ")) },
         trailingContent = {
@@ -119,7 +118,7 @@ private fun RecipeLine(recipe: RecipeSummaryDto, onClick: () -> Unit) {
             }
         },
         modifier = Modifier.clickable(onClick = onClick),
-    )
+    ) { Text(recipe.name) }
 }
 
 /** "1 porção", "4 porções", "2,5 porções": só 1 é singular. */

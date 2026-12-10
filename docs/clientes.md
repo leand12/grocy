@@ -180,7 +180,7 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
 
 ## Bibliotecas
 
-- **Compose Multiplatform 1.13,** com o Material3 da mesma versão. Na web, a 1.12 fixava a densidade ao carregar a página: com o zoom do browser ou a janela noutro monitor, o canvas ficava com a resolução antiga, e a app aparecia desfocada ou ampliada até se recarregar. A 1.13 volta a calcular a densidade quando o `devicePixelRatio` muda.
+- **Compose Multiplatform 1.13,** com o Material3 da mesma versão. Na web, a 1.12 fixava a densidade ao carregar a página: com o zoom do browser ou a janela noutro monitor, o canvas ficava com a resolução antiga, e a app aparecia desfocada ou ampliada até se recarregar. A 1.13 volta a calcular a densidade quando o `devicePixelRatio` muda. O `ListItem` da 1.13 tem outras medidas (cantos arredondados, mais margem vertical, menos espaço à volta do texto); as linhas usam o `ListRow` (`client/…/ui/Parts.kt`), que o configura com as de antes, para o aspeto não mudar.
 - **Navegação e estado:** o ViewModel e o Navigation da androidx, que já são multiplataforma. As rotas são objetos `@Serializable`.
 - **Rede:** o cliente do Ktor, da mesma família do servidor, com o motor OkHttp no Android e o `fetch` do browser na web. Um só cliente configurado serve todos os pedidos, e na web leva o cookie.
 - **Injeção de dependências:** o Koin. Cada plataforma junta um módulo com o cliente HTTP, o tipo de cliente (telemóvel ou web), onde fica a sessão e onde fica a casa (`client/…/di`).
