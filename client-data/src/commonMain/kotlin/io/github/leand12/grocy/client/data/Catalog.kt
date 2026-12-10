@@ -115,6 +115,7 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
             else -> "pc"
         }
         val unit = house.units.values.firstOrNull { it.code == unitCode } ?: error("Falta a unidade do sistema '$unitCode'")
+        val place = product.locationId ?: house.tree.inheritedLocation(product.parentId, product.categoryId, LotEvent.PURCHASE).value
         return account.api().createProduct(
             ProductInput(
                 name = product.name.trim(),
@@ -123,7 +124,8 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
                 stockMode = product.stockMode,
                 dimension = product.dimension,
                 displayUnitId = unit.id,
-                dueRules = listOfNotNull(product.dueDays?.let { DueRuleInput(LotEvent.PURCHASE, it) }),
+                // Os dias são os do tipo de armazenamento do sítio onde se guarda: o escolhido ou o herdado (sem sítio, ambient).
+                dueRules = listOfNotNull(product.dueDays?.let { DueRuleInput(house.storageOf(place), it) }),
                 locationRules = listOfNotNull(product.locationId?.let { LocationRuleInput(LotEvent.PURCHASE, it) }),
             ),
         ).product

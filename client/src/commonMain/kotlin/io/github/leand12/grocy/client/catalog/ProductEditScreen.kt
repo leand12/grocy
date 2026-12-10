@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.recipes.ProductPickerSheet
 import io.github.leand12.grocy.client.resources.Res
@@ -62,10 +63,11 @@ import io.github.leand12.grocy.client.resources.barcode_delete
 import io.github.leand12.grocy.client.resources.barcode_edit
 import io.github.leand12.grocy.client.resources.barcode_image
 import io.github.leand12.grocy.client.resources.barcode_label
-import io.github.leand12.grocy.client.resources.barcode_frozen
-import io.github.leand12.grocy.client.resources.barcode_frozen_help
 import io.github.leand12.grocy.client.resources.barcode_label_hint
 import io.github.leand12.grocy.client.resources.barcode_pack
+import io.github.leand12.grocy.client.resources.barcode_storage
+import io.github.leand12.grocy.client.resources.barcode_storage_help
+import io.github.leand12.grocy.client.resources.barcode_storage_product
 import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.catalog_offline
 import io.github.leand12.grocy.client.resources.conversion_delete
@@ -406,10 +408,10 @@ fun ProductEditScreen(
                 barcode = null
                 newBarcode = false
             },
-            onSave = { code, brand, label, pack, frozen ->
+            onSave = { code, brand, label, pack, storage ->
                 barcode = null
                 newBarcode = false
-                vm.saveBarcode(line?.barcode?.id, code, brand, label, pack, frozen)
+                vm.saveBarcode(line?.barcode?.id, code, brand, label, pack, storage)
             },
             onDelete = line?.let {
                 {
@@ -469,7 +471,7 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
             line.barcode.brand,
             line.barcode.label,
             line.pack?.text(),
-            stringResource(Res.string.barcode_frozen).lowercase().takeIf { line.barcode.frozen },
+            line.barcode.storage?.let { stringResource(storageNames.getValue(it)).lowercase() },
         ).joinToString(" · ")
         ListItem(
             headlineContent = { Text(line.barcode.code) },
@@ -511,7 +513,7 @@ private fun ColumnScope.Conversions(state: ProductEditUi, editable: Boolean, onE
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun BarcodeSheet(
     line: BarcodeLine?,
@@ -523,16 +525,17 @@ private fun BarcodeSheet(
     onImage: (ByteArray?) -> Unit,
     onImageFailed: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, Boolean) -> Unit,
+    onSave: (String, String, String, String, String?) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     var code by rememberSaveable { mutableStateOf(line?.barcode?.code.orEmpty()) }
     var brand by rememberSaveable { mutableStateOf(line?.barcode?.brand.orEmpty()) }
     var label by rememberSaveable { mutableStateOf(line?.barcode?.label.orEmpty()) }
     var pack by rememberSaveable { mutableStateOf(line?.packInDisplay?.display().orEmpty()) }
-    var frozen by rememberSaveable { mutableStateOf(line?.barcode?.frozen ?: false) }
-    // O conteúdo como estava antes de mudar "Vem congelada": voltar atrás repõe-no, em vez de converter outra
-    // vez o que já foi arredondado (400 g → 2,667 un → 400,05 g). Escrever no campo esquece-o.
+    var storage by rememberSaveable { mutableStateOf(line?.barcode?.storage) }
+    val frozen = storage == Storage.FREEZER
+    // O conteúdo como estava antes de entrar ou sair do congelador: voltar atrás repõe-no, em vez de converter
+    // outra vez o que já foi arredondado (400 g → 2,667 un → 400,05 g). Escrever no campo esquece-o.
     var before by rememberSaveable { mutableStateOf<String?>(null) }
     // Com a imagem, o painel fica alto: abre inteiro e desliza.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -549,18 +552,25 @@ private fun BarcodeSheet(
                     placeholder = { Text(stringResource(Res.string.barcode_label_hint)) },
                     singleLine = true,
                 )
-                // Uma embalagem congelada conta-se na unidade base: mudar passa o conteúdo escrito para a outra unidade.
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.barcode_frozen))
-                        Text(stringResource(Res.string.barcode_frozen_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Uma embalagem que vai para o congelador conta-se na unidade base: entrar ou sair dele passa o
+                // conteúdo escrito para a outra unidade.
+                Column {
+                    Text(stringResource(Res.string.barcode_storage), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(Res.string.barcode_storage_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (listOf<String?>(null) + Storage.all).forEach { option ->
+                        val name = option?.let { stringResource(storageNames.getValue(it)) } ?: stringResource(Res.string.barcode_storage_product)
+                        FilterChip(option == storage, {
+                            val freezer = option == Storage.FREEZER
+                            if (freezer != frozen) {
+                                val converted = before ?: repack(pack, freezer)?.display()
+                                before = pack
+                                if (converted != null) pack = converted
+                            }
+                            storage = option
+                        }, label = { Text(name) })
                     }
-                    Switch(frozen, { value ->
-                        val converted = before ?: repack(pack, value)?.display()
-                        before = pack
-                        if (converted != null) pack = converted
-                        frozen = value
-                    })
                 }
                 OutlinedTextField(
                     pack,
@@ -579,7 +589,7 @@ private fun BarcodeSheet(
                     Label(Res.string.barcode_image)
                     ImageField(imageId, imageEnabled, onPicked = onImage, onRemove = { onImage(null) }, onFailed = onImageFailed)
                 }
-                SheetButtons(onDismiss, { onSave(code, brand, label, pack, frozen) }, code.isNotBlank(), onDelete, Res.string.barcode_delete)
+                SheetButtons(onDismiss, { onSave(code, brand, label, pack, storage) }, code.isNotBlank(), onDelete, Res.string.barcode_delete)
             }
         }
     }

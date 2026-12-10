@@ -1,8 +1,10 @@
 package io.github.leand12.grocy.catalog
 
 import io.github.leand12.grocy.ApiException
+import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.io
 import io.github.leand12.grocy.notFound
+import io.github.leand12.grocy.parseLiteral
 import io.github.leand12.grocy.uuidParameter
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
@@ -20,8 +22,9 @@ import org.jooq.TableField
 import java.util.UUID
 
 /**
- * Localizações, lojas e refeições do dia: só nome (único, sem distinguir maiúsculas) e ordem.
- * Apagar uma deixa NULL onde era usada (lotes, listas); as regras de localização que a usam vão com ela.
+ * Localizações, lojas e refeições do dia: só nome (único, sem distinguir maiúsculas) e ordem, e nas
+ * localizações o tipo de armazenamento ([storage]). Apagar uma deixa NULL onde era usada (lotes, listas); as
+ * regras de localização que a usam vão com ela.
  */
 class NamedListService<R : Record>(
     private val db: DSLContext,
@@ -30,33 +33,39 @@ class NamedListService<R : Record>(
     private val name: TableField<R, String?>,
     private val sortOrder: TableField<R, Int?>,
     private val notFoundCode: String,
+    private val storage: TableField<R, StorageKind?>? = null,
 ) {
-    suspend fun list(): List<NamedItemDto> = db.io {
-        it.select(id, name, sortOrder).from(table).orderBy(sortOrder, name).fetch { r -> NamedItemDto(r.value1()!!.toString(), r.value2()!!, r.value3()!!) }
-    }
+    private val fields = listOfNotNull(id, name, sortOrder, storage)
+
+    suspend fun list(): List<NamedItemDto> = db.io { it.select(fields).from(table).orderBy(sortOrder, name).fetch(::toDto) }
 
     suspend fun create(input: NamedItemInput): NamedItemDto {
-        val clean = validName(input.name)
-        val newId = db.io {
-            it.insertInto(table).set(name, clean).set(sortOrder, input.sortOrder).returningResult(id).fetchSingle().value1()!!
-        }
+        val values = values(input)
+        val newId = db.io { it.insertInto(table).set(values).returningResult(id).fetchSingle().value1()!! }
         return get(newId)
     }
 
     suspend fun update(itemId: UUID, input: NamedItemInput): NamedItemDto {
-        val clean = validName(input.name)
-        val updated = db.io { it.update(table).set(name, clean).set(sortOrder, input.sortOrder).where(id.eq(itemId)).execute() }
+        val values = values(input)
+        val updated = db.io { it.update(table).set(values).where(id.eq(itemId)).execute() }
         if (updated == 0) throw notFound()
         return get(itemId)
     }
+
+    /** As colunas a escrever; numa localização, sem tipo de armazenamento é `ambient`. */
+    private fun values(input: NamedItemInput): Map<TableField<R, *>, Any?> = buildMap {
+        put(name, validName(input.name))
+        put(sortOrder, input.sortOrder)
+        storage?.let { put(it, input.storage?.let { kind -> parseLiteral<StorageKind>("storage", kind) } ?: StorageKind.ambient) }
+    }
+
+    private fun toDto(r: Record) = NamedItemDto(r[id]!!.toString(), r[name]!!, r[sortOrder]!!, storage?.let { r[it]?.literal })
 
     suspend fun delete(itemId: UUID) {
         if (db.io { it.deleteFrom(table).where(id.eq(itemId)).execute() } == 0) throw notFound()
     }
 
-    private suspend fun get(itemId: UUID): NamedItemDto = db.io {
-        it.select(id, name, sortOrder).from(table).where(id.eq(itemId)).fetchOne { r -> NamedItemDto(r.value1()!!.toString(), r.value2()!!, r.value3()!!) }
-    } ?: throw notFound()
+    private suspend fun get(itemId: UUID): NamedItemDto = db.io { it.select(fields).from(table).where(id.eq(itemId)).fetchOne(::toDto) } ?: throw notFound()
 
     private fun notFound() = notFound(notFoundCode, "Não encontrado")
 }

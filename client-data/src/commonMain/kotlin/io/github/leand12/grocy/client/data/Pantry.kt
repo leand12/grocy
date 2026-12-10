@@ -1,7 +1,9 @@
 package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.DatePeriod
@@ -16,7 +18,15 @@ val LotDto.inStock: Boolean get() = quantity?.let { it > Quantity.ZERO } ?: true
 
 val LotDto.isOpen: Boolean get() = openedOn != null
 
-val LotDto.isFrozen: Boolean get() = frozenOn != null
+/** O tipo de armazenamento de um sítio (docs/modelo-de-dados.md, Armazenamento); sem sítio, ou sem tipo guardado, `ambient`. */
+fun House.storageOf(locationId: String?): String = locationId?.let { locations[it]?.storage } ?: Storage.AMBIENT
+
+/** Um lote congelado é um lote num congelador. */
+fun House.isFrozen(lot: LotDto): Boolean = storageOf(lot.locationId) == Storage.FREEZER
+
+/** O sítio de um tipo: o primeiro desse tipo, pela ordem das localizações, como no servidor. */
+fun House.placeOf(storage: String): NamedItemDto? =
+    locations.values.filter { storageOf(it.id) == storage }.minWithOrNull(compareBy({ it.sortOrder }, { it.name.lowercase() }))
 
 /** A quantidade de um lote por quantidade; num lote por presença, null. */
 val LotDto.quantity: Quantity? get() = qty?.let(Quantity::parse)

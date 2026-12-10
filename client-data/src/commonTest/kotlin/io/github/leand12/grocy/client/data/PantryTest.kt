@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.stock.BatchDto
@@ -197,10 +198,15 @@ class PantryTest {
         val moved = batch(move("a", "transfer", "1000", "0"), move("c", "transfer", "0", "1000"), lots = listOf(lot("c", location = "frig"))).summary()
         assertEquals(Triple(BatchKind.Transfer, Quantity.parse("1000"), "frig"), Triple(moved.kind, moved.amount, moved.locationId))
 
-        // Congelar e descongelar também criam lotes novos: conta o que saiu dos antigos.
-        val frozen = batch(move("a", "freeze", "1000", "600"), move("f", "freeze", "0", "400")).summary()
+        // Mudar para um congelador é congelar, e tirar de lá é descongelar; entre outros sítios, é só mudar.
+        val storages = mapOf("frig" to Storage.FRIDGE, "cong" to Storage.FREEZER)
+        val storageOf = { id: String? -> storages[id] ?: Storage.AMBIENT }
+        val freezing = batch(move("a", "transfer", "1000", "600"), move("f", "transfer", "0", "400"), lots = listOf(lot("a"), lot("f", location = "cong")))
+        val frozen = freezing.summary(storageOf)
         assertEquals(Triple(BatchKind.Freeze, Quantity.parse("400"), listOf("a")), Triple(frozen.kind, frozen.amount, frozen.lotIds))
-        assertEquals(BatchKind.Thaw, batch(move("f", "thaw", "400", "0"), move("t", "thaw", "0", "400")).summary().kind)
+        val thawing = batch(move("f", "transfer", "400", "0"), move("t", "transfer", "0", "400"), lots = listOf(lot("f", location = "cong"), lot("t", location = "frig")))
+        assertEquals(BatchKind.Thaw, thawing.summary(storageOf).kind)
+        assertEquals(BatchKind.Transfer, moved.kind)
 
         // Arrumar a lista mexe em vários produtos; por presença, não há quantidade.
         val applied = batch(move("a", "purchase", "0", "1000"), move("s", "purchase", "0", null, product = "sal")).summary()

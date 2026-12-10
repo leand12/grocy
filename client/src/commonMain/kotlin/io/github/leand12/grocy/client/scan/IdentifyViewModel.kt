@@ -17,6 +17,7 @@ import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.NewProduct
 import io.github.leand12.grocy.client.data.OffLookup
 import io.github.leand12.grocy.client.data.categoryTree
+import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.stock.Choice
 import io.github.leand12.grocy.off.OffSuggestionDto
 import kotlinx.coroutines.CancellationException
@@ -146,7 +147,7 @@ class IdentifyViewModel(
     fun setDimension(dimension: String) = ui.update { it.copy(dimension = dimension) }
 
     /** NULL volta a herdar. */
-    fun setLocation(id: String?) = ui.update { it.copy(locationId = id) }
+    fun setLocation(id: String?) = ui.update { it.copy(locationId = id).withHints() }
 
     /**
      * A categoria. Sem embalagem sugerida, a dimensão vem da categoria mais próxima que a sugira
@@ -214,9 +215,11 @@ class IdentifyViewModel(
     private fun IdentifyUi.withHints(): IdentifyUi {
         val house = store.house.value ?: return this
         val location = house.hint(house.tree.inheritedLocation(parentId, categoryId, LotEvent.PURCHASE))
+        // Os dias são os do tipo de armazenamento do sítio onde se guarda: o escolhido, ou o herdado.
+        val storage = house.storageOf(locationId ?: location.value)
         return copy(
             locationHint = Hint(location.value?.let { house.locations[it]?.name }, location.from),
-            dueHint = house.hint(house.tree.inheritedDueDays(parentId, categoryId, LotEvent.PURCHASE)),
+            dueHint = house.hint(house.tree.inheritedDueDays(parentId, categoryId, storage)),
         )
     }
 

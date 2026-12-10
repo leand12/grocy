@@ -200,11 +200,11 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
         expanded.value = if (productId in expanded.value) expanded.value - productId else expanded.value + productId
     }
 
-    /** Sem [id], acrescenta no fim da lista. */
-    fun saveNamed(kind: NamedKind, id: String?, name: String) = act(Res.string.catalog_saved, kind) {
+    /** Sem [id], acrescenta no fim da lista. [storage] é o tipo de armazenamento, só numa localização. */
+    fun saveNamed(kind: NamedKind, id: String?, name: String, storage: String?) = act(Res.string.catalog_saved, kind) {
         val list = state.value.named[kind].orEmpty()
         val order = list.firstOrNull { it.id == id }?.sortOrder ?: list.size
-        editor.saveNamed(kind, id, NamedItemInput(name.trim(), order))
+        editor.saveNamed(kind, id, NamedItemInput(name.trim(), order, storage))
     }
 
     fun deleteNamed(kind: NamedKind, id: String) = act(Res.string.catalog_deleted, kind) { editor.deleteNamed(kind, id) }

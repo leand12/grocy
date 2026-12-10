@@ -40,12 +40,24 @@ class CatalogTest {
 
             assertError(HttpStatusCode.Conflict, "duplicate", post(path, NamedItemInput(" despensa ")))
             assertError(HttpStatusCode.BadRequest, "invalid_name", post(path, NamedItemInput("   ")))
-            assertEquals(NamedItemDto(item.id, "Despensa grande", 1), put("$path/${item.id}", NamedItemInput("Despensa grande", 1)).body<NamedItemDto>())
+            // Só as localizações têm tipo de armazenamento, e sem ele são ambient
+            val storage = if (path == "/locations") "ambient" else null
+            assertEquals(NamedItemDto(item.id, "Despensa grande", 1, storage), put("$path/${item.id}", NamedItemInput("Despensa grande", 1)).body<NamedItemDto>())
             assertEquals(listOf("Despensa grande"), get(path).body<List<NamedItemDto>>().map { it.name })
 
             assertEquals(HttpStatusCode.NoContent, delete("$path/${item.id}").status)
             assertEquals(HttpStatusCode.NotFound, delete("$path/${item.id}").status)
         }
+    }
+
+    @Test
+    fun `o tipo de armazenamento de uma localização`() = catalogTest {
+        val freezer = post("/locations", NamedItemInput("Congelador", storage = "freezer")).body<NamedItemDto>()
+        assertEquals("freezer", freezer.storage)
+        assertEquals("fridge", put("/locations/${freezer.id}", NamedItemInput("Congelador", storage = "fridge")).body<NamedItemDto>().storage)
+        // Editar substitui tudo: sem tipo, volta a ambient
+        assertEquals("ambient", put("/locations/${freezer.id}", NamedItemInput("Congelador")).body<NamedItemDto>().storage)
+        assertError(HttpStatusCode.BadRequest, "invalid_value", post("/locations", NamedItemInput("Cave", storage = "cave")))
     }
 
     @Test
@@ -74,7 +86,7 @@ class CatalogTest {
         )
 
         // Uma regra por evento, eventos conhecidos e dias positivos
-        val twice = listOf(DueRuleInput("purchase", 30), DueRuleInput("purchase", 45))
+        val twice = listOf(DueRuleInput("ambient", 30), DueRuleInput("ambient", 45))
         assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = twice)))
         assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = listOf(DueRuleInput("cook", 2)))))
         assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = listOf(DueRuleInput("open", -1)))))
@@ -87,25 +99,25 @@ class CatalogTest {
             dimension = "mass",
             displayUnitId = grams,
             stockMode = "quantity",
-            dueRules = listOf(DueRuleInput("open", null), DueRuleInput("purchase", 30)),
+            dueRules = listOf(DueRuleInput("open", null), DueRuleInput("ambient", 30)),
             locationRules = listOf(LocationRuleInput("purchase", pantry)),
         )
         val saved = put("/categories/${tubers.id}", full).body<CategoryDetailDto>()
         assertEquals(CategoryDto(tubers.id, "Tubérculos", 0, vegetables.id, "best_before", "mass", grams, "quantity"), saved.category)
         // Pela ordem dos eventos; "sem validade" ao abrir é uma regra, e não herdar
-        assertEquals(listOf(DueRuleInput("purchase", 30), DueRuleInput("open", null)), saved.dueRules)
+        assertEquals(listOf(DueRuleInput("ambient", 30), DueRuleInput("open", null)), saved.dueRules)
         assertEquals(listOf(LocationRuleInput("purchase", pantry)), saved.locationRules)
 
         // Um evento que deixa de vir passa a herdar
-        val fewer = put("/categories/${tubers.id}", full.copy(dueRules = listOf(DueRuleInput("purchase", 45)), locationRules = emptyList()))
-        assertEquals(listOf(DueRuleInput("purchase", 45)) to emptyList<LocationRuleInput>(), fewer.body<CategoryDetailDto>().let { it.dueRules to it.locationRules })
+        val fewer = put("/categories/${tubers.id}", full.copy(dueRules = listOf(DueRuleInput("ambient", 45)), locationRules = emptyList()))
+        assertEquals(listOf(DueRuleInput("ambient", 45)) to emptyList<LocationRuleInput>(), fewer.body<CategoryDetailDto>().let { it.dueRules to it.locationRules })
         assertEquals(listOf("Tubérculos", "Legumes e vegetais"), get("/categories").body<List<CategoryDetailDto>>().map { it.category.name })
     }
 
     @Test
     fun `apagar uma categoria passa as filhas e os produtos para a de cima`() = catalogTest {
         val vegetables = category(CategoryInput("Legumes e vegetais"))
-        val tubers = category(CategoryInput("Tubérculos", parentId = vegetables.id, dueRules = listOf(DueRuleInput("purchase", 30))))
+        val tubers = category(CategoryInput("Tubérculos", parentId = vegetables.id, dueRules = listOf(DueRuleInput("ambient", 30))))
         val potatoes = category(CategoryInput("Batatas", parentId = tubers.id))
         val milk = createProduct(milk().copy(categoryId = tubers.id)).product.id
 
@@ -125,7 +137,7 @@ class CatalogTest {
         val fridge = post("/locations", NamedItemInput("Frigorífico")).body<NamedItemDto>().id
         val input = milk().copy(
             dueKind = "use_by",
-            dueRules = listOf(DueRuleInput("purchase", 90), DueRuleInput("open", 3)),
+            dueRules = listOf(DueRuleInput("ambient", 90), DueRuleInput("open", 3)),
             locationRules = listOf(LocationRuleInput("purchase", fridge), LocationRuleInput("open", null)),
         )
         val created = createProduct(input)
@@ -146,7 +158,7 @@ class CatalogTest {
     fun `variedades`() = catalogTest {
         val tubers = category(CategoryInput("Tubérculos"))
         val potato = createProduct(
-            ProductInput("Batata", categoryId = tubers.id, dimension = "mass", displayUnitId = unitId("g"), dueRules = listOf(DueRuleInput("purchase", 45))),
+            ProductInput("Batata", categoryId = tubers.id, dimension = "mass", displayUnitId = unitId("g"), dueRules = listOf(DueRuleInput("ambient", 45))),
         ).product
         put("/products/${potato.id}/units/${unitId("pc")}", ProductUnitInput("1", "150"))
 
@@ -178,7 +190,7 @@ class CatalogTest {
         val released = get("/products/${purple.id}").body<ProductDetailDto>()
         assertEquals(null to tubers.id, released.product.parentId to released.product.categoryId)
         assertEquals(listOf(ProductUnitDto(unitId("pc"), "1", "150")), released.units)
-        assertEquals(listOf(DueRuleInput("purchase", 45)), released.dueRules)
+        assertEquals(listOf(DueRuleInput("ambient", 45)), released.dueRules)
     }
 
     @Test
@@ -258,10 +270,11 @@ class CatalogTest {
         val edited = put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", packQty = "6000")).body<BarcodeDto>()
         assertEquals("6000" to null, edited.packQty to edited.brand)
 
-        // Uma embalagem que vem congelada; editar sem dizer volta a fresca
-        assertEquals(false, agros.frozen)
-        assertEquals(true, put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", frozen = true)).body<BarcodeDto>().frozen)
-        assertEquals(false, put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002")).body<BarcodeDto>().frozen)
+        // Uma embalagem que vai para o congelador; editar sem dizer volta a seguir o produto
+        assertNull(agros.storage)
+        assertEquals("freezer", put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", storage = "freezer")).body<BarcodeDto>().storage)
+        assertNull(put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002")).body<BarcodeDto>().storage)
+        assertError(HttpStatusCode.BadRequest, "invalid_value", put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", storage = "cave")))
         assertError(HttpStatusCode.NotFound, "barcode_not_found", put("/products/$eggs/barcodes/${agros.id}", BarcodeInput("1")))
     }
 
@@ -390,7 +403,7 @@ class CatalogTest {
 private fun catalogTest(block: suspend LoggedInApi.() -> Unit) = loggedInTest(block = block)
 
 private suspend fun LoggedInApi.milk() =
-    ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = unitId("l"), minStock = "2000", dueRules = listOf(DueRuleInput("purchase", 90)))
+    ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = unitId("l"), minStock = "2000", dueRules = listOf(DueRuleInput("ambient", 90)))
 
 private suspend fun LoggedInApi.cream(dimension: String = "volume", displayUnitId: String? = null) =
     ProductInput("Natas", dimension = dimension, displayUnitId = displayUnitId ?: unitId("ml"))

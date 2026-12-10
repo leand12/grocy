@@ -2,12 +2,25 @@ package io.github.leand12.grocy.catalog
 
 import io.github.leand12.grocy.units.Conversion
 
-/** Os eventos de um lote que têm regras (`lot_event`). */
+/**
+ * Os eventos das regras de localização (`lot_event`): onde se guarda ao comprar, e para onde vai depois de
+ * aberto. [OPEN] é também o evento da validade depois de aberto.
+ */
 object LotEvent {
     const val PURCHASE = "purchase"
     const val OPEN = "open"
-    const val FREEZE = "freeze"
-    const val THAW = "thaw"
+}
+
+/**
+ * Os tipos de armazenamento de uma localização (`storage_kind`, docs/modelo-de-dados.md, Armazenamento). São
+ * também os eventos das regras de validade de um lote fechado (`due_event`), com [LotEvent.OPEN].
+ */
+object Storage {
+    const val AMBIENT = "ambient"
+    const val FRIDGE = "fridge"
+    const val FREEZER = "freezer"
+
+    val all = listOf(AMBIENT, FRIDGE, FREEZER)
 }
 
 /** O que a herança precisa de um produto: o pai, a categoria e o `due_kind` (NULL herda). */

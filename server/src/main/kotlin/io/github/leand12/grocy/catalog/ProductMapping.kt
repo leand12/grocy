@@ -3,6 +3,7 @@ package io.github.leand12.grocy.catalog
 import io.github.leand12.grocy.ApiException
 import io.github.leand12.grocy.db.enums.DueKind
 import io.github.leand12.grocy.db.enums.StockMode
+import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.db.enums.UnitDimension
 import io.github.leand12.grocy.db.tables.records.ProductBarcodeRecord
 import io.github.leand12.grocy.db.tables.records.ProductRecord
@@ -76,13 +77,13 @@ internal fun ProductInput.toValues(): ProductValues {
     )
 }
 
-internal class BarcodeValues(val code: String, val brand: String?, val label: String?, val packQty: Quantity?, val frozen: Boolean) {
+internal class BarcodeValues(val code: String, val brand: String?, val label: String?, val packQty: Quantity?, val storage: StorageKind?) {
     fun columns(): Map<Field<*>, Any?> = mapOf(
         PRODUCT_BARCODE.CODE to code,
         PRODUCT_BARCODE.BRAND to brand,
         PRODUCT_BARCODE.LABEL to label,
         PRODUCT_BARCODE.PACK_QTY to packQty?.toBigDecimal(),
-        PRODUCT_BARCODE.FROZEN to frozen,
+        PRODUCT_BARCODE.STORAGE to storage,
     )
 }
 
@@ -99,7 +100,7 @@ internal fun BarcodeInput.toValues() = BarcodeValues(
     brand = brand?.trim()?.ifEmpty { null },
     label = label?.trim()?.ifEmpty { null },
     packQty = packQty?.let { parsePositiveQuantity("packQty", it) },
-    frozen = frozen,
+    storage = storage?.let { parseLiteral<StorageKind>("storage", it) },
 )
 
 // O jOOQ marca como anuláveis as colunas NOT NULL com valor por omissão; lidas da base vêm sempre preenchidas.
@@ -128,7 +129,7 @@ internal fun ProductBarcodeRecord.toDto() = BarcodeDto(
     label = label,
     packQty = packQty?.toQuantity()?.toString(),
     imageId = imageId?.toString(),
-    frozen = frozen!!,
+    storage = storage?.literal,
 )
 
 internal fun ProductUnitRecord.toDto() = ProductUnitDto(unitId.toString(), unitQty.toQuantity().toString(), baseQty.toQuantity().toString())

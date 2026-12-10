@@ -4,11 +4,17 @@ import kotlinx.serialization.Serializable
 
 // Quantidades em texto decimal e na unidade base do produto (g, ml ou un). Enums pelo valor da base de dados.
 
+/**
+ * Uma localização, uma loja ou uma refeição do dia. `storage` é só das localizações: o tipo de armazenamento
+ * (docs/modelo-de-dados.md, Armazenamento). Numa localização, NULL é `ambient`, também nas guardadas no
+ * telemóvel antes de haver tipos.
+ */
 @Serializable
-data class NamedItemDto(val id: String, val name: String, val sortOrder: Int)
+data class NamedItemDto(val id: String, val name: String, val sortOrder: Int, val storage: String? = null)
 
+/** Substitui todos os campos; numa localização, `storage` NULL é `ambient`, e nas outras listas ignora-se. */
 @Serializable
-data class NamedItemInput(val name: String, val sortOrder: Int = 0)
+data class NamedItemInput(val name: String, val sortOrder: Int = 0, val storage: String? = null)
 
 /** Quantidades e fatores vão como texto decimal para não passarem por vírgula flutuante. */
 @Serializable
@@ -93,8 +99,8 @@ data class ProductInput(
 data class ArchivedRequest(val archived: Boolean)
 
 /**
- * `frozen`: a embalagem vem congelada, e o lote comprado com ela entra congelado. Tem valor por omissão porque o
- * telemóvel guarda códigos de antes de haver congelado.
+ * `storage`: como se arruma o que se compra com este código (docs/catalogo.md, Códigos de barras); NULL segue
+ * o produto. Tem valor por omissão porque o telemóvel guarda códigos de antes de haver tipos de armazenamento.
  */
 @Serializable
 data class BarcodeDto(
@@ -105,17 +111,17 @@ data class BarcodeDto(
     val label: String?,
     val packQty: String?,
     val imageId: String?,
-    val frozen: Boolean = false,
+    val storage: String? = null,
 )
 
-/** Substitui todos os campos, `frozen` incluído (docs/catalogo.md, Códigos de barras). */
+/** Substitui todos os campos, `storage` incluído (docs/catalogo.md, Códigos de barras). */
 @Serializable
 data class BarcodeInput(
     val code: String,
     val brand: String? = null,
     val label: String? = null,
     val packQty: String? = null,
-    val frozen: Boolean = false,
+    val storage: String? = null,
 )
 
 @Serializable

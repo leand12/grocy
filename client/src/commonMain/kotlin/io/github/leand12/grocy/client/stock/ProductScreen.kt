@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.action_adjust
@@ -148,7 +149,6 @@ import io.github.leand12.grocy.client.resources.product_opened
 import io.github.leand12.grocy.client.resources.product_variety_of
 import io.github.leand12.grocy.client.resources.purchase_action
 import io.github.leand12.grocy.client.resources.purchase_due
-import io.github.leand12.grocy.client.resources.purchase_frozen
 import io.github.leand12.grocy.client.resources.purchase_location
 import io.github.leand12.grocy.client.resources.purchase_no_due
 import io.github.leand12.grocy.client.resources.purchase_text
@@ -635,21 +635,23 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
 
 /**
  * Comprar outra quantidade (docs/fluxos.md, percurso 3): quanto, numa unidade do produto, a validade
- * (por omissão, hoje mais os dias do produto) e onde fica (por omissão, o sítio do produto). O que já vem
- * congelado propõe a validade e o sítio de congelado, que também se podem mudar.
+ * e onde fica (por omissão, o sítio do produto, ou o do código lido) e a validade (por omissão, hoje mais os
+ * dias do tipo de armazenamento desse sítio). Escolher outro sítio propõe a validade do tipo dele: comprar
+ * para o congelador é comprar congelado.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalTime::class)
 @Composable
 private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> Unit) {
     var unitId by rememberSaveable { mutableStateOf(state.displayUnit?.id ?: state.units.firstOrNull()?.id) }
     var value by rememberSaveable { mutableStateOf("") }
-    var frozen by rememberSaveable { mutableStateOf(state.purchaseFrozen) }
-    var due by rememberSaveable { mutableStateOf((if (frozen) state.frozenDueDate else state.defaultDueDate)?.toString()) }
-    var locationId by rememberSaveable { mutableStateOf(if (frozen) state.frozenLocationId else state.defaultLocationId) }
+    // A validade proposta para um sítio: a do tipo de armazenamento dele (sem sítio, ambient).
+    val dueFor = { location: String? -> state.dueByStorage[state.places.firstOrNull { it.id == location }?.storage ?: Storage.AMBIENT]?.toString() }
+    var locationId by rememberSaveable { mutableStateOf(state.defaultLocationId) }
+    var due by rememberSaveable { mutableStateOf(dueFor(state.defaultLocationId)) }
     var picking by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
     val go = {
-        if (vm.purchaseOther(value, unitId ?: "", due?.let(LocalDate::parse), locationId, frozen)) onDismiss() else invalid = true
+        if (vm.purchaseOther(value, unitId ?: "", due?.let(LocalDate::parse), locationId)) onDismiss() else invalid = true
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -675,17 +677,6 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { go() }),
                 )
-                // Mudar o estado propõe outra vez a validade e o sítio, os de compra ou os de congelado.
-                FilterChip(
-                    frozen,
-                    {
-                        frozen = !frozen
-                        due = (if (frozen) state.frozenDueDate else state.defaultDueDate)?.toString()
-                        locationId = if (frozen) state.frozenLocationId else state.defaultLocationId
-                    },
-                    label = { Text(stringResource(Res.string.purchase_frozen)) },
-                    leadingIcon = { Icon(painterResource(Res.drawable.ic_snowflake), null, Modifier.size(18.dp)) },
-                )
                 ListItem(
                     headlineContent = { Text(stringResource(Res.string.purchase_due)) },
                     supportingContent = { Text(due?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.purchase_no_due)) },
@@ -696,7 +687,12 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
                 if (state.places.isNotEmpty()) {
                     Text(stringResource(Res.string.purchase_location), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.places.forEach { place -> FilterChip(place.id == locationId, { locationId = place.id }, label = { Text(place.name) }) }
+                        state.places.forEach { place ->
+                            FilterChip(place.id == locationId, {
+                                locationId = place.id
+                                due = dueFor(place.id)
+                            }, label = { Text(place.name) })
+                        }
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -754,11 +750,11 @@ private fun LotActionsSheet(
                     val open = lot.pack?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
                     LotButton(Res.drawable.ic_lock_open, open, enabled) { onAction(LotAction.Open) }
                 }
-                // Congelar e descongelar levam o lote inteiro, como mudar de sítio.
-                if (lot.frozen) {
+                // Congelar e descongelar mudam o lote inteiro para o congelador ou para o frigorífico da casa.
+                if (lot.frozen && state.hasFridge) {
                     val thaw = lot.amount?.let { stringResource(Res.string.action_thaw_amount, it.text()) } ?: stringResource(Res.string.action_thaw)
                     LotButton(Res.drawable.ic_water_drop, thaw, enabled) { onAction(LotAction.Thaw) }
-                } else {
+                } else if (!lot.frozen && state.hasFreezer) {
                     val freeze = lot.amount?.let { stringResource(Res.string.action_freeze_amount, it.text()) } ?: stringResource(Res.string.action_freeze)
                     LotButton(Res.drawable.ic_snowflake, freeze, enabled) { onAction(LotAction.Freeze) }
                 }

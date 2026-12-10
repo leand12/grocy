@@ -6,6 +6,7 @@ import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.isFrozen
+import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.a_recipe
@@ -46,15 +47,15 @@ import kotlin.math.abs
  * [recipes] dá o nome às receitas cozinhadas, que não ficam no telemóvel.
  */
 suspend fun describe(batch: BatchDto, house: House, me: String?, recipes: Map<String, String> = emptyMap()): String {
-    val summary = batch.summary()
+    val summary = batch.summary(house::storageOf)
     if (summary.kind == BatchKind.Purchase && summary.productIds.size > 1) {
         return getPluralString(Res.plurals.did_put_away, summary.productIds.size, summary.productIds.size)
     }
     val product = summary.productId?.let { house.products[it] }
     // O nome a meio da frase: "1 L de leite meio-gordo".
     val name = product?.name?.replaceFirstChar { it.lowercase() }.orEmpty()
-    // Tirado de lotes congelados (ou comprado congelado), diz-se na unidade base, como os lotes se mostram.
-    val frozen = summary.lotIds.isNotEmpty() && summary.lotIds.all { id -> (batch.lots.firstOrNull { it.id == id } ?: house.lots[id])?.isFrozen == true }
+    // Tirado de um congelador (ou comprado para um), diz-se na unidade base, como esses lotes se mostram.
+    val frozen = summary.lotIds.isNotEmpty() && summary.lotIds.all { id -> (batch.lots.firstOrNull { it.id == id } ?: house.lots[id])?.let { house.isFrozen(it) } == true }
     val amount = summary.amount?.let { change ->
         product?.let { if (frozen) house.baseAmount(it, Quantity(abs(change.milli))) else house.amount(it, Quantity(abs(change.milli))) }
     }

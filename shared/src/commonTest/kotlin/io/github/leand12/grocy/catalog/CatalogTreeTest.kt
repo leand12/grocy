@@ -23,11 +23,11 @@ class CatalogTreeTest {
         ProductNode("sal", null, null, null),
     )
     private val dueRules = listOf(
-        due("legumes", category = true, event = LotEvent.PURCHASE, days = 7),
-        due("tuberculos", category = true, event = LotEvent.PURCHASE, days = 30),
-        due("batata", event = LotEvent.PURCHASE, days = 45),
-        due("batata-branca", event = LotEvent.PURCHASE, days = null),
-        due("conservas", category = true, event = LotEvent.PURCHASE, days = 365),
+        due("legumes", category = true, event = Storage.AMBIENT, days = 7),
+        due("tuberculos", category = true, event = Storage.AMBIENT, days = 30),
+        due("batata", event = Storage.AMBIENT, days = 45),
+        due("batata-branca", event = Storage.AMBIENT, days = null),
+        due("conservas", category = true, event = Storage.AMBIENT, days = 365),
         due("conservas", category = true, event = LotEvent.OPEN, days = 2),
     )
     private val locationRules = listOf(
@@ -39,20 +39,20 @@ class CatalogTreeTest {
 
     @Test
     fun `a variedade herda do pai antes da categoria`() {
-        assertEquals(days(45, Origin.Parent("batata")), tree.dueDays("batata-roxa", LotEvent.PURCHASE))
+        assertEquals(days(45, Origin.Parent("batata")), tree.dueDays("batata-roxa", Storage.AMBIENT))
         assertEquals(place("despensa", Origin.Parent("batata")), tree.location("batata-roxa", LotEvent.PURCHASE))
     }
 
     @Test
     fun `sem validade é uma exceção, e não herdar`() {
-        assertEquals(days(null, Origin.Own), tree.dueDays("batata-branca", LotEvent.PURCHASE))
+        assertEquals(days(null, Origin.Own), tree.dueDays("batata-branca", Storage.AMBIENT))
     }
 
     @Test
     fun `a categoria e as de cima`() {
-        assertEquals(days(45, Origin.Own), tree.dueDays("batata", LotEvent.PURCHASE))
-        assertEquals(days(30, Origin.Own), tree.categoryDueDays("tuberculos", LotEvent.PURCHASE))
-        assertEquals(days(7, Origin.Own), tree.categoryDueDays("legumes", LotEvent.PURCHASE))
+        assertEquals(days(45, Origin.Own), tree.dueDays("batata", Storage.AMBIENT))
+        assertEquals(days(30, Origin.Own), tree.categoryDueDays("tuberculos", Storage.AMBIENT))
+        assertEquals(days(7, Origin.Own), tree.categoryDueDays("legumes", Storage.AMBIENT))
         // A variedade usa a categoria do pai, e o due_kind vem de Tubérculos
         assertEquals("tuberculos", tree.categoryOf("batata-roxa"))
         assertEquals(Inherited("use_by", Origin.Category("tuberculos")), tree.dueKind("batata-roxa"))
@@ -63,7 +63,7 @@ class CatalogTreeTest {
 
     @Test
     fun `sem ninguém a definir, vale o sistema`() {
-        assertEquals(days(null, Origin.System), tree.dueDays("sal", LotEvent.PURCHASE))
+        assertEquals(days(null, Origin.System), tree.dueDays("sal", Storage.AMBIENT))
         assertEquals(place(null, Origin.System), tree.location("sal", LotEvent.OPEN))
         assertEquals(Inherited(CatalogTree.DEFAULT_DUE_KIND, Origin.System), tree.dueKind("sal"))
         assertEquals(days(null, Origin.System), tree.dueDays("batata-roxa", LotEvent.OPEN))
@@ -80,10 +80,10 @@ class CatalogTreeTest {
     @Test
     fun `o que se herdaria, sem as regras próprias, para o formulário`() {
         // A branca tem "sem validade" como exceção; sem ela, herdaria os 45 dias do pai
-        assertEquals(days(45, Origin.Parent("batata")), tree.inheritedDueDays("batata", null, LotEvent.PURCHASE))
+        assertEquals(days(45, Origin.Parent("batata")), tree.inheritedDueDays("batata", null, Storage.AMBIENT))
         // Um produto novo em Tubérculos herdaria os 30 dias dela; uma categoria nova dentro de Legumes, os 7
-        assertEquals(days(30, Origin.Category("tuberculos")), tree.inheritedDueDays(null, "tuberculos", LotEvent.PURCHASE))
-        assertEquals(days(7, Origin.Category("legumes")), tree.inheritedDueDays(null, "legumes", LotEvent.PURCHASE))
+        assertEquals(days(30, Origin.Category("tuberculos")), tree.inheritedDueDays(null, "tuberculos", Storage.AMBIENT))
+        assertEquals(days(7, Origin.Category("legumes")), tree.inheritedDueDays(null, "legumes", Storage.AMBIENT))
         assertEquals(Inherited("use_by", Origin.Category("tuberculos")), tree.inheritedDueKind("batata", null))
         assertEquals(place(null, Origin.System), tree.inheritedLocation(null, null, LotEvent.OPEN))
     }

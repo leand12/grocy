@@ -177,7 +177,7 @@ class TodayViewModel(
                 amount = lot.quantity?.let { house.amount(product, lot, it) },
                 quick = house.quickAmount(product, lot)?.let { house.amount(product, lot, it) },
                 opened = lot.isOpen,
-                frozen = lot.isFrozen,
+                frozen = house.isFrozen(lot),
                 location = lot.locationId?.let { house.locations[it]?.name },
                 dueDate = lot.dueDate ?: return null,
                 useBy = house.tree.dueKind(product.id).value == "use_by",

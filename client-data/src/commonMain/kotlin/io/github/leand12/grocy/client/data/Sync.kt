@@ -16,7 +16,8 @@ import kotlin.time.ExperimentalTime
 /** O que se cria numa casa vazia antes de a usar (docs/fluxos.md, Primeira utilização). Os nomes vêm na língua de quem a prepara. */
 data class Preparation(
     val mealSlots: List<String>,
-    val locations: List<String>,
+    /** O nome e o tipo de armazenamento (docs/modelo-de-dados.md, Armazenamento). */
+    val locations: List<Pair<String, String>>,
     val stores: List<String>,
     val firstList: String?,
 )
@@ -62,7 +63,7 @@ class Sync(
     suspend fun prepare(preparation: Preparation): House {
         val api = account.api()
         preparation.mealSlots.forEachIndexed { i, name -> api.createNamed("/meal-slots", NamedItemInput(name, sortOrder = i)) }
-        preparation.locations.forEachIndexed { i, name -> api.createNamed("/locations", NamedItemInput(name, sortOrder = i)) }
+        preparation.locations.forEachIndexed { i, (name, storage) -> api.createNamed("/locations", NamedItemInput(name, sortOrder = i, storage = storage)) }
         preparation.stores.forEachIndexed { i, name -> api.createNamed("/stores", NamedItemInput(name, sortOrder = i)) }
         preparation.firstList?.let { api.createShoppingList(it) }
         return pull()

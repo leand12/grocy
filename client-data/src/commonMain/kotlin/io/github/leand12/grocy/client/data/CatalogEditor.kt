@@ -76,7 +76,8 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
     suspend fun reorder(kind: NamedKind, items: List<NamedItemDto>) = write { api ->
         items.forEachIndexed { position, item ->
             if (item.sortOrder == position) return@forEachIndexed
-            val input = NamedItemInput(item.name, position)
+            // Uma localização grava-se inteira: o tipo de armazenamento vai com ela.
+            val input = NamedItemInput(item.name, position, item.storage)
             if (kind == NamedKind.Category) saveCategory(api, item.id, input) else api.updateNamed(kind.path, item.id, input)
         }
     }

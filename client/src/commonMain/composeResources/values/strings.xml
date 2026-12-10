@@ -61,6 +61,12 @@
     <string name="location_fridge">Frigorífico</string>
     <string name="location_freezer">Congelador</string>
     <string name="location_pantry">Despensa</string>
+    <!-- O tipo de armazenamento de uma localização (docs/modelo-de-dados.md, Armazenamento) -->
+    <string name="storage_ambient">Despensa</string>
+    <string name="storage_fridge">Frigorífico</string>
+    <string name="storage_freezer">Congelador</string>
+    <string name="location_storage">Tipo de armazenamento</string>
+    <string name="location_storage_help">Um lote num congelador está congelado. Entrar e sair do congelador muda a validade.</string>
 
     <!-- Erros à entrada; os códigos da API estão em docs/autenticacao.md -->
     <string name="error_network">Não consegui ligar ao servidor. Confirma o endereço e a rede.</string>
@@ -385,7 +391,6 @@
     <string name="purchase_due">Validade</string>
     <string name="purchase_no_due">Sem validade</string>
     <string name="purchase_location">Onde fica</string>
-    <string name="purchase_frozen">Já vem congelado</string>
     <string name="purchase_action">Comprar</string>
     <string name="other_invalid">Escreve uma quantidade maior do que zero.</string>
     <string name="other_too_much">Só há %1$s.</string>
@@ -417,8 +422,6 @@
     <string name="stock_undone">Desfeito: %1$s</string>
     <string name="stock_already_undone">Já estava desfeito.</string>
     <string name="stock_not_in_family">Esse produto não é da mesma família.</string>
-    <string name="stock_already_frozen">Já está congelado.</string>
-    <string name="stock_not_frozen">Já não está congelado.</string>
 
     <!-- O que um batch fez: no aviso com "Desfazer" e no histórico. %1$s é o produto, já com a quantidade. -->
     <string name="did_purchase">Compraste %1$s</string>
@@ -820,14 +823,14 @@
         <item quantity="other">%1$d dias</item>
     </plurals>
     <string name="days_count_invalid">Escreve um número de dias.</string>
-    <string name="rule_purchase_days">Validade ao comprar</string>
-    <string name="rule_open_days">Validade depois de aberto</string>
     <string name="rule_purchase_location">Onde se guarda</string>
-    <string name="rule_open_location">Depois de aberto, vai para</string>
-    <string name="rule_freeze_days">Validade depois de congelar</string>
-    <string name="rule_freeze_location">Ao congelar, vai para</string>
-    <string name="rule_thaw_days">Validade depois de descongelar</string>
-    <string name="rule_thaw_location">Ao descongelar, vai para</string>
+    <string name="rule_due">Validade</string>
+    <string name="rule_due_ambient">Na despensa</string>
+    <string name="rule_due_fridge">No frigorífico</string>
+    <string name="rule_due_freezer">No congelador</string>
+    <string name="rule_opened">Depois de aberto</string>
+    <string name="rule_opened_due">Validade</string>
+    <string name="rule_opened_place">Vai para</string>
     <string name="rule_location_none">Nenhuma</string>
     <string name="rule_location_stays">Fica onde está</string>
     <string name="rule_due_kind">Tipo de validade</string>
@@ -850,8 +853,9 @@
     <string name="barcode_label">Descrição</string>
     <string name="barcode_label_hint">Ex.: pacote de 6</string>
     <string name="barcode_pack">Conteúdo da embalagem</string>
-    <string name="barcode_frozen">Vem congelada</string>
-    <string name="barcode_frozen_help">O que se compra com este código entra congelado, com a validade e o sítio de congelado.</string>
+    <string name="barcode_storage">Arruma-se</string>
+    <string name="barcode_storage_product">Como o produto</string>
+    <string name="barcode_storage_help">Para onde vai o que se compra com este código, como o saco de legumes congelados.</string>
     <string name="barcode_delete">Apagar o código</string>
     <string name="barcode_image">Imagem da embalagem</string>
     <string name="conversion_new">Nova conversão</string>

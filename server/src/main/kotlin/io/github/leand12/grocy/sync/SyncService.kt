@@ -62,7 +62,7 @@ class SyncService(private val db: DSLContext, private val clock: Clock) {
                 users = tx.selectFrom(APP_USER).where(APP_USER.VERSION.gt(after)).fetch { it.toDto() },
                 units = tx.selectFrom(UNIT).where(UNIT.VERSION.gt(after)).fetch { it.toDto() },
                 categories = tx.selectFrom(CATEGORY).where(CATEGORY.VERSION.gt(after)).fetch { it.toDto() },
-                locations = tx.selectFrom(LOCATION).where(LOCATION.VERSION.gt(after)).fetch { NamedItemDto(it.id!!.toString(), it.name, it.sortOrder!!) },
+                locations = tx.selectFrom(LOCATION).where(LOCATION.VERSION.gt(after)).fetch { NamedItemDto(it.id!!.toString(), it.name, it.sortOrder!!, it.storage!!.literal) },
                 stores = tx.selectFrom(STORE).where(STORE.VERSION.gt(after)).fetch { NamedItemDto(it.id!!.toString(), it.name, it.sortOrder!!) },
                 products = tx.selectFrom(PRODUCT).where(PRODUCT.VERSION.gt(after)).fetch { it.toDto() },
                 productUnits = tx.selectFrom(PRODUCT_UNIT).where(PRODUCT_UNIT.VERSION.gt(after)).fetch {

@@ -18,5 +18,4 @@ internal fun StockLotRecord.toDto() = LotDto(
     pricePerQty = pricePerQty?.toQuantity()?.toString(),
     sourceLotId = sourceLotId?.toString(),
     note = note,
-    frozenOn = frozenOn?.toString(),
 )

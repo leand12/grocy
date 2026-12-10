@@ -30,6 +30,7 @@ import io.github.leand12.grocy.catalog.Inherited
 import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.Origin
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.days_count
@@ -47,16 +48,19 @@ import io.github.leand12.grocy.client.resources.inherited_origin_from
 import io.github.leand12.grocy.client.resources.inherited_own
 import io.github.leand12.grocy.client.resources.no_due
 import io.github.leand12.grocy.client.resources.product_due_days
-import io.github.leand12.grocy.client.resources.rule_freeze_days
-import io.github.leand12.grocy.client.resources.rule_freeze_location
+import io.github.leand12.grocy.client.resources.rule_due
+import io.github.leand12.grocy.client.resources.rule_due_ambient
+import io.github.leand12.grocy.client.resources.rule_due_freezer
+import io.github.leand12.grocy.client.resources.rule_due_fridge
 import io.github.leand12.grocy.client.resources.rule_location_none
 import io.github.leand12.grocy.client.resources.rule_location_stays
-import io.github.leand12.grocy.client.resources.rule_open_days
-import io.github.leand12.grocy.client.resources.rule_open_location
-import io.github.leand12.grocy.client.resources.rule_purchase_days
+import io.github.leand12.grocy.client.resources.rule_opened
+import io.github.leand12.grocy.client.resources.rule_opened_due
+import io.github.leand12.grocy.client.resources.rule_opened_place
 import io.github.leand12.grocy.client.resources.rule_purchase_location
-import io.github.leand12.grocy.client.resources.rule_thaw_days
-import io.github.leand12.grocy.client.resources.rule_thaw_location
+import io.github.leand12.grocy.client.resources.storage_ambient
+import io.github.leand12.grocy.client.resources.storage_freezer
+import io.github.leand12.grocy.client.resources.storage_fridge
 import io.github.leand12.grocy.client.ui.Tag
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -94,16 +98,19 @@ internal fun <T> own(defined: Boolean, value: T?): Own<T> = when {
     else -> Own.Value(value)
 }
 
-/** Os eventos com regras de validade e de localização, pela ordem em que aparecem nos formulários. */
-internal val ruleEvents = listOf(LotEvent.PURCHASE, LotEvent.OPEN, LotEvent.FREEZE, LotEvent.THAW)
+/** Os eventos das regras de validade: os dias em cada tipo de armazenamento, e depois de aberto. */
+internal val dueEvents = Storage.all + LotEvent.OPEN
+
+/** Os eventos das regras de localização: onde se guarda, e para onde vai depois de aberto. */
+internal val placeEvents = listOf(LotEvent.PURCHASE, LotEvent.OPEN)
 
 /**
  * As regras próprias de um produto ou de uma categoria, por evento: os dias de validade e a localização.
  * Começam todas a herdar, para dois formulários iguais serem iguais.
  */
 data class OwnRules(
-    val days: Map<String, Own<String>> = ruleEvents.associateWith { Own.Inherit },
-    val places: Map<String, Own<String>> = ruleEvents.associateWith { Own.Inherit },
+    val days: Map<String, Own<String>> = dueEvents.associateWith { Own.Inherit },
+    val places: Map<String, Own<String>> = placeEvents.associateWith { Own.Inherit },
 ) {
     fun days(event: String): Own<String> = days[event] ?: Own.Inherit
 
@@ -120,7 +127,7 @@ data class OwnRules(
      * As regras de validade a gravar: herdar não escreve nada, e "sem validade" escreve uma regra sem dias.
      * Null se um número de dias não for válido.
      */
-    fun dueInputs(): List<DueRuleInput>? = ruleEvents.mapNotNull { event ->
+    fun dueInputs(): List<DueRuleInput>? = dueEvents.mapNotNull { event ->
         when (val own = days(event)) {
             Own.Inherit -> null
             Own.None -> DueRuleInput(event, null)
@@ -129,7 +136,7 @@ data class OwnRules(
     }
 
     /** As regras de localização a gravar: "Nenhuma" ou "Fica onde está" escrevem uma regra sem localização. */
-    fun locationInputs(): List<LocationRuleInput> = ruleEvents.mapNotNull { event ->
+    fun locationInputs(): List<LocationRuleInput> = placeEvents.mapNotNull { event ->
         when (val own = place(event)) {
             Own.Inherit -> null
             Own.None -> LocationRuleInput(event, null)
@@ -151,8 +158,8 @@ internal fun House.categoryRules(categoryId: String): OwnRules = ownRules(
 )
 
 private fun ownRules(days: Map<String, Int?>, places: Map<String, String?>) = OwnRules(
-    ruleEvents.associateWith { own(it in days, days[it]?.toString()) },
-    ruleEvents.associateWith { own(it in places, places[it]) },
+    dueEvents.associateWith { own(it in days, days[it]?.toString()) },
+    placeEvents.associateWith { own(it in places, places[it]) },
 )
 
 /** O que cada regra herdaria, por evento, e de onde; a localização já com o nome. */
@@ -164,15 +171,17 @@ data class RuleHints(val days: Map<String, Hint<Int?>> = emptyMap(), val places:
 
 /** O que um produto com [parentId] e [categoryId] herdaria; uma categoria dentro de [categoryId] usa [parentId] null. */
 internal fun House.ruleHints(parentId: String?, categoryId: String?): RuleHints = RuleHints(
-    ruleEvents.associateWith { hint(tree.inheritedDueDays(parentId, categoryId, it)) },
-    ruleEvents.associateWith { event ->
+    dueEvents.associateWith { hint(tree.inheritedDueDays(parentId, categoryId, it)) },
+    placeEvents.associateWith { event ->
         hint(tree.inheritedLocation(parentId, categoryId, event)).let { Hint(it.value?.let { id -> locations[id]?.name }, it.from) }
     },
 )
 
 /**
- * As regras de validade e de localização, evento a evento: a validade e para onde vai o lote. [locations]
- * são os pares (id, nome); [separator] desenha-se entre as linhas.
+ * As regras de validade e de arrumação em três linhas (docs/clientes.md, Catálogo): onde se guarda, a
+ * validade em cada tipo de armazenamento, e depois de aberto (a validade e para onde vai). As duas últimas
+ * juntam vários valores e abrem-se para os mudar. [locations] são os pares (id, nome); [separator]
+ * desenha-se entre as linhas.
  */
 @Composable
 internal fun RuleFields(
@@ -182,32 +191,92 @@ internal fun RuleFields(
     onChange: (OwnRules) -> Unit,
     separator: @Composable () -> Unit = {},
 ) {
-    ruleEvents.forEachIndexed { index, event ->
-        if (index > 0) separator()
-        val days = rules.days(event)
-        InheritedDaysField(stringResource(daysLabels.getValue(event)), days, hints.days(event), days.invalidDays()) { onChange(rules.withDays(event, it)) }
-        separator()
-        // NULL quer dizer "sem localização" numa compra, e "fica onde está" nos outros eventos.
-        val none = stringResource(if (event == LotEvent.PURCHASE) Res.string.rule_location_none else Res.string.rule_location_stays)
-        InheritedChoiceField(stringResource(placeLabels.getValue(event)), rules.place(event), locations, none, hints.place(event)) {
-            onChange(rules.withPlace(event, it))
+    InheritedChoiceField(
+        stringResource(Res.string.rule_purchase_location),
+        rules.place(LotEvent.PURCHASE),
+        locations,
+        stringResource(Res.string.rule_location_none),
+        hints.place(LotEvent.PURCHASE),
+    ) { onChange(rules.withPlace(LotEvent.PURCHASE, it)) }
+    separator()
+    // Validade: "despensa: 30 dias · congelador: 180 dias", só com os tipos que têm validade.
+    val none = stringResource(Res.string.no_due).lowercase()
+    val dueParts = Storage.all.mapNotNull { storage ->
+        daysOf(rules.days(storage), hints.days(storage))?.let { "${stringResource(storageNames.getValue(storage)).lowercase()}: ${daysText(it)}" }
+    }
+    InheritedGroup(
+        stringResource(Res.string.rule_due),
+        dueParts.joinToString(" · ").ifEmpty { none },
+        own = Storage.all.any { rules.days(it) != Own.Inherit },
+        from = Storage.all.firstNotNullOfOrNull { hints.days(it).from },
+        forceOpen = Storage.all.any { rules.days(it).invalidDays() },
+    ) {
+        Storage.all.forEach { storage ->
+            val days = rules.days(storage)
+            InheritedDaysField(stringResource(dueLabels.getValue(storage)), days, hints.days(storage), days.invalidDays()) {
+                onChange(rules.withDays(storage, it))
+            }
+        }
+    }
+    separator()
+    // Depois de aberto: "3 dias · Frigorífico".
+    val openDays = rules.days(LotEvent.OPEN)
+    val openPlace = rules.place(LotEvent.OPEN)
+    val stays = stringResource(Res.string.rule_location_stays)
+    val placeName = when (openPlace) {
+        Own.Inherit -> hints.place(LotEvent.OPEN).value
+        Own.None -> null
+        is Own.Value -> locations.firstOrNull { it.first == openPlace.value }?.second
+    }
+    InheritedGroup(
+        stringResource(Res.string.rule_opened),
+        listOf(daysOf(openDays, hints.days(LotEvent.OPEN))?.let { daysText(it) } ?: none, placeName ?: stays.lowercase()).joinToString(" · "),
+        own = openDays != Own.Inherit || openPlace != Own.Inherit,
+        from = hints.days(LotEvent.OPEN).from ?: hints.place(LotEvent.OPEN).from,
+        forceOpen = openDays.invalidDays(),
+    ) {
+        InheritedDaysField(stringResource(Res.string.rule_opened_due), openDays, hints.days(LotEvent.OPEN), openDays.invalidDays()) {
+            onChange(rules.withDays(LotEvent.OPEN, it))
+        }
+        InheritedChoiceField(stringResource(Res.string.rule_opened_place), openPlace, locations, stays, hints.place(LotEvent.OPEN)) {
+            onChange(rules.withPlace(LotEvent.OPEN, it))
         }
     }
 }
 
-private val daysLabels = mapOf(
-    LotEvent.PURCHASE to Res.string.rule_purchase_days,
-    LotEvent.OPEN to Res.string.rule_open_days,
-    LotEvent.FREEZE to Res.string.rule_freeze_days,
-    LotEvent.THAW to Res.string.rule_thaw_days,
+/** Os dias que valem: os próprios ou, a herdar, os herdados; null é "sem validade" (ou um número que não serve). */
+private fun daysOf(own: Own<String>, hint: Hint<Int?>): Int? = when (own) {
+    Own.Inherit -> hint.value
+    Own.None -> null
+    is Own.Value -> own.value.trim().toIntOrNull()
+}
+
+@Composable
+private fun daysText(days: Int): String = pluralStringResource(Res.plurals.days_count, days, days)
+
+/** O nome de um tipo de armazenamento. */
+internal val storageNames = mapOf(
+    Storage.AMBIENT to Res.string.storage_ambient,
+    Storage.FRIDGE to Res.string.storage_fridge,
+    Storage.FREEZER to Res.string.storage_freezer,
 )
 
-private val placeLabels = mapOf(
-    LotEvent.PURCHASE to Res.string.rule_purchase_location,
-    LotEvent.OPEN to Res.string.rule_open_location,
-    LotEvent.FREEZE to Res.string.rule_freeze_location,
-    LotEvent.THAW to Res.string.rule_thaw_location,
+private val dueLabels = mapOf(
+    Storage.AMBIENT to Res.string.rule_due_ambient,
+    Storage.FRIDGE to Res.string.rule_due_fridge,
+    Storage.FREEZER to Res.string.rule_due_freezer,
 )
+
+/**
+ * Uma linha que junta vários valores herdados: o resumo deles fechada, e os campos de cada um aberta. É
+ * "exceção" se algum for próprio; senão, vem de onde vem o primeiro herdado.
+ */
+@Composable
+private fun InheritedGroup(label: String, value: String, own: Boolean, from: String?, forceOpen: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    InheritedRow(label, value, own, from, forceOpen) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp), content = content)
+    }
+}
 
 /** Os dias de validade de um evento: herdar, sem validade, ou um número de dias. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -221,7 +290,7 @@ internal fun InheritedDaysField(label: String, own: Own<String>, hint: Hint<Int?
         is Own.Value -> own.value.trim().toIntOrNull()?.let { pluralStringResource(Res.plurals.days_count, it, it) } ?: own.value
     }
     // Um número que não serve deixa a linha aberta, com o erro à vista.
-    InheritedRow(label, value, own, hint.from, forceOpen = invalid) {
+    InheritedRow(label, value, own != Own.Inherit, hint.from, forceOpen = invalid) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(own == Own.Inherit, { onChange(Own.Inherit) }, label = { Text(stringResource(Res.string.inherit)) })
             FilterChip(own == Own.None, { onChange(Own.None) }, label = { Text(none) })
@@ -264,7 +333,7 @@ internal fun InheritedChoiceField(
         Own.None -> noneLabel.orEmpty().lowercase()
         is Own.Value -> options.firstOrNull { it.first == own.value }?.second.orEmpty()
     }
-    InheritedRow(label, value, own, hint.from, forceOpen = false) {
+    InheritedRow(label, value, own != Own.Inherit, hint.from, forceOpen = false) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(own == Own.Inherit, { onChange(Own.Inherit) }, label = { Text(stringResource(Res.string.inherit)) })
             if (noneLabel != null) FilterChip(own == Own.None, { onChange(Own.None) }, label = { Text(noneLabel) })
@@ -281,7 +350,7 @@ internal fun InheritedChoiceField(
  * "Herdar", "sem valor" e o valor próprio.
  */
 @Composable
-private fun InheritedRow(label: String, value: String, own: Own<*>, from: String?, forceOpen: Boolean, editor: @Composable ColumnScope.() -> Unit) {
+private fun InheritedRow(label: String, value: String, own: Boolean, from: String?, forceOpen: Boolean, editor: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable(label) { mutableStateOf(false) }
     val shown = open || forceOpen
     Column(Modifier.fillMaxWidth()) {
@@ -295,7 +364,7 @@ private fun InheritedRow(label: String, value: String, own: Own<*>, from: String
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     when {
-                        own != Own.Inherit -> Tag(stringResource(Res.string.inherited_own), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                        own -> Tag(stringResource(Res.string.inherited_own), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
                         from != null -> Tag(
                             stringResource(Res.string.inherited_origin_from, from),
                             MaterialTheme.colorScheme.tertiaryContainer,

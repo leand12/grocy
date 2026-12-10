@@ -1,6 +1,7 @@
 package io.github.leand12.grocy.catalog
 
 import io.github.leand12.grocy.ApiException
+import io.github.leand12.grocy.db.enums.DueEvent
 import io.github.leand12.grocy.db.tables.records.DueRuleRecord
 import io.github.leand12.grocy.db.tables.records.LocationRuleRecord
 import io.github.leand12.grocy.db.tables.references.CATEGORY
@@ -18,19 +19,25 @@ import io.github.leand12.grocy.db.enums.LotEvent as DbLotEvent
 // As regras de validade e de localização de um produto ou de uma categoria (docs/catalogo.md, Valores
 // herdados): sem linha, herda. Os produtos e as categorias escrevem-nas da mesma maneira.
 
-/** As regras de um dono, já validadas: por evento, os dias (NULL = sem validade) e a localização. */
-internal class Rules(val due: Map<DbLotEvent, Int?>, val location: Map<DbLotEvent, UUID?>)
+/**
+ * As regras de um dono, já validadas: os dias (NULL = sem validade) por tipo de armazenamento e depois de
+ * aberto, e a localização ao comprar e depois de aberto.
+ */
+internal class Rules(val due: Map<DueEvent, Int?>, val location: Map<DbLotEvent, UUID?>)
 
 internal fun parseRules(due: List<DueRuleInput>, location: List<LocationRuleInput>): Rules {
-    fun event(literal: String) = DbLotEvent.entries.firstOrNull { it.literal == literal }
-        ?: throw invalidRule("Evento desconhecido: '$literal' (aceita ${DbLotEvent.entries.joinToString { it.literal }})")
+    fun <E : Enum<E>> event(literal: String, entries: List<E>, literalOf: (E) -> String, kind: String) =
+        entries.firstOrNull { literalOf(it) == literal }
+            ?: throw invalidRule("Evento desconhecido nas regras de $kind: '$literal' (aceita ${entries.joinToString { literalOf(it) }})")
     if (due.map { it.event }.toSet().size != due.size || location.map { it.event }.toSet().size != location.size) {
         throw invalidRule("Cada evento só pode ter uma regra de validade e uma de localização")
     }
     if (due.any { (it.days ?: 0) < 0 }) throw invalidRule("Os dias de validade não podem ser negativos")
     return Rules(
-        due = due.associate { event(it.event) to it.days },
-        location = location.associate { event(it.event) to it.locationId?.let { id -> parseUuid("locationId", id) } },
+        due = due.associate { event(it.event, DueEvent.entries, { e -> e.literal }, "validade") to it.days },
+        location = location.associate {
+            event(it.event, DbLotEvent.entries, { e -> e.literal }, "localização") to it.locationId?.let { id -> parseUuid("locationId", id) }
+        },
     )
 }
 

@@ -302,11 +302,11 @@ class SchemaTest {
         db.sql("INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'open', '$FRIGORIFICO')")
 
         // Exatamente um dono, e uma regra por dono e evento
-        db.rejects("23514", "INSERT INTO due_rule (event, days) VALUES ('purchase', 7)")
-        db.rejects("23514", "INSERT INTO due_rule (product_id, category_id, event, days) VALUES ('$OVOS', '$LATICINIOS', 'purchase', 7)")
+        db.rejects("23514", "INSERT INTO due_rule (event, days) VALUES ('ambient', 7)")
+        db.rejects("23514", "INSERT INTO due_rule (product_id, category_id, event, days) VALUES ('$OVOS', '$LATICINIOS', 'ambient', 7)")
         db.rejects("23505", "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'open', 3)")
         db.rejects("23505", "INSERT INTO location_rule (category_id, event) VALUES ('$LATICINIOS', 'purchase'), ('$LATICINIOS', 'purchase')")
-        db.rejects("23514", "INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'purchase', -1)")
+        db.rejects("23514", "INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'ambient', -1)")
 
         // Apagar a localização apaga as regras que a usam; apagar o produto apaga as dele
         db.sql("DELETE FROM location WHERE id = '$FRIGORIFICO'")
@@ -320,27 +320,21 @@ class SchemaTest {
     }
 
     @Test
-    fun `congelado`() {
-        // Um código não vem congelado, a não ser que se diga
-        assertEquals("false", db.value("SELECT frozen::text FROM product_barcode WHERE id = '$MIMOSA'"))
-        db.sql("UPDATE product_barcode SET frozen = true WHERE id = '$MIMOSA'")
-        db.rejects("23502", "UPDATE product_barcode SET frozen = NULL WHERE id = '$MIMOSA'")
+    fun `tipos de armazenamento`() {
+        // Uma localização é ambient por omissão, e o tipo nunca falta
+        assertEquals("ambient", db.value("SELECT storage::text FROM location WHERE id = '$FRIGORIFICO'"))
+        db.sql("UPDATE location SET storage = 'fridge' WHERE id = '$FRIGORIFICO'")
+        db.rejects("23502", "UPDATE location SET storage = NULL WHERE id = '$FRIGORIFICO'")
+        db.rejects("22P02", "UPDATE location SET storage = 'cave' WHERE id = '$FRIGORIFICO'")
 
-        // Congelado e aberto são independentes: um saco aberto pode estar congelado
-        db.sql(
-            """
-            INSERT INTO stock_lot (id, product_id, stock_mode, qty, opened_on, frozen_on)
-            VALUES ('$LOTE', '$LEITE', 'quantity', 500, '2026-12-01', '2026-12-02')
-            """,
-        )
-        db.sql("INSERT INTO stock_batch (id) VALUES ('$BATCH')")
-        db.sql("INSERT INTO stock_movement (batch_id, lot_id, kind, qty_before, qty_after) VALUES ('$BATCH', '$LOTE', 'freeze', 0, 500)")
-        db.sql("INSERT INTO stock_movement (batch_id, lot_id, kind, qty_before, qty_after) VALUES ('$BATCH', '$LOTE', 'thaw', 500, 0)")
+        // Um código segue o produto (NULL), ou diz como se arruma
+        assertNull(db.value("SELECT storage::text FROM product_barcode WHERE id = '$MIMOSA'"))
+        db.sql("UPDATE product_barcode SET storage = 'freezer' WHERE id = '$MIMOSA'")
 
-        // Regras próprias para congelar e descongelar, uma por dono e evento
-        db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'freeze', 90), ('$LEITE', 'thaw', 1)")
-        db.sql("INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'freeze', '$FRIGORIFICO')")
-        db.rejects("23505", "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'freeze', 30)")
+        // A validade é por tipo de armazenamento e depois de aberto; a localização, ao comprar e depois de aberto
+        db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'ambient', 30), ('$OVOS', 'fridge', 45), ('$OVOS', 'freezer', NULL)")
+        db.rejects("22P02", "INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'purchase', 30)")
+        db.rejects("22P02", "INSERT INTO location_rule (product_id, event) VALUES ('$OVOS', 'freezer')")
     }
 
     @Test
@@ -390,7 +384,7 @@ class SchemaTest {
             INSERT INTO product (id, name, dimension, display_unit_id, category_id)
             VALUES ('$LEITE', 'Leite meio-gordo', 'volume', $LITRO, '$LATICINIOS')
             """,
-            "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'purchase', 90)",
+            "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'fridge', 90)",
             "INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'purchase', '$FRIGORIFICO')",
             """
             INSERT INTO product_barcode (id, product_id, code, brand, pack_qty) VALUES

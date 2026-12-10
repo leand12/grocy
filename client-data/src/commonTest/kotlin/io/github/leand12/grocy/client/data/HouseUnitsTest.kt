@@ -1,7 +1,9 @@
 package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.stock.LotDto
@@ -26,8 +28,8 @@ class HouseUnitsTest {
     private fun product(id: String, dimension: String, display: String = bases.getValue(dimension), favorite: String? = null) =
         ProductDto(id, id, null, null, null, dimension, "quantity", display, null, false, null, null, favorite, false)
 
-    private fun lot(id: String, product: String, qty: String, barcode: String? = null, opened: String? = null, frozen: String? = null) =
-        LotDto(id, product, null, qty, null, opened, null, null, barcode, null, null, null, null, frozenOn = frozen)
+    private fun lot(id: String, product: String, qty: String, barcode: String? = null, opened: String? = null, location: String? = null) =
+        LotDto(id, product, location, qty, null, opened, null, null, barcode, null, null, null, null)
 
     private fun barcode(id: String, product: String, pack: String) = BarcodeDto(id, product, "560$id", null, null, pack, null)
 
@@ -97,7 +99,7 @@ class HouseUnitsTest {
     }
 
     @Test
-    fun `um lote congelado mostra-se na unidade base, e não entra nas embalagens`() {
+    fun `um lote num congelador mostra-se na unidade base, e não entra nas embalagens`() {
         // A cebola conta-se à unidade, com 1 un = 150 g; o saco congelado vai ao peso.
         val onion = product("cebola", "mass", display = "pc")
         val rice = product("arroz", "mass")
@@ -105,12 +107,15 @@ class HouseUnitsTest {
             listOf(onion, rice),
             lots = listOf(
                 lot("fresca", "cebola", "600"),
-                lot("saco", "cebola", "400", frozen = "2026-12-01"),
+                lot("saco", "cebola", "400", location = "congelador"),
                 lot("fechado", "arroz", "2000", barcode = "1kg"),
-                lot("congelado", "arroz", "1000", barcode = "1kg", frozen = "2026-12-01"),
+                lot("congelado", "arroz", "1000", barcode = "1kg", location = "congelador"),
             ),
             barcodes = listOf(barcode("1kg", "arroz", "1000")),
-        ).copy(productUnits = mapOf("c" to SyncProductUnitDto("c", "cebola", "pc", "1", "150")))
+        ).copy(
+            productUnits = mapOf("c" to SyncProductUnitDto("c", "cebola", "pc", "1", "150")),
+            locations = mapOf("congelador" to NamedItemDto("congelador", "Congelador", 0, Storage.FREEZER)),
+        )
         val lots = house.lots
         assertEquals(amount("4", "pc"), house.amount(onion, lots.getValue("fresca"), Quantity.parse("600")))
         assertEquals(amount("400", "g"), house.amount(onion, lots.getValue("saco"), Quantity.parse("400")))

@@ -10,12 +10,14 @@ import io.github.leand12.grocy.db.enums.IngredientStockRule
 import io.github.leand12.grocy.db.enums.ListItemSource
 import io.github.leand12.grocy.db.enums.MovementKind
 import io.github.leand12.grocy.db.enums.StockMode
+import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.db.enums.UnitDimension
 import io.github.leand12.grocy.db.tables.records.ProductBarcodeRecord
 import io.github.leand12.grocy.db.tables.records.ProductRecord
 import io.github.leand12.grocy.db.tables.records.StockLotRecord
 import io.github.leand12.grocy.db.tables.records.StockMovementRecord
 import io.github.leand12.grocy.db.tables.references.APP_USER
+import io.github.leand12.grocy.db.tables.references.LOCATION
 import io.github.leand12.grocy.db.tables.references.PRODUCT
 import io.github.leand12.grocy.db.tables.references.PRODUCT_BARCODE
 import io.github.leand12.grocy.db.tables.references.RECIPE
@@ -53,13 +55,14 @@ import org.jooq.impl.DSL
  * Lotes, operações de stock, histórico, desfazer e aplicar a lista de compras. As regras estão em
  * docs/stock.md; em resumo:
  * - cada operação é um batch, que se desfaz de uma vez;
- * - abrir, congelar, descongelar e transferir criam sempre um lote novo, e os outros atributos de um lote não
- *   mudam em operações;
+ * - abrir e transferir criam sempre um lote novo, e os outros atributos de um lote não mudam em operações;
+ * - congelado é estar num congelador, e a validade muda ao entrar num ou ao sair (docs/modelo-de-dados.md, Armazenamento);
  * - cada operação bloqueia a linha do produto, por isso as operações sobre um produto ficam em fila.
  */
 class StockService(private val db: DSLContext, private val clock: Clock) {
 
     suspend fun summary(): List<StockSummaryDto> = db.io { ctx ->
+        val freezers = ctx.select(LOCATION.ID).from(LOCATION).where(LOCATION.STORAGE.eq(StorageKind.freezer)).fetchSet(LOCATION.ID)
         ctx.selectFrom(STOCK_LOT).where(inStock).orderBy(STOCK_LOT.PRODUCT_ID).fetch()
             .groupBy { it.productId }
             .map { (productId, lots) ->
@@ -68,7 +71,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                     productId = productId.toString(),
                     qty = if (byQuantity) lots.total().toString() else null,
                     openedQty = if (byQuantity) lots.filter { it.openedOn != null }.total().toString() else null,
-                    frozenQty = if (byQuantity) lots.filter { it.frozenOn != null }.total().toString() else null,
+                    frozenQty = if (byQuantity) lots.filter { it.locationId in freezers }.total().toString() else null,
                     nextDueDate = lots.mapNotNull { it.dueDate }.minByOrNull { it.toEpochDay() }?.toString(),
                 )
             }
@@ -141,9 +144,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 inputQty != null -> tx.toBase(product, inputQty, input.unitId)
                 else -> tx.onePack(product, barcode)
             }
-            // Sem dizer, o lote entra congelado se a embalagem vier congelada.
-            val frozen = input.frozen ?: (barcode?.frozen == true)
-            create(newLot(product, qty, values.copy(purchasedOn = values.purchasedOn ?: today, frozen = frozen)), MovementKind.purchase)
+            create(newLot(product, qty, values.copy(purchasedOn = values.purchasedOn ?: today, storage = barcode?.storage)), MovementKind.purchase)
         }
     }
 
@@ -188,41 +189,6 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         }
     }
 
-    suspend fun freeze(userId: UUID, input: FreezeInput): BatchDto = changeFrozen(userId, input, freeze = true)
-
-    suspend fun thaw(userId: UUID, input: FreezeInput): BatchDto = changeFrozen(userId, input, freeze = false)
-
-    /**
-     * Congela ou descongela (docs/stock.md, Congelar e descongelar): tira, pela ordem de uso, dos lotes que
-     * ainda não estão nesse estado, e cria um lote novo por cada um, com as regras `freeze` ou `thaw`.
-     */
-    private suspend fun changeFrozen(userId: UUID, input: FreezeInput, freeze: Boolean): BatchDto {
-        val productId = parseUuid("productId", input.productId)
-        val lotId = input.lotId?.let { parseUuid("lotId", it) }
-        val locationId = input.locationId?.let { parseUuid("locationId", it) }
-        return operate(userId, productId) { product ->
-            val lots = tx.lotsInUse(tx.servedBy(product), lotId, locationId)
-            if (lotId != null && lots.singleOrNull()?.let { (it.frozenOn != null) == freeze } == true) {
-                throw if (freeze) {
-                    ApiException(HttpStatusCode.Conflict, "lot_already_frozen", "O lote já está congelado")
-                } else {
-                    ApiException(HttpStatusCode.Conflict, "lot_not_frozen", "O lote não está congelado")
-                }
-            }
-            val candidates = lots.filter { (it.frozenOn != null) != freeze }
-            // this::freeze é o método deste Ledger, guardado para se chamar depois: toggle(lote, quantidade).
-            val toggle = if (freeze) this::freeze else this::thaw
-            if (product.stockMode == StockMode.presence) {
-                noQuantity(input.qty)
-                if (candidates.isEmpty()) throw notEnoughStock(null)
-                candidates.forEach { toggle(it, null) }
-                return@operate
-            }
-            val qty = input.qty?.let { tx.toBase(product, it, input.unitId) } ?: wholeLot(lotId, candidates)
-            for ((lot, part) in portions(candidates, qty)) toggle(lot, part)
-        }
-    }
-
     suspend fun transfer(userId: UUID, input: TransferInput): BatchDto {
         val productId = parseUuid("productId", input.productId)
         val to = parseUuid("toLocationId", input.toLocationId)
@@ -237,11 +203,11 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
                 if (movable.isEmpty()) throw notEnoughStock(null)
-                movable.forEach { lot -> split(lot, null, MovementKind.transfer) { locationId = to } }
+                movable.forEach { lot -> transfer(lot, null, to) }
                 return@operate
             }
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId) } ?: wholeLot(lotId, movable)
-            for ((lot, part) in portions(movable, qty)) split(lot, part, MovementKind.transfer) { locationId = to }
+            for ((lot, part) in portions(movable, qty)) transfer(lot, part, to)
         }
     }
 
@@ -528,7 +494,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                             barcodeId = item.barcodeId,
                             price = item.price?.toMoney(),
                             pricePerQty = item.pricePerQty?.toQuantity(),
-                            frozen = barcode?.frozen == true,
+                            storage = barcode?.storage,
                         )
                         create(newLot(product, qty, values), MovementKind.purchase)
                     }
@@ -632,27 +598,29 @@ private data class NewLot(
     val price: Money? = null,
     val pricePerQty: Quantity? = null,
     val note: String? = null,
-    val frozen: Boolean = false,
+    /** O tipo de armazenamento do código comprado: manda o lote para um sítio desse tipo. */
+    val storage: StorageKind? = null,
 )
 
 /**
- * Um lote novo de [product]. A validade e a localização em falta vêm das regras `purchase` efetivas, ou das
- * `freeze` num lote que entra congelado, que fica congelado desde a compra. Num lote por quantidade, um preço
- * sem pricePerQty é do lote inteiro e fica guardado por essa quantidade, para continuar certo quando o lote
- * for dividido ao abrir ou transferir.
+ * Um lote novo de [product] (docs/stock.md, Comprar). Sem localização, vai para um sítio do tipo do código, se
+ * ele tiver tipo, ou para o da regra `purchase` efetiva; sem validade, leva os dias do tipo de armazenamento
+ * do sítio onde fica. Num lote por quantidade, um preço sem pricePerQty é do lote inteiro e fica guardado por
+ * essa quantidade, para continuar certo quando o lote for dividido ao abrir ou transferir.
  */
 private fun Ledger.newLot(product: ProductRecord, qty: Quantity?, values: NewLot): StockLotRecord {
     if (values.pricePerQty != null && values.price == null) {
         throw ApiException(HttpStatusCode.BadRequest, "invalid_price", "'pricePerQty' só vem com 'price'")
     }
-    val event = if (values.frozen) LotEvent.FREEZE else LotEvent.PURCHASE
+    val rule = tree.location(product.id!!.toString(), LotEvent.PURCHASE).value?.let(UUID::fromString)
+    // O código manda para o sítio da regra, se for do tipo dele; senão, para o sítio desse tipo; sem nenhum, segue o produto.
+    val place = values.locationId ?: values.storage?.let { kind -> rule?.takeIf { storageOf(it) == kind } ?: placeOf(kind) } ?: rule
     return tx.newRecord(STOCK_LOT).apply {
         productId = product.id!!
         stockMode = product.stockMode!!
         this.qty = qty?.toBigDecimal()
-        dueDate = values.dueDate ?: tree.dueDays(product.id!!.toString(), event).value?.let { today.plusDays(it.toLong()) }
-        locationId = values.locationId ?: tree.location(product.id!!.toString(), event).value?.let(UUID::fromString)
-        frozenOn = if (values.frozen) values.purchasedOn ?: today else null
+        dueDate = values.dueDate ?: storageDays(product.id!!, storageOf(place))?.let { today.plusDays(it.toLong()) }
+        locationId = place
         purchasedOn = values.purchasedOn
         storeId = values.storeId
         barcodeId = values.barcodeId

@@ -3,6 +3,8 @@ package io.github.leand12.grocy.client.catalog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.NamedItemDto
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.catalog.UnitInput
 import io.github.leand12.grocy.client.data.NamedKind
@@ -81,6 +84,8 @@ import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_search
 import io.github.leand12.grocy.client.resources.list_no_category
+import io.github.leand12.grocy.client.resources.location_storage
+import io.github.leand12.grocy.client.resources.location_storage_help
 import io.github.leand12.grocy.client.resources.named_delete_note
 import io.github.leand12.grocy.client.resources.named_down
 import io.github.leand12.grocy.client.resources.named_edit
@@ -232,10 +237,12 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
         NamedSheet(
             title = if (item == null) stringResource(kind.newLabel) else stringResource(Res.string.named_edit),
             item = item,
+            // Só as localizações têm tipo de armazenamento.
+            withStorage = kind == NamedKind.Location,
             onDismiss = { editingNamed = null },
-            onSave = {
+            onSave = { name, storage ->
                 editingNamed = null
-                vm.saveNamed(kind, item?.id, it)
+                vm.saveNamed(kind, item?.id, name, storage)
             },
             onDelete = item?.let {
                 {
@@ -379,6 +386,8 @@ private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (Nam
         itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
             ListItem(
                 headlineContent = { Text(item.name) },
+                // Numa localização, o tipo de armazenamento, se não for o de omissão.
+                supportingContent = item.storage?.takeIf { it != Storage.AMBIENT }?.let { { Text(stringResource(storageNames.getValue(it))) } },
                 trailingContent = {
                     Row {
                         IconButton({ onMove(item.id, true) }, enabled = editable && i > 0) {
@@ -400,20 +409,40 @@ private fun Nothing() {
     Text(stringResource(Res.string.catalog_nothing), Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Uma localização, uma loja ou uma refeição do dia; [withStorage] mostra o tipo de armazenamento, só das localizações. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun NamedSheet(title: String, item: NamedItemDto?, onDismiss: () -> Unit, onSave: (String) -> Unit, onDelete: (() -> Unit)?) {
+private fun NamedSheet(
+    title: String,
+    item: NamedItemDto?,
+    withStorage: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String?) -> Unit,
+    onDelete: (() -> Unit)?,
+) {
     var name by rememberSaveable { mutableStateOf(item?.name.orEmpty()) }
+    var storage by rememberSaveable { mutableStateOf(item?.storage ?: Storage.AMBIENT) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.named_name)) }, singleLine = true)
+            if (withStorage) {
+                Column {
+                    Text(stringResource(Res.string.location_storage), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(Res.string.location_storage_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Storage.all.forEach { option ->
+                        FilterChip(option == storage, { storage = option }, label = { Text(stringResource(storageNames.getValue(option))) })
+                    }
+                }
+            }
             if (onDelete != null) Text(stringResource(Res.string.named_delete_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (onDelete != null) TextButton(onDelete) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                    Button({ onSave(name) }, enabled = name.isNotBlank()) { Text(stringResource(Res.string.save)) }
+                    Button({ onSave(name, storage.takeIf { withStorage }) }, enabled = name.isNotBlank()) { Text(stringResource(Res.string.save)) }
                 }
             }
         }

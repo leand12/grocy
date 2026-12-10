@@ -21,10 +21,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.BatchKind
 import io.github.leand12.grocy.client.data.BatchSummary
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.back
@@ -106,7 +108,7 @@ fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = koinViewModel()) {
 private fun BatchLine(batch: BatchDto, state: HistoryUi, onUndo: () -> Unit) {
     val house by koinInject<HouseStore>().house.collectAsStateWithLifecycle()
     val me = koinInject<Account>().userId
-    val summary = remember(batch) { batch.summary() }
+    val summary = remember(batch, house) { batch.summary { id -> house?.storageOf(id) ?: Storage.AMBIENT } }
     // describe é uma função suspensa: o texto chega depois do primeiro desenho.
     val text by produceState("", batch, house, state.recipes) { house?.let { value = describe(batch, it, me, state.recipes) } }
     ListItem(

@@ -8,6 +8,7 @@ import io.github.leand12.grocy.catalog.CatalogTree
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
@@ -251,17 +252,18 @@ class ProductEditViewModel(
     }
 
     /**
-     * O conteúdo da embalagem escreve-se na unidade de visualização ou, numa que vem [frozen], na base;
-     * vazio, não se sabe.
+     * O conteúdo da embalagem escreve-se na unidade de visualização ou, numa que vai para o congelador
+     * ([storage]), na base; vazio, não se sabe. [storage] NULL segue o produto.
      */
-    fun saveBarcode(barcodeId: String?, code: String, brand: String, label: String, pack: String, frozen: Boolean) {
+    fun saveBarcode(barcodeId: String?, code: String, brand: String, label: String, pack: String, storage: String?) {
+        val frozen = storage == Storage.FREEZER
         val id = route.id ?: return
         val house = store.house.value ?: return
         val product = house.products[id] ?: return
         val packQty = pack.takeIf { it.isNotBlank() }?.let { text ->
             parse(text)?.let { if (frozen) it else house.converter(product).toBase(it, product.displayUnitId) } ?: return message(Res.string.err_invalid_quantity)
         }
-        val input = BarcodeInput(code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString(), frozen)
+        val input = BarcodeInput(code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString(), storage)
         act {
             editor.saveBarcode(id, barcodeId, input)
             ProductEditEvent.Message(Res.string.catalog_saved)
@@ -269,7 +271,7 @@ class ProductEditViewModel(
     }
 
     /**
-     * O conteúdo [text] quando a embalagem passa a vir congelada ([frozen]) ou deixa de vir: passa da
+     * O conteúdo [text] quando a embalagem passa a ir para o congelador ([frozen]) ou deixa de ir: passa da
      * unidade de visualização para a base, ou ao contrário. Null se não for um número.
      */
     fun repack(text: String, frozen: Boolean): Quantity? {
@@ -391,7 +393,7 @@ class ProductEditViewModel(
             barcodes = product?.let { p ->
                 house.barcodes.values.filter { it.productId == p.id }.sortedBy { it.id }.map { barcode ->
                     val pack = barcode.packQty?.let(Quantity::parse)
-                    if (barcode.frozen) {
+                    if (barcode.storage == Storage.FREEZER) {
                         BarcodeLine(barcode, pack?.let { house.baseAmount(p, it) }, pack)
                     } else {
                         BarcodeLine(barcode, pack?.let { house.amount(p, it) }, pack?.let { house.converter(p).fromBase(it, p.displayUnitId) })

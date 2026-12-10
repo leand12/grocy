@@ -98,7 +98,7 @@ class Services(
     val setup = SetupService(users, setupCode)
 
     val categories = CategoryService(db)
-    val locations = NamedListService(db, LOCATION, LOCATION.ID, LOCATION.NAME, LOCATION.SORT_ORDER, "location_not_found")
+    val locations = NamedListService(db, LOCATION, LOCATION.ID, LOCATION.NAME, LOCATION.SORT_ORDER, "location_not_found", LOCATION.STORAGE)
     val stores = NamedListService(db, STORE, STORE.ID, STORE.NAME, STORE.SORT_ORDER, "store_not_found")
     val mealSlots = NamedListService(db, MEAL_SLOT, MEAL_SLOT.ID, MEAL_SLOT.NAME, MEAL_SLOT.SORT_ORDER, "meal_slot_not_found")
     val units = UnitService(db)

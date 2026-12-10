@@ -56,8 +56,8 @@ fun House.amount(product: ProductDto, baseQty: Quantity): Amount? {
 fun House.baseAmount(product: ProductDto, baseQty: Quantity): Amount? =
     units.values.firstOrNull { it.isBase && it.dimension == product.dimension }?.let { automatic(it, baseQty) }
 
-/** Um lote na unidade em que se mostra: a de visualização ou, congelado, a base ([baseAmount]). */
-fun House.amount(product: ProductDto, lot: LotDto, qty: Quantity): Amount? = if (lot.isFrozen) baseAmount(product, qty) else amount(product, qty)
+/** Um lote na unidade em que se mostra: a de visualização ou, num congelador, a base ([baseAmount]). */
+fun House.amount(product: ProductDto, lot: LotDto, qty: Quantity): Amount? = if (isFrozen(lot)) baseAmount(product, qty) else amount(product, qty)
 
 /**
  * A unidade automática (docs/fluxos.md, Regras comuns): 850 g, mas 10,8 kg; 330 ml, mas 1,5 L. Na unidade
@@ -101,7 +101,7 @@ fun House.packs(product: ProductDto, lots: List<LotDto>): Packs? {
     val whole = mutableMapOf<Quantity, Int>()
     var rest = Quantity.ZERO
     for (lot in lots) {
-        if (lot.isFrozen) continue
+        if (isFrozen(lot)) continue
         val qty = lot.quantity ?: continue
         val owner = products[lot.productId] ?: product
         val pack = (lot.barcodeId?.let { barcodes[it] } ?: preferredBarcode(owner))?.packQty?.let(Quantity::parse)

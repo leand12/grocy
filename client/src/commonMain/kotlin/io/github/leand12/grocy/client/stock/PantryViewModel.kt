@@ -131,7 +131,7 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             if (lots.isEmpty() && (!filters.alsoEmpty || filters.location != null || unknownVariety)) return null
             val next = all.mapNotNull { it.dueDate }.minOrNull()
             fun sum(of: List<LotDto>) = of.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
-            val frozen = sum(all.filter { it.isFrozen })
+            val frozen = sum(all.filter { house.isFrozen(it) })
             val fresh = sum(all) - frozen
             return PantryRow(
                 productId = product.id,
