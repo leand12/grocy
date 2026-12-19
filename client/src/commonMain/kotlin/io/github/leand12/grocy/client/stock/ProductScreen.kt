@@ -109,7 +109,7 @@ import io.github.leand12.grocy.client.resources.ic_chevron_right
 import io.github.leand12.grocy.client.resources.ic_close
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_delete
-import io.github.leand12.grocy.client.resources.ic_eco
+import io.github.leand12.grocy.client.resources.ic_subdirectory_arrow_right
 import io.github.leand12.grocy.client.resources.ic_edit
 import io.github.leand12.grocy.client.resources.ic_euro
 import io.github.leand12.grocy.client.resources.ic_event
@@ -581,7 +581,7 @@ private fun LotGroupRow(group: LotGroup, title: String?, open: Boolean, onClick:
     val first = group.first
     val soonest = group.lots.filter { it.dueDate != null }.minByOrNull { it.dueDate.orEmpty() }
     val details = listOfNotNull(
-        lotVariety(first)?.let { Detail(it, Res.drawable.ic_eco) },
+        lotVariety(first)?.let { Detail(it, Res.drawable.ic_subdirectory_arrow_right) },
         // Nas embalagens, o aberto já tem o cadeado.
         Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open).takeIf { group.packs == null && group.lots.any { it.opened } },
     )
@@ -1056,7 +1056,7 @@ private fun PackSheet(state: ProductUi, onDismiss: () -> Unit, onOther: () -> Un
                 state.packChoices.forEachIndexed { i, choice ->
                     // O conteúdo vai por baixo, a não ser que o título já o tenha.
                     val pack = choice.pack.takeIf { titles[i] == choice.name }
-                    val details = listOfNotNull(pack?.let { Detail(it.text()) }, choice.variety?.let { Detail(it, Res.drawable.ic_eco) })
+                    val details = listOfNotNull(pack?.let { Detail(it.text()) }, choice.variety?.let { Detail(it, Res.drawable.ic_subdirectory_arrow_right) })
                     ListRow(
                         supportingContent = if (details.isEmpty()) null else ({ Details(details) }),
                         leadingContent = { Thumb(choice.imageId, choice.name) },
@@ -1112,7 +1112,7 @@ private fun LotChoiceSheet(title: String, choices: List<LotChoice>, onDismiss: (
                     val variety = choice.variety ?: unknown.takeIf { choice.unknownVariety }
                     val packs = choice.packs
                     val details = listOfNotNull(
-                        variety?.let { Detail(it, Res.drawable.ic_eco) },
+                        variety?.let { Detail(it, Res.drawable.ic_subdirectory_arrow_right) },
                         // Nas embalagens, o aberto já tem o cadeado no título.
                         if (choice.opened && packs == null) Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open) else null,
                         choice.location?.let { Detail(it, placeIcon(choice.storage)) },

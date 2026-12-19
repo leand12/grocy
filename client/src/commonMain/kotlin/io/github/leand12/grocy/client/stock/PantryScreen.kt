@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +45,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -102,6 +113,9 @@ private val LIST_PANE = 440.dp
  * variedades, à esquerda: as variedades têm a largura dos outros, só que deslocadas (docs/fluxos.md, percurso 4).
  */
 private val NEST = 48.dp
+
+/** O centro da imagem do pai, onde desce a árvore das variedades: a margem da linha (16) e metade da imagem (40). */
+private val TRUNK = 36.dp
 
 /** A largura mínima do total, para as embalagens ao lado começarem no mesmo sítio em quase todas as linhas. */
 private val TOTAL = 56.dp
@@ -207,11 +221,19 @@ private fun PantryList(
                 }
                 for (row in section.rows) {
                     item(key = row.productId) {
-                        PantryLine(row, row.productId == selected, onExpand = { vm.toggleExpanded(row.productId) }.takeIf { row.varieties.isNotEmpty() }) { onProduct(row.productId) }
+                        PantryLine(
+                            row,
+                            row.productId == selected,
+                            onExpand = { vm.toggleExpanded(row.productId) }.takeIf { row.varieties.isNotEmpty() },
+                            tree = TreeNode.Parent.takeIf { row.expanded && row.varieties.isNotEmpty() },
+                        ) { onProduct(row.productId) }
                     }
                     if (row.expanded) {
-                        items(row.varieties, key = { it.key }) { variety ->
-                            PantryLine(variety, variety.productId == selected && !variety.unknownVariety, onExpand = null, indent = true) { onProduct(variety.productId) }
+                        itemsIndexed(row.varieties, key = { _, it -> it.key }) { i, variety ->
+                            val node = if (i == row.varieties.lastIndex) TreeNode.Last else TreeNode.Middle
+                            PantryLine(variety, variety.productId == selected && !variety.unknownVariety, onExpand = null, indent = true, tree = node) {
+                                onProduct(variety.productId)
+                            }
                         }
                     }
                 }
@@ -220,10 +242,19 @@ private fun PantryList(
     }
 }
 
-/** Uma linha da Despensa. Um pai tem [onExpand], que abre as variedades; uma variedade fica [indent]ada. [selected] é a que está aberta ao lado. */
+/**
+ * Onde fica uma linha na árvore de uma família aberta (docs/fluxos.md, percurso 4): o pai, de onde a linha desce,
+ * uma variedade a meio, por onde passa, ou a última, onde acaba.
+ */
+private enum class TreeNode { Parent, Middle, Last }
+
+/**
+ * Uma linha da Despensa. Um pai tem [onExpand], que abre as variedades; uma variedade fica [indent]ada. [selected] é a
+ * que está aberta ao lado. Numa família aberta, [tree] diz que parte da árvore a linha desenha.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)?, indent: Boolean = false, onClick: () -> Unit) {
+private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)?, indent: Boolean = false, tree: TreeNode? = null, onClick: () -> Unit) {
     // As embalagens, uma linha por tamanho (docs/fluxos.md, Em embalagens).
     val packs = row.packs
     val strong = MaterialTheme.colorScheme.onSurface
@@ -238,8 +269,12 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
         row.frozen?.let { add(Detail(it.text(), Res.drawable.ic_mode_cool)) }
         if (row.opened) add(Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open))
     }
+    // A árvore liga a imagem do pai às das variedades: as posições medem-se, para a linha bater na imagem.
+    val treeColor = MaterialTheme.colorScheme.outline
+    var rowOrigin by remember { mutableStateOf(Offset.Zero) }
+    var thumb by remember { mutableStateOf(Rect.Zero) }
     ListRow(
-        leadingContent = { ProductThumb(row.productId, row.name) },
+        leadingContent = { ProductThumb(row.productId, row.name, Modifier.onGloballyPositioned { thumb = it.boundsInRoot() }) },
         supportingContent = {
             when {
                 packs == null -> Details(details)
@@ -271,9 +306,43 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
             }
         },
         colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
-        modifier = Modifier.clickable(onClick = onClick).then(if (indent) Modifier.padding(start = NEST) else Modifier),
+        modifier = Modifier.clickable(onClick = onClick)
+            .onGloballyPositioned { rowOrigin = it.positionInRoot() }
+            .drawWithContent {
+                drawContent()
+                if (tree != null && thumb != Rect.Zero) drawTree(tree, thumb.translate(-rowOrigin), treeColor)
+            }
+            .then(if (indent) Modifier.padding(start = NEST) else Modifier),
     ) {
         if (row.unknownVariety) Text(stringResource(Res.string.variety_unknown), fontStyle = FontStyle.Italic) else Text(row.name)
+    }
+}
+
+/**
+ * Desenha a parte de [node] da árvore de uma família (docs/fluxos.md, percurso 4). [thumb] é a imagem da linha, nas
+ * coordenadas dela. A linha desce pelo centro da imagem do pai ([TRUNK]) e vira para a imagem de cada variedade; na
+ * última, acaba com o canto redondo, como a seta da variedade (↳).
+ */
+private fun DrawScope.drawTree(node: TreeNode, thumb: Rect, color: Color) {
+    val x = TRUNK.toPx()
+    val width = 1.5.dp.toPx()
+    val y = thumb.center.y
+    when (node) {
+        TreeNode.Parent -> drawLine(color, Offset(x, thumb.bottom), Offset(x, size.height), width)
+        TreeNode.Middle -> {
+            drawLine(color, Offset(x, 0f), Offset(x, size.height), width)
+            drawLine(color, Offset(x, y), Offset(thumb.left, y), width)
+        }
+        TreeNode.Last -> {
+            val radius = 8.dp.toPx()
+            val corner = Path().apply {
+                moveTo(x, 0f)
+                lineTo(x, y - radius)
+                quadraticTo(x, y, x + radius, y)
+                lineTo(thumb.left, y)
+            }
+            drawPath(corner, color, style = Stroke(width))
+        }
     }
 }
 
