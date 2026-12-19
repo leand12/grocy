@@ -144,13 +144,6 @@ class CatalogTree(
         categoryChain(parentId?.let { products[it]?.categoryId } ?: categoryId).forEach { add(it to Origin.Category(it)) }
     }
 
-    /**
-     * Se consumir parte de um lote fechado abre o resto da embalagem (docs/stock.md, Consumir): só com uma
-     * regra de abertura efetiva, de validade ou de localização. As peras do pomar não abrem sozinhas.
-     */
-    fun opensOnUse(productId: String): Boolean =
-        dueDays(productId, LotEvent.OPEN).origin != Origin.System || location(productId, LotEvent.OPEN).origin != Origin.System
-
     private fun productOwners(productId: String): List<Pair<String, Origin>> {
         val product = products[productId] ?: return emptyList()
         return buildList {

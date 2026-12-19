@@ -379,8 +379,15 @@
     <string name="adjust_text">Diz quanto há agora, e não quanto mudou.</string>
     <string name="adjust_presence_text">Diz se há, e não o que mudou.</string>
     <string name="adjust_field">Quanto há agora?</string>
-    <string name="adjust_all">Tudo</string>
     <string name="adjust_invalid">Escreve quanto há, por exemplo 0,5.</string>
+    <string name="adjust_invalid_whole">Escreve um número inteiro, por exemplo 2.</string>
+    <string name="adjust_closed_packs">Fechadas</string>
+    <string name="adjust_closed">Fechado</string>
+    <string name="adjust_opened">Aberto</string>
+    <string name="adjust_rows_invalid">Escreve quanto há. As embalagens fechadas e as unidades fechadas são inteiras.</string>
+    <string name="open_amount_text">Diz quanto abriste; o resto fica fechado.</string>
+    <string name="open_amount_field">Quanto abriste?</string>
+    <string name="open_amount_invalid">Escreve quanto, por exemplo 150.</string>
     <string name="other_title">Gastar: %1$s</string>
     <string name="other_text">Há %1$s. Tira-se dos lotes abertos primeiro, e depois dos que expiram mais cedo.</string>
     <string name="other_unit">Unidade</string>

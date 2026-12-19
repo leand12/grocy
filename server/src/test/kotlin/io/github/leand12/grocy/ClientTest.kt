@@ -35,6 +35,7 @@ import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.houseDatabase
@@ -191,7 +192,8 @@ class ClientTest {
         assertEquals(Triple(BatchKind.Transfer, Quantity.parse("500"), fridge.id), Triple(moved.kind, moved.amount, moved.locationId))
 
         val house = phone.store.house.value!!
-        // O botão rápido acaba o pacote começado do lote que ficou na despensa: 1,5 L em pacotes de 1 L deixam 500 ml.
+        // Mudar 500 ml abriu o pacote, dos dois lados; o botão rápido acaba primeiro um aberto, com 500 ml.
+        assertEquals(2, house.lotsInUse(milk.id).count { it.isOpen })
         val first = house.lotsInUse(milk.id).first()
         val consumed = stock.consume(ConsumeInput(milk.id, qty = house.quickAmount(milk, first).toString(), lotId = first.id))
         assertEquals(BatchKind.Consume to Quantity.parse("500"), consumed.summary().let { it.kind to it.amount })

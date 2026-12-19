@@ -172,7 +172,7 @@ fun Details(details: List<Detail>) {
 
 /**
  * As embalagens de um produto (docs/fluxos.md, Em embalagens), uma linha por tamanho, em colunas alinhadas:
- * o número de fechadas à direita, o conteúdo e, com o cadeado e a cinzento, o que resta das começadas. Uma
+ * o número de fechadas à direita, o conteúdo e, com o cadeado e a cinzento, o que há aberto. Uma
  * coluna vazia em todas as linhas não ocupa espaço. Cada célula é uma linha de texto com o mesmo estilo, por
  * isso as colunas ficam com as linhas à mesma altura.
  */
@@ -185,10 +185,10 @@ fun PackLines(packs: Packs, style: TextStyle = LocalTextStyle.current) {
         },
     )
     val counts = packs.lines.map { line -> line.count?.takeIf { it > 0 }?.let { AnnotatedString("$it ×") } }
-    // Um tamanho só com começadas não diz o conteúdo: a linha é só o aberto.
+    // Um tamanho só com abertas não diz o conteúdo: a linha é só o aberto.
     val sizes = packs.lines.map { line -> line.size?.text()?.takeIf { line.count != 0 }?.let(::AnnotatedString) }
-    val started = packs.lines.map { line ->
-        line.started?.text()?.let { buildAnnotatedString { appendInlineContent(LOCK, "🔓"); append(" "); append(it) } }
+    val opened = packs.lines.map { line ->
+        line.opened?.text()?.let { buildAnnotatedString { appendInlineContent(LOCK, "🔓"); append(" "); append(it) } }
     }
     @Composable
     fun Cells(cells: List<AnnotatedString?>, alignment: Alignment.Horizontal = Alignment.Start, color: Color = Color.Unspecified) {
@@ -200,7 +200,7 @@ fun PackLines(packs: Packs, style: TextStyle = LocalTextStyle.current) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Cells(counts, Alignment.End)
         Cells(sizes)
-        Cells(started, color = muted)
+        Cells(opened, color = muted)
     }
 }
 

@@ -26,6 +26,7 @@ import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.onePack
 import io.github.leand12.grocy.client.data.openGroups
+import io.github.leand12.grocy.client.data.openingUnit
 import io.github.leand12.grocy.client.data.packOf
 import io.github.leand12.grocy.client.data.packs
 import io.github.leand12.grocy.client.data.packsToBuy
@@ -44,6 +45,7 @@ import io.github.leand12.grocy.client.ui.DueTone
 import io.github.leand12.grocy.client.ui.dueTone
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.stock.AdjustInput
+import io.github.leand12.grocy.stock.AdjustPart
 import io.github.leand12.grocy.stock.ConsumeInput
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.LotInput
@@ -128,6 +130,14 @@ data class LotLine(
     val storedPricePerQty: String? = null,
     /** O que o lote tem, na unidade base: a base do preço num lote sem embalagem. */
     val qty: Quantity? = null,
+    /** Abrir pergunta quanto, como em [LotChoice.asksAmount]. */
+    val asksAmount: Boolean = false,
+    /**
+     * Um lote fechado com código acerta-se em embalagens inteiras deste conteúdo (na unidade base), e um fechado
+     * contado à unidade em unidades inteiras ([wholeUnits]): o resto seria um aberto (docs/stock.md, Lotes abertos).
+     */
+    val adjustPack: Quantity? = null,
+    val wholeUnits: Boolean = false,
 ) {
     val frozen: Boolean get() = storage == Storage.FREEZER
 
@@ -195,6 +205,8 @@ data class LotChoice(
     val location: String?,
     val dueDate: String?,
     val tone: DueTone?,
+    /** Abrir pergunta quanto: um lote sem código, em massa ou volume, pode ser um frasco ou muitas courgettes. */
+    val asksAmount: Boolean = false,
 ) {
     val label: PackLabel? get() = name?.let { PackLabel(it, barcodeId, code, pack) }
 }
@@ -241,10 +253,26 @@ data class Choice(val id: String, val name: String)
 data class FamilyMember(val id: String, val name: String, val total: Amount?)
 
 /**
- * Uma embalagem que "Acertar" pode contar (docs/fluxos.md, percurso 3): o nome, o conteúdo e quantas há agora
- * ([current], em embalagens, com uma parte se houver uma aberta). Em "Todas", [variety] diz de que variedade é.
+ * Uma linha do "Acertar" (docs/fluxos.md, percurso 3), como as linhas das embalagens da ficha: os lotes de um código
+ * ([barcodeId]), os sem código ([loose]) ou, num produto sem códigos ou contado à unidade, todos. [closed] é o que há
+ * fechado: em embalagens inteiras de [pack] com um código, em unidades inteiras num produto contado à unidade
+ * ([whole]), e senão na unidade de visualização, como [opened]. Em "Todas", [variety] diz de que variedade é o código.
  */
-data class AdjustPack(val barcodeId: String, val name: String, val pack: Amount?, val current: Quantity, val variety: String? = null)
+data class AdjustRow(
+    val barcodeId: String?,
+    val loose: Boolean,
+    val name: String?,
+    val pack: Amount?,
+    /** O conteúdo de uma embalagem, na unidade base. */
+    val packQty: Quantity?,
+    val variety: String?,
+    val closed: Quantity,
+    val opened: Quantity,
+    val whole: Boolean,
+)
+
+/** O que se escreveu numa linha do "Acertar": null é o que ficou como estava. */
+data class AdjustChange(val row: AdjustRow, val closed: Quantity?, val opened: Quantity?)
 
 data class ProductUi(
     val loaded: Boolean = false,
@@ -315,11 +343,8 @@ data class ProductUi(
     val displayUnit: UnitDto? = null,
     /** A unidade base, em que se acerta um lote congelado. */
     val baseUnit: UnitDto? = null,
-    /** Quanto há, na unidade de visualização, para começar o "Acertar". */
-    val totalInDisplay: Quantity? = null,
-    /** O que "Acertar" pode contar à parte: os lotes de cada código, e os sem código, na unidade de visualização. */
-    val adjustPacks: List<AdjustPack> = emptyList(),
-    val looseInDisplay: Quantity? = null,
+    /** As linhas do "Acertar", cada uma com o que há agora fechado e aberto. */
+    val adjustRows: List<AdjustRow> = emptyList(),
     /**
      * Para "Comprar outra quantidade": o sítio de uma compra (o do código lido, se ele disser como se arruma,
      * ou o da regra do produto) e a validade em cada tipo de armazenamento, já com a herança: escolher outro
@@ -426,12 +451,43 @@ class ProductViewModel(
         last.value.value = ProductAction.Move
     }
 
-    /** Acerta para [text] na unidade de visualização. Devolve false se não for um número. */
-    fun adjust(text: String): Boolean {
-        val (_, product) = current() ?: return true
-        val value = parse(text)?.takeIf { it >= Quantity.ZERO } ?: return false
-        actions.run { adjust(AdjustInput(product.id, qty = value.toString(), unitId = product.displayUnitId)) }
-        last.value.value = ProductAction.Adjust
+    /**
+     * Acerta o que mudou nas linhas do "Acertar" (docs/fluxos.md, percurso 3), num batch só: o fechado em embalagens
+     * ou na unidade de visualização, e o aberto na unidade de visualização. Devolve false se o fechado de um produto
+     * contado à unidade não der unidades inteiras.
+     */
+    fun adjustRows(changes: List<AdjustChange>): Boolean {
+        val (house, product) = current() ?: return true
+        val converter = house.converter(product)
+        fun base(value: Quantity) = converter.toBase(value, product.displayUnitId)
+        val parts = changes.mapNotNull { change ->
+            val row = change.row
+            val closed = change.closed?.takeIf { it != row.closed }?.let { value ->
+                row.packQty?.let { Quantity(it.milli * value.milli / Quantity.ONE.milli) } ?: base(value) ?: return false
+            }
+            if (closed != null && row.whole && closed % Quantity.ONE != Quantity.ZERO) return false
+            val opened = change.opened?.takeIf { it != row.opened }?.let { base(it) ?: return false }
+            if (closed == null && opened == null) return@mapNotNull null
+            AdjustPart(row.barcodeId, row.loose, closed?.toString(), opened?.toString())
+        }
+        if (parts.isNotEmpty()) {
+            actions.run { adjust(AdjustInput(product.id, parts = parts)) }
+            last.value.value = ProductAction.Adjust
+        }
+        return true
+    }
+
+    /**
+     * Abre [text] de um lote sem código (docs/fluxos.md, percurso 3), na unidade em que ele se mostra: num congelador,
+     * a base. Devolve false se não for uma quantidade.
+     */
+    fun openAmount(lotId: String, text: String): Boolean {
+        val (house, product) = current() ?: return true
+        val lot = house.lots[lotId] ?: return true
+        val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
+        val unitId = if (house.isFrozen(lot)) null else product.displayUnitId
+        actions.run { open(OpenInput(product.id, qty = value.toString(), unitId = unitId, lotId = lot.id)) }
+        last.value.value = ProductAction.Open
         return true
     }
 
@@ -439,26 +495,6 @@ class ProductViewModel(
         val (_, product) = current() ?: return
         actions.run { adjust(AdjustInput(product.id, present = present)) }
         last.value.value = ProductAction.Adjust
-    }
-
-    /**
-     * Acerta só uma parte (docs/fluxos.md, percurso 3): os lotes de [barcodeId], com [text] em embalagens (com uma
-     * parte, se houver uma aberta), ou, sem ele, os lotes sem código, na unidade de visualização.
-     */
-    fun adjustPart(barcodeId: String?, text: String): Boolean {
-        val (house, product) = current() ?: return true
-        val value = parse(text)?.takeIf { it >= Quantity.ZERO } ?: return false
-        val input = if (barcodeId != null) {
-            val pack = house.barcodes[barcodeId]?.packQty?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO } ?: return false
-            val base = house.units.values.firstOrNull { it.isBase && it.dimension == product.dimension } ?: return false
-            val qty = Quantity(pack.milli * value.milli / Quantity.ONE.milli)
-            AdjustInput(product.id, qty = qty.toString(), unitId = base.id, barcodeId = barcodeId)
-        } else {
-            AdjustInput(product.id, qty = value.toString(), unitId = product.displayUnitId, withoutBarcode = true)
-        }
-        actions.run { adjust(input) }
-        last.value.value = ProductAction.Adjust
-        return true
     }
 
     /** Gasta (ou deita fora) [text] em [unitId], pela ordem de uso. */
@@ -543,13 +579,34 @@ class ProductViewModel(
         actions.run { transfer(TransferInput(product.id, locationId, lotId = lotId)) }
     }
 
-    /** Acerta o lote para [text] na unidade em que se mostra (num congelado, a base). Devolve false se não for um número. */
+    /**
+     * Acerta o lote para [text]: um fechado com código em embalagens inteiras, um fechado contado à unidade em unidades
+     * inteiras ([adjustPackOf]), e os outros na unidade em que se mostram (num congelado, a base). Devolve false se não
+     * for uma quantidade que sirva.
+     */
     fun adjustLot(lotId: String, text: String): Boolean {
         val (house, product) = current() ?: return true
+        val lot = house.lots[lotId] ?: return true
         val value = parse(text)?.takeIf { it >= Quantity.ZERO } ?: return false
-        val unitId = if (house.lots[lotId]?.let { house.isFrozen(it) } == true) null else product.displayUnitId
-        actions.run { adjust(AdjustInput(product.id, lotId = lotId, qty = value.toString(), unitId = unitId)) }
+        val (pack, whole) = adjustPackOf(house, product, lot)
+        if ((pack != null || whole) && value % Quantity.ONE != Quantity.ZERO) return false
+        val input = if (pack != null) {
+            AdjustInput(product.id, lotId = lot.id, qty = Quantity(pack.milli * value.milli / Quantity.ONE.milli).toString())
+        } else {
+            AdjustInput(product.id, lotId = lot.id, qty = value.toString(), unitId = if (house.isFrozen(lot)) null else product.displayUnitId)
+        }
+        actions.run { adjust(input) }
         return true
+    }
+
+    /**
+     * Como se acerta um lote (docs/stock.md, Lotes abertos): um fechado com código, em embalagens inteiras do conteúdo
+     * dele; um fechado contado à unidade, em unidades inteiras (true); os outros, como se quiser.
+     */
+    private fun adjustPackOf(house: House, product: ProductDto, lot: LotDto): Pair<Quantity?, Boolean> {
+        if (lot.isOpen) return null to false
+        if (product.dimension == "count") return null to true
+        return house.openingUnit(product, lot) to false
     }
 
     /** Corrige o lote. A quantidade, o sítio e a abertura mudam só pelas operações. */
@@ -649,6 +706,7 @@ class ProductViewModel(
             location = first.locationId?.let { house.locations[it]?.name },
             dueDate = first.dueDate,
             tone = dueTone(first.dueDate, today, house.settings.dueSoonDays),
+            asksAmount = house.openingUnit(product, first) == null,
         )
     }
 
@@ -684,7 +742,10 @@ class ProductViewModel(
         fun choices(groups: List<List<LotDto>>, moves: (LotDto) -> Amount?) =
             if (presence) emptyList() else groups.map { lotChoice(house, product, it, moves(it.first()), today) }
         val consumeChoices = choices(house.consumeGroups(product.id)) { quickOf(it) }
-        val openChoices = choices(house.openGroups(product.id)) { lot -> house.packOf(product, lot)?.let { house.amount(product, lot, it) } }
+        // Abrir um lote sem código, em massa ou volume, pergunta quanto: o botão não diz.
+        val openChoices = choices(house.openGroups(product.id)) { lot ->
+            house.openingUnit(product, lot)?.let { house.packOf(product, lot) }?.let { house.amount(product, lot, it) }
+        }
         val consumeOne = consumeChoices.singleOrNull()
         val openOne = openChoices.singleOrNull()
         val buttons = buildList {
@@ -749,6 +810,9 @@ class ProductViewModel(
                 storedPrice = lot.price,
                 storedPricePerQty = lot.pricePerQty,
                 qty = lot.quantity,
+                asksAmount = !presence && house.openingUnit(product, lot) == null,
+                adjustPack = if (presence) null else adjustPackOf(house, product, lot).first,
+                wholeUnits = !presence && adjustPackOf(house, product, lot).second,
             )
         }
         // Os lotes em grupos do que se distingue na mão, e os grupos em secções por sítio (docs/fluxos.md, percurso 3).
@@ -840,26 +904,43 @@ class ProductViewModel(
             units = house.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name })),
             displayUnit = house.units[product.displayUnitId],
             baseUnit = house.units.values.firstOrNull { it.isBase && it.dimension == product.dimension },
-            totalInDisplay = converter.fromBase(total, product.displayUnitId),
-            adjustPacks = if (presence) emptyList() else toBuy.mapNotNull { barcode ->
-                val owner = house.products[barcode.productId] ?: product
-                val pack = barcode.packQty?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO } ?: return@mapNotNull null
-                val qty = sum(lots.filter { it.barcodeId == barcode.id })
-                AdjustPack(
-                    barcode.id,
-                    brandText(barcode),
-                    house.amount(owner, pack),
-                    Quantity(qty.milli * Quantity.ONE.milli / pack.milli),
-                    owner.name.takeIf { owner.id != product.id },
-                )
-            },
-            looseInDisplay = if (presence) null else converter.fromBase(sum(lots.filter { it.barcodeId == null }), product.displayUnitId),
+            adjustRows = if (presence) emptyList() else adjustRows(house, product, lots, toBuy),
             defaultLocationId = purchasePlace(house, product, null),
             dueByStorage = dueByStorage(house, product, today),
             online = inputs.online,
             busy = inputs.busy,
         )
     }
+}
+
+/**
+ * As linhas do "Acertar" (docs/fluxos.md, percurso 3). Num produto em massa ou volume com códigos, uma por código
+ * ([codes], os da família num pai) e a dos lotes sem código; num produto contado à unidade, ou sem códigos, uma só,
+ * com todos os lotes, porque aí abrir é abrir uma unidade, e o pack não conta.
+ */
+private fun adjustRows(house: House, product: ProductDto, lots: List<LotDto>, codes: List<BarcodeDto>): List<AdjustRow> {
+    val converter = house.converter(product)
+    fun sum(of: List<LotDto>) = of.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
+    fun shown(of: List<LotDto>) = converter.fromBase(sum(of), product.displayUnitId) ?: Quantity.ZERO
+    fun row(barcode: BarcodeDto?, loose: Boolean, of: List<LotDto>): AdjustRow {
+        // partition: os que cumprem a condição e os outros, num par.
+        val (opened, closed) = of.partition { it.isOpen }
+        val owner = barcode?.let { house.products[it.productId] } ?: product
+        val pack = barcode?.packQty?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO }
+        return AdjustRow(
+            barcodeId = barcode?.id,
+            loose = loose,
+            name = barcode?.let { brandText(it) },
+            pack = pack?.let { house.amount(owner, it) },
+            packQty = pack,
+            variety = owner.name.takeIf { owner.id != product.id },
+            closed = pack?.let { Quantity(sum(closed).milli * Quantity.ONE.milli / it.milli) } ?: shown(closed),
+            opened = shown(opened),
+            whole = pack == null && product.dimension == "count",
+        )
+    }
+    if (product.dimension == "count" || codes.isEmpty()) return listOf(row(null, loose = false, lots))
+    return codes.map { code -> row(code, loose = false, lots.filter { it.barcodeId == code.id }) } + row(null, loose = true, lots.filter { it.barcodeId == null })
 }
 
 /** A validade que se propõe a [product] em cada tipo de armazenamento, já com a herança (docs/modelo-de-dados.md, Armazenamento). */

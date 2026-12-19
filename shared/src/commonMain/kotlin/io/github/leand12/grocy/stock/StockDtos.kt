@@ -98,9 +98,9 @@ data class TransferInput(
 )
 
 /**
- * `qty` é o novo total (docs/stock.md, Acertar o inventário): do produto, de um lote ([lotId]), dos lotes de um
- * código ([barcodeId]) ou dos lotes sem código ([withoutBarcode]), um de cada vez. Num produto por presença,
- * usa-se `present`.
+ * Diz-se quanto há, e não quanto mudou (docs/stock.md, Acertar o inventário): `qty` é o novo total do produto ou
+ * de um lote ([lotId]); [parts] dizem o que há fechado e aberto de cada parte, todas num batch. Num produto por
+ * presença, usa-se `present`. `unitId` vale para todas as quantidades.
  */
 @Serializable
 data class AdjustInput(
@@ -112,8 +112,19 @@ data class AdjustInput(
     val dueDate: String? = null,
     val locationId: String? = null,
     val note: String? = null,
+    val parts: List<AdjustPart> = emptyList(),
+)
+
+/**
+ * Uma parte do que se acerta: os lotes de um código ([barcodeId]), os sem código ([withoutBarcode]) ou, sem
+ * nenhum, todos. [closedQty] e [openedQty] são o que passa a haver fechado e aberto; sem um deles, fica como está.
+ */
+@Serializable
+data class AdjustPart(
     val barcodeId: String? = null,
     val withoutBarcode: Boolean = false,
+    val closedQty: String? = null,
+    val openedQty: String? = null,
 )
 
 /**

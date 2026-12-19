@@ -71,7 +71,6 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.pricePer
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.action_adjust
-import io.github.leand12.grocy.client.resources.adjust_all
 import io.github.leand12.grocy.client.resources.action_buy
 import io.github.leand12.grocy.client.resources.action_buy_amount
 import io.github.leand12.grocy.client.resources.buy_pack_other
@@ -93,7 +92,15 @@ import io.github.leand12.grocy.client.resources.action_put_on_list
 import io.github.leand12.grocy.client.resources.action_spoil
 import io.github.leand12.grocy.client.resources.action_spoil_amount
 import io.github.leand12.grocy.client.resources.adjust_field
+import io.github.leand12.grocy.client.resources.adjust_closed
+import io.github.leand12.grocy.client.resources.adjust_closed_packs
 import io.github.leand12.grocy.client.resources.adjust_invalid
+import io.github.leand12.grocy.client.resources.adjust_invalid_whole
+import io.github.leand12.grocy.client.resources.adjust_opened
+import io.github.leand12.grocy.client.resources.adjust_rows_invalid
+import io.github.leand12.grocy.client.resources.open_amount_field
+import io.github.leand12.grocy.client.resources.open_amount_invalid
+import io.github.leand12.grocy.client.resources.open_amount_text
 import io.github.leand12.grocy.client.resources.adjust_lot_text
 import io.github.leand12.grocy.client.resources.adjust_presence_text
 import io.github.leand12.grocy.client.resources.adjust_text
@@ -242,6 +249,9 @@ private sealed interface LotSheet {
 
     data class Adjust(override val lotId: String) : LotSheet
 
+    /** Abrir quanto, num lote sem código (docs/fluxos.md, percurso 3). */
+    data class Open(override val lotId: String) : LotSheet
+
     data class Edit(override val lotId: String) : LotSheet
 }
 
@@ -312,7 +322,14 @@ fun ProductScreen(
                             ProductAction.Purchase -> if (state.choosePack) sheet = ProductSheet.Packs else vm.act(action)
                             ProductAction.Consume -> if (state.chooseConsume) sheet = ProductSheet.ConsumeFrom else vm.act(action)
                             ProductAction.Spoil -> if (state.chooseConsume) sheet = ProductSheet.SpoilFrom else vm.act(action)
-                            ProductAction.Open -> if (state.chooseOpen) sheet = ProductSheet.OpenFrom else vm.act(action)
+                            ProductAction.Open -> {
+                                val only = state.openChoices.singleOrNull()
+                                when {
+                                    state.chooseOpen -> sheet = ProductSheet.OpenFrom
+                                    only?.asksAmount == true -> lotSheet = LotSheet.Open(only.lotId)
+                                    else -> vm.act(action)
+                                }
+                            }
                             ProductAction.Adjust -> sheet = ProductSheet.Adjust
                             ProductAction.PutOnList -> sheet = ProductSheet.PutOnList
                             else -> vm.act(action)
@@ -365,18 +382,11 @@ fun ProductScreen(
                 sheet = null
             }
         }
-        ProductSheet.Adjust -> AdjustSheet(
-            state.name,
-            state.presence,
-            state.totalInDisplay,
-            state.displayUnit,
-            vm::adjust,
-            vm::adjustPresence,
-            onDismiss = { sheet = null },
-            packs = state.adjustPacks,
-            loose = state.looseInDisplay,
-            onAdjustPart = vm::adjustPart,
-        )
+        ProductSheet.Adjust -> if (state.presence) {
+            PresenceSheet(state.name, vm::adjustPresence, onDismiss = { sheet = null })
+        } else {
+            AdjustRowsSheet(state.name, state.adjustRows, state.displayUnit, vm::adjustRows, onDismiss = { sheet = null })
+        }
         ProductSheet.Other -> OtherSheet(state, vm, onDismiss = { sheet = null })
         ProductSheet.Purchase -> PurchaseSheet(state, vm, onDismiss = { sheet = null })
         ProductSheet.Packs -> PackSheet(state, onDismiss = { sheet = null }, onOther = { sheet = ProductSheet.Purchase }) {
@@ -389,9 +399,14 @@ fun ProductScreen(
                 ProductSheet.SpoilFrom -> Triple(ProductAction.Spoil, Res.string.choose_spoil_title, state.consumeChoices)
                 else -> Triple(ProductAction.Open, Res.string.choose_open_title, state.openChoices)
             }
-            LotChoiceSheet(stringResource(title, state.name), choices, onDismiss = { sheet = null }) {
-                vm.actFrom(action, it)
+            LotChoiceSheet(stringResource(title, state.name), choices, onDismiss = { sheet = null }) { lotId ->
                 sheet = null
+                // Abrir um lote sem código pergunta quanto.
+                if (action == ProductAction.Open && choices.firstOrNull { it.lotId == lotId }?.asksAmount == true) {
+                    lotSheet = LotSheet.Open(lotId)
+                } else {
+                    vm.actFrom(action, lotId)
+                }
             }
         }
         ProductSheet.PutOnList -> PutOnListSheet(state.name, state.lists, onDismiss = { sheet = null }) {
@@ -412,8 +427,12 @@ fun ProductScreen(
                 lot,
                 onDismiss = close,
                 onAction = {
-                    vm.actOnLot(lot.id, it)
-                    close()
+                    if (it == LotAction.Open && lot.asksAmount) {
+                        lotSheet = LotSheet.Open(lot.id)
+                    } else {
+                        vm.actOnLot(lot.id, it)
+                        close()
+                    }
                 },
                 onMove = { lotSheet = LotSheet.Move(lot.id) },
                 onAdjust = { lotSheet = LotSheet.Adjust(lot.id) },
@@ -428,14 +447,23 @@ fun ProductScreen(
             }
             is LotSheet.Adjust -> AdjustSheet(
                 state.name,
-                presence = false,
-                current = lot.inDisplay,
+                // Um fechado com código conta-se em embalagens inteiras (docs/stock.md, Lotes abertos).
+                current = lot.adjustPack?.let { pack -> lot.qty?.let { Quantity(it.milli * Quantity.ONE.milli / pack.milli) } } ?: lot.inDisplay,
                 // Um lote congelado mostra-se, e acerta-se, na unidade base.
                 unit = if (lot.frozen) state.baseUnit else state.displayUnit,
                 onAdjust = { vm.adjustLot(lot.id, it) },
-                onPresence = {},
                 onDismiss = close,
                 text = stringResource(Res.string.adjust_lot_text),
+                pack = lot.content.takeIf { lot.adjustPack != null },
+                whole = lot.adjustPack != null || lot.wholeUnits,
+            )
+            is LotSheet.Open -> OpenAmountSheet(
+                state.name,
+                unit = if (lot.frozen) state.baseUnit else state.displayUnit,
+                // Num produto com outra unidade de visualização (a cebola em unidades), começa em 1 dela.
+                initial = "1".takeIf { !lot.frozen && state.displayUnit != null && state.displayUnit != state.baseUnit },
+                onOpen = { vm.openAmount(lot.id, it) },
+                onDismiss = close,
             )
             is LotSheet.Edit -> LotEditSheet(state, lot, onDismiss = close, onCreateStore = vm::createStore) {
                 vm.editLot(lot.id, it)
@@ -760,99 +788,208 @@ private fun MoveSheet(what: String, places: List<Place>, onDismiss: () -> Unit, 
     }
 }
 
-/** O que "Acertar" conta, além dos códigos: o total, e os lotes sem código. */
-private const val ALL = "tudo"
-private const val LOOSE = "sem-codigo"
+/** Acertar um produto por presença: diz-se se há, e não o que mudou. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PresenceSheet(name: String, onPresence: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetColumn {
+            Text(stringResource(Res.string.adjust_title, name), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(Res.string.adjust_presence_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                FilledTonalButton({
+                    onPresence(false)
+                    onDismiss()
+                }) { Text(stringResource(Res.string.stock_absent)) }
+                Button({
+                    onPresence(true)
+                    onDismiss()
+                }) { Text(stringResource(Res.string.stock_present)) }
+            }
+        }
+    }
+}
 
 /**
- * Acertar: diz-se quanto há agora, em [unit], ou se há. [current] começa preenchido; [text] explica o que se acerta.
- * Com [packs], a linha da embalagem escolhe o que se conta (docs/fluxos.md, percurso 3): "Tudo" ([onAdjust]), os
- * lotes de um código, em embalagens, ou os sem código ([loose]), que vão para [onAdjustPart].
+ * Acertar uma quantidade: diz-se quanto há agora, em [unit] ou, com [pack], em embalagens dele; com [whole], só
+ * inteiras. [current] começa preenchido; [text] explica o que se acerta. [onAdjust] devolve false se não servir.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdjustSheet(
     name: String,
-    presence: Boolean,
     current: Quantity?,
     unit: UnitDto?,
     onAdjust: (String) -> Boolean,
-    onPresence: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     text: String = stringResource(Res.string.adjust_text),
-    packs: List<AdjustPack> = emptyList(),
-    loose: Quantity? = null,
-    onAdjustPart: (barcodeId: String?, text: String) -> Boolean = { _, _ -> false },
+    pack: Amount? = null,
+    whole: Boolean = false,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(stringResource(Res.string.adjust_title, name), style = MaterialTheme.typography.headlineSmall)
-            if (presence) {
-                Text(stringResource(Res.string.adjust_presence_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    FilledTonalButton({
-                        onPresence(false)
-                        onDismiss()
-                    }) { Text(stringResource(Res.string.stock_absent)) }
-                    Button({
-                        onPresence(true)
-                        onDismiss()
-                    }) { Text(stringResource(Res.string.stock_present)) }
-                }
-                return@SheetColumn
-            }
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // O que se conta: "Tudo" (ALL), um código, ou os lotes sem código (LOOSE). Cada um começa no que há agora.
-            var scope by rememberSaveable { mutableStateOf(ALL) }
-            val pack = packs.firstOrNull { it.barcodeId == scope }
             var value by rememberSaveable { mutableStateOf(current?.display().orEmpty()) }
             var invalid by remember { mutableStateOf(false) }
-            val go = {
-                val done = when (scope) {
-                    ALL -> onAdjust(value)
-                    LOOSE -> onAdjustPart(null, value)
-                    else -> onAdjustPart(scope, value)
-                }
-                if (done) onDismiss() else invalid = true
-            }
-            if (packs.isNotEmpty()) {
-                val choose = { id: String, now: Quantity? ->
-                    scope = id
-                    value = now?.display().orEmpty()
-                    invalid = false
-                }
-                Text(stringResource(Res.string.purchase_pack), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(scope == ALL, { choose(ALL, current) }, label = { Text(stringResource(Res.string.adjust_all)) })
-                    packs.forEach { choice ->
-                        FilterChip(choice.barcodeId == scope, { choose(choice.barcodeId, choice.current) }, label = {
-                            Text(listOfNotNull(choice.name, choice.pack?.text(), choice.variety).joinToString(" · "))
-                        })
-                    }
-                    FilterChip(scope == LOOSE, { choose(LOOSE, loose) }, label = { Text(stringResource(Res.string.lot_no_pack)) })
-                }
-            }
-            OutlinedTextField(
-                value = value,
-                onValueChange = {
+            val go = { if (onAdjust(value)) onDismiss() else invalid = true }
+            QuantityField(
+                value,
+                onChange = {
                     value = it
                     invalid = false
                 },
+                label = stringResource(if (pack != null) Res.string.purchase_packs_count else Res.string.adjust_field),
+                suffix = pack?.let { "× ${it.text()}" } ?: unit?.let { unitLabel(it) },
+                invalid = invalid,
+                onDone = go,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(if (pack != null) Res.string.purchase_packs_count else Res.string.adjust_field)) },
-                // Em embalagens, aceita-se uma parte ("2,6"), porque uma aberta também conta.
-                suffix = if (pack != null) pack.pack?.let { { Text("× ${it.text()}") } } else unit?.let { { Text(unitLabel(it)) } },
-                supportingText = if (invalid) ({ Text(stringResource(Res.string.adjust_invalid)) }) else null,
-                isError = invalid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { go() }),
+                error = stringResource(if (whole) Res.string.adjust_invalid_whole else Res.string.adjust_invalid),
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                Button(go) { Text(stringResource(Res.string.action_adjust)) }
+            SheetButtons(stringResource(Res.string.action_adjust), onDismiss, go)
+        }
+    }
+}
+
+/**
+ * Acertar um produto por quantidade (docs/fluxos.md, percurso 3), com a forma das linhas das embalagens da ficha: uma
+ * linha por código, com as embalagens fechadas e o que há aberto, e a dos lotes sem código; ou uma linha só. Cada
+ * campo começa no que há agora, e só o que mudar se acerta, num batch.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AdjustRowsSheet(name: String, rows: List<AdjustRow>, unit: UnitDto?, onAdjust: (List<AdjustChange>) -> Boolean, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        // Com várias embalagens, o painel cresce: desliza.
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetColumn {
+                Text(stringResource(Res.string.adjust_title, name), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(Res.string.adjust_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Dois campos por linha, o fechado e o aberto; o aberto vazio é nada aberto.
+                val closed = remember(rows) { rows.map { mutableStateOf(it.closed.display()) } }
+                val opened = remember(rows) { rows.map { row -> mutableStateOf(row.opened.takeIf { it > Quantity.ZERO }?.display().orEmpty()) } }
+                // Os campos que não servem: o fechado da linha i é 2i, e o aberto 2i + 1.
+                var invalid by remember { mutableStateOf(emptySet<Int>()) }
+                val unitText = unit?.let { unitLabel(it) }
+                val go = {
+                    val bad = mutableSetOf<Int>()
+                    val changes = rows.mapIndexed { i, row ->
+                        val whole = row.pack != null || row.whole
+                        val closedValue = parse(closed[i].value.ifBlank { "0" })?.takeIf { it >= Quantity.ZERO && (!whole || it % Quantity.ONE == Quantity.ZERO) }
+                        val openedValue = parse(opened[i].value.ifBlank { "0" })?.takeIf { it >= Quantity.ZERO }
+                        if (closedValue == null) bad += 2 * i
+                        if (openedValue == null) bad += 2 * i + 1
+                        AdjustChange(row, closedValue, openedValue)
+                    }
+                    invalid = when {
+                        bad.isNotEmpty() -> bad
+                        onAdjust(changes) -> emptySet<Int>().also { onDismiss() }
+                        else -> rows.indices.map { 2 * it }.toSet()
+                    }
+                }
+                rows.forEachIndexed { i, row ->
+                    if (rows.size > 1) {
+                        val title = if (row.loose) stringResource(Res.string.lot_no_pack) else listOfNotNull(row.name, row.pack?.text(), row.variety).joinToString(" · ")
+                        Text(title, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuantityField(
+                            closed[i].value,
+                            onChange = {
+                                closed[i].value = it
+                                invalid = invalid - 2 * i
+                            },
+                            label = stringResource(if (row.pack != null) Res.string.adjust_closed_packs else Res.string.adjust_closed),
+                            suffix = row.pack?.let { "× ${it.text()}" } ?: unitText,
+                            invalid = 2 * i in invalid,
+                            onDone = go,
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuantityField(
+                            opened[i].value,
+                            onChange = {
+                                opened[i].value = it
+                                invalid = invalid - (2 * i + 1)
+                            },
+                            label = stringResource(Res.string.adjust_opened),
+                            suffix = unitText,
+                            invalid = 2 * i + 1 in invalid,
+                            onDone = go,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (invalid.isNotEmpty()) Text(stringResource(Res.string.adjust_rows_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                SheetButtons(stringResource(Res.string.action_adjust), onDismiss, go)
             }
         }
+    }
+}
+
+/**
+ * Abrir quanto, num lote sem código (docs/fluxos.md, percurso 3): pode ser um frasco ou muitas courgettes, por isso
+ * diz-se o que se abriu, em [unit]. [initial] começa preenchido; [onOpen] devolve false se não for uma quantidade.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OpenAmountSheet(name: String, unit: UnitDto?, initial: String?, onOpen: (String) -> Boolean, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetColumn {
+            Text(stringResource(Res.string.choose_open_title, name), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(Res.string.open_amount_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var value by rememberSaveable { mutableStateOf(initial.orEmpty()) }
+            var invalid by remember { mutableStateOf(false) }
+            val go = { if (onOpen(value)) onDismiss() else invalid = true }
+            QuantityField(
+                value,
+                onChange = {
+                    value = it
+                    invalid = false
+                },
+                label = stringResource(Res.string.open_amount_field),
+                suffix = unit?.let { unitLabel(it) },
+                invalid = invalid,
+                onDone = go,
+                modifier = Modifier.fillMaxWidth(),
+                error = stringResource(Res.string.open_amount_invalid),
+            )
+            SheetButtons(stringResource(Res.string.action_open), onDismiss, go)
+        }
+    }
+}
+
+/** Um campo de quantidade, com o teclado de números e [suffix] depois do número; com [error], diz porque não serve. */
+@Composable
+private fun QuantityField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    suffix: String?,
+    invalid: Boolean,
+    onDone: () -> Unit,
+    modifier: Modifier,
+    error: String? = null,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = modifier,
+        label = { Text(label) },
+        suffix = suffix?.let { { Text(it) } },
+        supportingText = if (invalid && error != null) ({ Text(error) }) else null,
+        isError = invalid,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+    )
+}
+
+/** Cancelar e a ação de um painel, à direita. */
+@Composable
+private fun SheetButtons(action: String, onDismiss: () -> Unit, onAction: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+        TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
+        Button(onAction) { Text(action) }
     }
 }
 
@@ -1191,7 +1328,8 @@ private fun LotActionsSheet(
                     LotButton(Res.drawable.ic_remove, consume, enabled && lot.quick != null) { onAction(LotAction.Consume) }
                 }
                 if (!lot.opened) {
-                    val open = lot.pack?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
+                    // Num lote sem código, abrir pergunta quanto, por isso o botão não diz.
+                    val open = lot.pack?.takeIf { !lot.asksAmount }?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
                     LotButton(Res.drawable.ic_lock_open, open, enabled) { onAction(LotAction.Open) }
                 }
                 val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
@@ -1306,10 +1444,17 @@ private fun LotEditSheet(
                         FilterChip(barcodeId == null, { barcodeId = null }, label = { Text(stringResource(Res.string.lot_no_pack)) })
                         // A marca e o conteúdo ("Super Bock · 20 cl"); se ainda houver dois iguais, os últimos algarismos do código.
                         val labels = brands.associate { brand -> brand.id to listOfNotNull(brand.name, brand.pack?.text()).joinToString(" · ") }
+                        // Num lote fechado, só as embalagens de que ele tenha embalagens inteiras: a troca não pode deixar um
+                        // resto (docs/stock.md, Lotes abertos). Contado à unidade, o pack não conta.
+                        fun fits(brand: BrandChoice): Boolean {
+                            val pack = brand.packQty?.takeIf { it > Quantity.ZERO } ?: return true
+                            val qty = lot.qty ?: return true
+                            return lot.opened || lot.wholeUnits || brand.id == lot.barcodeId || qty % pack == Quantity.ZERO
+                        }
                         brands.forEach { brand ->
                             val label = labels.getValue(brand.id)
                             val shown = if (labels.values.count { it == label } > 1) "$label · …${brand.code.takeLast(4)}" else label
-                            FilterChip(brand.id == barcodeId, { barcodeId = brand.id }, label = { Text(shown) })
+                            FilterChip(brand.id == barcodeId, { barcodeId = brand.id }, label = { Text(shown) }, enabled = fits(brand))
                         }
                     }
                 }

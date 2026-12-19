@@ -87,10 +87,12 @@ fun BatchDto.summary(storageOf: (String?) -> String = { Storage.AMBIENT }): Batc
         recipeId != null -> BatchKind.Cook
         "purchase" in kinds -> BatchKind.Purchase
         "spoil" in kinds -> BatchKind.Spoil
-        // Consumir parte de uma embalagem fechada também a abre, no mesmo batch.
+        // Gastar, mudar de sítio ou acertar parte de uma embalagem fechada também a abre, no mesmo batch
+        // (docs/stock.md, Lotes abertos): abrir só é a operação quando não há outra.
         "consume" in kinds -> BatchKind.Consume
-        "open" in kinds -> BatchKind.Open
         "transfer" in kinds -> BatchKind.Transfer
+        "adjust" in kinds -> BatchKind.Adjust
+        "open" in kinds -> BatchKind.Open
         else -> BatchKind.Adjust
     }
     val main = movements.filter { it.kind == operation.movement }

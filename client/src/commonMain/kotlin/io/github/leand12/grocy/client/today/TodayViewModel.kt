@@ -19,6 +19,7 @@ import io.github.leand12.grocy.client.data.attention
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.isOpen
+import io.github.leand12.grocy.client.data.openingUnit
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.total
@@ -60,6 +61,8 @@ data class LotAlert(
     val dueDate: String,
     val useBy: Boolean,
     val presence: Boolean,
+    /** Abrir faz-se aqui; num lote sem código, pergunta quanto, e isso é na ficha (docs/fluxos.md, percurso 4). */
+    val canOpen: Boolean = false,
 )
 
 /** Um produto que falta: abaixo do mínimo, ou de "manter sempre em casa" sem nenhum lote. */
@@ -184,6 +187,7 @@ class TodayViewModel(
                 dueDate = lot.dueDate ?: return null,
                 useBy = house.tree.dueKind(product.id).value == "use_by",
                 presence = product.byPresence,
+                canOpen = !lot.isOpen && (product.byPresence || house.openingUnit(product, lot) != null),
             )
         }
         val meals = when {

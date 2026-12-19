@@ -89,16 +89,18 @@ internal class Ledger private constructor(val tx: DSLContext, val batchId: UUID,
      * regra, ou com ela a NULL, fica onde estava: a lata de atum aberta vai para o frigorífico. Num
      * congelador, só marca a abertura, porque o saco aberto continua lá.
      */
-    fun open(lot: StockLotRecord, qty: Quantity?): StockLotRecord {
-        if (storageOf(lot.locationId) == StorageKind.freezer) return split(lot, qty, MovementKind.open) { openedOn = today }
-        val product = lot.productId.toString()
-        val days = tree.dueDays(product, LotEvent.OPEN).value
-        val location = tree.location(product, LotEvent.OPEN).value?.let(UUID::fromString)
-        return split(lot, qty, MovementKind.open) {
-            openedOn = today
-            if (days != null) dueDate = shortened(dueDate, days)
-            if (location != null) locationId = location
-        }
+    fun open(lot: StockLotRecord, qty: Quantity?): StockLotRecord = split(lot, qty, MovementKind.open) { markOpened() }
+
+    /** Cria um lote já aberto (acertar o que há aberto), com as mesmas regras de [open]. */
+    fun createOpened(lot: StockLotRecord, kind: MovementKind): StockLotRecord = create(lot.apply { markOpened() }, kind)
+
+    /** Marca a abertura com as regras de [open]; o sítio que conta para o congelador é o que o lote tem antes. */
+    private fun StockLotRecord.markOpened() {
+        openedOn = today
+        if (storageOf(locationId) == StorageKind.freezer) return
+        val product = productId.toString()
+        tree.dueDays(product, LotEvent.OPEN).value?.let { dueDate = shortened(dueDate, it) }
+        tree.location(product, LotEvent.OPEN).value?.let { locationId = UUID.fromString(it) }
     }
 
     /**

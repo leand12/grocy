@@ -281,7 +281,7 @@ private fun SoonRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayViewM
     AlertRow(alert.productId, alert.name, lotDetails(alert, state.today, DueTone.Soon), kind, onProduct = { onProduct(alert.productId) }) {
         val consume = if (alert.presence) stringResource(Res.string.action_finished) else alert.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) }.orEmpty()
         FilledTonalButton({ vm.consume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(consume) }
-        if (!alert.opened) OutlinedButton({ vm.open(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(stringResource(Res.string.action_open)) }
+        if (alert.canOpen) OutlinedButton({ vm.open(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(stringResource(Res.string.action_open)) }
         TextButton({ vm.spoil(alert) }, enabled = on) { ButtonText(stringResource(Res.string.action_spoil)) }
     }
 }

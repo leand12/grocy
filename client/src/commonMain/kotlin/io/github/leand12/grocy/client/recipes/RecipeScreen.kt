@@ -238,7 +238,7 @@ fun RecipeScreen(
     }
 
     adjusting?.let { missing ->
-        AdjustSheet(missing.name, presence = false, missing.current, missing.unit, onAdjust = { vm.adjust(missing.productId, it) }, onPresence = {}, onDismiss = { adjusting = null })
+        AdjustSheet(missing.name, missing.current, missing.unit, onAdjust = { vm.adjust(missing.productId, it) }, onDismiss = { adjusting = null })
     }
     if (listing) {
         ListPickerSheet(

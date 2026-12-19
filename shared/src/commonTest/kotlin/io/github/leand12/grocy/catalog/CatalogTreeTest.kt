@@ -4,9 +4,7 @@ import io.github.leand12.grocy.units.Conversion
 import io.github.leand12.grocy.units.Quantity
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class CatalogTreeTest {
     // Legumes e vegetais → Tubérculos → Batata (pai) → Batata roxa; Conservas → Atum; o sal sem categoria.
@@ -70,11 +68,9 @@ class CatalogTreeTest {
     }
 
     @Test
-    fun `a lata de atum abre para o frigorífico, e a batata não abre sozinha`() {
+    fun `a lata de atum abre para o frigorífico, com 2 dias`() {
         assertEquals(place("frigorifico", Origin.Category("conservas")), tree.location("atum", LotEvent.OPEN))
         assertEquals(days(2, Origin.Category("conservas")), tree.dueDays("atum", LotEvent.OPEN))
-        assertTrue(tree.opensOnUse("atum"))
-        assertFalse(tree.opensOnUse("batata"))
     }
 
     @Test

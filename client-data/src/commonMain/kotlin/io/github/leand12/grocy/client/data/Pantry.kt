@@ -52,30 +52,12 @@ fun House.lotsInUse(productId: String): List<LotDto> {
 
 /**
  * Por onde "Gastar" e "Deitar fora" podem começar (docs/fluxos.md, percurso 3): acaba-se primeiro o que está
- * começado, por isso, se houver começados, só eles; senão, todos. Um grupo só faz-se logo; mais do que um, pergunta-se.
+ * aberto, por isso, se houver abertos, só eles; senão, todos. Um grupo só faz-se logo; mais do que um, pergunta-se.
  */
 fun House.consumeGroups(productId: String): List<List<LotDto>> {
     val lots = lotsInUse(productId)
-    return byHand(lots.filter { isStarted(it) }.ifEmpty { lots })
+    return byHand(lots.filter { it.isOpen }.ifEmpty { lots })
 }
-
-/**
- * O que resta da embalagem começada de um lote fechado: a parte que não chega a uma embalagem do código dele
- * (2,1 kg em pacotes de 1 kg deixam 100 g), como em [packs]. Null num lote aberto, sem código ou só com
- * embalagens inteiras.
- */
-fun House.startedRest(lot: LotDto): Quantity? {
-    if (lot.isOpen) return null
-    val qty = lot.quantity ?: return null
-    val pack = lot.barcodeId?.let { barcodes[it]?.packQty }?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO } ?: return null
-    return (qty % pack).takeIf { it > Quantity.ZERO }
-}
-
-/**
- * Um lote começado (docs/fluxos.md, Em embalagens): aberto, ou fechado com uma embalagem de que já se gastou
- * parte. É o que a Despensa e a ficha mostram com o cadeado.
- */
-fun House.isStarted(lot: LotDto): Boolean = lot.isOpen || startedRest(lot) != null
 
 /** O que "Abrir" pode abrir: os lotes fechados, agrupados como em [consumeGroups]. */
 fun House.openGroups(productId: String): List<List<LotDto>> = byHand(lotsInUse(productId).filter { !it.isOpen })
@@ -91,26 +73,31 @@ private fun byHand(lots: List<LotDto>): List<List<LotDto>> = lots.groupBy { Trip
 fun House.total(productId: String): Quantity = lotsInUse(productId).fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
 
 /**
- * Uma embalagem do lote, como o servidor a conta ao abrir e ao consumir: o `packQty` do código dele;
- * sem código, 1 un num produto contado à unidade; senão o lote inteiro, que é um só recipiente.
+ * O que se abre de cada vez num lote, como no servidor (docs/stock.md, Lotes abertos): num produto contado à unidade,
+ * 1 un, mesmo com o código de um pack; com código, o conteúdo dele. Null num lote sem código, em massa ou volume: pode
+ * ser um frasco ou muitas courgettes, por isso abrir pergunta quanto.
+ */
+fun House.openingUnit(product: ProductDto, lot: LotDto): Quantity? =
+    if (product.dimension == "count") {
+        Quantity.ONE
+    } else {
+        lot.barcodeId?.let { barcodes[it]?.packQty }?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO }
+    }
+
+/**
+ * Uma embalagem do lote, como o servidor a conta ao abrir sem quantidade: a unidade de abertura ([openingUnit]);
+ * num lote sem código, em massa ou volume, o lote inteiro. Nunca mais do que o lote tem.
  */
 fun House.packOf(product: ProductDto, lot: LotDto): Quantity? {
     val qty = lot.quantity ?: return null
-    val pack = lot.barcodeId?.let { barcodes[it]?.packQty }?.let(Quantity::parse)
-        ?: Quantity.ONE.takeIf { product.dimension == "count" }
-        ?: qty
-    return minOf(pack, qty)
+    return minOf(openingUnit(product, lot) ?: qty, qty)
 }
 
 /**
- * O botão rápido de gastar (docs/fluxos.md, percurso 4): 1 unidade num produto contado à unidade (1
- * ovo, 1 iogurte), e 1 embalagem nos outros (o pacote de leite, o frasco). Nunca mais do que o lote tem.
- * Num lote com uma embalagem começada, é o que resta dela, como num aberto: acaba-se primeiro o começado.
+ * O botão rápido de gastar (docs/fluxos.md, percurso 4): 1 unidade num produto contado à unidade (1 ovo, 1 iogurte),
+ * e 1 embalagem nos outros (o pacote de leite, o frasco). Num aberto, o que resta dele.
  */
-fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? {
-    val qty = lot.quantity ?: return null
-    return if (product.dimension == "count") minOf(Quantity.ONE, qty) else startedRest(lot) ?: packOf(product, lot)
-}
+fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? = packOf(product, lot)
 
 /**
  * O código preferido (docs/modelo-de-dados.md, Produtos e códigos de barras): o último comprado; sem
