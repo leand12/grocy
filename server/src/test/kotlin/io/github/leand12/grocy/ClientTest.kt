@@ -191,11 +191,11 @@ class ClientTest {
         assertEquals(Triple(BatchKind.Transfer, Quantity.parse("500"), fridge.id), Triple(moved.kind, moved.amount, moved.locationId))
 
         val house = phone.store.house.value!!
-        // O botão rápido gasta um pacote de 1 L do lote que ficou na despensa.
+        // O botão rápido acaba o pacote começado do lote que ficou na despensa: 1,5 L em pacotes de 1 L deixam 500 ml.
         val first = house.lotsInUse(milk.id).first()
         val consumed = stock.consume(ConsumeInput(milk.id, qty = house.quickAmount(milk, first).toString(), lotId = first.id))
-        assertEquals(BatchKind.Consume to Quantity.parse("1000"), consumed.summary().let { it.kind to it.amount })
-        assertEquals(Quantity.parse("1000"), phone.store.house.value!!.total(milk.id))
+        assertEquals(BatchKind.Consume to Quantity.parse("500"), consumed.summary().let { it.kind to it.amount })
+        assertEquals(Quantity.parse("1500"), phone.store.house.value!!.total(milk.id))
 
         stock.undo(consumed.id)
         assertEquals(Quantity.parse("2000"), phone.store.house.value!!.total(milk.id))

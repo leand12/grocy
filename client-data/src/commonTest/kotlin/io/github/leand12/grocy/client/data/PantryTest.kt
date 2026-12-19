@@ -110,13 +110,15 @@ class PantryTest {
         // O pacote começado acaba-se; um lote de dois pacotes gasta um.
         assertEquals(Quantity.parse("600"), house.quickAmount(milk, lot("a", qty = "600", barcode = "pacote")))
         assertEquals(Quantity.parse("1000"), house.quickAmount(milk, lot("b", qty = "2000", barcode = "pacote")))
+        // Num lote com um pacote começado sem o abrir (2 × 1 L 🔓 100 ml), acaba-se primeiro o começado.
+        assertEquals(Quantity.parse("100"), house.quickAmount(milk, lot("b2", qty = "2100", barcode = "pacote")))
         // Sem código, o lote é um só recipiente.
         assertEquals(Quantity.parse("900"), house.quickAmount(jam, lot("c", "doce", qty = "900")))
         assertNull(house.quickAmount(product("sal", presence = true), lot("d", "sal", qty = null)))
     }
 
     @Test
-    fun `gastar e abrir agrupam os lotes pela embalagem e pelo sítio, e gastar acaba primeiro os abertos`() {
+    fun `gastar e abrir agrupam os lotes pela embalagem e pelo sítio, e gastar acaba primeiro os começados`() {
         val milk = product("leite")
         val lots = listOf(
             lot("agros-frigorifico", barcode = "agros", location = "frigorifico", due = "2026-12-20"),
@@ -135,6 +137,12 @@ class PantryTest {
         val opened = house(listOf(milk), lots + lot("aberto", barcode = "agros", location = "frigorifico", opened = "2026-12-10"))
         assertEquals(listOf(listOf("aberto")), ids(opened.consumeGroups("leite")))
         assertEquals(expected, ids(opened.openGroups("leite")))
+
+        // Um pacote começado sem o abrir (2,1 L em pacotes de 1 L, 🔓 100 ml) conta como aberto.
+        val codes = listOf(barcode("agros", pack = "1000"), barcode("mimosa", pack = "1000"))
+        val started = house(listOf(milk), lots + lot("agros-começado", qty = "2100", barcode = "agros", location = "despensa"), codes)
+        assertEquals(listOf(listOf("agros-começado")), ids(started.consumeGroups("leite")))
+        assertEquals(expected.size + 1, started.openGroups("leite").size)
     }
 
     @Test

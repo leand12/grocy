@@ -353,8 +353,6 @@
     <string name="product_minimum">mínimo %1$s</string>
     <string name="product_keep">manter sempre em casa</string>
     <string name="product_lots">Lotes</string>
-    <string name="product_in_house">Em casa</string>
-    <string name="product_in_house_at">Em casa · %1$s</string>
     <string name="product_no_place">Sem sítio</string>
     <string name="product_all_varieties">Todas</string>
     <string name="product_more">Mais</string>

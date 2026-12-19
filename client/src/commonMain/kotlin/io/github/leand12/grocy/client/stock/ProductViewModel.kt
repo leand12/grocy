@@ -268,6 +268,8 @@ data class ProductUi(
     val opened: Amount? = null,
     val frozen: Amount? = null,
     val minimum: Amount? = null,
+    /** Há menos do que o [minimum]: o produto está em "Falta em casa" (num pai, conta a família). */
+    val belowMinimum: Boolean = false,
     val keepInStock: Boolean = false,
     val category: String? = null,
     /** A embalagem lida, ou a preferida: a marca, o conteúdo e o código. */
@@ -791,6 +793,7 @@ class ProductViewModel(
             opened = if (presence || opened == Quantity.ZERO) null else house.amount(product, opened),
             frozen = if (presence || frozen == Quantity.ZERO) null else house.baseAmount(product, frozen),
             minimum = product.minStock?.let { house.amount(product, Quantity.parse(it)) },
+            belowMinimum = !presence && product.minStock?.let { total < Quantity.parse(it) } == true,
             keepInStock = product.keepInStock,
             category = house.tree.categoryOf(product.id)?.let { house.categories[it]?.name },
             brand = barcode?.brand,

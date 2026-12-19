@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.pricePer
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.action_adjust
@@ -117,6 +118,7 @@ import io.github.leand12.grocy.client.resources.ic_hourglass_top
 import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_lock_open
+import io.github.leand12.grocy.client.resources.ic_production_quantity_limits
 import io.github.leand12.grocy.client.resources.ic_mode_cool
 import io.github.leand12.grocy.client.resources.ic_sell
 import io.github.leand12.grocy.client.resources.ic_storefront
@@ -161,8 +163,6 @@ import io.github.leand12.grocy.client.resources.product_edit
 import io.github.leand12.grocy.client.resources.product_frozen
 import io.github.leand12.grocy.client.resources.product_keep
 import io.github.leand12.grocy.client.resources.product_lots
-import io.github.leand12.grocy.client.resources.product_in_house
-import io.github.leand12.grocy.client.resources.product_in_house_at
 import io.github.leand12.grocy.client.resources.product_no_place
 import io.github.leand12.grocy.client.resources.product_all_varieties
 import io.github.leand12.grocy.client.resources.product_minimum
@@ -212,6 +212,7 @@ import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.text
+import io.github.leand12.grocy.client.ui.theme.extraColors
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
 import io.github.leand12.grocy.money.Money
@@ -445,10 +446,11 @@ fun ProductScreen(
 }
 
 /**
- * O cabeçalho da ficha (docs/fluxos.md, percurso 3): a imagem pequena, à esquerda, e o total, grande, com o mínimo
- * ao lado; por baixo, as embalagens, a cinzento, e o que se conta à parte delas. Numa variedade, também o total da
- * família ("de 6 L de leite").
+ * O cabeçalho da ficha (docs/fluxos.md, percurso 3): a imagem pequena, à esquerda, e na primeira linha o total,
+ * grande, o da família numa variedade ("7,6 L de 10 L de leite") e o mínimo; por baixo, as embalagens, a cinzento,
+ * e o que se conta à parte delas.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Header(state: ProductUi) {
     // Mais espaço em cima: logo por baixo dos separadores, 8 dp colava o cabeçalho a eles.
@@ -466,19 +468,25 @@ private fun Header(state: ProductUi) {
                 state.presence -> stringResource(Res.string.stock_present)
                 else -> main ?: frozen.orEmpty()
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // O total da família e o mínimo vão na linha do total: por baixo das embalagens, longe dele, perdia-se a que
+            // se referiam. Se não couberem, passam para baixo dele.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val big = MaterialTheme.typography.headlineLarge
                 // Só com o aberto ("🔓 210 ml"), o total leva o cadeado.
                 if (packs != null && packs.isTotal) Box(Modifier.alignByBaseline()) { PackLines(packs, big) }
                 else Text(headline, Modifier.alignByBaseline(), style = big)
-                state.minimum?.let {
+                // Numa variedade, quanto há na família toda, a seguir ao total, como uma frase: "7,6 L de 10 L de leite".
+                val family = state.familyName
+                val familyTotal = state.familyTotal
+                if (family != null && familyTotal != null) {
                     Text(
-                        stringResource(Res.string.product_minimum, it.text()),
+                        stringResource(Res.string.product_family_total, familyTotal.text(), family.replaceFirstChar { it.lowercase() }),
                         Modifier.alignByBaseline(),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                state.minimum?.let { Box(Modifier.alignByBaseline().padding(start = 4.dp)) { MinimumTag(it, state.belowMinimum) } }
             }
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
                 if (packs != null && !packs.isTotal) PackLines(packs, MaterialTheme.typography.bodyLarge)
@@ -489,15 +497,20 @@ private fun Header(state: ProductUi) {
                     if (state.presence && state.keepInStock) add(Detail(stringResource(Res.string.product_keep)))
                 }.ifEmpty { listOfNotNull(state.category?.let { Detail(it) }.takeIf { packs == null && state.minimum == null }) }
                 if (details.isNotEmpty()) Details(details)
-                // Numa variedade, quanto há na família toda: "de 6 L de leite".
-                val family = state.familyName
-                val familyTotal = state.familyTotal
-                if (family != null && familyTotal != null) {
-                    Text(stringResource(Res.string.product_family_total, familyTotal.text(), family.replaceFirstChar { it.lowercase() }), style = MaterialTheme.typography.bodyMedium)
-                }
             }
         }
     }
+}
+
+/**
+ * O mínimo, numa etiqueta ao lado do total, para não se ler como parte dele. Com menos do que o mínimo, fica a
+ * amarelo, com o ícone de "Falta em casa", como uma validade a acabar.
+ */
+@Composable
+private fun MinimumTag(minimum: Amount, below: Boolean) {
+    val text = stringResource(Res.string.product_minimum, minimum.text())
+    if (below) Tag(text, MaterialTheme.extraColors.warnContainer, MaterialTheme.extraColors.onWarnContainer, Res.drawable.ic_production_quantity_limits)
+    else Tag(text, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /**
@@ -549,15 +562,12 @@ private fun FamilyTitle(state: ProductUi, onSelect: (String) -> Unit) {
 
 /**
  * O título de uma secção dos lotes: o sítio, com o ícone do frio, e o total dele. Com um sítio só ([alone]),
- * diz "Em casa · Despensa", sem o total, que é o do cabeçalho.
+ * fica sem o total, que é o do cabeçalho.
  */
 @Composable
 private fun PlaceHeader(section: LotSection, alone: Boolean) {
     val name = section.name
-    val title = when {
-        alone -> name?.let { stringResource(Res.string.product_in_house_at, it) } ?: stringResource(Res.string.product_in_house)
-        else -> name ?: stringResource(Res.string.product_no_place)
-    }
+    val title = name ?: stringResource(Res.string.product_no_place)
     val color = MaterialTheme.colorScheme.primary
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),

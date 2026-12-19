@@ -52,12 +52,30 @@ fun House.lotsInUse(productId: String): List<LotDto> {
 
 /**
  * Por onde "Gastar" e "Deitar fora" podem começar (docs/fluxos.md, percurso 3): acaba-se primeiro o que está
- * aberto, por isso, se houver abertos, só eles; senão, todos. Um grupo só faz-se logo; mais do que um, pergunta-se.
+ * começado, por isso, se houver começados, só eles; senão, todos. Um grupo só faz-se logo; mais do que um, pergunta-se.
  */
 fun House.consumeGroups(productId: String): List<List<LotDto>> {
     val lots = lotsInUse(productId)
-    return byHand(lots.filter { it.isOpen }.ifEmpty { lots })
+    return byHand(lots.filter { isStarted(it) }.ifEmpty { lots })
 }
+
+/**
+ * O que resta da embalagem começada de um lote fechado: a parte que não chega a uma embalagem do código dele
+ * (2,1 kg em pacotes de 1 kg deixam 100 g), como em [packs]. Null num lote aberto, sem código ou só com
+ * embalagens inteiras.
+ */
+fun House.startedRest(lot: LotDto): Quantity? {
+    if (lot.isOpen) return null
+    val qty = lot.quantity ?: return null
+    val pack = lot.barcodeId?.let { barcodes[it]?.packQty }?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO } ?: return null
+    return (qty % pack).takeIf { it > Quantity.ZERO }
+}
+
+/**
+ * Um lote começado (docs/fluxos.md, Em embalagens): aberto, ou fechado com uma embalagem de que já se gastou
+ * parte. É o que a Despensa e a ficha mostram com o cadeado.
+ */
+fun House.isStarted(lot: LotDto): Boolean = lot.isOpen || startedRest(lot) != null
 
 /** O que "Abrir" pode abrir: os lotes fechados, agrupados como em [consumeGroups]. */
 fun House.openGroups(productId: String): List<List<LotDto>> = byHand(lotsInUse(productId).filter { !it.isOpen })
@@ -87,10 +105,11 @@ fun House.packOf(product: ProductDto, lot: LotDto): Quantity? {
 /**
  * O botão rápido de gastar (docs/fluxos.md, percurso 4): 1 unidade num produto contado à unidade (1
  * ovo, 1 iogurte), e 1 embalagem nos outros (o pacote de leite, o frasco). Nunca mais do que o lote tem.
+ * Num lote com uma embalagem começada, é o que resta dela, como num aberto: acaba-se primeiro o começado.
  */
 fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? {
     val qty = lot.quantity ?: return null
-    return if (product.dimension == "count") minOf(Quantity.ONE, qty) else packOf(product, lot)
+    return if (product.dimension == "count") minOf(Quantity.ONE, qty) else startedRest(lot) ?: packOf(product, lot)
 }
 
 /**
