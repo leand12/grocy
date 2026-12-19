@@ -1,7 +1,11 @@
 package io.github.leand12.grocy.catalog
 
 import io.github.leand12.grocy.ApiException
+import io.github.leand12.grocy.db.enums.UnitDimension
+import io.github.leand12.grocy.db.tables.records.ProductRecord
 import io.github.leand12.grocy.db.tables.records.UnitRecord
+import io.github.leand12.grocy.db.tables.references.DUE_RULE
+import io.github.leand12.grocy.db.tables.references.LOCATION_RULE
 import io.github.leand12.grocy.db.tables.references.MEAL_OVERRIDE_ENTRY
 import io.github.leand12.grocy.db.tables.references.MEAL_ROTATION_ENTRY
 import io.github.leand12.grocy.db.tables.references.PRODUCT
@@ -14,6 +18,7 @@ import io.github.leand12.grocy.db.tables.references.UNIT
 import io.github.leand12.grocy.io
 import io.github.leand12.grocy.notFound
 import io.github.leand12.grocy.parsePositiveQuantity
+import io.github.leand12.grocy.units.Conversion
 import io.github.leand12.grocy.units.Quantity
 import io.github.leand12.grocy.units.times
 import io.ktor.http.HttpStatusCode
@@ -31,7 +36,9 @@ import java.util.UUID
  * - a dimensão não muda depois de haver quantidades guardadas na base do produto;
  * - o modo de stock não muda com stock em casa;
  * - uma conversão não pode ser para uma unidade da mesma dimensão (seria redundante) nem ser
- *   apagada enquanto houver quantidades escritas em unidades que dependem dela.
+ *   apagada enquanto houver quantidades escritas em unidades que dependem dela;
+ * - as variedades (docs/catalogo.md, Variedades) têm um pai sem pai, da mesma dimensão e do mesmo
+ *   modo, usam as conversões dele, e soltam-se quando ele é apagado.
  */
 class ProductService(private val db: DSLContext) {
 
@@ -44,6 +51,7 @@ class ProductService(private val db: DSLContext) {
 
     suspend fun get(id: UUID): ProductDetailDto = db.io { ctx ->
         val product = ctx.fetchOne(PRODUCT, PRODUCT.ID.eq(id)) ?: throw productNotFound()
+        val owner = RuleOwner.Product(id)
         ProductDetailDto(
             product = product.toDto(),
             barcodes = ctx.selectFrom(PRODUCT_BARCODE)
@@ -54,19 +62,22 @@ class ProductService(private val db: DSLContext) {
                 .where(PRODUCT_UNIT.PRODUCT_ID.eq(id))
                 .orderBy(PRODUCT_UNIT.CREATED_AT)
                 .fetch { it.toDto() },
+            dueRules = ctx.dueRulesOf(owner),
+            locationRules = ctx.locationRulesOf(owner),
         )
     }
 
     suspend fun create(input: ProductInput): ProductDetailDto {
         val values = input.toValues()
-        if (values.favoriteBarcodeId != null) {
-            throw ApiException(HttpStatusCode.BadRequest, "invalid_favorite_barcode", "Um produto novo ainda não tem códigos de barras")
-        }
         val id = db.io { ctx ->
             ctx.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
-                tx.requireConvertible(values.dimension, emptyList(), listOf(values.displayUnitId))
-                tx.insertInto(PRODUCT).set(values.columns()).returningResult(PRODUCT.ID).fetchSingle().value1()!!
+                values.parentId?.let { tx.requireParent(it, values) }
+                // Uma variedade nova já converte pelas conversões do pai.
+                tx.requireConvertible(values.dimension, values.parentId?.let { tx.ownConversionsOf(it) }.orEmpty(), listOf(values.displayUnitId))
+                val id = tx.insertInto(PRODUCT).set(values.columns()).returningResult(PRODUCT.ID).fetchSingle().value1()!!
+                tx.replaceRules(RuleOwner.Product(id), values.rules)
+                id
             }
         }
         return get(id)
@@ -78,28 +89,35 @@ class ProductService(private val db: DSLContext) {
             ctx.transaction { cfg ->
                 val tx = DSL.using(cfg)
                 val current = tx.selectFrom(PRODUCT).where(PRODUCT.ID.eq(id)).forUpdate().fetchOne() ?: throw productNotFound()
-                if (values.dimension != current.dimension && tx.hasQuantitiesInBase(id)) {
+                val hasVarieties = tx.fetchExists(PRODUCT, PRODUCT.PARENT_ID.eq(id))
+                if (values.parentId != null) {
+                    if (values.parentId == id || hasVarieties) {
+                        throw ApiException(HttpStatusCode.BadRequest, "invalid_parent", "Um produto com variedades não pode ser variedade de outro")
+                    }
+                    tx.requireParent(values.parentId, values)
+                }
+                if (values.dimension != current.dimension && (hasVarieties || tx.hasQuantitiesInBase(id))) {
                     throw ApiException(
                         HttpStatusCode.Conflict,
                         "dimension_locked",
-                        "A dimensão não muda: já há lotes, conversões, embalagens ou quantidades na unidade base atual",
+                        "A dimensão não muda: já há variedades, lotes, conversões, embalagens ou quantidades na unidade base atual",
                     )
                 }
-                if (values.stockMode != current.stockMode && tx.hasStock(id)) {
-                    throw ApiException(HttpStatusCode.Conflict, "stock_mode_locked", "O modo de stock só muda quando não há stock em casa")
+                if (values.stockMode != current.stockMode && (hasVarieties || tx.hasStock(id))) {
+                    throw ApiException(HttpStatusCode.Conflict, "stock_mode_locked", "O modo de stock só muda sem stock em casa e sem variedades")
                 }
-                val favorite = values.favoriteBarcodeId
-                if (favorite != null && !tx.fetchExists(PRODUCT_BARCODE, PRODUCT_BARCODE.ID.eq(favorite), PRODUCT_BARCODE.PRODUCT_ID.eq(id))) {
-                    throw ApiException(HttpStatusCode.BadRequest, "invalid_favorite_barcode", "O código favorito tem de ser deste produto")
-                }
-                tx.requireConvertible(values.dimension, tx.conversionsOf(id), listOf(values.displayUnitId))
+                // Com o pai novo (ou sem pai), as conversões herdadas mudam: as unidades em uso têm de continuar a converter.
+                val conversions = inheritConversions(tx.ownConversionsOf(id), values.parentId?.let { tx.ownConversionsOf(it) }.orEmpty())
+                if (values.parentId != current.parentId) tx.requireUnitsStillConvert(id, values.dimension, conversions)
+                tx.requireConvertible(values.dimension, conversions, listOf(values.displayUnitId))
                 tx.update(PRODUCT).set(values.columns()).where(PRODUCT.ID.eq(id)).execute()
+                tx.replaceRules(RuleOwner.Product(id), values.rules)
             }
         }
         return get(id)
     }
 
-    /** Arquivar esconde o produto das listas e da pesquisa sem perder o histórico. */
+    /** Arquivar esconde o produto das listas e da pesquisa sem perder o histórico. Num pai, as variedades ficam como estão. */
     suspend fun setArchived(id: UUID, archived: Boolean): ProductDetailDto {
         val updated = db.io {
             it.update(PRODUCT)
@@ -115,10 +133,21 @@ class ProductService(private val db: DSLContext) {
         return get(id)
     }
 
-    /** Só se apaga um produto sem lotes, receitas nem refeições; os códigos, conversões e itens de listas vão com ele. */
+    /**
+     * Só se apaga um produto sem lotes, receitas nem refeições; os códigos, as conversões, as regras e os
+     * itens de listas vão com ele. As variedades de um pai passam a produtos simples, e guardam como seu o
+     * que herdavam dele: a categoria, as conversões, as regras e o tipo de validade.
+     */
     suspend fun delete(id: UUID) {
         val deleted = try {
-            db.io { it.deleteFrom(PRODUCT).where(PRODUCT.ID.eq(id)).execute() }
+            db.io { ctx ->
+                ctx.transactionResult { cfg ->
+                    val tx = DSL.using(cfg)
+                    val product = tx.selectFrom(PRODUCT).where(PRODUCT.ID.eq(id)).forUpdate().fetchOne() ?: return@transactionResult 0
+                    tx.releaseVarieties(product)
+                    tx.deleteFrom(PRODUCT).where(PRODUCT.ID.eq(id)).execute()
+                }
+            }
         } catch (e: DataAccessException) {
             if (e.sqlState() != "23503") throw e
             throw ApiException(
@@ -215,28 +244,95 @@ class ProductService(private val db: DSLContext) {
         }
     }
 
-    /** Apaga a conversão que serve esta unidade: numa unidade com dimensão, a da unidade base dela. */
+    /**
+     * Apaga a conversão que serve esta unidade: numa unidade com dimensão, a da unidade base dela. Num
+     * pai, contam também as variedades que usam esta conversão por não terem a sua.
+     */
     suspend fun deleteConversion(productId: UUID, unitId: UUID) {
         db.io { ctx ->
             ctx.transaction { cfg ->
                 val tx = DSL.using(cfg)
                 val product = tx.selectFrom(PRODUCT).where(PRODUCT.ID.eq(productId)).forUpdate().fetchOne() ?: throw productNotFound()
                 val target = tx.conversionUnit(tx.fetchOne(UNIT, UNIT.ID.eq(unitId)) ?: throw unitNotFound())
-                val conversions = tx.conversionsOf(productId)
-                val remaining = conversions.filter { it.unitId != target.toString() }
-                if (remaining.size == conversions.size) throw notFound("conversion_not_found", "O produto não tem conversão para essa unidade")
+                val own = tx.ownConversionsOf(productId)
+                val remaining = own.filter { it.unitId != target.toString() }
+                if (remaining.size == own.size) throw notFound("conversion_not_found", "O produto não tem conversão para essa unidade")
 
-                val converter = tx.unitConverter(product.dimension, remaining)
-                val broken = (tx.unitsUsedFor(productId) + product.displayUnitId).filterNot { converter.isConvertible(it.toString()) }
-                if (broken.isNotEmpty()) {
-                    throw ApiException(
-                        HttpStatusCode.Conflict,
-                        "unit_in_use",
-                        "Sem esta conversão, deixavam de converter unidades em uso: ${broken.joinToString()}",
-                    )
+                val parentConversions = product.parentId?.let { tx.ownConversionsOf(it) }.orEmpty()
+                tx.requireUnitsStillConvert(productId, product.dimension, inheritConversions(remaining, parentConversions))
+                tx.selectFrom(PRODUCT).where(PRODUCT.PARENT_ID.eq(productId)).fetch().forEach { variety ->
+                    tx.requireUnitsStillConvert(variety.id!!, variety.dimension, inheritConversions(tx.ownConversionsOf(variety.id!!), remaining))
                 }
                 tx.deleteFrom(PRODUCT_UNIT).where(PRODUCT_UNIT.PRODUCT_ID.eq(productId), PRODUCT_UNIT.UNIT_ID.eq(target)).execute()
             }
+        }
+    }
+
+    /** Solta as variedades de [parent], que guardam como seu o que herdavam dele. */
+    private fun DSLContext.releaseVarieties(parent: ProductRecord) {
+        val varieties = select(PRODUCT.ID).from(PRODUCT).where(PRODUCT.PARENT_ID.eq(parent.id)).fetch { it.value1()!! }
+        if (varieties.isEmpty()) return
+        update(PRODUCT)
+            .setNull(PRODUCT.PARENT_ID)
+            .set(PRODUCT.CATEGORY_ID, parent.categoryId)
+            .set(PRODUCT.DUE_KIND, DSL.coalesce(PRODUCT.DUE_KIND, DSL.`val`(parent.dueKind)))
+            .where(PRODUCT.ID.`in`(varieties))
+            .execute()
+        val conversions = selectFrom(PRODUCT_UNIT).where(PRODUCT_UNIT.PRODUCT_ID.eq(parent.id)).fetch()
+        val dueRules = selectFrom(DUE_RULE).where(DUE_RULE.PRODUCT_ID.eq(parent.id)).fetch()
+        val locationRules = selectFrom(LOCATION_RULE).where(LOCATION_RULE.PRODUCT_ID.eq(parent.id)).fetch()
+        // As da variedade ganham: só se copia o que ela não tem.
+        for (variety in varieties) {
+            conversions.forEach {
+                insertInto(PRODUCT_UNIT)
+                    .set(PRODUCT_UNIT.PRODUCT_ID, variety)
+                    .set(PRODUCT_UNIT.UNIT_ID, it.unitId)
+                    .set(PRODUCT_UNIT.UNIT_QTY, it.unitQty)
+                    .set(PRODUCT_UNIT.BASE_QTY, it.baseQty)
+                    .onConflictDoNothing()
+                    .execute()
+            }
+            dueRules.forEach {
+                insertInto(DUE_RULE).set(DUE_RULE.PRODUCT_ID, variety).set(DUE_RULE.EVENT, it.event).set(DUE_RULE.DAYS, it.days)
+                    .onConflictDoNothing()
+                    .execute()
+            }
+            locationRules.forEach {
+                insertInto(LOCATION_RULE).set(LOCATION_RULE.PRODUCT_ID, variety).set(LOCATION_RULE.EVENT, it.event)
+                    .set(LOCATION_RULE.LOCATION_ID, it.locationId)
+                    .onConflictDoNothing()
+                    .execute()
+            }
+        }
+    }
+
+    /**
+     * O pai de uma variedade: um produto sem pai, com a mesma dimensão e o mesmo modo. A base garante o
+     * mesmo pela FK; aqui o erro diz porquê.
+     */
+    private fun DSLContext.requireParent(parentId: UUID, values: ProductValues) {
+        val parent = selectFrom(PRODUCT).where(PRODUCT.ID.eq(parentId)).forShare().fetchOne()
+            ?: throw ApiException(HttpStatusCode.BadRequest, "invalid_parent", "O pai não existe")
+        val reason = when {
+            parent.parentId != null -> "'${parent.name}' já é uma variedade: as variedades têm um só nível"
+            parent.dimension != values.dimension -> "'${parent.name}' tem outra dimensão"
+            parent.stockMode != values.stockMode -> "'${parent.name}' conta-se de outra maneira"
+            else -> return
+        }
+        throw ApiException(HttpStatusCode.BadRequest, "invalid_parent", reason)
+    }
+
+    /** As unidades da visualização, dos ingredientes, dos itens e do plano de [productId] têm de converter com [conversions]. */
+    private fun DSLContext.requireUnitsStillConvert(productId: UUID, dimension: UnitDimension, conversions: List<Conversion>) {
+        val displayUnitId = select(PRODUCT.DISPLAY_UNIT_ID).from(PRODUCT).where(PRODUCT.ID.eq(productId)).fetchSingle().value1()!!
+        val converter = unitConverter(dimension, conversions)
+        val broken = (unitsUsedFor(productId) + displayUnitId).filterNot { converter.isConvertible(it.toString()) }
+        if (broken.isNotEmpty()) {
+            throw ApiException(
+                HttpStatusCode.Conflict,
+                "unit_in_use",
+                "Sem esta conversão, deixavam de converter unidades em uso: ${broken.joinToString()}",
+            )
         }
     }
 

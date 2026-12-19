@@ -33,6 +33,7 @@ Todas exigem token e ficam em `/api/v1`.
 - **Ingredientes:** a ordem da lista é a `sort_order`. Cada um tem o produto, a quantidade, a unidade, a secção ("Massa", "Molho"), uma nota e a `stockRule` (`consume`, `check` ou `ignore`; por omissão, `consume`).
 - **Quantidades:** `qty` vem na unidade `unitId`, ou na unidade base sem ela, e é guardada na base, como no [stock](stock.md#quantidades). A unidade tem de converter para o produto (`400 unit_not_convertible`) e serve só para mostrar.
 - **q.b.:** sem `qty`, o ingrediente é q.b. e não tem unidade (`400 invalid_quantity`).
+- **Genérico ou específico:** o produto de um ingrediente pode ser um pai ("Arroz", aceita qualquer arroz) ou uma variedade ("Arroz arbóreo", só esse). A unidade converte também pelas conversões do pai (ver [Variedades](catalogo.md#variedades)).
 - **Produtos:** um produto com ingredientes não se apaga (arquiva-se). A dimensão dele fica bloqueada, e as unidades dos ingredientes contam como unidades em uso (ver [catálogo](catalogo.md#produtos)).
 - **Arquivar** esconde a receita da lista sem perder nada. **Apagar** só funciona numa receita que não esteja no plano (`409 recipe_in_use`). Os batches de quem a cozinhou ficam no histórico, com `recipeId` a NULL.
 
@@ -52,13 +53,16 @@ Para N porções, cada quantidade passa a `qty × N ÷ porções da receita`, ar
 
 O mesmo produto pode aparecer em duas secções (manteiga na massa e no recheio). As quantidades somam-se, por isso as duas linhas dizem que não chega se o total não chegar.
 
+**Variedades:** o stock de um ingrediente com um pai é o da família; o de uma variedade é só o dela. Se a receita pedir o pai e uma variedade da mesma família ("Arroz" e "Arroz arbóreo"), a variedade é servida primeiro e o pai fica com o que sobra, como no [o que falta](lista-de-compras.md#o-que-falta): o `inStock` do pai já é esse resto. Num ingrediente com um pai, a resposta traz também `varieties`: os produtos da família com stock e quanto há de cada um, pela ordem de uso, para a app mostrar de onde vai tirar.
+
 **Na lista:** cada receita do `GET /recipes` traz `missing`, quantos ingredientes não chegam para as porções dela, com as mesmas regras. É o que a lista de receitas mostra ("tens tudo", "faltam 2"), num só pedido e sem abrir cada uma. As regras ficam só no servidor: a app pede a disponibilidade outra vez quando se mudam as porções.
 
 ## Cozinhar
 
 `POST /recipes/{id}/cook` cria um batch de stock com `recipe_id`, que aparece no histórico e se desfaz como os outros (ver [Desfazer](stock.md#desfazer)).
 - **O que se desconta:** só os ingredientes `consume` com quantidade, de produtos por quantidade, escalados e somados por produto. `check`, `ignore`, q.b. e produtos por presença não descontam: o tomilho nunca se desconta, mas a quantidade continua visível para quem cozinha.
-- **De que lotes:** pela [ordem de uso](stock.md#ordem-de-uso), com movimentos `consume`. A embalagem começada de um lote fechado fica aberta, como ao [consumir](stock.md#consumir-e-deitar-fora).
+- **De que lotes:** pela [ordem de uso](stock.md#ordem-de-uso), com movimentos `consume`. Num ingrediente com um pai, dos lotes da família. A embalagem começada de um lote fechado fica aberta, como ao [consumir](stock.md#consumir-e-deitar-fora).
+- **Escolher a variedade:** `{"servings": "2", "choices": {"<id do pai>": "<id da variedade>"}}` faz o pai tirar só dos lotes dessa variedade: o arroz basmati que está aberto, em vez do agulha que expira primeiro. Um produto fora da família dá `400 not_in_family`. A receita não guarda a escolha.
 - **Stock que não chega:** desconta o que há e a resposta diz o que faltava, em `missing`: `[{productId, needed, missing}]`, na unidade base. Se se cozinhou, é porque havia: o stock é que estava errado, e a app pode sugerir acertar o inventário.
 - **Nada a descontar:** se não houver nada a descontar (uma salada só com `check`, ou nenhum dos produtos em stock), não se cria batch: a resposta é `200` com `batch` a NULL, e `missing` diz o que faltava. Para uma refeição do plano, o batch cria-se sempre, mesmo sem movimentos, porque é ele que a marca como feita.
 - **Para uma refeição do plano:** com `{"servings", "mealDate", "slotId"}`, o batch fica ligado a essa refeição, que passa a estar feita (ver [Refeições feitas](plano.md#refeições-feitas)).
@@ -72,6 +76,7 @@ O mesmo produto pode aparecer em duas secções (manteiga na massa e no recheio)
 | `recipe_not_planned` | 400 | cozinhar para uma refeição que não tem esta receita no plano |
 | `meal_already_done` | 409 | cozinhar para uma refeição que já foi feita; a mensagem diz por quem |
 | `recipe_in_use` | 409 | apagar uma receita que está no plano |
+| `not_in_family` | 400 | escolher, ao cozinhar, uma variedade que não é da família do ingrediente |
 | `recipe_not_found` | 404 | a receita não existe |
 
 Os erros genéricos (`duplicate`, `invalid_reference`, `invalid_quantity`, `unit_not_convertible`, `invalid_value`, `invalid_name`…) são os do [catálogo](catalogo.md#erros).

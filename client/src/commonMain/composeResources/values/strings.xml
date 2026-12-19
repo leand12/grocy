@@ -61,6 +61,12 @@
     <string name="location_fridge">Frigorífico</string>
     <string name="location_freezer">Congelador</string>
     <string name="location_pantry">Despensa</string>
+    <!-- O tipo de armazenamento de uma localização (docs/modelo-de-dados.md, Armazenamento) -->
+    <string name="storage_ambient">Ambiente</string>
+    <string name="storage_fridge">Refrigerado</string>
+    <string name="storage_freezer">Congelado</string>
+    <string name="location_storage">Tipo de armazenamento</string>
+    <string name="location_storage_help">Um lote num sítio congelado está congelado. Entrar e sair dele muda a validade.</string>
 
     <!-- Erros à entrada; os códigos da API estão em docs/autenticacao.md -->
     <string name="error_network">Não consegui ligar ao servidor. Confirma o endereço e a rede.</string>
@@ -147,6 +153,7 @@
     <string name="unit_cup">cháv.</string>
     <string name="unit_pc">un</string>
     <string name="unit_dozen">dz</string>
+    <string name="unit_automatic">Automático (%1$s, %2$s)</string>
 
     <!-- Lista (docs/fluxos.md, percurso 1) -->
     <string name="list_add_hint">Acrescentar a %1$s</string>
@@ -157,6 +164,7 @@
     <string name="list_cart">No carrinho · %1$d</string>
     <string name="list_one_pack">1 embalagem</string>
     <string name="list_free_text">texto livre</string>
+    <string name="list_associate">Associar a um produto</string>
     <string name="list_carted_by_you">riscado por ti</string>
     <string name="list_carted_by">riscado por %1$s</string>
     <string name="list_auto">auto</string>
@@ -183,7 +191,7 @@
     <string name="item_note">Nota</string>
     <string name="item_note_hint">Ex.: a marca branca serve</string>
     <string name="item_auto_note">Veio do cálculo do que falta. Mudar a quantidade passa-o a manual.</string>
-    <string name="item_free_text_note">Texto livre, sem produto. Associa-se a um produto ao arrumar.</string>
+    <string name="item_free_text_note">Texto livre, sem produto. Associa-se aqui ou ao arrumar.</string>
     <string name="item_not_here">Não há aqui?</string>
     <string name="item_move_to">Passar para %1$s</string>
     <string name="save">Guardar</string>
@@ -259,6 +267,7 @@
     <string name="price_none">Ainda não há preço desta loja.</string>
     <string name="price_invalid">Escreve o preço com vírgula, por exemplo 0,89.</string>
     <string name="price_moved">Estava na lista %1$s. Passa para esta, porque o lote fica com a loja da lista.</string>
+    <string name="price_variety">Na lista estava %1$s: passa a %2$s.</string>
     <string name="price_new_item">Não estava na lista. Fica acrescentado e já riscado.</string>
     <string name="tick">Riscar</string>
     <string name="tick_without_price">Riscar sem preço</string>
@@ -319,21 +328,36 @@
     <string name="stock_absent">Não há</string>
     <string name="stock_finished">Acabou</string>
     <string name="stock_opened">aberto</string>
+    <string name="stock_frozen">congelado</string>
     <string name="stock_amount_of">%1$s de %2$s</string>
 
     <!-- Despensa (docs/fluxos.md, percurso 4) -->
     <string name="pantry_search">Procurar na despensa</string>
     <string name="pantry_all">Todas</string>
     <string name="pantry_also_empty">Também sem stock</string>
+    <string name="pantry_all_categories">Todas as categorias</string>
+    <string name="pantry_show_varieties">Mostrar as variedades</string>
+    <string name="pantry_hide_varieties">Esconder as variedades</string>
     <string name="pantry_nothing">Não encontrei nada.</string>
     <string name="pantry_empty_title">A despensa está vazia</string>
     <string name="pantry_empty_text">O que arrumares aparece aqui, com as validades.</string>
+    <string name="pantry_pick_title">Escolhe um produto</string>
+    <string name="pantry_pick_text">A ficha dele abre aqui, ao lado da lista.</string>
 
     <!-- A ficha do produto (docs/fluxos.md, percurso 3) -->
-    <string name="product_opened">%1$s aberto</string>
+    <string name="product_frozen">%1$s congelado</string>
+    <string name="product_family_total">de %1$s de %2$s</string>
+    <string name="product_family_crumb">%1$s ›</string>
+    <string name="product_choose_variety">Escolher a variedade</string>
+    <string name="variety_unknown">Variedade desconhecida</string>
     <string name="product_minimum">mínimo %1$s</string>
     <string name="product_keep">manter sempre em casa</string>
     <string name="product_lots">Lotes</string>
+    <string name="product_in_house">Em casa</string>
+    <string name="product_in_house_at">Em casa · %1$s</string>
+    <string name="product_no_place">Sem sítio</string>
+    <string name="product_all_varieties">Todas</string>
+    <string name="product_more">Mais</string>
     <string name="product_no_lots">Não há em casa.</string>
     <string name="product_offline">Sem rede, o stock só se vê. Pôr na lista funciona.</string>
     <string name="action_consume">Gastar</string>
@@ -357,16 +381,25 @@
     <string name="adjust_text">Diz quanto há agora, e não quanto mudou.</string>
     <string name="adjust_presence_text">Diz se há, e não o que mudou.</string>
     <string name="adjust_field">Quanto há agora?</string>
+    <string name="adjust_all">Tudo</string>
     <string name="adjust_invalid">Escreve quanto há, por exemplo 0,5.</string>
     <string name="other_title">Gastar: %1$s</string>
     <string name="other_text">Há %1$s. Tira-se dos lotes abertos primeiro, e depois dos que expiram mais cedo.</string>
     <string name="other_unit">Unidade</string>
     <string name="action_purchase_other">Comprar outra quantidade</string>
+    <string name="buy_pack_text">Que embalagem compraste? A última comprada vem primeiro.</string>
+    <string name="buy_pack_other">Outra quantidade</string>
+    <string name="choose_consume_title">Gastar: %1$s</string>
+    <string name="choose_spoil_title">Deitar fora: %1$s</string>
+    <string name="choose_open_title">Abrir: %1$s</string>
+    <string name="choose_lot_text">Qual delas? A primeira é a que expira primeiro.</string>
     <string name="purchase_title">Comprar: %1$s</string>
     <string name="purchase_text">Também para o que não tem código, como os legumes da horta.</string>
     <string name="purchase_due">Validade</string>
     <string name="purchase_no_due">Sem validade</string>
     <string name="purchase_location">Onde fica</string>
+    <string name="purchase_pack">Embalagem</string>
+    <string name="purchase_packs_count">Embalagens</string>
     <string name="purchase_action">Comprar</string>
     <string name="other_invalid">Escreve uma quantidade maior do que zero.</string>
     <string name="other_too_much">Só há %1$s.</string>
@@ -374,12 +407,37 @@
     <string name="put_list_text">%1$s, sem quantidade: conta como uma embalagem.</string>
     <string name="put_list_none">Ainda não há listas. Cria uma no separador Lista.</string>
     <string name="put_list_done">Na lista %1$s</string>
+
+    <!-- O painel de um lote: as ações só sobre ele, e corrigi-lo -->
+    <string name="lot_purchased">comprado a %1$s</string>
+    <string name="lot_edit">Editar</string>
+    <string name="lot_offline">Sem rede, o lote só se vê.</string>
+    <string name="adjust_lot_text">Diz quanto há agora neste lote, e não quanto mudou.</string>
+    <string name="lot_edit_title">Editar o lote: %1$s</string>
+    <string name="lot_purchased_on">Data de compra</string>
+    <string name="lot_no_date">Sem data</string>
+    <string name="lot_product">Produto</string>
+    <string name="lot_store">Loja ou origem</string>
+    <string name="lot_brand">Embalagem</string>
+    <string name="lot_brand_help">O código de barras do lote: a marca e o tamanho.</string>
+    <string name="lot_no_pack">Sem embalagem</string>
+    <string name="lot_note">Nota</string>
+    <string name="lot_price">%1$s por %2$s</string>
+    <string name="lot_price_pack">Preço da embalagem (%1$s)</string>
+    <string name="lot_price_lot">Preço do lote (%1$s)</string>
+    <string name="lot_price_field">Preço</string>
+    <string name="lot_new_store">Nova loja…</string>
+    <string name="lot_new_store_name">Nome da loja ou origem</string>
+    <string name="lot_create_store">Criar</string>
+    <string name="lot_edit_history">As correções a um lote não ficam no histórico nem se desfazem. A quantidade, o sítio e a abertura mudam pelas ações do lote.</string>
+    <string name="lot_saved">Lote corrigido.</string>
     <string name="stock_failed">Não consegui. Confirma a ligação ao servidor.</string>
     <string name="stock_not_enough">O stock mudou entretanto: já não há tanto.</string>
     <string name="stock_no_change">Já estava assim.</string>
     <string name="stock_same_location">Já está nesse sítio.</string>
     <string name="stock_undone">Desfeito: %1$s</string>
     <string name="stock_already_undone">Já estava desfeito.</string>
+    <string name="stock_not_in_family">Esse produto não é da mesma família.</string>
 
     <!-- O que um batch fez: no aviso com "Desfazer" e no histórico. %1$s é o produto, já com a quantidade. -->
     <string name="did_purchase">Compraste %1$s</string>
@@ -387,6 +445,8 @@
     <string name="did_spoil">Deitaste fora %1$s</string>
     <string name="did_open">Abriste %1$s</string>
     <string name="did_transfer">Mudaste %1$s para %2$s</string>
+    <string name="did_freeze">Congelaste %1$s</string>
+    <string name="did_thaw">Descongelaste %1$s</string>
     <string name="did_adjust">Acertaste %1$s</string>
     <string name="did_cook">Cozinhaste %1$s</string>
     <string name="other_did_purchase">%1$s comprou %2$s</string>
@@ -394,6 +454,8 @@
     <string name="other_did_spoil">%1$s deitou fora %2$s</string>
     <string name="other_did_open">%1$s abriu %2$s</string>
     <string name="other_did_transfer">%1$s mudou %2$s para %3$s</string>
+    <string name="other_did_freeze">%1$s congelou %2$s</string>
+    <string name="other_did_thaw">%1$s descongelou %2$s</string>
     <string name="other_did_adjust">%1$s acertou %2$s</string>
     <string name="other_did_cook">%1$s cozinhou %2$s</string>
     <string name="did_finish">Acabou: %1$s</string>
@@ -488,6 +550,8 @@
         <item quantity="other">%1$d em falta</item>
     </plurals>
     <string name="recipe_qb">q.b.</string>
+    <string name="recipe_takes_first">Tira primeiro de: %1$s</string>
+    <string name="recipe_takes_only">Tira só de: %1$s</string>
     <string name="rule_check">só ver se há</string>
     <string name="rule_ignore">não conta para o stock</string>
     <string name="rule_presence">não se desconta</string>
@@ -557,6 +621,7 @@
     <string name="plan_previous_week">Semana anterior</string>
     <string name="plan_next_week">Semana seguinte</string>
     <string name="plan_today">hoje</string>
+    <string name="plan_add_meal">Planear %1$s, %2$s</string>
     <string name="plan_rotations">Rotações</string>
     <string name="meal_nothing">Nada planeado</string>
     <string name="meal_open_recipe">Abrir a receita</string>
@@ -668,6 +733,13 @@
     <string name="catalog_search">Procurar produto</string>
     <string name="catalog_archived">Também arquivados</string>
     <string name="catalog_archived_tag">arquivado</string>
+    <string name="catalog_own_due">Exceção na validade</string>
+    <string name="catalog_own_place">Exceção na arrumação</string>
+    <string name="catalog_own_both">Exceções na validade e na arrumação</string>
+    <plurals name="catalog_varieties">
+        <item quantity="one">%1$d variedade</item>
+        <item quantity="other">%1$d variedades</item>
+    </plurals>
     <string name="catalog_presence">só se há ou não</string>
     <string name="catalog_offline">Sem rede, o catálogo só se vê.</string>
     <string name="catalog_system_unit">do sistema</string>
@@ -676,6 +748,21 @@
     <string name="catalog_nothing">Ainda não há nada aqui.</string>
     <string name="catalog_saved">Guardado.</string>
     <string name="catalog_deleted">Apagado.</string>
+    <!-- Guardar um formulário (docs/fluxos.md, Regras comuns) -->
+    <string name="product_saved">Produto «%1$s» guardado.</string>
+    <string name="product_created">Produto «%1$s» criado. Junta agora os códigos e as conversões.</string>
+    <string name="product_created_short">Produto «%1$s» criado.</string>
+    <string name="recipe_saved">Receita «%1$s» guardada.</string>
+    <string name="recipe_created">Receita «%1$s» criada.</string>
+    <string name="rotation_saved">Rotação «%1$s» guardada.</string>
+    <string name="rotation_created">Rotação «%1$s» criada.</string>
+    <string name="category_saved">Categoria «%1$s» guardada.</string>
+    <string name="category_created">Categoria «%1$s» criada.</string>
+    <string name="category_new_option">Nova categoria…</string>
+    <string name="discard_title">Descartar alterações?</string>
+    <string name="discard_text">O que mudaste ainda não foi guardado, e perde-se.</string>
+    <string name="discard">Descartar</string>
+    <string name="keep_editing">Continuar a editar</string>
     <string name="image_pick">Escolher imagem</string>
     <string name="image_photo">Tirar fotografia</string>
     <string name="image_remove">Remover imagem</string>
@@ -683,10 +770,17 @@
     <string name="image_removed">Imagem removida.</string>
     <string name="image_failed">Não consegui ler essa imagem.</string>
     <string name="named_new_category">Nova categoria</string>
+    <string name="category_edit">Editar a categoria</string>
+    <string name="category_parent">Dentro de</string>
+    <string name="category_root">Nenhuma: é uma raiz</string>
+    <string name="category_suggestions">Sugestões para um produto novo</string>
+    <string name="category_suggestions_help">Preenchem o formulário de um produto novo nesta categoria, ou nas de dentro dela, e depois mudam-se. Não mudam os produtos que já existem.</string>
+    <string name="category_delete_note">As subcategorias e os produtos passam para a categoria de cima.</string>
     <string name="named_new_location">Nova localização</string>
     <string name="named_new_store">Nova loja</string>
     <string name="named_new_meal_slot">Nova refeição</string>
     <string name="named_edit">Mudar o nome</string>
+    <string name="location_edit">Editar a localização</string>
     <string name="named_name">Nome</string>
     <string name="named_up">Subir</string>
     <string name="named_down">Descer</string>
@@ -702,11 +796,20 @@
     <string name="unit_factor">Quanto vale 1</string>
     <string name="unit_delete">Apagar a unidade</string>
     <string name="product_new">Novo produto</string>
+    <string name="product_section_main">O produto</string>
+    <string name="product_section_stock">Stock</string>
+    <string name="product_section_rules">Validade e arrumação</string>
+    <string name="product_rules_help">Sem exceções, cada valor vem do pai ou da categoria. Toca numa linha para o mudar só neste produto.</string>
     <string name="product_edit">Editar produto</string>
     <string name="product_name">Nome</string>
     <string name="product_name_help">O nome genérico, sem a marca: a marca fica no código de barras.</string>
     <string name="product_description">Descrição</string>
     <string name="product_category">Categoria</string>
+    <string name="product_parent">Variedade de</string>
+    <string name="product_no_parent">Nenhum</string>
+    <string name="product_choose_parent">Escolher o pai</string>
+    <string name="product_has_varieties">Tem variedades: é um pai, por isso não pode ser variedade de outro.</string>
+    <string name="product_parent_fixed">A categoria (%1$s), a dimensão e a maneira de contar são as do pai.</string>
     <string name="product_location">Onde se guarda</string>
     <string name="product_none">Nenhuma</string>
     <string name="product_mode">Como se conta</string>
@@ -722,8 +825,29 @@
     <string name="product_due_days">Dias de validade</string>
     <string name="product_due_after_open">Dias depois de aberto</string>
     <string name="product_due_after_open_help">Opcional. Ao abrir, a validade passa a ser esta, se for mais cedo.</string>
-    <string name="product_favorite">Código preferido</string>
-    <string name="product_favorite_help">É a embalagem que conta como «uma embalagem» sem código lido.</string>
+
+    <!-- Valores herdados (docs/catalogo.md, Valores herdados): herdar, sem valor, ou uma exceção -->
+    <string name="inherit">Herdar</string>
+    <string name="no_due">Sem validade</string>
+    <string name="inherited_from">Herda %1$s, de %2$s</string>
+    <string name="inherited_default">Herda %1$s, por omissão</string>
+    <string name="inherited_none_note">Sem validade, mesmo que o pai ou a categoria tenham.</string>
+    <string name="inherited_origin_from">de %1$s</string>
+    <string name="inherited_origin_default">por omissão</string>
+    <string name="inherited_own">exceção</string>
+    <plurals name="days_count">
+        <item quantity="one">%1$d dia</item>
+        <item quantity="other">%1$d dias</item>
+    </plurals>
+    <string name="days_count_invalid">Escreve um número de dias.</string>
+    <string name="rule_purchase_location">Onde se guarda</string>
+    <string name="rule_due">Validade</string>
+    <string name="rule_opened">Depois de aberto</string>
+    <string name="rule_opened_due">Validade</string>
+    <string name="rule_opened_place">Vai para</string>
+    <string name="rule_location_none">Nenhuma</string>
+    <string name="rule_location_stays">Fica onde está</string>
+    <string name="rule_due_kind">Tipo de validade</string>
     <string name="product_image">Imagem</string>
     <string name="product_image_help">Para os produtos sem código, como a fruta. Os outros mostram a imagem da embalagem preferida.</string>
     <string name="product_barcodes">Códigos de barras</string>
@@ -741,6 +865,9 @@
     <string name="barcode_label">Descrição</string>
     <string name="barcode_label_hint">Ex.: pacote de 6</string>
     <string name="barcode_pack">Conteúdo da embalagem</string>
+    <string name="barcode_storage">Arruma-se</string>
+    <string name="barcode_storage_product">Como o produto</string>
+    <string name="barcode_storage_help">Para onde vai o que se compra com este código, como o saco de legumes congelados.</string>
     <string name="barcode_delete">Apagar o código</string>
     <string name="barcode_image">Imagem da embalagem</string>
     <string name="conversion_new">Nova conversão</string>
@@ -764,6 +891,10 @@
     <string name="err_invalid_servings">As porções são maiores do que zero, com até 2 casas decimais.</string>
     <string name="err_unit_not_convertible">Essa unidade não converte para o produto.</string>
     <string name="err_invalid_recipe_name">Escreve um nome, com até 200 caracteres.</string>
+    <string name="err_invalid_parent">Esse produto não pode ser o pai: tem de ser um produto sem pai, com a mesma dimensão e a mesma maneira de contar, e um pai não pode ser variedade.</string>
+    <string name="err_invalid_category">Uma variedade não tem categoria: usa a do pai.</string>
+    <string name="err_invalid_rule">Há uma regra que não serve: cada evento só tem uma, e os dias não são negativos.</string>
+    <string name="err_category_cycle">Uma categoria não pode ficar dentro de si própria nem de uma das suas.</string>
 
     <!-- Histórico (docs/stock.md, Desfazer) -->
     <string name="history">Histórico</string>

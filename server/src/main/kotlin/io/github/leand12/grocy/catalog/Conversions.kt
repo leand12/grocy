@@ -4,6 +4,7 @@ import io.github.leand12.grocy.ApiException
 import io.github.leand12.grocy.db.enums.UnitDimension
 import io.github.leand12.grocy.db.tables.references.MEAL_OVERRIDE_ENTRY
 import io.github.leand12.grocy.db.tables.references.MEAL_ROTATION_ENTRY
+import io.github.leand12.grocy.db.tables.references.PRODUCT
 import io.github.leand12.grocy.db.tables.references.PRODUCT_UNIT
 import io.github.leand12.grocy.db.tables.references.RECIPE_INGREDIENT
 import io.github.leand12.grocy.db.tables.references.SHOPPING_LIST_ITEM
@@ -42,7 +43,14 @@ fun DSLContext.unitConverter(dimension: UnitDimension, conversions: List<Convers
     return UnitConverter(dimension.toShared(), units, conversions)
 }
 
-fun DSLContext.conversionsOf(productId: UUID): List<Conversion> =
+/** As conversões de um produto: as dele e, numa variedade, as do pai para as unidades que ela não tem. */
+fun DSLContext.conversionsOf(productId: UUID): List<Conversion> {
+    val parentId = select(PRODUCT.PARENT_ID).from(PRODUCT).where(PRODUCT.ID.eq(productId)).fetchOne()?.value1()
+    return inheritConversions(ownConversionsOf(productId), parentId?.let { ownConversionsOf(it) }.orEmpty())
+}
+
+/** Só as conversões guardadas no próprio produto. */
+fun DSLContext.ownConversionsOf(productId: UUID): List<Conversion> =
     selectFrom(PRODUCT_UNIT)
         .where(PRODUCT_UNIT.PRODUCT_ID.eq(productId))
         .fetch { Conversion(it.unitId.toString(), it.unitQty.toQuantity(), it.baseQty.toQuantity()) }

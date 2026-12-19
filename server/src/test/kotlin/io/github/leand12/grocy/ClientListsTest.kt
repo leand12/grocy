@@ -1,5 +1,6 @@
 package io.github.leand12.grocy
 
+import io.github.leand12.grocy.catalog.DueRuleInput
 import io.github.leand12.grocy.catalog.ProductDetailDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.UnitDto
@@ -152,7 +153,7 @@ class ClientListsTest {
     private suspend fun ApiTest.milk(): String {
         val token = deviceLogin().token
         val ml = client.get("/api/v1/units") { bearer(token) }.body<List<UnitDto>>().single { it.code == "ml" }.id
-        val input = ProductInput(name = "Leite", dimension = "volume", displayUnitId = ml, defaultDueDays = 90)
+        val input = ProductInput(name = "Leite", dimension = "volume", displayUnitId = ml, dueRules = listOf(DueRuleInput("ambient", 90)))
         return client.post("/api/v1/products") { bearer(token); json(input) }.body<ProductDetailDto>().product.id
     }
 

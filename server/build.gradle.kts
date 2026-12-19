@@ -127,6 +127,8 @@ tasks.named<JavaExec>("run") {
     environment("IMAGES_DIR", layout.buildDirectory.dir("images/$database").get().asFile.path)
     // A app web do último build de :client:wasmJsBrowserDistribution; sem esse build, http://localhost:8080 fica vazio.
     environment("WEB_DIR", rootProject.layout.projectDirectory.dir("client/build/dist/wasmJs/productionExecutable").asFile.path)
+    // A porta lê-se pelo Gradle, para contar na cache da configuração: herdada, ficava a de outra execução.
+    providers.environmentVariable("PORT").orNull?.let { environment("PORT", it) }
     doFirst { service.get().createDatabase(database) }
 }
 

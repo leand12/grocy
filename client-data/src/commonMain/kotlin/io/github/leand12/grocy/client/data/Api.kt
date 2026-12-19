@@ -16,6 +16,8 @@ import io.github.leand12.grocy.catalog.ArchivedRequest
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.BarcodeLookupDto
+import io.github.leand12.grocy.catalog.CategoryDetailDto
+import io.github.leand12.grocy.catalog.CategoryInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductDetailDto
@@ -143,9 +145,16 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
 
     suspend fun mealSlots(): List<NamedItemDto> = call { get(url("/api/v1/meal-slots")) { auth() } }.body()
 
-    /** [path] é `/meal-slots`, `/locations`, `/stores` ou `/categories`. */
+    /** [path] é `/meal-slots`, `/locations` ou `/stores`; as categorias têm as suas. */
     suspend fun createNamed(path: String, input: NamedItemInput): NamedItemDto =
         call { post(url("/api/v1$path")) { auth(); json(input) } }.body()
+
+    /** Uma categoria: representação completa, com a de cima, as regras e as sugestões (docs/catalogo.md, Categorias). */
+    suspend fun createCategory(input: CategoryInput): CategoryDetailDto =
+        call { post(url("/api/v1/categories")) { auth(); json(input) } }.body()
+
+    suspend fun updateCategory(id: String, input: CategoryInput): CategoryDetailDto =
+        call { put(url("/api/v1/categories/$id")) { auth(); json(input) } }.body()
 
     suspend fun createShoppingList(name: String): ShoppingListDto = createList(buildJsonObject { put("name", name) })
 
@@ -246,7 +255,7 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
         call { delete(url("/api/v1/units/$id")) { auth() } }
     }
 
-    /** [path] é `/meal-slots`, `/locations`, `/stores` ou `/categories`. */
+    /** [path] é `/meal-slots`, `/locations` ou `/stores`; as categorias têm as suas. */
     suspend fun updateNamed(path: String, id: String, input: NamedItemInput) {
         call { put(url("/api/v1$path/$id")) { auth(); json(input) } }
     }

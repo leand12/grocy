@@ -114,13 +114,43 @@ class MissingTest {
         val lines = refresh(RefreshInput(list)).lines.associateBy { it.productId }
         assertEquals(Line(milk, "1500", "1000", "1000"), lines.getValue(milk).toLine())
         assertEquals(Line(oil, "500", "0", "500"), lines.getValue(oil).toLine())
-        // Um item sem quantidade conta como uma embalagem do código favorito ou do mais comprado
+        // Um item sem quantidade conta como uma embalagem do código preferido
         assertEquals(Line(eggs, "12", "6", "6"), lines.getValue(eggs).toLine())
         assertEquals(Line(salt, null, null, null), lines.getValue(salt).toLine())
         // A pimenta já está na lista: não há item automático
         assertNull(lines.getValue(pepper).itemId)
         assertEquals(setOf(milk, oil, eggs, salt, pepper), lines.keys)
         assertEquals(setOf(milk, oil, eggs, salt), autoItems().map { it.productId }.toSet())
+    }
+
+    @Test
+    fun `as variedades são servidas primeiro, e os itens delas cobrem o pai`() = loggedInTest {
+        val list = list("Continente")
+        val dinner = post("/meal-slots", NamedItemInput("Jantar")).body<NamedItemDto>().id
+        val grams = unitId("g")
+        val rice = product(ProductInput("Arroz", dimension = "mass", displayUnitId = grams, minStock = "1000"))
+        val arborio = product(ProductInput("Arroz arbóreo", parentId = rice, dimension = "mass", displayUnitId = grams), pack = "1000")
+        val basmati = product(ProductInput("Arroz basmati", parentId = rice, dimension = "mass", displayUnitId = grams), pack = "500")
+        val risotto = post("/recipes", RecipeInput("Risotto", servings = "2", ingredients = listOf(IngredientInput(arborio, qty = "300"))))
+            .body<RecipeDto>().id
+
+        // Segunda: 400 g de qualquer arroz; quarta: o risotto, que só aceita o arbóreo
+        val rotation = post("/meal-rotations", RotationInput("Inverno", 1, "2026-11-30")).body<RotationDto>().id
+        put("/meal-rotations/$rotation/cells/0/1/$dinner", EntriesInput(listOf(MealEntryInput("product", productId = rice, qty = "400"))))
+        put("/meal-rotations/$rotation/cells/0/3/$dinner", EntriesInput(listOf(MealEntryInput("recipe", recipeId = risotto, servings = "2"))))
+
+        // O arbóreo expira primeiro. Se a segunda o gastasse, faltava arbóreo na quarta.
+        purchase(PurchaseInput(arborio, qty = "500", dueDate = "2026-12-03"))
+        purchase(PurchaseInput(basmati, qty = "200", dueDate = "2026-12-10"))
+        // 500 g de basmati na lista: não são precisos para o basmati, por isso cobrem o arroz
+        createItem(fields { put("listId", list); put("productId", basmati); put("qty", "500") })
+
+        // Sobram 0 g da família no fim do horizonte (o arbóreo já não serve), e o stock mínimo é 1 kg.
+        // Um pai sem códigos seus arredonda à embalagem da família.
+        val lines = refresh(RefreshInput(list)).lines.associateBy { it.productId }
+        assertEquals(setOf(rice), lines.keys)
+        assertEquals(Line(rice, "1000", "500", "1000"), lines.getValue(rice).toLine())
+        assertEquals(setOf(rice to "1000"), autoItems().map { it.productId to it.qty }.toSet())
     }
 
     @Test

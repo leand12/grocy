@@ -113,7 +113,7 @@ class LocalChangesTest {
     }
 
     private fun changes(head: Long, vararg items: ShoppingListItemDto) = SyncChangesDto(
-        head, false, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+        head, false, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
         emptyList(), items.toList(), SettingsDto(5), emptyList(),
     )
 }

@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.putaway
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.Catalog
@@ -11,6 +12,7 @@ import io.github.leand12.grocy.client.data.PutAway
 import io.github.leand12.grocy.client.data.PutAwayResult
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
@@ -24,7 +26,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Um lote que entrou. [needsDate]: um produto por quantidade que ficou sem validade, e que aparece destacado. */
-data class ArrivalLot(val lot: LotDto, val name: String, val amount: Amount?, val location: String?, val needsDate: Boolean)
+data class ArrivalLot(val lot: LotDto, val name: String, val amount: Amount?, val location: String?, val needsDate: Boolean, val storage: String = Storage.AMBIENT)
 
 /** Um item riscado à espera de arrumar: em texto livre (por associar) ou já com produto. */
 data class WaitingItem(val id: String, val name: String, val hasProduct: Boolean)
@@ -65,8 +67,9 @@ class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private 
             ArrivalLot(
                 lot = lot,
                 name = product?.name.orEmpty(),
-                amount = product?.let { p -> lot.qty?.let { house.amount(p, Quantity.parse(it)) } },
+                amount = product?.let { p -> lot.qty?.let { house.amount(p, lot, Quantity.parse(it)) } },
                 location = lot.locationId?.let { house.locations[it]?.name },
+                storage = house.storageOf(lot.locationId),
                 needsDate = lot.dueDate == null && product?.stockMode == "quantity",
             )
         }

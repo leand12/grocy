@@ -3,6 +3,7 @@ package io.github.leand12.grocy.catalog
 import io.github.leand12.grocy.ApiException
 import io.github.leand12.grocy.db.enums.DueKind
 import io.github.leand12.grocy.db.enums.StockMode
+import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.db.enums.UnitDimension
 import io.github.leand12.grocy.db.tables.records.ProductBarcodeRecord
 import io.github.leand12.grocy.db.tables.records.ProductRecord
@@ -21,31 +22,26 @@ internal class ProductValues(
     val name: String,
     val description: String?,
     val categoryId: UUID?,
+    val parentId: UUID?,
     val dimension: UnitDimension,
     val stockMode: StockMode,
     val displayUnitId: UUID,
-    val defaultLocationId: UUID?,
     val minStock: Quantity?,
     val keepInStock: Boolean,
-    val dueKind: DueKind,
-    val defaultDueDays: Int?,
-    val defaultDueDaysAfterOpen: Int?,
-    val favoriteBarcodeId: UUID?,
+    val dueKind: DueKind?,
+    val rules: Rules,
 ) {
     fun columns(): Map<Field<*>, Any?> = mapOf(
         PRODUCT.NAME to name,
         PRODUCT.DESCRIPTION to description,
         PRODUCT.CATEGORY_ID to categoryId,
+        PRODUCT.PARENT_ID to parentId,
         PRODUCT.DIMENSION to dimension,
         PRODUCT.STOCK_MODE to stockMode,
         PRODUCT.DISPLAY_UNIT_ID to displayUnitId,
-        PRODUCT.DEFAULT_LOCATION_ID to defaultLocationId,
         PRODUCT.MIN_STOCK to minStock?.toBigDecimal(),
         PRODUCT.KEEP_IN_STOCK to keepInStock,
         PRODUCT.DUE_KIND to dueKind,
-        PRODUCT.DEFAULT_DUE_DAYS to defaultDueDays,
-        PRODUCT.DEFAULT_DUE_DAYS_AFTER_OPEN to defaultDueDaysAfterOpen,
-        PRODUCT.FAVORITE_BARCODE_ID to favoriteBarcodeId,
     )
 }
 
@@ -58,32 +54,33 @@ internal fun ProductInput.toValues(): ProductValues {
     if (stockMode == StockMode.quantity && keepInStock) {
         throw ApiException(HttpStatusCode.BadRequest, "invalid_keep_in_stock", "keepInStock é para produtos por presença: usa minStock")
     }
-    if ((defaultDueDays ?: 0) < 0 || (defaultDueDaysAfterOpen ?: 0) < 0) {
-        throw ApiException(HttpStatusCode.BadRequest, "invalid_value", "Os dias de validade não podem ser negativos")
+    val parentId = parentId?.let { parseUuid("parentId", it) }
+    val categoryId = categoryId?.let { parseUuid("categoryId", it) }
+    if (parentId != null && categoryId != null) {
+        throw ApiException(HttpStatusCode.BadRequest, "invalid_category", "Uma variedade não tem categoria: usa a do pai")
     }
     return ProductValues(
         name = validName(name, maxLength = 200),
         description = description?.trim()?.ifEmpty { null },
-        categoryId = categoryId?.let { parseUuid("categoryId", it) },
+        categoryId = categoryId,
+        parentId = parentId,
         dimension = parseLiteral("dimension", dimension),
         stockMode = stockMode,
         displayUnitId = parseUuid("displayUnitId", displayUnitId),
-        defaultLocationId = defaultLocationId?.let { parseUuid("defaultLocationId", it) },
         minStock = minStock,
         keepInStock = keepInStock,
-        dueKind = parseLiteral("dueKind", dueKind),
-        defaultDueDays = defaultDueDays,
-        defaultDueDaysAfterOpen = defaultDueDaysAfterOpen,
-        favoriteBarcodeId = favoriteBarcodeId?.let { parseUuid("favoriteBarcodeId", it) },
+        dueKind = dueKind?.let { parseLiteral<DueKind>("dueKind", it) },
+        rules = parseRules(dueRules, locationRules),
     )
 }
 
-internal class BarcodeValues(val code: String, val brand: String?, val label: String?, val packQty: Quantity?) {
+internal class BarcodeValues(val code: String, val brand: String?, val label: String?, val packQty: Quantity?, val storage: StorageKind?) {
     fun columns(): Map<Field<*>, Any?> = mapOf(
         PRODUCT_BARCODE.CODE to code,
         PRODUCT_BARCODE.BRAND to brand,
         PRODUCT_BARCODE.LABEL to label,
         PRODUCT_BARCODE.PACK_QTY to packQty?.toBigDecimal(),
+        PRODUCT_BARCODE.STORAGE to storage,
     )
 }
 
@@ -100,6 +97,7 @@ internal fun BarcodeInput.toValues() = BarcodeValues(
     brand = brand?.trim()?.ifEmpty { null },
     label = label?.trim()?.ifEmpty { null },
     packQty = packQty?.let { parsePositiveQuantity("packQty", it) },
+    storage = storage?.let { parseLiteral<StorageKind>("storage", it) },
 )
 
 // O jOOQ marca como anuláveis as colunas NOT NULL com valor por omissão; lidas da base vêm sempre preenchidas.
@@ -108,17 +106,14 @@ internal fun ProductRecord.toDto() = ProductDto(
     name = name,
     description = description,
     categoryId = categoryId?.toString(),
+    parentId = parentId?.toString(),
     dimension = dimension.literal,
     stockMode = stockMode!!.literal,
     displayUnitId = displayUnitId.toString(),
-    defaultLocationId = defaultLocationId?.toString(),
     minStock = minStock?.toQuantity()?.toString(),
     keepInStock = keepInStock!!,
-    dueKind = dueKind!!.literal,
-    defaultDueDays = defaultDueDays,
-    defaultDueDaysAfterOpen = defaultDueDaysAfterOpen,
+    dueKind = dueKind?.literal,
     imageId = imageId?.toString(),
-    favoriteBarcodeId = favoriteBarcodeId?.toString(),
     archived = archivedAt != null,
 )
 
@@ -130,6 +125,7 @@ internal fun ProductBarcodeRecord.toDto() = BarcodeDto(
     label = label,
     packQty = packQty?.toQuantity()?.toString(),
     imageId = imageId?.toString(),
+    storage = storage?.literal,
 )
 
 internal fun ProductUnitRecord.toDto() = ProductUnitDto(unitId.toString(), unitQty.toQuantity().toString(), baseQty.toQuantity().toString())

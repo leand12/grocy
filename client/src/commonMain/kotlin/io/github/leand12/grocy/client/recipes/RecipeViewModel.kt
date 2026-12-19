@@ -90,7 +90,14 @@ data class IngredientLine(
     val note: String?,
     val rule: RuleNote?,
     val status: IngredientStatus?,
+    /** Num ingrediente genérico (um pai), os produtos da família com stock, pela ordem de uso. */
+    val varieties: List<VarietyOption> = emptyList(),
+    /** A variedade escolhida; sem ela, tira-se pela ordem de uso, a começar na primeira. */
+    val chosen: String? = null,
 )
+
+/** Um produto da família com stock, para escolher de onde tirar ("Arroz basmati · 500 g"). */
+data class VarietyOption(val productId: String, val name: String, val amount: Amount?)
 
 /** Um produto que o stock dizia que não havia, ao cozinhar, com o que é preciso para o acertar. */
 data class CookedMissing(val productId: String, val name: String, val missing: Amount?, val current: Quantity?, val unit: UnitDto?)
@@ -140,6 +147,11 @@ class RecipeViewModel(
     private val availability = MutableStateFlow<RecipeAvailabilityDto?>(null)
     private val cooked = MutableStateFlow<List<MissingDto>?>(null)
     private val cooking = MutableStateFlow(false)
+    /** De que produto da família tira cada ingrediente genérico, pelo id do pai (docs/receitas.md, Cozinhar). */
+    private val choices = MutableStateFlow(emptyMap<String, String>())
+
+    /** O resto do estado do ecrã, que o combine não junta todo de uma vez. */
+    private class After(val failed: Boolean, val cooked: List<MissingDto>?, val meal: RecipeMeal?, val choices: Map<String, String>)
     private var checking: Job? = null
 
     val actions = StockActions(stock, viewModelScope) { event ->
@@ -156,8 +168,10 @@ class RecipeViewModel(
         Inputs(house, online, busy || cooking)
     }
 
-    val state: StateFlow<RecipeUi> = combine(inputs, recipe, servings, availability, combine(failed, cooked, meal) { f, c, m -> Triple(f, c, m) }) { inputs, recipe, servings, availability, (failed, cooked, meal) ->
-        build(inputs, recipe, servings, availability, failed, cooked).copy(meal = meal)
+    private val after = combine(failed, cooked, meal, choices) { failed, cooked, meal, choices -> After(failed, cooked, meal, choices) }
+
+    val state: StateFlow<RecipeUi> = combine(inputs, recipe, servings, availability, after) { inputs, recipe, servings, availability, after ->
+        build(inputs, recipe, servings, availability, after.failed, after.cooked, after.choices).copy(meal = after.meal)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecipeUi())
 
     init {
@@ -194,6 +208,14 @@ class RecipeViewModel(
     }
 
     /**
+     * Num ingrediente genérico ([parentId]), tira só de [productId]; outra vez o mesmo volta à ordem de uso
+     * da família. A escolha fica só no ecrã (docs/receitas.md, Cozinhar).
+     */
+    fun choose(parentId: String, productId: String) {
+        choices.value = if (choices.value[parentId] == productId) choices.value - parentId else choices.value + (parentId to productId)
+    }
+
+    /**
      * "Cozinhei": desconta logo, e o "Desfazer" vem no aviso (docs/fluxos.md, Regras comuns). Com
      * [forMeal], liga-se à refeição do plano, que fica feita; o ecrã pergunta antes quando é preciso.
      */
@@ -205,7 +227,7 @@ class RecipeViewModel(
         val ref = if (forMeal) meal.value?.ref else null
         viewModelScope.launch {
             try {
-                val result = recipes.cook(current.id, portions, ref)
+                val result = recipes.cook(current.id, portions, ref, choices.value)
                 cooked.value = result.missing
                 val batch = result.batch
                 actions.send(if (batch != null) StockEvent.Cooked(batch, current.name) else StockEvent.Notice(Res.string.recipe_nothing))
@@ -303,6 +325,7 @@ class RecipeViewModel(
         availability: RecipeAvailabilityDto?,
         failed: Boolean,
         cooked: List<MissingDto>?,
+        choices: Map<String, String>,
     ): RecipeUi {
         val house = inputs.house
         if (house == null || recipe == null || servings == null) return RecipeUi(loading = !failed, failed = failed, online = inputs.online)
@@ -328,6 +351,11 @@ class RecipeViewModel(
                     else -> null
                 },
                 status = line?.let { status(house, ingredient.productId, it.stockRule, it.needed, it.inStock, it.enough) },
+                varieties = line?.varieties.orEmpty().mapNotNull { variety ->
+                    val member = house.products[variety.productId] ?: return@mapNotNull null
+                    VarietyOption(member.id, member.name, variety.inStock?.let { house.amount(member, Quantity.parse(it)) })
+                },
+                chosen = choices[ingredient.productId],
             )
         }
         val shortfall = current?.let { house.shortfall(it) }

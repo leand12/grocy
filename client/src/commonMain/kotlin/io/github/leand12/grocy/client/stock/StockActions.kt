@@ -18,6 +18,7 @@ import io.github.leand12.grocy.client.resources.recipe_listed_done
 import io.github.leand12.grocy.client.resources.stock_already_undone
 import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.client.resources.stock_no_change
+import io.github.leand12.grocy.client.resources.stock_not_in_family
 import io.github.leand12.grocy.client.resources.stock_not_enough
 import io.github.leand12.grocy.client.resources.stock_same_location
 import io.github.leand12.grocy.client.resources.stock_undone
@@ -73,6 +74,12 @@ class StockActions(private val stock: Stock, private val scope: CoroutineScope, 
 
     fun undo(batchId: String) = launch { StockEvent.Undone(stock.undo(batchId)).also { afterChange(it) } }
 
+    /** Uma alteração que não é um batch (corrigir um lote): sem "Desfazer", só o aviso [done]. */
+    fun save(done: StringResource, change: suspend Stock.() -> Unit) = launch {
+        stock.change()
+        StockEvent.Notice(done)
+    }
+
     fun send(event: StockEvent) {
         channel.trySend(event)
     }
@@ -103,6 +110,7 @@ private fun failureMessage(code: String): StringResource = when (code) {
     "same_location" -> Res.string.stock_same_location
     "undo_conflict" -> Res.string.undo_conflict
     "already_undone" -> Res.string.stock_already_undone
+    "not_in_family" -> Res.string.stock_not_in_family
     else -> Res.string.stock_failed
 }
 

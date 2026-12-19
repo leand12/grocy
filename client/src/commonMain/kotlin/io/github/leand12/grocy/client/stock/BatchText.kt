@@ -3,7 +3,10 @@ package io.github.leand12.grocy.client.stock
 import io.github.leand12.grocy.client.data.BatchKind
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.byPresence
+import io.github.leand12.grocy.client.data.isFrozen
+import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.a_recipe
@@ -11,18 +14,22 @@ import io.github.leand12.grocy.client.resources.did_adjust
 import io.github.leand12.grocy.client.resources.did_consume
 import io.github.leand12.grocy.client.resources.did_cook
 import io.github.leand12.grocy.client.resources.did_finish
+import io.github.leand12.grocy.client.resources.did_freeze
 import io.github.leand12.grocy.client.resources.did_open
 import io.github.leand12.grocy.client.resources.did_purchase
 import io.github.leand12.grocy.client.resources.did_put_away
 import io.github.leand12.grocy.client.resources.did_spoil
+import io.github.leand12.grocy.client.resources.did_thaw
 import io.github.leand12.grocy.client.resources.did_transfer
 import io.github.leand12.grocy.client.resources.no_location
 import io.github.leand12.grocy.client.resources.other_did_adjust
 import io.github.leand12.grocy.client.resources.other_did_consume
 import io.github.leand12.grocy.client.resources.other_did_cook
+import io.github.leand12.grocy.client.resources.other_did_freeze
 import io.github.leand12.grocy.client.resources.other_did_open
 import io.github.leand12.grocy.client.resources.other_did_purchase
 import io.github.leand12.grocy.client.resources.other_did_spoil
+import io.github.leand12.grocy.client.resources.other_did_thaw
 import io.github.leand12.grocy.client.resources.other_did_transfer
 import io.github.leand12.grocy.client.resources.someone
 import io.github.leand12.grocy.client.resources.stock_amount_of
@@ -40,14 +47,18 @@ import kotlin.math.abs
  * [recipes] dá o nome às receitas cozinhadas, que não ficam no telemóvel.
  */
 suspend fun describe(batch: BatchDto, house: House, me: String?, recipes: Map<String, String> = emptyMap()): String {
-    val summary = batch.summary()
+    val summary = batch.summary(house::storageOf)
     if (summary.kind == BatchKind.Purchase && summary.productIds.size > 1) {
         return getPluralString(Res.plurals.did_put_away, summary.productIds.size, summary.productIds.size)
     }
     val product = summary.productId?.let { house.products[it] }
     // O nome a meio da frase: "1 L de leite meio-gordo".
     val name = product?.name?.replaceFirstChar { it.lowercase() }.orEmpty()
-    val amount = summary.amount?.let { change -> product?.let { house.amount(it, Quantity(abs(change.milli))) } }
+    // Tirado de um congelador (ou comprado para um), diz-se na unidade base, como esses lotes se mostram.
+    val frozen = summary.lotIds.isNotEmpty() && summary.lotIds.all { id -> (batch.lots.firstOrNull { it.id == id } ?: house.lots[id])?.let { house.isFrozen(it) } == true }
+    val amount = summary.amount?.let { change ->
+        product?.let { if (frozen) house.baseAmount(it, Quantity(abs(change.milli))) else house.amount(it, Quantity(abs(change.milli))) }
+    }
     val subject = when {
         summary.kind == BatchKind.Cook -> summary.recipeId?.let { recipes[it] } ?: getString(Res.string.a_recipe)
         amount == null -> name
@@ -73,6 +84,8 @@ private val phrases: Map<BatchKind, Pair<StringResource, StringResource>> = mapO
     BatchKind.Consume to (Res.string.did_consume to Res.string.other_did_consume),
     BatchKind.Spoil to (Res.string.did_spoil to Res.string.other_did_spoil),
     BatchKind.Open to (Res.string.did_open to Res.string.other_did_open),
+    BatchKind.Freeze to (Res.string.did_freeze to Res.string.other_did_freeze),
+    BatchKind.Thaw to (Res.string.did_thaw to Res.string.other_did_thaw),
     BatchKind.Transfer to (Res.string.did_transfer to Res.string.other_did_transfer),
     BatchKind.Adjust to (Res.string.did_adjust to Res.string.other_did_adjust),
     BatchKind.Cook to (Res.string.did_cook to Res.string.other_did_cook),

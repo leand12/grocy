@@ -22,7 +22,7 @@ class HouseStoreTest {
         deleted: List<DeletedDto> = emptyList(),
         settings: SettingsDto = SettingsDto(5),
     ) = SyncChangesDto(
-        head, full, emptyList(), emptyList(), emptyList(), locations, stores, emptyList(), emptyList(), emptyList(), emptyList(),
+        head, full, emptyList(), emptyList(), emptyList(), locations, stores, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
         emptyList(), emptyList(), settings, deleted,
     )
 

@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.today
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.DoneMeal
@@ -12,6 +13,7 @@ import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PlanDays
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
+import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.attention
 import io.github.leand12.grocy.client.data.byPresence
@@ -52,6 +54,8 @@ data class LotAlert(
     val amount: Amount?,
     val quick: Amount?,
     val opened: Boolean,
+    /** O tipo de armazenamento do sítio do lote, para o ícone dele. */
+    val storage: String = Storage.AMBIENT,
     val location: String?,
     val dueDate: String,
     val useBy: Boolean,
@@ -172,12 +176,13 @@ class TodayViewModel(
                 lotId = lot.id,
                 productId = product.id,
                 name = product.name,
-                amount = lot.quantity?.let { house.amount(product, it) },
-                quick = house.quickAmount(product, lot)?.let { house.amount(product, it) },
+                amount = lot.quantity?.let { house.amount(product, lot, it) },
+                quick = house.quickAmount(product, lot)?.let { house.amount(product, lot, it) },
                 opened = lot.isOpen,
+                storage = house.storageOf(lot.locationId),
                 location = lot.locationId?.let { house.locations[it]?.name },
                 dueDate = lot.dueDate ?: return null,
-                useBy = product.dueKind == "use_by",
+                useBy = house.tree.dueKind(product.id).value == "use_by",
                 presence = product.byPresence,
             )
         }

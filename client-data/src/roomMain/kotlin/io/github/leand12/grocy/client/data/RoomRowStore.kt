@@ -65,10 +65,13 @@ abstract class HouseDatabase : RoomDatabase() {
     abstract fun rows(): RowDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
 
-        /** A primeira versão com migrações. As anteriores eram de desenvolvimento, e apagam-se. */
-        const val FIRST_MIGRATED = 2
+        /**
+         * A primeira versão com migrações. As anteriores apagam-se: as de desenvolvimento, e a 2, que era de
+         * uma casa anterior à hierarquia do catálogo (docs/clientes.md, Migrações).
+         */
+        const val FIRST_MIGRATED = 3
     }
 }
 

@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -14,7 +13,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -38,6 +36,7 @@ import io.github.leand12.grocy.client.resources.plan_needs_network_title
 import io.github.leand12.grocy.client.resources.plan_rotations
 import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.rotation_active
+import io.github.leand12.grocy.client.resources.rotation_created
 import io.github.leand12.grocy.client.resources.rotation_new
 import io.github.leand12.grocy.client.resources.rotation_since
 import io.github.leand12.grocy.client.resources.rotation_until
@@ -45,7 +44,10 @@ import io.github.leand12.grocy.client.resources.rotation_weeks
 import io.github.leand12.grocy.client.resources.rotations_empty_text
 import io.github.leand12.grocy.client.resources.rotations_empty_title
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.ListRow
+import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.today
@@ -64,7 +66,8 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun RotationsScreen(onBack: () -> Unit, onRotation: (RotationRoute) -> Unit, vm: RotationsViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val messages = LocalMessages.current
+    val snackbar = messages.host
     var creating by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.load() }
     LaunchedEffect(vm) {
@@ -72,6 +75,7 @@ fun RotationsScreen(onBack: () -> Unit, onRotation: (RotationRoute) -> Unit, vm:
             when (event) {
                 is RotationsEvent.Created -> {
                     creating = false
+                    messages.show(getString(Res.string.rotation_created, event.name))
                     onRotation(RotationRoute(event.id))
                 }
                 is RotationsEvent.Failed -> snackbar.showSnackbar(getString(event.message))
@@ -97,7 +101,7 @@ fun RotationsScreen(onBack: () -> Unit, onRotation: (RotationRoute) -> Unit, vm:
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        ReadableList(Modifier.fillMaxSize().padding(padding), bottom = FAB_CLEARANCE) {
             when {
                 !state.online -> item {
                     EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.plan_needs_network_title), stringResource(Res.string.plan_needs_network_text))

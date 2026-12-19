@@ -17,11 +17,18 @@ fun House.lastPrice(productId: String, storeId: String?, barcodeId: String?, pac
         .filter { it.productId == productId && it.storeId == storeId && it.price != null && it.sourceLotId == null }
         .sortedWith(compareBy<LotDto> { it.barcodeId != barcodeId }.thenByDescending { it.purchasedOn.orEmpty() })
         .firstOrNull() ?: return null
-    val price = Money.parse(lot.price ?: return null)
-    val per = lot.pricePerQty?.let(Quantity::parse)
-    val pack = packQty?.let(Quantity::parse)
-    if (per == null || pack == null || per.milli == 0L) return LastPrice(price, lot.purchasedOn)
-    // Preço por embalagem = preço × embalagem ÷ quantidade a que o preço se refere, arredondado ao cêntimo.
-    val cents = (price.cents * pack.milli + per.milli / 2) / per.milli
-    return LastPrice(Money(cents), lot.purchasedOn)
+    val price = pricePer(lot.price ?: return null, lot.pricePerQty, packQty?.let(Quantity::parse))
+    return LastPrice(price, lot.purchasedOn)
+}
+
+/**
+ * Um preço guardado ([price] por [pricePerQty], docs/stock.md, Preços) passado a [basis]: uma embalagem,
+ * ou o que o lote tem agora. Sem as duas quantidades, fica como foi pago.
+ */
+fun pricePer(price: String, pricePerQty: String?, basis: Quantity?): Money {
+    val money = Money.parse(price)
+    val per = pricePerQty?.let(Quantity::parse)
+    if (per == null || basis == null || per.milli == 0L) return money
+    // Preço × base ÷ quantidade a que o preço se refere, arredondado ao cêntimo.
+    return Money((money.cents * basis.milli + per.milli / 2) / per.milli)
 }

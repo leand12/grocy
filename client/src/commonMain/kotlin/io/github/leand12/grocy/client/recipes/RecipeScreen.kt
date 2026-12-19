@@ -16,20 +16,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,6 +89,8 @@ import io.github.leand12.grocy.client.resources.recipe_more
 import io.github.leand12.grocy.client.resources.recipe_qb
 import io.github.leand12.grocy.client.resources.recipe_screen_on
 import io.github.leand12.grocy.client.resources.recipe_steps
+import io.github.leand12.grocy.client.resources.recipe_takes_first
+import io.github.leand12.grocy.client.resources.recipe_takes_only
 import io.github.leand12.grocy.client.resources.recipe_title
 import io.github.leand12.grocy.client.resources.recipe_to_list
 import io.github.leand12.grocy.client.resources.recipe_to_list_text
@@ -112,7 +113,9 @@ import io.github.leand12.grocy.client.stock.StockSnackbars
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.KeepScreenOn
+import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MarkdownText
+import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.text
@@ -135,7 +138,7 @@ fun RecipeScreen(
     vm: RecipeViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = LocalMessages.current.host
     var adjusting by remember { mutableStateOf<CookedMissing?>(null) }
     var listing by remember { mutableStateOf(false) }
     // As perguntas antes de cozinhar: se é para a refeição de hoje, ou se é para cozinhar outra vez.
@@ -156,7 +159,7 @@ fun RecipeScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        ReadableList(Modifier.fillMaxSize().padding(padding)) {
             when {
                 !state.online -> item {
                     EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.recipes_needs_network_title), stringResource(Res.string.recipes_needs_network_text))
@@ -190,7 +193,7 @@ fun RecipeScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            IngredientRow(ingredient)
+                            IngredientRow(ingredient, onChoose = { vm.choose(ingredient.productId, it) })
                         }
                     }
                     item {
@@ -325,8 +328,10 @@ private fun Heading(state: RecipeUi, vm: RecipeViewModel) {
     }
 }
 
+/** Um ingrediente. Num genérico (um pai), diz de que variedade vai tirar e deixa escolher outra com stock. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun IngredientRow(ingredient: IngredientLine) {
+private fun IngredientRow(ingredient: IngredientLine, onChoose: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             ingredient.amount?.text() ?: stringResource(Res.string.recipe_qb),
@@ -347,6 +352,19 @@ private fun IngredientRow(ingredient: IngredientLine) {
             )
             if (details.isNotEmpty()) {
                 Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (ingredient.varieties.isNotEmpty()) {
+                val from = ingredient.varieties.firstOrNull { it.productId == ingredient.chosen } ?: ingredient.varieties.first()
+                val text = if (ingredient.chosen == null) Res.string.recipe_takes_first else Res.string.recipe_takes_only
+                Text(stringResource(text, from.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (ingredient.varieties.size > 1) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ingredient.varieties.forEach { variety ->
+                        val label = listOfNotNull(variety.name, variety.amount?.text()).joinToString(" · ")
+                        FilterChip(variety.productId == ingredient.chosen, { onChoose(variety.productId) }, label = { Text(label) })
+                    }
+                }
             }
         }
         ingredient.status?.let { Status(it) }

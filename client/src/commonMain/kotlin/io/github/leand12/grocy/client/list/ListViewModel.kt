@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.list
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Catalog
@@ -10,15 +11,16 @@ import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.LastPrice
+import io.github.leand12.grocy.client.data.PriceFields
 import io.github.leand12.grocy.client.data.PutAway
 import io.github.leand12.grocy.client.data.PutAwayResult
-import io.github.leand12.grocy.client.data.PriceFields
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.data.SyncStatus
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.lastPrice
+import io.github.leand12.grocy.client.data.preferredBarcode
 import io.github.leand12.grocy.client.data.toBase
 import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.shopping.RefreshResultDto
@@ -38,7 +40,10 @@ import kotlinx.datetime.LocalDate
 
 data class ListTab(val id: String, val name: String, val open: Int)
 
-/** Um item como a lista o mostra. Sem [amount] num produto, conta como uma embalagem. */
+/**
+ * Um item como a lista o mostra. Sem [amount] num produto, conta como uma embalagem: [pack] é o conteúdo
+ * dela e [packBrand] a marca, para se saber qual comprar ("1 embalagem · Mimosa 1 L").
+ */
 data class ItemRow(
     val id: String,
     val listId: String,
@@ -56,6 +61,8 @@ data class ItemRow(
     val highlight: Highlight? = null,
     /** Porque um item automático tem esta quantidade, se se souber. */
     val why: AutoWhy? = null,
+    val pack: Amount? = null,
+    val packBrand: String? = null,
 )
 
 /** Como um item mudou no último "Atualizar com o que falta". */
@@ -95,6 +102,8 @@ data class ListUi(
     val refreshing: Boolean = false,
     /** O resumo do último, até se fechar. */
     val refreshed: Refreshed? = null,
+    /** Os produtos que se podem associar a um item em texto livre. */
+    val products: List<ProductDto> = emptyList(),
 )
 
 /** O que o ecrã tem de mostrar ou fazer uma vez: um aviso, ou abrir "O que entrou". */
@@ -124,6 +133,8 @@ sealed interface ScanResult {
         val itemId: String?,
         val fromList: String?,
         val lastPrice: LastPrice?,
+        /** O nome do pai, se o item for dele ("Batata"): riscá-lo passa-o para a variedade lida. */
+        val fromParent: String? = null,
     ) : ScanResult
 
     /** Desconhecido e sem rede: fica como texto livre, já riscado. */
@@ -222,6 +233,9 @@ class ListViewModel(
 
     fun delete(item: ItemRow) = write { lists.delete(item.id) }
 
+    /** Associa um item em texto livre a um produto, também sem rede. */
+    fun associate(item: ItemRow, productId: String) = write { lists.setProduct(item.id, productId) }
+
     fun createList(name: String) = write { lists.createList(name) }
 
     /**
@@ -261,14 +275,18 @@ class ListViewModel(
             scanState.value = null
             return
         }
-        val live = house.shoppingListItems.values.filter { it.appliedBatchId == null && it.productId == product.id }
-        val here = live.filter { it.listId == list.id }
-        val open = here.firstOrNull { !it.inCart }
-        if (open == null && here.any { it.inCart }) {
+        // O item pode ser do produto lido ou, numa variedade, do pai: ler a roxa risca o item "Batata".
+        val live = house.shoppingListItems.values.filter { it.appliedBatchId == null }
+        fun open(productId: String?, here: Boolean) = productId?.let { id ->
+            live.firstOrNull { it.productId == id && !it.inCart && (it.listId == list.id) == here }
+        }
+        val open = open(product.id, here = true) ?: open(product.parentId, here = true)
+        if (open == null && live.any { it.listId == list.id && it.productId == product.id && it.inCart }) {
             viewModelScope.launch { eventChannel.send(ListEvent.AlreadyInCart(product.name)) }
             return
         }
-        val other = if (open == null) live.firstOrNull { !it.inCart } else null
+        val other = if (open == null) open(product.id, here = false) ?: open(product.parentId, here = false) else null
+        val item = open ?: other
         val storeId = house.shoppingLists[list.id]?.storeId
         scanState.value = ScanResult.Known(
             productId = product.id,
@@ -277,9 +295,10 @@ class ListViewModel(
             brand = barcode.brand,
             pack = barcode.packQty?.let { house.amount(product, Quantity.parse(it)) },
             packQty = barcode.packQty,
-            itemId = (open ?: other)?.id,
+            itemId = item?.id,
             fromList = other?.let { house.shoppingLists[it.listId]?.name },
             lastPrice = house.lastPrice(product.id, storeId, barcode.id, barcode.packQty),
+            fromParent = item?.productId?.takeIf { it != product.id }?.let { house.products[it]?.name },
         )
     }
 
@@ -292,7 +311,7 @@ class ListViewModel(
         val listId = selectedId()
         write {
             if (known.itemId != null) {
-                lists.tickScanned(known.itemId, listId, fields)
+                lists.tickScanned(known.itemId, listId, fields, productId = known.productId.takeIf { known.fromParent != null })
             } else {
                 lists.addItem(listId, productId = known.productId, inCart = true, price = fields)
             }
@@ -394,9 +413,10 @@ class ListViewModel(
             .map { list -> ListTab(list.id, list.name, live.count { it.listId == list.id && !it.inCart }) }
         val selected = tabs.firstOrNull { it.id == selectedId } ?: tabs.firstOrNull()
         val rows = live.filter { it.listId == selected?.id }.map { row(house, it, refresh) }
+        // Pela categoria raiz, que costuma ser a secção da loja (Legumes e vegetais, e não Tubérculos).
         val categories = house.categories.values.associateBy { it.id }
         val groups = rows.filterNot { it.inCart }
-            .groupBy { row -> row.productId?.let { house.products[it]?.categoryId }?.let { categories[it] } }
+            .groupBy { row -> row.productId?.let { house.tree.rootOf(house.tree.categoryOf(it)) }?.let { categories[it] } }
             .entries
             .sortedWith(compareBy({ it.key == null }, { it.key?.sortOrder ?: 0 }, { it.key?.name?.lowercase() }))
             .map { (category, items) -> ItemGroup(category?.name, items.sortedBy { it.name.lowercase() }) }
@@ -415,6 +435,7 @@ class ListViewModel(
             tickedEverywhere = live.count { it.inCart },
             refreshing = refresh.running,
             refreshed = refresh.result?.takeIf { refresh.showCard }?.let { Refreshed(it.until, it.created, it.updated, it.deleted) },
+            products = house.products.values.filter { !it.archived }.sortedBy { it.name.lowercase() },
         )
     }
 
@@ -423,6 +444,8 @@ class ListViewModel(
         val me = account.userId
         val line = refresh.result?.lines?.firstOrNull { it.itemId == item.id }?.takeIf { item.source == "auto" }
         fun shown(qty: String?) = product?.let { p -> qty?.let { house.amount(p, Quantity.parse(it)) } }
+        // Sem quantidade, a embalagem que conta: a do código lido ou a preferida (docs/lista-de-compras.md).
+        val pack = product?.takeIf { item.qty == null }?.let { p -> item.barcodeId?.let { house.barcodes[it] } ?: house.preferredBarcode(p) }
         return ItemRow(
             id = item.id,
             listId = item.listId,
@@ -441,6 +464,8 @@ class ListViewModel(
             },
             highlight = refresh.highlights[item.id],
             why = line?.let { AutoWhy(shown(it.missing), shown(it.covered), shown(it.toBuy)) },
+            pack = shown(pack?.packQty),
+            packBrand = pack?.let { it.brand ?: it.label },
         )
     }
 

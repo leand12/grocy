@@ -1,6 +1,5 @@
 package io.github.leand12.grocy.client.stock
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,37 +14,42 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,17 +59,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.client.data.pricePer
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.action_adjust
+import io.github.leand12.grocy.client.resources.adjust_all
 import io.github.leand12.grocy.client.resources.action_buy
 import io.github.leand12.grocy.client.resources.action_buy_amount
+import io.github.leand12.grocy.client.resources.buy_pack_other
+import io.github.leand12.grocy.client.resources.buy_pack_text
+import io.github.leand12.grocy.client.resources.choose_consume_title
+import io.github.leand12.grocy.client.resources.choose_lot_text
+import io.github.leand12.grocy.client.resources.choose_open_title
+import io.github.leand12.grocy.client.resources.choose_spoil_title
 import io.github.leand12.grocy.client.resources.action_consume
 import io.github.leand12.grocy.client.resources.action_consume_amount
 import io.github.leand12.grocy.client.resources.action_finished
@@ -80,26 +93,62 @@ import io.github.leand12.grocy.client.resources.action_spoil
 import io.github.leand12.grocy.client.resources.action_spoil_amount
 import io.github.leand12.grocy.client.resources.adjust_field
 import io.github.leand12.grocy.client.resources.adjust_invalid
+import io.github.leand12.grocy.client.resources.adjust_lot_text
 import io.github.leand12.grocy.client.resources.adjust_presence_text
 import io.github.leand12.grocy.client.resources.adjust_text
 import io.github.leand12.grocy.client.resources.adjust_title
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.choose
+import io.github.leand12.grocy.client.resources.clear_date
+import io.github.leand12.grocy.client.resources.close
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_arrow_back
+import io.github.leand12.grocy.client.resources.ic_chevron_right
+import io.github.leand12.grocy.client.resources.ic_close
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_delete
+import io.github.leand12.grocy.client.resources.ic_subdirectory_arrow_right
 import io.github.leand12.grocy.client.resources.ic_edit
+import io.github.leand12.grocy.client.resources.ic_euro
 import io.github.leand12.grocy.client.resources.ic_event
+import io.github.leand12.grocy.client.resources.ic_hourglass_top
+import io.github.leand12.grocy.client.resources.ic_expand_less
+import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_lock_open
+import io.github.leand12.grocy.client.resources.ic_mode_cool
+import io.github.leand12.grocy.client.resources.ic_sell
+import io.github.leand12.grocy.client.resources.ic_storefront
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.ic_remove_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_swap_horiz
 import io.github.leand12.grocy.client.resources.ic_tune
 import io.github.leand12.grocy.client.resources.item_quantity
+import io.github.leand12.grocy.client.resources.lot_brand
+import io.github.leand12.grocy.client.resources.lot_brand_help
+import io.github.leand12.grocy.client.resources.lot_edit
+import io.github.leand12.grocy.client.resources.lot_edit_history
+import io.github.leand12.grocy.client.resources.lot_edit_title
+import io.github.leand12.grocy.client.resources.lot_no_date
+import io.github.leand12.grocy.client.resources.inherited_origin_default
+import io.github.leand12.grocy.client.resources.inherited_origin_from
+import io.github.leand12.grocy.client.resources.inherited_own
+import io.github.leand12.grocy.client.resources.lot_no_pack
+import io.github.leand12.grocy.client.resources.lot_create_store
+import io.github.leand12.grocy.client.resources.lot_new_store
+import io.github.leand12.grocy.client.resources.lot_new_store_name
+import io.github.leand12.grocy.client.resources.lot_note
+import io.github.leand12.grocy.client.resources.lot_price
+import io.github.leand12.grocy.client.resources.lot_price_field
+import io.github.leand12.grocy.client.resources.lot_price_lot
+import io.github.leand12.grocy.client.resources.lot_price_pack
+import io.github.leand12.grocy.client.resources.lot_offline
+import io.github.leand12.grocy.client.resources.lot_product
+import io.github.leand12.grocy.client.resources.lot_purchased
+import io.github.leand12.grocy.client.resources.lot_purchased_on
+import io.github.leand12.grocy.client.resources.lot_store
 import io.github.leand12.grocy.client.resources.move_all_here
 import io.github.leand12.grocy.client.resources.move_title
 import io.github.leand12.grocy.client.resources.move_what
@@ -109,12 +158,24 @@ import io.github.leand12.grocy.client.resources.other_title
 import io.github.leand12.grocy.client.resources.other_too_much
 import io.github.leand12.grocy.client.resources.other_unit
 import io.github.leand12.grocy.client.resources.product_edit
+import io.github.leand12.grocy.client.resources.product_frozen
 import io.github.leand12.grocy.client.resources.product_keep
 import io.github.leand12.grocy.client.resources.product_lots
+import io.github.leand12.grocy.client.resources.product_in_house
+import io.github.leand12.grocy.client.resources.product_in_house_at
+import io.github.leand12.grocy.client.resources.product_no_place
+import io.github.leand12.grocy.client.resources.product_all_varieties
 import io.github.leand12.grocy.client.resources.product_minimum
+import io.github.leand12.grocy.client.resources.product_more
 import io.github.leand12.grocy.client.resources.product_no_lots
+import io.github.leand12.grocy.client.resources.price_invalid
+import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_offline
-import io.github.leand12.grocy.client.resources.product_opened
+import io.github.leand12.grocy.client.resources.product_choose_variety
+import io.github.leand12.grocy.client.resources.product_family_crumb
+import io.github.leand12.grocy.client.resources.product_family_total
+import io.github.leand12.grocy.client.resources.purchase_pack
+import io.github.leand12.grocy.client.resources.purchase_packs_count
 import io.github.leand12.grocy.client.resources.purchase_action
 import io.github.leand12.grocy.client.resources.purchase_due
 import io.github.leand12.grocy.client.resources.purchase_location
@@ -124,21 +185,36 @@ import io.github.leand12.grocy.client.resources.purchase_title
 import io.github.leand12.grocy.client.resources.put_list_none
 import io.github.leand12.grocy.client.resources.put_list_text
 import io.github.leand12.grocy.client.resources.put_list_title
+import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.resources.stock_absent
 import io.github.leand12.grocy.client.resources.stock_amount_of
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
+import io.github.leand12.grocy.client.resources.variety_unknown
+import io.github.leand12.grocy.client.ui.Detail
+import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.DueTag
+import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
-import io.github.leand12.grocy.client.ui.RemoteImage
+import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.PackLines
+import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.Thumb
+import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.display
+import io.github.leand12.grocy.client.ui.dueColor
+import io.github.leand12.grocy.client.ui.dueIcon
 import io.github.leand12.grocy.client.ui.dueText
 import io.github.leand12.grocy.client.ui.longDateText
+import io.github.leand12.grocy.client.ui.moneyText
+import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
+import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -153,11 +229,28 @@ import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
 /** Os painéis da ficha. */
-private enum class ProductSheet { Move, Adjust, Other, Purchase, PutOnList }
+private enum class ProductSheet { Move, Adjust, Other, Purchase, Packs, ConsumeFrom, SpoilFrom, OpenFrom, PutOnList }
+
+/** Os painéis de um lote: as ações dele, e os que essas ações abrem. */
+private sealed interface LotSheet {
+    val lotId: String
+
+    data class Actions(override val lotId: String) : LotSheet
+
+    data class Move(override val lotId: String) : LotSheet
+
+    data class Adjust(override val lotId: String) : LotSheet
+
+    data class Edit(override val lotId: String) : LotSheet
+}
+
+/** As datas de um lote que se corrigem. */
+private enum class LotDate { Due, Purchased }
 
 /**
  * A ficha rápida de um produto (docs/fluxos.md, percursos 3 e 4): quanto há, as ações e os lotes.
- * Sem rede, o stock vê-se, mas só "Pôr na lista" funciona.
+ * Sem rede, o stock vê-se, mas só "Pôr na lista" funciona. [inPane] é a ficha ao lado da Despensa, num
+ * ecrã largo, que se fecha em vez de voltar atrás.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -166,19 +259,40 @@ fun ProductScreen(
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
     fab: @Composable () -> Unit,
+    inPane: Boolean = false,
     vm: ProductViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val snackbar = LocalMessages.current.host
     var sheet by remember { mutableStateOf<ProductSheet?>(null) }
+    var lotSheet by remember { mutableStateOf<LotSheet?>(null) }
     StockSnackbars(vm.actions, snackbar)
+    // Os nomes das embalagens dos grupos, com o conteúdo só onde for preciso para as distinguir ("Super Bock · 330 ml").
+    val labeled = state.lotSections.flatMap { it.groups }.mapNotNull { group -> group.first.label?.let { group.key to it } }
+    val groupPacks = labeled.map { it.first }.zip(packTitles(labeled.map { it.second })).toMap()
+    // Os grupos abertos.
+    var openGroups by remember { mutableStateOf(emptySet<String>()) }
+    // Trocar de separador fecha os painéis, que eram do outro produto.
+    val select = { id: String ->
+        sheet = null
+        lotSheet = null
+        vm.select(id)
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
-                actions = { IconButton({ onEdit(route.id) }) { Icon(painterResource(Res.drawable.ic_edit), stringResource(Res.string.product_edit)) } },
+                // Numa família, o título diz o produto aberto e escolhe outro: "Leite › Meio-gordo ▾".
+                title = { FamilyTitle(state, select) },
+                navigationIcon = {
+                    // Ao lado da Despensa, a ficha fecha-se em vez de se voltar atrás.
+                    IconButton(onBack) {
+                        if (inPane) Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.close))
+                        else Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back))
+                    }
+                },
+                // "Editar" é o do produto do título.
+                actions = { IconButton({ onEdit(state.id.ifEmpty { route.id }) }) { Icon(painterResource(Res.drawable.ic_edit), stringResource(Res.string.product_edit)) } },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -186,42 +300,32 @@ fun ProductScreen(
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         if (!state.loaded) return@Scaffold
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        ReadableList(Modifier.fillMaxSize().padding(padding), bottom = FAB_CLEARANCE) {
             item { Header(state) }
             item {
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    state.actions.forEachIndexed { i, button ->
-                        ActionChip(button, state, filled = i == 0 && state.highlight) {
-                            when (button.action) {
-                                ProductAction.Move -> sheet = ProductSheet.Move
-                                ProductAction.Adjust -> sheet = ProductSheet.Adjust
-                                ProductAction.PutOnList -> sheet = ProductSheet.PutOnList
-                                else -> vm.act(button.action)
-                            }
+                ActionRow(
+                    state,
+                    onAction = { action ->
+                        when (action) {
+                            ProductAction.Move -> sheet = ProductSheet.Move
+                            ProductAction.Purchase -> if (state.choosePack) sheet = ProductSheet.Packs else vm.act(action)
+                            ProductAction.Consume -> if (state.chooseConsume) sheet = ProductSheet.ConsumeFrom else vm.act(action)
+                            ProductAction.Spoil -> if (state.chooseConsume) sheet = ProductSheet.SpoilFrom else vm.act(action)
+                            ProductAction.Open -> if (state.chooseOpen) sheet = ProductSheet.OpenFrom else vm.act(action)
+                            ProductAction.Adjust -> sheet = ProductSheet.Adjust
+                            ProductAction.PutOnList -> sheet = ProductSheet.PutOnList
+                            else -> vm.act(action)
                         }
-                    }
-                }
-            }
-            if (!state.presence) {
-                item {
-                    Row(Modifier.padding(horizontal = 8.dp)) {
-                        TextButton({ sheet = ProductSheet.Other }, enabled = state.online && state.inStock && !state.busy) {
-                            Text(stringResource(Res.string.action_other))
-                        }
-                        // Também sem stock: é assim que entram os legumes da horta.
-                        TextButton({ sheet = ProductSheet.Purchase }, enabled = state.online && !state.busy) {
-                            Text(stringResource(Res.string.action_purchase_other))
-                        }
-                    }
-                }
+                    },
+                    onOther = { sheet = ProductSheet.Other },
+                    onPurchase = { sheet = ProductSheet.Purchase },
+                )
             }
             if (!state.online) item { InfoNote(stringResource(Res.string.product_offline), Res.drawable.ic_cloud_off) }
-            item { SectionHeader(stringResource(Res.string.product_lots)) }
-            if (state.lots.isEmpty()) {
+            // Os lotes em grupos do que se distingue na mão, em secções por sítio (docs/fluxos.md, percurso 3).
+            val sections = state.lotSections
+            if (sections.isEmpty()) {
+                item { SectionHeader(stringResource(Res.string.product_lots)) }
                 item {
                     Text(
                         stringResource(Res.string.product_no_lots),
@@ -231,72 +335,379 @@ fun ProductScreen(
                     )
                 }
             }
-            val today = today()
-            items(state.lots, key = { it.id }) { lot ->
-                val amount = lot.amount?.text() ?: stringResource(Res.string.stock_present)
-                ListRow(
-                    supportingContent = { Text(listOfNotNull(lot.location, dueText(lot.dueDate, today)).joinToString(" · ")) },
-                    trailingContent = lot.dueDate?.takeIf { lot.tone != null }?.let { { DueTag(it, lot.tone) } },
-                ) { Text(if (lot.opened) "$amount · ${stringResource(Res.string.stock_opened)}" else amount) }
+            sections.forEach { section ->
+                item(key = "s-" + section.locationId) { PlaceHeader(section, alone = sections.size == 1) }
+                section.groups.forEach { group ->
+                    // Um grupo de um só lote é o próprio lote: tocar nele abre o painel, como os lotes de um grupo aberto.
+                    val single = group.lots.singleOrNull()
+                    val open = single == null && group.key in openGroups
+                    item(key = group.key) {
+                        LotGroupRow(group, groupPacks[group.key], open) {
+                            if (single != null) lotSheet = LotSheet.Actions(single.id)
+                            else openGroups = if (open) openGroups - group.key else openGroups + group.key
+                        }
+                    }
+                    if (open) {
+                        // Tocar num lote mexe só nele: gastar o do Pingo Doce antes do Continente, ou corrigi-lo.
+                        items(group.lots, key = { it.id }) { lot -> GroupLotRow(lot) { lotSheet = LotSheet.Actions(lot.id) } }
+                    }
+                }
             }
         }
     }
 
     when (sheet) {
-        ProductSheet.Move -> MoveSheet(state, onDismiss = { sheet = null }) {
-            vm.moveTo(it)
-            sheet = null
+        ProductSheet.Move -> {
+            val what = state.moving?.let { stringResource(Res.string.stock_amount_of, it.text(), state.name.replaceFirstChar { c -> c.lowercase() }) } ?: state.name
+            MoveSheet(what, state.places, onDismiss = { sheet = null }) {
+                vm.moveTo(it)
+                sheet = null
+            }
         }
-        ProductSheet.Adjust -> AdjustSheet(state.name, state.presence, state.totalInDisplay, state.displayUnit, vm::adjust, vm::adjustPresence, onDismiss = { sheet = null })
+        ProductSheet.Adjust -> AdjustSheet(
+            state.name,
+            state.presence,
+            state.totalInDisplay,
+            state.displayUnit,
+            vm::adjust,
+            vm::adjustPresence,
+            onDismiss = { sheet = null },
+            packs = state.adjustPacks,
+            loose = state.looseInDisplay,
+            onAdjustPart = vm::adjustPart,
+        )
         ProductSheet.Other -> OtherSheet(state, vm, onDismiss = { sheet = null })
         ProductSheet.Purchase -> PurchaseSheet(state, vm, onDismiss = { sheet = null })
+        ProductSheet.Packs -> PackSheet(state, onDismiss = { sheet = null }, onOther = { sheet = ProductSheet.Purchase }) {
+            vm.purchasePack(it)
+            sheet = null
+        }
+        ProductSheet.ConsumeFrom, ProductSheet.SpoilFrom, ProductSheet.OpenFrom -> {
+            val (action, title, choices) = when (sheet) {
+                ProductSheet.ConsumeFrom -> Triple(ProductAction.Consume, Res.string.choose_consume_title, state.consumeChoices)
+                ProductSheet.SpoilFrom -> Triple(ProductAction.Spoil, Res.string.choose_spoil_title, state.consumeChoices)
+                else -> Triple(ProductAction.Open, Res.string.choose_open_title, state.openChoices)
+            }
+            LotChoiceSheet(stringResource(title, state.name), choices, onDismiss = { sheet = null }) {
+                vm.actFrom(action, it)
+                sheet = null
+            }
+        }
         ProductSheet.PutOnList -> PutOnListSheet(state.name, state.lists, onDismiss = { sheet = null }) {
             vm.putOnList(it)
             sheet = null
         }
         null -> Unit
     }
-}
 
-@Composable
-private fun Header(state: ProductUi) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.weight(1f)) {
-            val headline = when {
-                !state.inStock -> stringResource(Res.string.stock_absent)
-                state.presence -> stringResource(Res.string.stock_present)
-                else -> state.total?.text().orEmpty()
+    // Um lote que acabou entretanto deixa de ter painel.
+    val open = lotSheet
+    val lot = open?.let { o -> state.lots.firstOrNull { it.id == o.lotId } }
+    if (open != null && lot != null) {
+        val close = { lotSheet = null }
+        when (open) {
+            is LotSheet.Actions -> LotActionsSheet(
+                state,
+                lot,
+                onDismiss = close,
+                onAction = {
+                    vm.actOnLot(lot.id, it)
+                    close()
+                },
+                onMove = { lotSheet = LotSheet.Move(lot.id) },
+                onAdjust = { lotSheet = LotSheet.Adjust(lot.id) },
+                onEdit = { lotSheet = LotSheet.Edit(lot.id) },
+            )
+            is LotSheet.Move -> {
+                val what = lot.amount?.let { stringResource(Res.string.stock_amount_of, it.text(), state.name.replaceFirstChar { c -> c.lowercase() }) } ?: state.name
+                MoveSheet(what, state.places.map { it.copy(possible = it.id != lot.locationId) }, onDismiss = close) {
+                    vm.moveLot(lot.id, it)
+                    close()
+                }
             }
-            Text(headline, style = MaterialTheme.typography.headlineLarge)
-            val details = buildList {
-                state.opened?.let { add(stringResource(Res.string.product_opened, it.text())) }
-                state.minimum?.let { add(stringResource(Res.string.product_minimum, it.text())) }
-                if (state.presence && state.keepInStock) add(stringResource(Res.string.product_keep))
-            }.ifEmpty { listOfNotNull(state.category) }
-            if (details.isNotEmpty()) {
-                Text(details.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            state.code?.let { code ->
-                Text(
-                    listOfNotNull(state.brand, state.pack?.text(), code).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        // A imagem da embalagem, inteira: as fotografias das embalagens não se cortam.
-        state.imageId?.let { imageId ->
-            Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                RemoteImage(imageId, Modifier.fillMaxSize())
+            is LotSheet.Adjust -> AdjustSheet(
+                state.name,
+                presence = false,
+                current = lot.inDisplay,
+                // Um lote congelado mostra-se, e acerta-se, na unidade base.
+                unit = if (lot.frozen) state.baseUnit else state.displayUnit,
+                onAdjust = { vm.adjustLot(lot.id, it) },
+                onPresence = {},
+                onDismiss = close,
+                text = stringResource(Res.string.adjust_lot_text),
+            )
+            is LotSheet.Edit -> LotEditSheet(state, lot, onDismiss = close, onCreateStore = vm::createStore) {
+                vm.editLot(lot.id, it)
+                close()
             }
         }
     }
 }
 
+/**
+ * O cabeçalho da ficha (docs/fluxos.md, percurso 3): a imagem pequena, à esquerda, e o total, grande, com o mínimo
+ * ao lado; por baixo, as embalagens, a cinzento, e o que se conta à parte delas. Numa variedade, também o total da
+ * família ("de 6 L de leite").
+ */
 @Composable
-private fun ActionChip(button: ActionButton, state: ProductUi, filled: Boolean, onClick: () -> Unit) {
-    val amount = button.amount?.text()
-    val (icon, label) = when (button.action) {
+private fun Header(state: ProductUi) {
+    // Mais espaço em cima: logo por baixo dos separadores, 8 dp colava o cabeçalho a eles.
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        // A imagem da embalagem, inteira (as fotografias das embalagens não se cortam); sem ela, a inicial, como nas listas.
+        Thumb(state.imageId, state.name, size = 56.dp, contentScale = ContentScale.Fit)
+        Column(Modifier.weight(1f)) {
+            // As embalagens, como na Despensa (docs/fluxos.md, Em embalagens); uma quantidade só é o próprio total.
+            val packs = state.packs?.takeIf { state.inStock }
+            // Fora das embalagens, o congelado conta-se à parte; só é o título quando é tudo o que há.
+            val frozen = state.frozen?.let { stringResource(Res.string.product_frozen, it.text()) }
+            val main = state.total?.text()
+            val headline = when {
+                !state.inStock -> stringResource(Res.string.stock_absent)
+                state.presence -> stringResource(Res.string.stock_present)
+                else -> main ?: frozen.orEmpty()
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val big = MaterialTheme.typography.headlineLarge
+                // Só com o aberto ("🔓 210 ml"), o total leva o cadeado.
+                if (packs != null && packs.isTotal) Box(Modifier.alignByBaseline()) { PackLines(packs, big) }
+                else Text(headline, Modifier.alignByBaseline(), style = big)
+                state.minimum?.let {
+                    Text(
+                        stringResource(Res.string.product_minimum, it.text()),
+                        Modifier.alignByBaseline(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                if (packs != null && !packs.isTotal) PackLines(packs, MaterialTheme.typography.bodyLarge)
+                // Fora das embalagens, o congelado e o aberto com os ícones dos lotes: "❄ 400 g", "🔓 200 g".
+                val details = buildList {
+                    if (main != null) state.frozen?.let { add(Detail(it.text(), Res.drawable.ic_mode_cool)) }
+                    state.opened?.let { add(Detail(it.text(), Res.drawable.ic_lock_open)) }
+                    if (state.presence && state.keepInStock) add(Detail(stringResource(Res.string.product_keep)))
+                }.ifEmpty { listOfNotNull(state.category?.let { Detail(it) }.takeIf { packs == null && state.minimum == null }) }
+                if (details.isNotEmpty()) Details(details)
+                // Numa variedade, quanto há na família toda: "de 6 L de leite".
+                val family = state.familyName
+                val familyTotal = state.familyTotal
+                if (family != null && familyTotal != null) {
+                    Text(stringResource(Res.string.product_family_total, familyTotal.text(), family.replaceFirstChar { it.lowercase() }), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * O título da ficha (docs/fluxos.md, percurso 3). Fora de uma família, o nome do produto. Numa família, diz o
+ * produto aberto, como o dono e o repositório no GitHub ("Leite ▾" em "Todas", "Leite › Meio-gordo ▾" numa
+ * variedade), e tocar nele abre a lista: "Todas" e as variedades, cada uma com o total, e a aberta marcada.
+ * Escolher outra volta a montar a ficha, sem navegar.
+ */
+@Composable
+private fun FamilyTitle(state: ProductUi, onSelect: (String) -> Unit) {
+    val family = state.familyName
+    val top = state.members.firstOrNull()
+    if (family == null || top == null) {
+        Text(state.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    var open by remember { mutableStateOf(false) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Box {
+        Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.id != top.id) Text(stringResource(Res.string.product_family_crumb, family), Modifier.padding(end = 6.dp), color = muted, maxLines = 1)
+            Text(if (state.id != top.id) state.name else family, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(
+                painterResource(if (open) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
+                stringResource(Res.string.product_choose_variety),
+                tint = muted,
+            )
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            state.members.forEachIndexed { i, member ->
+                val current = member.id == state.id
+                // A aberta fica na cor de destaque.
+                val color = if (current) MaterialTheme.colorScheme.primary else Color.Unspecified
+                DropdownMenuItem(
+                    text = { Text(if (i == 0) stringResource(Res.string.product_all_varieties) else member.name, color = color) },
+                    onClick = {
+                        open = false
+                        if (!current) onSelect(member.id)
+                    },
+                    trailingIcon = member.total?.let { { Text(it.text(), color = if (current) color else muted) } },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * O título de uma secção dos lotes: o sítio, com o ícone do frio, e o total dele. Com um sítio só ([alone]),
+ * diz "Em casa · Despensa", sem o total, que é o do cabeçalho.
+ */
+@Composable
+private fun PlaceHeader(section: LotSection, alone: Boolean) {
+    val name = section.name
+    val title = when {
+        alone -> name?.let { stringResource(Res.string.product_in_house_at, it) } ?: stringResource(Res.string.product_in_house)
+        else -> name ?: stringResource(Res.string.product_no_place)
+    }
+    val color = MaterialTheme.colorScheme.primary
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (name != null) Icon(painterResource(placeIcon(section.storage)), null, Modifier.size(16.dp), tint = color)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = color)
+        if (!alone) section.total?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/**
+ * Um grupo de lotes da ficha: o título é a embalagem ([title], de packTitles), ou "Sem embalagem" sem código; por
+ * baixo, quanto há, em embalagens, e a variedade; à direita, a validade mais próxima e a seta, que abre os lotes
+ * ou, num grupo de um só, o painel dele.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LotGroupRow(group: LotGroup, title: String?, open: Boolean, onClick: () -> Unit) {
+    val first = group.first
+    val soonest = group.lots.filter { it.dueDate != null }.minByOrNull { it.dueDate.orEmpty() }
+    val details = listOfNotNull(
+        lotVariety(first)?.let { Detail(it, Res.drawable.ic_subdirectory_arrow_right) },
+        // Nas embalagens, o aberto já tem o cadeado.
+        Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open).takeIf { group.packs == null && group.lots.any { it.opened } },
+    )
+    ListRow(
+        supportingContent = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    group.packs?.let { PackLines(it) } ?: Text(group.amount?.text() ?: stringResource(Res.string.stock_present))
+                }
+                if (details.isNotEmpty()) Details(details)
+            }
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                soonest?.dueDate?.let { DueTag(it, soonest.tone) }
+                val arrow = when {
+                    group.lots.size == 1 -> Res.drawable.ic_chevron_right
+                    open -> Res.drawable.ic_expand_less
+                    else -> Res.drawable.ic_expand_more
+                }
+                Icon(painterResource(arrow), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        modifier = Modifier.clickable(onClick = onClick),
+    ) { Text(title ?: stringResource(Res.string.lot_no_pack)) }
+}
+
+/** Um lote de um grupo aberto, recuado: quanto tem, em embalagens; por baixo, a data de compra e a loja; a validade à direita. */
+@Composable
+private fun GroupLotRow(lot: LotLine, onClick: () -> Unit) {
+    val details = listOfNotNull(
+        lot.purchasedOn?.let { Detail(stringResource(Res.string.lot_purchased, dateText(it)), Res.drawable.ic_event) },
+        lot.store?.let { Detail(it, Res.drawable.ic_storefront) },
+    )
+    ListRow(
+        supportingContent = if (details.isEmpty()) null else ({ Details(details) }),
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                lot.dueDate?.let { DueTag(it, lot.tone) }
+                Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        modifier = Modifier.clickable(onClick = onClick).padding(start = 24.dp),
+    ) { lot.packs?.let { PackLines(it) } ?: Text(lotAmount(lot)) }
+}
+
+/**
+ * As ações da ficha (docs/fluxos.md, percurso 3): as duas primeiras que se podem usar ficam à vista, a
+ * primeira em destaque (a última usada); as outras, e as de outra quantidade, ficam em "Mais". Deitar
+ * fora vem no fim, a vermelho. Sem rede, só "Pôr na lista" funciona, por isso é a que fica à vista.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActionRow(state: ProductUi, onAction: (ProductAction) -> Unit, onOther: () -> Unit, onPurchase: () -> Unit) {
+    val usable = { button: ActionButton -> button.enabled && !(state.busy && button.action != ProductAction.PutOnList) }
+    // Escolhidas sem contar com uma operação a correr, para os botões não mudarem de sítio enquanto ela dura.
+    val shown = state.actions.filter { it.enabled }.take(2).ifEmpty { state.actions.take(1) }
+    val (spoil, rest) = (state.actions - shown.toSet()).partition { it.action == ProductAction.Spoil }
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        shown.forEachIndexed { i, button ->
+            val (icon, label) = actionContent(button, state)
+            if (i == 0) {
+                Button({ onAction(button.action) }, enabled = usable(button)) { ButtonContent(icon, label) }
+            } else {
+                FilledTonalButton({ onAction(button.action) }, enabled = usable(button)) { ButtonContent(icon, label) }
+            }
+        }
+        Box {
+            var open by remember { mutableStateOf(false) }
+            OutlinedButton({ open = true }) {
+                Text(stringResource(Res.string.product_more))
+                Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.size(18.dp))
+            }
+            DropdownMenu(open, onDismissRequest = { open = false }) {
+                val pick = { action: () -> Unit ->
+                    open = false
+                    action()
+                }
+                rest.forEach { button ->
+                    val (icon, label) = actionContent(button, state)
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        onClick = { pick { onAction(button.action) } },
+                        leadingIcon = { Icon(painterResource(icon), null) },
+                        enabled = usable(button),
+                    )
+                }
+                if (!state.presence) {
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.action_other)) },
+                        onClick = { pick(onOther) },
+                        enabled = state.online && state.inStock && !state.busy,
+                    )
+                    // Também sem stock: é assim que entram os legumes da horta.
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.action_purchase_other)) },
+                        onClick = { pick(onPurchase) },
+                        enabled = state.online && !state.busy,
+                    )
+                }
+                spoil.forEach { button ->
+                    val (icon, label) = actionContent(button, state)
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(label, color = if (usable(button)) MaterialTheme.colorScheme.error else Color.Unspecified) },
+                        onClick = { pick { onAction(button.action) } },
+                        leadingIcon = { Icon(painterResource(icon), null, tint = if (usable(button)) MaterialTheme.colorScheme.error else LocalContentColor.current) },
+                        enabled = usable(button),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** O ícone e o texto de uma ação ("Gastar 1 L"). */
+@Composable
+private fun actionContent(button: ActionButton, state: ProductUi): Pair<DrawableResource, String> {
+    // Quanto mexe e, quando age num lote certo, a embalagem: "Gastar Agros 1 L", "Comprar Mimosa 1 L".
+    val amount = listOfNotNull(button.brand, button.amount?.text()).joinToString(" ").ifEmpty { null }
+    return when (button.action) {
         ProductAction.Consume -> if (state.presence) {
             Res.drawable.ic_remove_shopping_cart to stringResource(Res.string.action_finished)
         } else {
@@ -310,12 +721,6 @@ private fun ActionChip(button: ActionButton, state: ProductUi, filled: Boolean, 
         ProductAction.PutOnList -> state.onList?.let { Res.drawable.ic_shopping_cart to stringResource(Res.string.action_on_list, it) }
             ?: (Res.drawable.ic_add_shopping_cart to stringResource(Res.string.action_put_on_list))
     }
-    val enabled = button.enabled && !(state.busy && button.action != ProductAction.PutOnList)
-    if (filled) {
-        Button(onClick, enabled = enabled) { ButtonContent(icon, label) }
-    } else {
-        FilledTonalButton(onClick, enabled = enabled) { ButtonContent(icon, label) }
-    }
 }
 
 @Composable
@@ -325,15 +730,15 @@ private fun ButtonContent(icon: DrawableResource, label: String) {
     Text(label)
 }
 
+/** Mudar [what] ("1 L de leite") para um dos [places]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MoveSheet(state: ProductUi, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun MoveSheet(what: String, places: List<Place>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(stringResource(Res.string.move_title), style = MaterialTheme.typography.headlineSmall)
-            val what = state.moving?.let { stringResource(Res.string.stock_amount_of, it.text(), state.name.replaceFirstChar { c -> c.lowercase() }) } ?: state.name
             Text(stringResource(Res.string.move_what, what), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            state.places.forEach { place ->
+            places.forEach { place ->
                 ListRow(
                     supportingContent = if (place.possible) null else ({ Text(stringResource(Res.string.move_all_here)) }),
                     leadingContent = { Icon(painterResource(Res.drawable.ic_swap_horiz), null) },
@@ -345,8 +750,16 @@ private fun MoveSheet(state: ProductUi, onDismiss: () -> Unit, onPick: (String) 
     }
 }
 
-/** Acertar: diz-se quanto há agora, em [unit], ou se há. [current] começa preenchido. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** O que "Acertar" conta, além dos códigos: o total, e os lotes sem código. */
+private const val ALL = "tudo"
+private const val LOOSE = "sem-codigo"
+
+/**
+ * Acertar: diz-se quanto há agora, em [unit], ou se há. [current] começa preenchido; [text] explica o que se acerta.
+ * Com [packs], a linha da embalagem escolhe o que se conta (docs/fluxos.md, percurso 3): "Tudo" ([onAdjust]), os
+ * lotes de um código, em embalagens, ou os sem código ([loose]), que vão para [onAdjustPart].
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AdjustSheet(
     name: String,
@@ -356,6 +769,10 @@ internal fun AdjustSheet(
     onAdjust: (String) -> Boolean,
     onPresence: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    text: String = stringResource(Res.string.adjust_text),
+    packs: List<AdjustPack> = emptyList(),
+    loose: Quantity? = null,
+    onAdjustPart: (barcodeId: String?, text: String) -> Boolean = { _, _ -> false },
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
@@ -374,10 +791,37 @@ internal fun AdjustSheet(
                 }
                 return@SheetColumn
             }
-            Text(stringResource(Res.string.adjust_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // O que se conta: "Tudo" (ALL), um código, ou os lotes sem código (LOOSE). Cada um começa no que há agora.
+            var scope by rememberSaveable { mutableStateOf(ALL) }
+            val pack = packs.firstOrNull { it.barcodeId == scope }
             var value by rememberSaveable { mutableStateOf(current?.display().orEmpty()) }
             var invalid by remember { mutableStateOf(false) }
-            val go = { if (onAdjust(value)) onDismiss() else invalid = true }
+            val go = {
+                val done = when (scope) {
+                    ALL -> onAdjust(value)
+                    LOOSE -> onAdjustPart(null, value)
+                    else -> onAdjustPart(scope, value)
+                }
+                if (done) onDismiss() else invalid = true
+            }
+            if (packs.isNotEmpty()) {
+                val choose = { id: String, now: Quantity? ->
+                    scope = id
+                    value = now?.display().orEmpty()
+                    invalid = false
+                }
+                Text(stringResource(Res.string.purchase_pack), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(scope == ALL, { choose(ALL, current) }, label = { Text(stringResource(Res.string.adjust_all)) })
+                    packs.forEach { choice ->
+                        FilterChip(choice.barcodeId == scope, { choose(choice.barcodeId, choice.current) }, label = {
+                            Text(listOfNotNull(choice.name, choice.pack?.text(), choice.variety).joinToString(" · "))
+                        })
+                    }
+                    FilterChip(scope == LOOSE, { choose(LOOSE, loose) }, label = { Text(stringResource(Res.string.lot_no_pack)) })
+                }
+            }
             OutlinedTextField(
                 value = value,
                 onValueChange = {
@@ -385,8 +829,9 @@ internal fun AdjustSheet(
                     invalid = false
                 },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(Res.string.adjust_field)) },
-                suffix = unit?.let { { Text(unitLabel(it)) } },
+                label = { Text(stringResource(if (pack != null) Res.string.purchase_packs_count else Res.string.adjust_field)) },
+                // Em embalagens, aceita-se uma parte ("2,6"), porque uma aberta também conta.
+                suffix = if (pack != null) pack.pack?.let { { Text("× ${it.text()}") } } else unit?.let { { Text(unitLabel(it)) } },
                 supportingText = if (invalid) ({ Text(stringResource(Res.string.adjust_invalid)) }) else null,
                 isError = invalid,
                 singleLine = true,
@@ -407,12 +852,15 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(stringResource(Res.string.other_title, state.name), style = MaterialTheme.typography.headlineSmall)
-            state.total?.let { Text(stringResource(Res.string.other_text, it.text()), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            // Gastar também tira dos congelados, por isso contam no que há.
+            val has = listOfNotNull(state.total?.text(), state.frozen?.let { stringResource(Res.string.product_frozen, it.text()) })
+                .joinToString(" · ").ifEmpty { null }
+            has?.let { Text(stringResource(Res.string.other_text, it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             var unitId by rememberSaveable { mutableStateOf(state.displayUnit?.id ?: state.units.firstOrNull()?.id) }
             var value by rememberSaveable { mutableStateOf("") }
             var error by remember { mutableStateOf<String?>(null) }
             val invalidText = stringResource(Res.string.other_invalid)
-            val tooMuch = state.total?.text()?.let { stringResource(Res.string.other_too_much, it) }
+            val tooMuch = has?.let { stringResource(Res.string.other_too_much, it) }
             val go = { spoiled: Boolean ->
                 when (val check = vm.consumeOther(value, unitId ?: "", spoiled)) {
                     OtherCheck.Ok -> onDismiss()
@@ -450,30 +898,71 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
 }
 
 /**
- * Comprar outra quantidade (docs/fluxos.md, percurso 3): quanto, numa unidade do produto, a validade
- * (por omissão, hoje mais os dias do produto) e onde fica (por omissão, o sítio do produto).
+ * Comprar outra quantidade (docs/fluxos.md, percurso 3), por esta ordem, porque cada um propõe o seguinte: a
+ * embalagem (a do código lido, ou a última comprada; "Sem embalagem" é uma quantidade solta), quanto (com uma
+ * embalagem, só em embalagens), onde fica (o sítio da regra, ou o do código, se ele disser como se arruma) e a
+ * validade (hoje mais os dias do tipo de armazenamento desse sítio). Escolher a embalagem volta a propor o sítio e
+ * a validade, e escolher um sítio volta sempre a propor a validade, mesmo depois de uma escolhida à mão: comprar
+ * para o congelador é comprar congelado. A validade diz se é a proposta ("de Frigorífico", como nos valores
+ * herdados) ou uma "exceção". Num produto sem códigos, não há a linha da embalagem.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalTime::class)
 @Composable
 private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> Unit) {
     var unitId by rememberSaveable { mutableStateOf(state.displayUnit?.id ?: state.units.firstOrNull()?.id) }
     var value by rememberSaveable { mutableStateOf("") }
-    var due by rememberSaveable { mutableStateOf(state.defaultDueDate?.toString()) }
-    var locationId by rememberSaveable { mutableStateOf(state.defaultLocationId) }
+    // A embalagem: a do código lido, ou a última comprada; null é "Sem embalagem".
+    var packId by rememberSaveable { mutableStateOf(state.scannedPack ?: state.packChoices.firstOrNull()?.barcodeId) }
+    val pack = state.packChoices.firstOrNull { it.barcodeId == packId }
+    // O sítio proposto: o da embalagem, ou o da regra do produto.
+    val placeFor = { choice: PackChoice? -> choice?.locationId ?: state.defaultLocationId }
+    // A validade proposta para um sítio: a do tipo de armazenamento dele (sem sítio, ambient), com as regras do
+    // produto da embalagem, que num pai pode ser uma variedade.
+    val dueFor = { location: String?, choice: PackChoice? ->
+        val storage = state.places.firstOrNull { it.id == location }?.storage ?: Storage.AMBIENT
+        (choice?.dueByStorage ?: state.dueByStorage)[storage]?.toString()
+    }
+    var locationId by rememberSaveable { mutableStateOf(placeFor(pack)) }
+    var due by rememberSaveable { mutableStateOf(dueFor(locationId, pack)) }
+    // A validade escolhida (ou tirada) à mão, em vez da proposta pelo sítio; escolher um sítio volta à proposta.
+    var duePicked by rememberSaveable { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
     val go = {
-        if (vm.purchaseOther(value, unitId ?: "", due?.let(LocalDate::parse), locationId)) onDismiss() else invalid = true
+        if (vm.purchaseOther(value, unitId ?: "", due?.let(LocalDate::parse), locationId, pack?.barcodeId)) onDismiss() else invalid = true
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetColumn {
                 Text(stringResource(Res.string.purchase_title, state.name), style = MaterialTheme.typography.headlineSmall)
                 Text(stringResource(Res.string.purchase_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(stringResource(Res.string.other_unit), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.units.forEach { unit -> FilterChip(unit.id == unitId, { unitId = unit.id }, label = { Text(unitLabel(unit)) }) }
+                if (state.packChoices.isNotEmpty()) {
+                    // Escolher a embalagem volta a propor o sítio e a validade.
+                    val choose = { choice: PackChoice? ->
+                        packId = choice?.barcodeId
+                        locationId = placeFor(choice)
+                        due = dueFor(locationId, choice)
+                        duePicked = false
+                        invalid = false
+                    }
+                    Text(stringResource(Res.string.purchase_pack), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.packChoices.forEach { choice ->
+                            FilterChip(choice.barcodeId == packId, { choose(choice) }, label = {
+                                Text(listOfNotNull(choice.name, choice.pack?.text(), choice.variety).joinToString(" · "))
+                            })
+                        }
+                        FilterChip(pack == null, { choose(null) }, label = { Text(stringResource(Res.string.lot_no_pack)) })
+                    }
                 }
+                // Com uma embalagem, conta-se só em embalagens: "2,5 L de Mimosa" parecia um pacote começado.
+                if (pack == null) {
+                    Text(stringResource(Res.string.other_unit), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.units.forEach { unit -> FilterChip(unit.id == unitId, { unitId = unit.id }, label = { Text(unitLabel(unit)) }) }
+                    }
+                }
+                val packsTotal = pack?.let { vm.packsTotal(it.barcodeId, value) }
                 OutlinedTextField(
                     value = value,
                     onValueChange = {
@@ -481,48 +970,428 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
                         invalid = false
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(Res.string.item_quantity)) },
-                    suffix = state.units.firstOrNull { it.id == unitId }?.let { { Text(unitLabel(it)) } },
-                    supportingText = if (invalid) ({ Text(stringResource(Res.string.other_invalid)) }) else null,
+                    label = { Text(stringResource(if (pack != null) Res.string.purchase_packs_count else Res.string.item_quantity)) },
+                    suffix = if (pack != null) {
+                        pack.pack?.let { { Text("× ${it.text()}") } }
+                    } else {
+                        state.units.firstOrNull { it.id == unitId }?.let { { Text(unitLabel(it)) } }
+                    },
+                    supportingText = when {
+                        invalid -> ({ Text(stringResource(Res.string.other_invalid)) })
+                        packsTotal != null -> ({ Text(packsTotal.text()) })
+                        else -> null
+                    },
                     isError = invalid,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(keyboardType = if (pack != null) KeyboardType.Number else KeyboardType.Decimal, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { go() }),
                 )
-                ListRow(
-                    supportingContent = { Text(due?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.purchase_no_due)) },
-                    leadingContent = { Icon(painterResource(Res.drawable.ic_event), null) },
-                    colors = SheetItemColors,
-                    modifier = Modifier.clickable { picking = true },
-                ) { Text(stringResource(Res.string.purchase_due)) }
+                // O sítio antes da validade, porque a validade proposta é a do tipo dele.
                 if (state.places.isNotEmpty()) {
                     Text(stringResource(Res.string.purchase_location), style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.places.forEach { place -> FilterChip(place.id == locationId, { locationId = place.id }, label = { Text(place.name) }) }
+                        state.places.forEach { place ->
+                            FilterChip(place.id == locationId, {
+                                locationId = place.id
+                                due = dueFor(place.id, pack)
+                                duePicked = false
+                            }, label = { Text(place.name) })
+                        }
                     }
                 }
+                ListRow(
+                    supportingContent = {
+                        // Como nos valores herdados: a proposta diz de onde vem, e a escolhida à mão é uma exceção.
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(due?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.purchase_no_due))
+                            val place = state.places.firstOrNull { it.id == locationId }?.name
+                            when {
+                                duePicked -> Tag(stringResource(Res.string.inherited_own), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+                                place != null -> Tag(
+                                    stringResource(Res.string.inherited_origin_from, place),
+                                    MaterialTheme.colorScheme.tertiaryContainer,
+                                    MaterialTheme.colorScheme.onTertiaryContainer,
+                                )
+                                else -> Tag(
+                                    stringResource(Res.string.inherited_origin_default),
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_hourglass_top), null) },
+                    colors = SheetItemColors,
+                    modifier = Modifier.clickable { picking = true },
+                ) { Text(stringResource(Res.string.purchase_due)) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                    Button(go, enabled = value.isNotBlank() && unitId != null) { Text(stringResource(Res.string.purchase_action)) }
+                    Button(go, enabled = value.isNotBlank() && (pack != null || unitId != null)) { Text(stringResource(Res.string.purchase_action)) }
                 }
             }
         }
     }
     if (picking) {
-        val picker = rememberDatePickerState(initialSelectedDateMillis = due?.let { LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() })
-        DatePickerDialog(
-            onDismissRequest = { picking = false },
-            confirmButton = {
-                TextButton({
-                    // O calendário trabalha em milissegundos UTC à meia-noite.
-                    due = picker.selectedDateMillis?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString() } ?: due
-                    picking = false
-                }) { Text(stringResource(Res.string.choose)) }
-            },
-            dismissButton = { TextButton({ picking = false }) { Text(stringResource(Res.string.cancel)) } },
-        ) {
-            DatePicker(picker, title = { Text(stringResource(Res.string.purchase_due), Modifier.padding(start = 24.dp, top = 16.dp)) })
+        DateDialog(due, stringResource(Res.string.purchase_due), stringResource(Res.string.clear_date), onDismiss = { picking = false }) {
+            due = it
+            duePicked = true
         }
+    }
+}
+
+/**
+ * Que embalagem se comprou (docs/fluxos.md, percurso 3): as do produto, a última comprada primeiro, e na ficha
+ * de um pai também as das variedades, com o nome delas. Um toque compra; "Outra quantidade" fica no fim.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PackSheet(state: ProductUi, onDismiss: () -> Unit, onOther: () -> Unit, onPick: (String) -> Unit) {
+    // Abre inteiro, para "Outra quantidade", no fim, ficar à vista.
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetColumn {
+                Text(stringResource(Res.string.purchase_title, state.name), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(Res.string.buy_pack_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val titles = packTitles(state.packChoices.map { it.label })
+                state.packChoices.forEachIndexed { i, choice ->
+                    // O conteúdo vai por baixo, a não ser que o título já o tenha.
+                    val pack = choice.pack.takeIf { titles[i] == choice.name }
+                    val details = listOfNotNull(pack?.let { Detail(it.text()) }, choice.variety?.let { Detail(it, Res.drawable.ic_subdirectory_arrow_right) })
+                    ListRow(
+                        supportingContent = if (details.isEmpty()) null else ({ Details(details) }),
+                        leadingContent = { Thumb(choice.imageId, choice.name) },
+                        colors = SheetItemColors,
+                        modifier = Modifier.clickable { onPick(choice.barcodeId) },
+                    ) { Text(titles[i]) }
+                }
+                // Para o que não tem código, ou não é nenhum destes: o ícone fica do tamanho das imagens.
+                ListRow(
+                    leadingContent = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.ic_add), null) } },
+                    colors = SheetItemColors,
+                    modifier = Modifier.clickable(onClick = onOther),
+                ) { Text(stringResource(Res.string.buy_pack_other)) }
+            }
+        }
+    }
+}
+
+/**
+ * Os títulos de embalagens numa lista, só com o que for preciso para as distinguir (docs/fluxos.md, Regras comuns):
+ * a marca e a descrição; se outra embalagem ficar com o mesmo título, também o conteúdo ("Super Bock · 330 ml");
+ * se ainda assim, o fim do código. Dois grupos da mesma embalagem distinguem-se pelo sítio, e não pelo título.
+ */
+@Composable
+private fun packTitles(labels: List<PackLabel>): List<String> {
+    fun clashes(titles: List<String>, i: Int) = labels.indices.any { j -> j != i && titles[j] == titles[i] && labels[j].barcodeId != labels[i].barcodeId }
+    val names = labels.map { it.name }
+    val withPack = labels.mapIndexed { i, label -> if (clashes(names, i)) listOfNotNull(label.name, label.pack?.text()).joinToString(" · ") else label.name }
+    return labels.mapIndexed { i, label ->
+        val code = label.code
+        if (code != null && clashes(withPack, i)) "${withPack[i]} · …${code.takeLast(4)}" else withPack[i]
+    }
+}
+
+/**
+ * De onde gastar, deitar fora ou abrir (docs/fluxos.md, percurso 3): um grupo por embalagem e sítio, o que expira
+ * primeiro em cima. Cada linha é como um lote da ficha, com cada coisa sempre no mesmo sítio: o título é quanto há
+ * ("20 × 330 ml"); por baixo, cada detalhe com o seu ícone (a variedade, aberto, o sítio e a embalagem); a validade
+ * à direita. Sem secções por variedade, para a ordem ser sempre a da validade. Um toque age no primeiro lote do grupo.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LotChoiceSheet(title: String, choices: List<LotChoice>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetColumn {
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(Res.string.choose_lot_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val labeled = choices.mapNotNull { choice -> choice.label?.let { choice.lotId to it } }
+                val packNames = labeled.map { it.first }.zip(packTitles(labeled.map { it.second })).toMap()
+                val unknown = stringResource(Res.string.variety_unknown)
+                choices.forEach { choice ->
+                    val variety = choice.variety ?: unknown.takeIf { choice.unknownVariety }
+                    val packs = choice.packs
+                    val details = listOfNotNull(
+                        variety?.let { Detail(it, Res.drawable.ic_subdirectory_arrow_right) },
+                        // Nas embalagens, o aberto já tem o cadeado no título.
+                        if (choice.opened && packs == null) Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open) else null,
+                        choice.location?.let { Detail(it, placeIcon(choice.storage)) },
+                        packNames[choice.lotId]?.let { Detail(it, Res.drawable.ic_sell) },
+                    )
+                    ListRow(
+                        supportingContent = if (details.isEmpty()) null else ({ Details(details) }),
+                        trailingContent = choice.dueDate?.let { { DueTag(it, choice.tone) } },
+                        colors = SheetItemColors,
+                        modifier = Modifier.clickable { onPick(choice.lotId) },
+                    ) { if (packs != null) PackLines(packs) else Text(choice.amount?.text().orEmpty()) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * O painel de um lote (docs/fluxos.md, percurso 3): de onde veio e as ações só sobre ele. Gastar tira o
+ * que o botão rápido tiraria; deitar fora e mudar de sítio levam o lote inteiro.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun LotActionsSheet(
+    state: ProductUi,
+    lot: LotLine,
+    onDismiss: () -> Unit,
+    onAction: (LotAction) -> Unit,
+    onMove: () -> Unit,
+    onAdjust: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetColumn {
+            // A embalagem do lote, para distinguir a Super Bock mini da de 33 cl.
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Thumb(lot.imageId, lot.variety ?: state.name, size = 64.dp, contentScale = ContentScale.Fit)
+                Column {
+                    Text(lotVariety(lot) ?: state.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(lotAmount(lot), style = MaterialTheme.typography.headlineSmall)
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                    Details(lotState(lot) + Detail(dueText(lot.dueDate, today()), dueIcon(lot.tone), dueColor(lot.tone)))
+                    val origin = listOfNotNull(
+                        lot.store?.let { Detail(it, Res.drawable.ic_storefront) },
+                        lot.purchasedOn?.let { Detail(stringResource(Res.string.lot_purchased, dateText(it)), Res.drawable.ic_event) },
+                        lot.brand?.let { Detail(it, Res.drawable.ic_sell) },
+                        // "0,89 € por 1 L": por embalagem, ou pelo que o lote tem.
+                        lot.price?.let { price ->
+                            val money = moneyText(price.toString())
+                            Detail(lot.priceBasis?.let { stringResource(Res.string.lot_price, money, it.text()) } ?: money, Res.drawable.ic_euro)
+                        },
+                    )
+                    if (origin.isNotEmpty()) Details(origin)
+                }
+                lot.note?.let { Text(it) }
+            }
+            val enabled = state.online && !state.busy
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.presence) {
+                    LotButton(Res.drawable.ic_remove_shopping_cart, stringResource(Res.string.action_finished), enabled) { onAction(LotAction.Consume) }
+                } else {
+                    val consume = lot.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) } ?: stringResource(Res.string.action_consume)
+                    LotButton(Res.drawable.ic_remove, consume, enabled && lot.quick != null) { onAction(LotAction.Consume) }
+                }
+                if (!lot.opened) {
+                    val open = lot.pack?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
+                    LotButton(Res.drawable.ic_lock_open, open, enabled) { onAction(LotAction.Open) }
+                }
+                val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
+                LotButton(Res.drawable.ic_delete, spoil, enabled) { onAction(LotAction.Spoil) }
+                LotButton(Res.drawable.ic_swap_horiz, stringResource(Res.string.action_move), enabled && state.places.any { it.id != lot.locationId }, onMove)
+                if (!state.presence) LotButton(Res.drawable.ic_tune, stringResource(Res.string.action_adjust), enabled, onAdjust)
+                LotButton(Res.drawable.ic_edit, stringResource(Res.string.lot_edit), enabled, onEdit)
+            }
+            if (!state.online) Text(stringResource(Res.string.lot_offline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun LotButton(icon: DrawableResource, label: String, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalButton(onClick, enabled = enabled) { ButtonContent(icon, label) }
+}
+
+/**
+ * Corrigir um lote (docs/stock.md, Editar um lote): a validade, a data de compra, a loja (ou a origem,
+ * "Horta da avó"), a embalagem (o código de barras) e a nota. A quantidade, o sítio e a abertura mudam pelas operações.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun LotEditSheet(
+    state: ProductUi,
+    lot: LotLine,
+    onDismiss: () -> Unit,
+    onCreateStore: (String, (String) -> Unit) -> Unit,
+    onSave: (LotEdit) -> Unit,
+) {
+    var due by rememberSaveable(lot.id) { mutableStateOf(lot.dueDate) }
+    var purchased by rememberSaveable(lot.id) { mutableStateOf(lot.purchasedOn) }
+    var storeId by rememberSaveable(lot.id) { mutableStateOf(lot.storeId) }
+    var productId by rememberSaveable(lot.id) { mutableStateOf(lot.productId) }
+    var barcodeId by rememberSaveable(lot.id) { mutableStateOf(lot.barcodeId) }
+    var note by rememberSaveable(lot.id) { mutableStateOf(lot.note.orEmpty()) }
+    // O nome da loja nova, enquanto se escreve; null sem o campo aberto.
+    var newStore by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
+    // O preço escrito; null enquanto não se mexe nele, e então volta como estava guardado.
+    var priceText by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
+    var priceInvalid by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<LotDate?>(null) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetColumn {
+                Text(stringResource(Res.string.lot_edit_title, state.name), style = MaterialTheme.typography.headlineSmall)
+                ListRow(
+                    supportingContent = { Text(due?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.purchase_no_due)) },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_hourglass_top), null) },
+                    colors = SheetItemColors,
+                    modifier = Modifier.clickable { picking = LotDate.Due },
+                ) { Text(stringResource(Res.string.purchase_due)) }
+                ListRow(
+                    supportingContent = { Text(purchased?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.lot_no_date)) },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_event), null) },
+                    colors = SheetItemColors,
+                    modifier = Modifier.clickable { picking = LotDate.Purchased },
+                ) { Text(stringResource(Res.string.lot_purchased_on)) }
+                // A loja está sempre à vista, mesmo numa casa sem lojas: a que falta cria-se aqui e fica escolhida
+                // (docs/fluxos.md, Criar onde se escolhe).
+                Text(stringResource(Res.string.lot_store), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(storeId == null, { storeId = null }, label = { Text(stringResource(Res.string.product_none)) })
+                    state.stores.forEach { store -> FilterChip(store.id == storeId, { storeId = store.id }, label = { Text(store.name) }) }
+                    if (newStore == null) {
+                        AssistChip(
+                            { newStore = "" },
+                            label = { Text(stringResource(Res.string.lot_new_store)) },
+                            enabled = state.online,
+                            leadingIcon = { Icon(painterResource(Res.drawable.ic_add), null, Modifier.size(18.dp)) },
+                        )
+                    }
+                }
+                newStore?.let { name ->
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { newStore = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(Res.string.lot_new_store_name)) },
+                        singleLine = true,
+                        trailingIcon = {
+                            TextButton({
+                                onCreateStore(name.trim()) { id ->
+                                    storeId = id
+                                    newStore = null
+                                }
+                            }, enabled = name.isNotBlank() && state.online) { Text(stringResource(Res.string.lot_create_store)) }
+                        },
+                    )
+                }
+                // Numa família, o lote muda para outro produto dela ("afinal era roxa"); a marca tem de ser do produto novo.
+                if (state.family.isNotEmpty()) {
+                    Text(stringResource(Res.string.lot_product), style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.family.forEach { member ->
+                            FilterChip(member.id == productId, {
+                                productId = member.id
+                                if (state.brands[member.id].orEmpty().none { it.id == barcodeId }) barcodeId = null
+                            }, label = { Text(member.name) })
+                        }
+                    }
+                }
+                val brands = state.brands[productId].orEmpty()
+                if (brands.isNotEmpty()) {
+                    // Chama-se embalagem porque é o código de barras que se escolhe: a mesma marca tem várias.
+                    Column {
+                        Text(stringResource(Res.string.lot_brand), style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(Res.string.lot_brand_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(barcodeId == null, { barcodeId = null }, label = { Text(stringResource(Res.string.lot_no_pack)) })
+                        // A marca e o conteúdo ("Super Bock · 20 cl"); se ainda houver dois iguais, os últimos algarismos do código.
+                        val labels = brands.associate { brand -> brand.id to listOfNotNull(brand.name, brand.pack?.text()).joinToString(" · ") }
+                        brands.forEach { brand ->
+                            val label = labels.getValue(brand.id)
+                            val shown = if (labels.values.count { it == label } > 1) "$label · …${brand.code.takeLast(4)}" else label
+                            FilterChip(brand.id == barcodeId, { barcodeId = brand.id }, label = { Text(shown) })
+                        }
+                    }
+                }
+                // O preço é da embalagem escolhida, como na Lista; sem embalagem, do lote como está agora. Por
+                // presença, como foi pago (docs/stock.md, Preços).
+                val pack = brands.firstOrNull { it.id == barcodeId }?.takeIf { it.packQty != null }
+                val basis = if (state.presence) null else pack?.packQty ?: lot.qty?.takeIf { it > Quantity.ZERO }
+                val priceLabel = when {
+                    basis == null -> stringResource(Res.string.lot_price_field)
+                    pack != null -> pack.pack?.let { stringResource(Res.string.lot_price_pack, it.text()) } ?: stringResource(Res.string.lot_price_field)
+                    else -> lot.amount?.let { stringResource(Res.string.lot_price_lot, it.text()) } ?: stringResource(Res.string.lot_price_field)
+                }
+                OutlinedTextField(
+                    value = priceText ?: lot.storedPrice?.let { pricePer(it, lot.storedPricePerQty, basis).toString().replace('.', ',') }.orEmpty(),
+                    onValueChange = {
+                        priceText = it
+                        priceInvalid = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(priceLabel) },
+                    suffix = { Text("€") },
+                    supportingText = if (priceInvalid) ({ Text(stringResource(Res.string.price_invalid)) }) else null,
+                    isError = priceInvalid,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(Res.string.lot_note)) },
+                )
+                Text(stringResource(Res.string.lot_edit_history), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
+                    Button({
+                        val text = priceText?.trim()?.replace(',', '.')
+                        val money = text?.takeIf { it.isNotEmpty() }?.let { runCatching { Money.parse(it) }.getOrNull() }
+                        if (!text.isNullOrEmpty() && money == null) {
+                            priceInvalid = true
+                            return@Button
+                        }
+                        // Sem mexer no preço, volta como estava guardado; vazio, fica sem preço.
+                        val (price, per) = when {
+                            priceText == null -> lot.storedPrice to lot.storedPricePerQty
+                            money == null -> null to null
+                            else -> money.toString() to basis?.toString()
+                        }
+                        onSave(LotEdit(productId, due?.let(LocalDate::parse), purchased?.let(LocalDate::parse), storeId, barcodeId, note, price, per))
+                    }, enabled = state.online && !state.busy) { Text(stringResource(Res.string.save)) }
+                }
+            }
+        }
+    }
+    when (picking) {
+        LotDate.Due -> DateDialog(due, stringResource(Res.string.purchase_due), stringResource(Res.string.clear_date), onDismiss = { picking = null }) { due = it }
+        LotDate.Purchased -> DateDialog(purchased, stringResource(Res.string.lot_purchased_on), stringResource(Res.string.lot_no_date), onDismiss = { picking = null }) {
+            purchased = it
+        }
+        null -> Unit
+    }
+}
+
+/**
+ * O calendário de uma data em ISO 8601. [clearLabel] limpa-a ("Sem validade"), se ela existir. O
+ * calendário trabalha em milissegundos UTC à meia-noite.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalTime::class)
+@Composable
+private fun DateDialog(initial: String?, title: String, clearLabel: String, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    val picker = rememberDatePickerState(initialSelectedDateMillis = initial?.let { LocalDate.parse(it).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds() })
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton({
+                picker.selectedDateMillis?.let { onPick(Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).date.toString()) }
+                onDismiss()
+            }) { Text(stringResource(Res.string.choose)) }
+        },
+        dismissButton = {
+            Row {
+                if (initial != null) {
+                    TextButton({
+                        onPick(null)
+                        onDismiss()
+                    }) { Text(clearLabel) }
+                }
+                TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
+            }
+        },
+    ) {
+        DatePicker(picker, title = { Text(title, Modifier.padding(start = 24.dp, top = 16.dp)) })
     }
 }
 
@@ -569,3 +1438,21 @@ internal fun rememberFullSheetState(): SheetState =
 internal fun SheetColumn(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
+
+/** Quanto tem um lote: "400 g", ou "Há" num produto que se conta só por haver. */
+@Composable
+private fun lotAmount(lot: LotLine): String = lot.amount?.text() ?: stringResource(Res.string.stock_present)
+
+/**
+ * O estado de um lote: "aberto" e o sítio. Congelado não se escreve, porque é o sítio que o diz
+ * (docs/modelo-de-dados.md, Armazenamento), e o ícone do sítio mostra-o.
+ */
+@Composable
+private fun lotState(lot: LotLine): List<Detail> = listOfNotNull(
+    Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open).takeIf { lot.opened },
+    lot.location?.let { Detail(it, placeIcon(lot.storage)) },
+)
+
+/** A variedade de um lote na ficha de um pai: o nome dela, ou "Variedade desconhecida" num lote do próprio pai. */
+@Composable
+private fun lotVariety(lot: LotLine): String? = lot.variety ?: stringResource(Res.string.variety_unknown).takeIf { lot.unknownVariety }

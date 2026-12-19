@@ -8,6 +8,7 @@ import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.plan_saved_cell
+import io.github.leand12.grocy.client.resources.rotation_saved
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.plan.RotationDto
 import io.github.leand12.grocy.plan.RotationInput
@@ -44,8 +45,8 @@ data class RotationUi(
 )
 
 sealed interface RotationEvent {
-    /** [week] é a letra da semana, para "Mudado em todas as semanas A". */
-    data class Message(val message: StringResource, val week: String? = null) : RotationEvent
+    /** [arg] entra no texto: a letra da semana ("Mudado em todas as semanas A") ou o nome da rotação. */
+    data class Message(val message: StringResource, val arg: String? = null) : RotationEvent
     data object Deleted : RotationEvent
 }
 
@@ -135,7 +136,7 @@ class RotationViewModel(private val route: RotationRoute, private val plan: Plan
         loaded.update { it?.let { l -> Loaded(rotation, l.slots, l.names) } }
         // Com menos semanas, a escolhida pode ter deixado de existir.
         if (position.value.first >= rotation.weekCount) select(week = 0)
-        null
+        RotationEvent.Message(Res.string.rotation_saved, rotation.name)
     }
 
     fun delete() = act {

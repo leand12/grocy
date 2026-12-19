@@ -1,6 +1,7 @@
 package io.github.leand12.grocy
 
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitInput
@@ -181,8 +182,9 @@ class ClientTest {
         val carton = api.createBarcode(milk.id, BarcodeInput("5601234000011", packQty = "1000"))
         val stock = Stock(phone.account, phone.sync)
 
-        val bought = stock.purchase(PurchaseInput(milk.id, qty = "2000", barcodeId = carton.id)).summary()
-        assertEquals(BatchSummary(BatchKind.Purchase, listOf(milk.id), Quantity.parse("2000"), null, null), bought)
+        val purchase = stock.purchase(PurchaseInput(milk.id, qty = "2000", barcodeId = carton.id))
+        val bought = purchase.summary()
+        assertEquals(BatchSummary(BatchKind.Purchase, listOf(milk.id), Quantity.parse("2000"), null, null, purchase.lots.map { it.id }), bought)
         assertEquals(Quantity.parse("2000"), phone.store.house.value!!.total(milk.id))
 
         val moved = stock.transfer(TransferInput(milk.id, fridge.id, qty = "500")).summary()
@@ -265,7 +267,7 @@ class ClientTest {
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
         val units = phone.sync.pull().units.values
-        val editor = CatalogEditor(phone.account, phone.sync)
+        val editor = CatalogEditor(phone.account, phone.sync, phone.store)
 
         val eggs = editor.createProduct(ProductInput("Ovos", dimension = "count", displayUnitId = units.single { it.code == "pc" }.id))
         editor.saveBarcode(eggs, null, BarcodeInput("5601234000028", brand = "Quinta do Monte", packQty = "12"))
@@ -299,7 +301,9 @@ class ClientTest {
         // O produto é genérico; a marca, a embalagem e a imagem ficam no código.
         val house = phone.store.house.value!!
         val product = house.products.getValue(milk.productId)
-        assertEquals(Triple("Leite meio-gordo", "l", 90), Triple(product.name, house.units.getValue(product.displayUnitId).code, product.defaultDueDays))
+        // Os dias de validade ficam como regra do tipo de armazenamento do sítio (sem sítio, ambient), e o telemóvel calcula-os sem rede.
+        val days = house.tree.dueDays(product.id, Storage.AMBIENT).value
+        assertEquals(Triple("Leite meio-gordo", "l", 90), Triple(product.name, house.units.getValue(product.displayUnitId).code, days))
         val barcode = house.barcodes.getValue(milk.barcodeId)
         assertEquals(Triple("Mimosa", "1000", true), Triple(barcode.brand, barcode.packQty, barcode.imageId != null))
 
@@ -357,7 +361,7 @@ class ClientTest {
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
         val units = phone.sync.pull().units.values
-        val editor = CatalogEditor(phone.account, phone.sync)
+        val editor = CatalogEditor(phone.account, phone.sync, phone.store)
         val milk = editor.createProduct(ProductInput("Leite", dimension = "volume", displayUnitId = units.single { it.code == "l" }.id))
         editor.saveBarcode(milk, null, BarcodeInput("5601234000011", brand = "Mimosa"))
         val barcode = phone.store.house.value!!.barcodes.values.single { it.productId == milk }
@@ -554,11 +558,20 @@ class ClientTest {
         assertTrue(phone.sync.isEmpty(phone.sync.pull()))
 
         val house = phone.sync.prepare(
-            Preparation(listOf("Pequeno-almoço", "Almoço", "Jantar"), listOf("Frigorífico", "Despensa"), listOf("Mercado"), "Compras"),
+            Preparation(
+                listOf("Pequeno-almoço", "Almoço", "Jantar"),
+                listOf("Frigorífico" to Storage.FRIDGE, "Despensa" to Storage.AMBIENT),
+                listOf("Mercado"),
+                "Compras",
+            ),
         )
 
         assertEquals(listOf("Pequeno-almoço", "Almoço", "Jantar"), phone.account.api().mealSlots().map { it.name })
-        assertEquals(listOf("Frigorífico", "Despensa"), house.locations.values.sortedBy { it.sortOrder }.map { it.name })
+        // As localizações levam o tipo de armazenamento, e o pull trá-lo
+        assertEquals(
+            listOf("Frigorífico" to Storage.FRIDGE, "Despensa" to Storage.AMBIENT),
+            house.locations.values.sortedBy { it.sortOrder }.map { it.name to it.storage },
+        )
         assertEquals(listOf("Mercado"), house.stores.values.map { it.name })
         assertEquals(listOf("Compras"), house.shoppingLists.values.map { it.name })
         assertFalse(phone.sync.isEmpty(house))

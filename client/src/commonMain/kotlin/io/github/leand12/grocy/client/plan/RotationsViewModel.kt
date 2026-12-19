@@ -39,7 +39,7 @@ data class RotationsUi(
 )
 
 sealed interface RotationsEvent {
-    data class Created(val id: String) : RotationsEvent
+    data class Created(val id: String, val name: String) : RotationsEvent
     data class Failed(val message: StringResource) : RotationsEvent
 }
 
@@ -76,7 +76,7 @@ class RotationsViewModel(private val plan: Plan, connectivity: Connectivity) : V
         loaded.value = loaded.value.copy(busy = true)
         viewModelScope.launch {
             val event = try {
-                RotationsEvent.Created(plan.createRotation(input).id)
+                plan.createRotation(input).let { RotationsEvent.Created(it.id, it.name) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

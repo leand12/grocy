@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,7 +50,9 @@ import io.github.leand12.grocy.client.resources.rotation_weeks
 import io.github.leand12.grocy.client.resources.rotation_weeks_label
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.longDateText
+import io.github.leand12.grocy.client.ui.rememberFormSheetState
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.plan.RotationDto
 import io.github.leand12.grocy.plan.RotationInput
@@ -84,8 +85,11 @@ fun RotationFormSheet(rotation: RotationDto?, busy: Boolean, onSave: (RotationIn
     var starts by remember { mutableStateOf(rotation?.startsOn?.let(LocalDate::parse) ?: mondayOf(today())) }
     var lastDay by remember { mutableStateOf(rotation?.endsOn?.let { LocalDate.parse(it).minus(DatePeriod(days = 1)) }) }
     var picking by remember { mutableStateOf<String?>(null) }
+    val initial = remember { listOf(name, weeks, starts, lastDay) }
+    val dirty = listOf(name, weeks, starts, lastDay) != initial
+    val sheet = rememberFormSheetState(dirty, onDismiss)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet.sheet) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -119,14 +123,17 @@ fun RotationFormSheet(rotation: RotationDto?, busy: Boolean, onSave: (RotationIn
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onDelete != null) TextButton(onDelete, enabled = !busy) { Text(stringResource(Res.string.rotation_delete), color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                    Button(
+                    TextButton(sheet.leave) { Text(stringResource(Res.string.cancel)) }
+                    SaveButton(
                         {
                             val ends = lastDay?.plus(DatePeriod(days = 1))?.toString()
                             onSave(RotationInput(name.trim(), weeks, starts.toString(), ends))
                         },
-                        enabled = !busy && name.isNotBlank(),
-                    ) { Text(stringResource(if (rotation == null) Res.string.rotation_create else Res.string.save)) }
+                        dirty = dirty,
+                        busy = busy,
+                        enabled = name.isNotBlank(),
+                        label = stringResource(if (rotation == null) Res.string.rotation_create else Res.string.save),
+                    )
                 }
             }
         }

@@ -1,9 +1,14 @@
 package io.github.leand12.grocy.stock
 
+import io.github.leand12.grocy.catalog.CatalogTree
+import io.github.leand12.grocy.catalog.LotEvent
+import io.github.leand12.grocy.catalog.catalogTree
 import io.github.leand12.grocy.catalog.toBigDecimal
 import io.github.leand12.grocy.catalog.toQuantity
 import io.github.leand12.grocy.db.enums.MovementKind
+import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.db.tables.records.StockLotRecord
+import io.github.leand12.grocy.db.tables.references.LOCATION
 import io.github.leand12.grocy.db.tables.references.STOCK_BATCH
 import io.github.leand12.grocy.db.tables.references.STOCK_LOT
 import io.github.leand12.grocy.db.tables.references.STOCK_MOVEMENT
@@ -61,15 +66,61 @@ internal class Ledger private constructor(val tx: DSLContext, val batchId: UUID,
         return create(part, kind)
     }
 
-    /** Abre [qty] de [lot] (NULL = o lote inteiro). A validade passa a min(validade, hoje + dias depois de aberto). */
-    fun open(lot: StockLotRecord, qty: Quantity?, daysAfterOpen: Int?): StockLotRecord =
-        split(lot, qty, MovementKind.open) {
+    /** O catálogo, para as regras dos lotes; só se lê se o batch precisar dele. */
+    val tree: CatalogTree by lazy { tx.catalogTree() }
+
+    /** As localizações com o tipo de armazenamento, pela ordem delas; só se leem se o batch precisar. */
+    private val locations: List<Pair<UUID, StorageKind>> by lazy {
+        tx.select(LOCATION.ID, LOCATION.STORAGE).from(LOCATION).orderBy(LOCATION.SORT_ORDER, LOCATION.NAME).fetch { it.value1()!! to it.value2()!! }
+    }
+
+    /** O tipo de armazenamento de um sítio; um lote sem localização conta como `ambient`. */
+    fun storageOf(locationId: UUID?): StorageKind = locations.firstOrNull { it.first == locationId }?.second ?: StorageKind.ambient
+
+    /** O sítio de um tipo (docs/modelo-de-dados.md, Armazenamento): o primeiro desse tipo, pela ordem das localizações. */
+    fun placeOf(storage: StorageKind): UUID? = locations.firstOrNull { it.second == storage }?.first
+
+    /** Os dias de validade de um lote fechado de [productId] em [storage]; null é "sem validade". */
+    fun storageDays(productId: UUID, storage: StorageKind): Int? = tree.dueDays(productId.toString(), storage.literal).value
+
+    /**
+     * Abre [qty] de [lot] (NULL = o lote inteiro), com as regras `open` efetivas do produto do lote: a
+     * validade passa a min(validade, hoje + dias), e o lote aberto vai para a localização da regra. Sem
+     * regra, ou com ela a NULL, fica onde estava: a lata de atum aberta vai para o frigorífico. Num
+     * congelador, só marca a abertura, porque o saco aberto continua lá.
+     */
+    fun open(lot: StockLotRecord, qty: Quantity?): StockLotRecord {
+        if (storageOf(lot.locationId) == StorageKind.freezer) return split(lot, qty, MovementKind.open) { openedOn = today }
+        val product = lot.productId.toString()
+        val days = tree.dueDays(product, LotEvent.OPEN).value
+        val location = tree.location(product, LotEvent.OPEN).value?.let(UUID::fromString)
+        return split(lot, qty, MovementKind.open) {
             openedOn = today
-            if (daysAfterOpen != null) {
-                val limit = today.plusDays(daysAfterOpen.toLong())
-                if (dueDate?.isBefore(limit) != true) dueDate = limit
-            }
+            if (days != null) dueDate = shortened(dueDate, days)
+            if (location != null) locationId = location
         }
+    }
+
+    /**
+     * Muda [qty] de [lot] (NULL = o lote inteiro) para [to]. A validade muda só ao entrar num congelador
+     * (hoje + dias de congelador, mesmo que alargue a validade) ou ao sair de um (min(validade, hoje + dias do
+     * tipo para onde vai)); entre a despensa e o frigorífico fica igual. Sem regra, fica igual.
+     */
+    fun transfer(lot: StockLotRecord, qty: Quantity?, to: UUID): StockLotRecord {
+        val into = storageOf(to)
+        val crosses = (storageOf(lot.locationId) == StorageKind.freezer) != (into == StorageKind.freezer)
+        val days = if (crosses) storageDays(lot.productId, into) else null
+        return split(lot, qty, MovementKind.transfer) {
+            locationId = to
+            if (days != null) dueDate = if (into == StorageKind.freezer) today.plusDays(days.toLong()) else shortened(dueDate, days)
+        }
+    }
+
+    /** min(validade, hoje + [days]): abrir e descongelar nunca alargam a validade. */
+    private fun shortened(dueDate: LocalDate?, days: Int): LocalDate {
+        val limit = today.plusDays(days.toLong())
+        return if (dueDate?.isBefore(limit) == true) dueDate else limit
+    }
 
     private fun record(lotId: UUID, kind: MovementKind, before: BigDecimal?, after: BigDecimal?) {
         tx.insertInto(STOCK_MOVEMENT)

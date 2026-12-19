@@ -4,20 +4,28 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.CatalogTree
 import io.github.leand12.grocy.catalog.NamedItemDto
+import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.amount
+import io.github.leand12.grocy.client.data.baseAmount
+import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
 import io.github.leand12.grocy.client.resources.catalog_saved
+import io.github.leand12.grocy.client.resources.category_created
+import io.github.leand12.grocy.client.resources.days_count_invalid
 import io.github.leand12.grocy.client.resources.err_invalid_quantity
 import io.github.leand12.grocy.client.resources.image_failed
 import io.github.leand12.grocy.client.resources.image_removed
@@ -37,28 +45,36 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.StringResource
 
-/** O formulário de um produto; sem [id], de um produto novo. */
+/**
+ * O formulário de um produto; sem [id], de um produto novo. [created] diz que acabou de ser criado: o
+ * ecrã desce até aos códigos e às conversões (docs/fluxos.md, Regras comuns).
+ */
 @Serializable
-data class ProductEditRoute(val id: String? = null)
+data class ProductEditRoute(val id: String? = null, val created: Boolean = false)
 
-/** Os campos do produto como se escrevem: os números em texto, e o mínimo na unidade de visualização. */
+/**
+ * Os campos do produto como se escrevem: os números em texto, e o mínimo na unidade de visualização. Os
+ * valores herdados (docs/catalogo.md, Valores herdados) têm três estados: herdar, sem valor, ou um valor.
+ */
 data class ProductForm(
     val name: String = "",
     val description: String = "",
     val categoryId: String? = null,
-    val locationId: String? = null,
+    /** O pai, numa variedade: a categoria, a dimensão e a maneira de contar são as dele. */
+    val parentId: String? = null,
     val dimension: String = "count",
     val stockMode: String = "quantity",
     val displayUnitId: String? = null,
     val minStock: String = "",
     val keepInStock: Boolean = false,
-    val dueKind: String = "best_before",
-    val dueDays: String = "",
-    val dueAfterOpen: String = "",
-    val favoriteBarcodeId: String? = null,
+    val dueKind: Own<String> = Own.Inherit,
+    val rules: OwnRules = OwnRules(),
 )
 
-/** Um código do produto, com o conteúdo da embalagem na unidade de visualização. */
+/**
+ * Um código do produto, com o conteúdo da embalagem na unidade de visualização; numa embalagem que vem
+ * congelada, na unidade base, como os lotes congelados (docs/fluxos.md, Regras comuns).
+ */
 data class BarcodeLine(val barcode: BarcodeDto, val pack: Amount?, val packInDisplay: Quantity?)
 
 /** "1 pacote = 500 g": [unitQty] da unidade vale [base] na unidade base do produto. */
@@ -71,8 +87,19 @@ data class ProductEditUi(
     val archived: Boolean = false,
     /** A imagem do próprio produto, e não a mostrada: a das embalagens está em cada código. */
     val imageId: String? = null,
-    val categories: List<NamedItemDto> = emptyList(),
+    /** As categorias em árvore, com o caminho. */
+    val categories: List<CategoryLine> = emptyList(),
+    /** Os produtos que podem ser o pai: os que não têm pai. */
+    val parents: List<ProductDto> = emptyList(),
+    val parentName: String? = null,
+    /** Um pai não pode ser variedade de outro. */
+    val hasVarieties: Boolean = false,
+    /** A categoria que uma variedade usa: a do pai. */
+    val parentCategory: String? = null,
     val locations: List<NamedItemDto> = emptyList(),
+    /** O que cada campo herdaria, e de onde, com o pai e a categoria do formulário. */
+    val dueKindHint: Hint<String> = Hint(CatalogTree.DEFAULT_DUE_KIND, null),
+    val ruleHints: RuleHints = RuleHints(),
     /** As unidades em que o produto se pode mostrar: as que convertem para ele. */
     val displayUnits: List<UnitDto> = emptyList(),
     val displayUnit: UnitDto? = null,
@@ -83,11 +110,15 @@ data class ProductEditUi(
     val conversionUnits: List<UnitDto> = emptyList(),
     val online: Boolean = true,
     val busy: Boolean = false,
+    /** Há alterações por guardar. */
+    val dirty: Boolean = false,
 )
 
 sealed interface ProductEditEvent {
-    data class Message(val message: StringResource) : ProductEditEvent
-    data class Created(val id: String) : ProductEditEvent
+    /** [name] entra no texto, se ele o pedir. */
+    data class Message(val message: StringResource, val name: String? = null) : ProductEditEvent
+    data class Saved(val name: String) : ProductEditEvent
+    data class Created(val id: String, val name: String) : ProductEditEvent
     data object Deleted : ProductEditEvent
 }
 
@@ -99,12 +130,15 @@ class ProductEditViewModel(
     connectivity: Connectivity,
 ) : ViewModel() {
     private val form = MutableStateFlow(initialForm())
+
+    /** O que está gravado: o formulário tem alterações quando é diferente. */
+    private val saved = MutableStateFlow(form.value)
     private val busy = MutableStateFlow(false)
     private val eventChannel = Channel<ProductEditEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
-    val state: StateFlow<ProductEditUi> = combine(store.house, form, connectivity.online, busy) { house, form, online, busy ->
-        if (house == null) ProductEditUi() else build(house, form, online, busy)
+    val state: StateFlow<ProductEditUi> = combine(store.house, form, saved, connectivity.online, busy) { house, form, saved, online, busy ->
+        if (house == null) ProductEditUi() else build(house, form, online, busy).copy(dirty = form != saved)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProductEditUi())
 
     fun update(change: (ProductForm) -> ProductForm) = form.update(change)
@@ -115,37 +149,86 @@ class ProductEditViewModel(
         current.copy(dimension = dimension, displayUnitId = base?.id, minStock = "")
     }
 
+    /**
+     * A categoria. Num produto novo, preenche a dimensão, a unidade e a maneira de contar com as sugestões
+     * da categoria mais próxima que as tiver (docs/catalogo.md, Categorias); depois podem mudar-se.
+     */
+    fun setCategory(categoryId: String?) {
+        val house = store.house.value ?: return
+        form.update { current ->
+            val chosen = current.copy(categoryId = categoryId)
+            if (route.id != null || categoryId == null) return@update chosen
+            val chain = house.tree.categoryChain(categoryId).mapNotNull { house.categories[it] }
+            val dimension = chain.firstOrNull { it.dimension != null }
+            val stockMode = chain.firstOrNull { it.stockMode != null }?.stockMode ?: chosen.stockMode
+            if (dimension == null) return@update chosen.copy(stockMode = stockMode)
+            val unit = dimension.displayUnitId ?: house.units.values.firstOrNull { it.isBase && it.dimension == dimension.dimension }?.id
+            chosen.copy(dimension = dimension.dimension!!, displayUnitId = unit, stockMode = stockMode, minStock = "")
+        }
+    }
+
+    /**
+     * O pai (docs/catalogo.md, Variedades). Uma variedade fica sem categoria e com a dimensão e a maneira de
+     * contar do pai; sair do pai propõe a categoria dele.
+     */
+    fun setParent(parentId: String?) {
+        val house = store.house.value ?: return
+        form.update { current ->
+            val parent = parentId?.let { house.products[it] }
+            if (parent == null) {
+                current.copy(parentId = null, categoryId = current.categoryId ?: current.parentId?.let { house.products[it]?.categoryId })
+            } else {
+                val unit = current.displayUnitId.takeIf { current.dimension == parent.dimension } ?: parent.displayUnitId
+                current.copy(parentId = parent.id, categoryId = null, dimension = parent.dimension, stockMode = parent.stockMode, displayUnitId = unit)
+            }
+        }
+    }
+
     fun save() {
         val house = store.house.value ?: return
         val current = form.value
         val display = current.displayUnitId ?: return
-        val converter = house.converter(current.dimension, route.id)
+        val converter = house.converter(current.dimension, route.id, current.parentId)
         val minStock = current.minStock.takeIf { current.stockMode == "quantity" && it.isNotBlank() }?.let { text ->
             parse(text)?.let { converter.toBase(it, display) } ?: return message(Res.string.err_invalid_quantity)
         }
+        val dueRules = current.rules.dueInputs() ?: return message(Res.string.days_count_invalid)
         val input = ProductInput(
             name = current.name.trim(),
             description = current.description.trim().ifEmpty { null },
-            categoryId = current.categoryId,
+            categoryId = current.categoryId.takeIf { current.parentId == null },
+            parentId = current.parentId,
             dimension = current.dimension,
             stockMode = current.stockMode,
             displayUnitId = display,
-            defaultLocationId = current.locationId,
             minStock = minStock?.toString(),
             keepInStock = current.stockMode == "presence" && current.keepInStock,
-            dueKind = current.dueKind,
-            defaultDueDays = current.dueDays.toIntOrNull(),
-            defaultDueDaysAfterOpen = current.dueAfterOpen.toIntOrNull(),
-            favoriteBarcodeId = current.favoriteBarcodeId,
+            dueKind = (current.dueKind as? Own.Value)?.value,
+            dueRules = dueRules,
+            locationRules = current.rules.locationInputs(),
         )
         val id = route.id
         act {
-            if (id == null) {
-                ProductEditEvent.Created(editor.createProduct(input))
+            val event = if (id == null) {
+                ProductEditEvent.Created(editor.createProduct(input), input.name)
             } else {
                 editor.updateProduct(id, input)
-                ProductEditEvent.Message(Res.string.catalog_saved)
+                ProductEditEvent.Saved(input.name)
             }
+            saved.value = current
+            event
+        }
+    }
+
+    /** O que o formulário de uma categoria nova tira da casa. */
+    fun categoryOptions(): CategoryOptions? = store.house.value?.let(::CategoryOptions)
+
+    /** Cria a categoria onde se escolhe (docs/fluxos.md, Criar onde se escolhe), e escolhe-a. */
+    fun createCategory(category: CategoryForm) {
+        val input = categoryOptions()?.input(category) ?: return message(Res.string.days_count_invalid)
+        act {
+            setCategory(editor.saveCategory(null, input))
+            ProductEditEvent.Message(Res.string.category_created, input.name)
         }
     }
 
@@ -166,19 +249,35 @@ class ProductEditViewModel(
         }
     }
 
-    /** O conteúdo da embalagem escreve-se na unidade de visualização; vazio, não se sabe. */
-    fun saveBarcode(barcodeId: String?, code: String, brand: String, label: String, pack: String) {
+    /**
+     * O conteúdo da embalagem escreve-se na unidade de visualização ou, numa que vai para o congelador
+     * ([storage]), na base; vazio, não se sabe. [storage] NULL segue o produto.
+     */
+    fun saveBarcode(barcodeId: String?, code: String, brand: String, label: String, pack: String, storage: String?) {
+        val frozen = storage == Storage.FREEZER
         val id = route.id ?: return
         val house = store.house.value ?: return
         val product = house.products[id] ?: return
         val packQty = pack.takeIf { it.isNotBlank() }?.let { text ->
-            parse(text)?.let { house.converter(product).toBase(it, product.displayUnitId) } ?: return message(Res.string.err_invalid_quantity)
+            parse(text)?.let { if (frozen) it else house.converter(product).toBase(it, product.displayUnitId) } ?: return message(Res.string.err_invalid_quantity)
         }
-        val input = BarcodeInput(code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString())
+        val input = BarcodeInput(code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString(), storage)
         act {
             editor.saveBarcode(id, barcodeId, input)
             ProductEditEvent.Message(Res.string.catalog_saved)
         }
+    }
+
+    /**
+     * O conteúdo [text] quando a embalagem passa a ir para o congelador ([frozen]) ou deixa de ir: passa da
+     * unidade de visualização para a base, ou ao contrário. Null se não for um número.
+     */
+    fun repack(text: String, frozen: Boolean): Quantity? {
+        val house = store.house.value ?: return null
+        val product = route.id?.let { house.products[it] } ?: return null
+        val value = parse(text) ?: return null
+        val converter = house.converter(product)
+        return if (frozen) converter.toBase(value, product.displayUnitId) else converter.fromBase(value, product.displayUnitId)
     }
 
     fun deleteBarcode(barcodeId: String) {
@@ -254,39 +353,48 @@ class ProductEditViewModel(
             name = product.name,
             description = product.description.orEmpty(),
             categoryId = product.categoryId,
-            locationId = product.defaultLocationId,
+            parentId = product.parentId,
             dimension = product.dimension,
             stockMode = product.stockMode,
             displayUnitId = product.displayUnitId,
             minStock = minStock?.toString()?.replace('.', ',').orEmpty(),
             keepInStock = product.keepInStock,
-            dueKind = product.dueKind,
-            dueDays = product.defaultDueDays?.toString().orEmpty(),
-            dueAfterOpen = product.defaultDueDaysAfterOpen?.toString().orEmpty(),
-            favoriteBarcodeId = product.favoriteBarcodeId,
+            dueKind = product.dueKind?.let { Own.Value(it) } ?: Own.Inherit,
+            rules = house.productRules(product.id),
         )
     }
 
     private fun build(house: House, form: ProductForm, online: Boolean, busy: Boolean): ProductEditUi {
         val product = route.id?.let { house.products[it] }
-        val converter = house.converter(form.dimension, route.id)
-        val ordered = { items: Collection<NamedItemDto> -> items.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })) }
+        val converter = house.converter(form.dimension, route.id, form.parentId)
         val units = house.units.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+        val tree = house.tree
+        val parent = form.parentId?.let { house.products[it] }
         return ProductEditUi(
             loaded = true,
             isNew = product == null,
             form = form,
             archived = product?.archived ?: false,
             imageId = product?.imageId,
-            categories = ordered(house.categories.values),
-            locations = ordered(house.locations.values),
+            categories = house.categoryTree(),
+            parents = house.products.values.filter { it.parentId == null && !it.archived && it.id != route.id }.sortedBy { it.name.lowercase() },
+            parentName = parent?.name,
+            hasVarieties = product != null && tree.varietiesOf(product.id).isNotEmpty(),
+            parentCategory = parent?.categoryId?.let { house.categoryTree().firstOrNull { line -> line.id == it }?.path },
+            locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })),
+            dueKindHint = house.hint(tree.inheritedDueKind(form.parentId, form.categoryId)),
+            ruleHints = house.ruleHints(form.parentId, form.categoryId),
             displayUnits = units.filter { converter.isConvertible(it.id) },
             displayUnit = form.displayUnitId?.let { house.units[it] },
             baseUnit = units.firstOrNull { it.isBase && it.dimension == form.dimension },
             barcodes = product?.let { p ->
                 house.barcodes.values.filter { it.productId == p.id }.sortedBy { it.id }.map { barcode ->
                     val pack = barcode.packQty?.let(Quantity::parse)
-                    BarcodeLine(barcode, pack?.let { house.amount(p, it) }, pack?.let { house.converter(p).fromBase(it, p.displayUnitId) })
+                    if (barcode.storage == Storage.FREEZER) {
+                        BarcodeLine(barcode, pack?.let { house.baseAmount(p, it) }, pack)
+                    } else {
+                        BarcodeLine(barcode, pack?.let { house.amount(p, it) }, pack?.let { house.converter(p).fromBase(it, p.displayUnitId) })
+                    }
                 }
             }.orEmpty(),
             conversions = product?.let { p ->

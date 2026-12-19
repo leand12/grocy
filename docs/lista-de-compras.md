@@ -44,6 +44,7 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
 
 - **Grupos inteiros:** uma alteração traz sempre grupos inteiros. Um campo do grupo que falte fica a NULL.
 - **Criar:** uma lista precisa de `name`; um item precisa de `list` e `content` (`400 incomplete`).
+- **Variedades:** riscar um item de um pai com o código de uma variedade passa o item para ela. A app envia `content` e `price` na mesma op, com o mesmo HLC. É uma mudança de conteúdo como as outras, por isso um item automático passa a manual, e continua a cobrir o que o pai pede.
 - **Arrumar depois de juntar:** grupos que vêm de alterações diferentes podem não fazer sentido juntos. O servidor:
   - tira a quantidade, a unidade e o código a um item sem produto;
   - põe a NULL um código de outro produto;
@@ -79,7 +80,8 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
 
 ```json
 {"head": 42, "full": false, "users": [...], "units": [...], "categories": [...], "locations": [...],
- "stores": [...], "products": [...], "productUnits": [...], "barcodes": [...], "lots": [...],
+ "stores": [...], "products": [...], "productUnits": [...], "barcodes": [...],
+ "dueRules": [...], "locationRules": [...], "lots": [...],
  "shoppingLists": [...], "shoppingListItems": [...], "settings": {"dueSoonDays": 5},
  "deleted": [{"entity": "shopping_list_item", "id": "…"}]}
 ```
@@ -91,7 +93,7 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
   - com `since=0`;
   - com um cursor à frente do servidor, porque a base foi reposta de uma cópia;
   - com um cursor anterior a `purged_version`, porque a [limpeza](#limpezas) já apagou tombstones que o telemóvel não viu.
-- **Formato das linhas:** o das rotas da API. As conversões dos produtos trazem também `id` e `productId`, e os itens e as listas trazem `version` e `fieldClock`. O telemóvel precisa da `version` para [aplicar a lista](stock.md#aplicar-a-lista).
+- **Formato das linhas:** o das rotas da API. As conversões dos produtos trazem também `id` e `productId`, as regras (`dueRules`, `locationRules`) trazem `id` e `productId` ou `categoryId`, e os itens e as listas trazem `version` e `fieldClock`. O telemóvel precisa da `version` para [aplicar a lista](stock.md#aplicar-a-lista).
 
 ## O que falta
 
@@ -105,8 +107,13 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
 3. **Tem de haver:** sem nenhum lote válido nesse dia, falta uma embalagem. Não reserva nada.
 4. **Stock mínimo:** conta o que sobra depois das refeições, em lotes ainda válidos no último dia do horizonte. `keep_in_stock`: tem de haver um lote válido nesse dia. Os produtos arquivados não contam para o stock mínimo nem para `keep_in_stock`, mas contam se estiverem no plano.
 5. **Produtos por presença:** só interessa se há. Falta se não houver nenhum lote válido quando é preciso, e o item automático não tem quantidade.
-6. **O que a lista já cobre:** os itens do utilizador (manuais) e os automáticos que já estão no carrinho. Um item sem quantidade conta como uma embalagem (a do código lido; senão, a do favorito ou do mais comprado; senão, 1 unidade de visualização).
-7. **Arredondar:** o que falta, menos o que está coberto, sobe para embalagens inteiras do código favorito ou do mais comprado. Sem embalagem conhecida, fica a quantidade exata.
+6. **O que a lista já cobre:** os itens do utilizador (manuais) e os automáticos que já estão no carrinho. Um item sem quantidade conta como uma embalagem (a do código lido; senão, a do [código preferido](modelo-de-dados.md#produtos-e-códigos-de-barras); senão, 1 unidade de visualização).
+7. **Arredondar:** o que falta, menos o que está coberto, sobe para embalagens inteiras do código preferido. Sem embalagem conhecida, fica a quantidade exata.
+
+**Famílias:** o que pede um pai (ingredientes, entradas do plano, `min_stock`, `keep_in_stock`) conta com a família inteira, e o que pede uma variedade só com ela.
+- **Primeiro as variedades:** os passos 2 a 5 correm primeiro para as variedades, com os lotes delas. Depois correm para o pai, com os lotes dele e os que sobraram das variedades. Assim, o arroz arbóreo do risotto não é gasto pelo "Arroz" de outra refeição.
+- **O que cobre:** um item de uma variedade cobre também o que o pai pede, com o que sobrar depois de cobrir a variedade. Um item do pai não cobre uma variedade.
+- **O item automático** do que o pai pede é do pai, e escolhe-se a variedade na loja (ver [Grupos de campos](#grupos-de-campos)).
 
 **Itens automáticos:**
 - **Um por produto:** há no máximo um item automático por produto, em todas as listas. Um item novo vai para `listId`; um que já existe fica na lista para onde foi movido.

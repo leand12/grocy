@@ -80,11 +80,14 @@ data class RecipeEditUi(
     val products: List<ProductDto> = emptyList(),
     val online: Boolean = true,
     val busy: Boolean = false,
+    /** Há alterações por guardar. */
+    val dirty: Boolean = false,
 )
 
 sealed interface RecipeEditEvent {
     data class Message(val message: StringResource) : RecipeEditEvent
-    data class Saved(val id: String) : RecipeEditEvent
+    data class Saved(val name: String) : RecipeEditEvent
+    data class Created(val id: String, val name: String) : RecipeEditEvent
     data object Deleted : RecipeEditEvent
 }
 
@@ -101,6 +104,9 @@ class RecipeEditViewModel(
     private val loaded = MutableStateFlow<RecipeDto?>(null)
     private val failed = MutableStateFlow(false)
     private val form = MutableStateFlow(RecipeForm())
+
+    /** O que está gravado: o formulário tem alterações quando é diferente. */
+    private val saved = MutableStateFlow(RecipeForm())
     private val busy = MutableStateFlow(false)
     private var nextKey = 0
     private val eventChannel = Channel<RecipeEditEvent>(Channel.BUFFERED)
@@ -108,11 +114,11 @@ class RecipeEditViewModel(
 
     val state: StateFlow<RecipeEditUi> = combine(
         combine(loaded, failed) { l, f -> l to f },
-        form,
+        combine(form, saved) { f, s -> f to s },
         store.house,
         connectivity.online,
         busy,
-    ) { (loaded, failed), form, house, online, busy ->
+    ) { (loaded, failed), (form, saved), house, online, busy ->
         val ready = route.id == null || loaded != null
         RecipeEditUi(
             loading = !ready && !failed,
@@ -125,6 +131,7 @@ class RecipeEditViewModel(
             products = house?.products?.values.orEmpty().filter { !it.archived }.sortedBy { it.name.lowercase() },
             online = online,
             busy = busy,
+            dirty = ready && form != saved,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecipeEditUi())
 
@@ -136,6 +143,7 @@ class RecipeEditViewModel(
                 try {
                     val recipe = recipes.get(id)
                     form.value = toForm(recipe)
+                    saved.value = form.value
                     loaded.value = recipe
                 } catch (e: CancellationException) {
                     throw e
@@ -194,9 +202,10 @@ class RecipeEditViewModel(
         )
         val id = route.id
         act {
-            val saved = if (id == null) recipes.create(input) else recipes.update(id, input)
-            loaded.value = saved
-            if (id == null) RecipeEditEvent.Saved(saved.id) else RecipeEditEvent.Message(Res.string.catalog_saved)
+            val recipe = if (id == null) recipes.create(input) else recipes.update(id, input)
+            loaded.value = recipe
+            saved.value = current
+            if (id == null) RecipeEditEvent.Created(recipe.id, recipe.name) else RecipeEditEvent.Saved(recipe.name)
         }
     }
 

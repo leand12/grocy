@@ -1,6 +1,7 @@
 package io.github.leand12.grocy.stock
 
 import io.github.leand12.grocy.ApiException
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.toBigDecimal
 import io.github.leand12.grocy.catalog.toMoney
 import io.github.leand12.grocy.catalog.toProductBase
@@ -9,12 +10,14 @@ import io.github.leand12.grocy.db.enums.IngredientStockRule
 import io.github.leand12.grocy.db.enums.ListItemSource
 import io.github.leand12.grocy.db.enums.MovementKind
 import io.github.leand12.grocy.db.enums.StockMode
+import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.db.enums.UnitDimension
 import io.github.leand12.grocy.db.tables.records.ProductBarcodeRecord
 import io.github.leand12.grocy.db.tables.records.ProductRecord
 import io.github.leand12.grocy.db.tables.records.StockLotRecord
 import io.github.leand12.grocy.db.tables.records.StockMovementRecord
 import io.github.leand12.grocy.db.tables.references.APP_USER
+import io.github.leand12.grocy.db.tables.references.LOCATION
 import io.github.leand12.grocy.db.tables.references.PRODUCT
 import io.github.leand12.grocy.db.tables.references.PRODUCT_BARCODE
 import io.github.leand12.grocy.db.tables.references.RECIPE
@@ -53,11 +56,13 @@ import org.jooq.impl.DSL
  * docs/stock.md; em resumo:
  * - cada operação é um batch, que se desfaz de uma vez;
  * - abrir e transferir criam sempre um lote novo, e os outros atributos de um lote não mudam em operações;
+ * - congelado é estar num congelador, e a validade muda ao entrar num ou ao sair (docs/modelo-de-dados.md, Armazenamento);
  * - cada operação bloqueia a linha do produto, por isso as operações sobre um produto ficam em fila.
  */
 class StockService(private val db: DSLContext, private val clock: Clock) {
 
     suspend fun summary(): List<StockSummaryDto> = db.io { ctx ->
+        val freezers = ctx.select(LOCATION.ID).from(LOCATION).where(LOCATION.STORAGE.eq(StorageKind.freezer)).fetchSet(LOCATION.ID)
         ctx.selectFrom(STOCK_LOT).where(inStock).orderBy(STOCK_LOT.PRODUCT_ID).fetch()
             .groupBy { it.productId }
             .map { (productId, lots) ->
@@ -66,6 +71,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                     productId = productId.toString(),
                     qty = if (byQuantity) lots.total().toString() else null,
                     openedQty = if (byQuantity) lots.filter { it.openedOn != null }.total().toString() else null,
+                    frozenQty = if (byQuantity) lots.filter { it.locationId in freezers }.total().toString() else null,
                     nextDueDate = lots.mapNotNull { it.dueDate }.minByOrNull { it.toEpochDay() }?.toString(),
                 )
             }
@@ -82,24 +88,50 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             .fetch { it.toDto() }
     }
 
-    /** Muda só os atributos que não são stock; não fica no histórico. */
+    /**
+     * Muda só os atributos que não são stock; não fica no histórico. Com `productId`, reclassifica o lote
+     * dentro da família ("afinal era roxa"): a dimensão é a mesma, por isso a quantidade não muda. O preço
+     * guarda-se como ao comprar: sem `pricePerQty`, é do lote como está agora (docs/stock.md, Preços).
+     */
     suspend fun editLot(id: UUID, input: LotInput): LotDto {
         val dueDate = input.dueDate?.let { parseDate("dueDate", it) }
         val purchasedOn = input.purchasedOn?.let { parseDate("purchasedOn", it) }
         val storeId = input.storeId?.let { parseUuid("storeId", it) }
         val barcodeId = input.barcodeId?.let { parseUuid("barcodeId", it) }
-        val updated = db.io {
-            it.update(STOCK_LOT)
-                .set(STOCK_LOT.DUE_DATE, dueDate)
-                .set(STOCK_LOT.PURCHASED_ON, purchasedOn)
-                .set(STOCK_LOT.STORE_ID, storeId)
-                .set(STOCK_LOT.BARCODE_ID, barcodeId)
-                .set(STOCK_LOT.NOTE, input.note?.trim()?.ifEmpty { null })
-                .where(STOCK_LOT.ID.eq(id))
-                .execute()
+        val productId = input.productId?.let { parseUuid("productId", it) }
+        val price = input.price?.let { parseMoney("price", it) }
+        val pricePerQty = input.pricePerQty?.let { parsePositiveQuantity("pricePerQty", it) }
+        if (pricePerQty != null && price == null) {
+            throw ApiException(HttpStatusCode.BadRequest, "invalid_price", "'pricePerQty' só vem com 'price'")
         }
-        if (updated == 0) throw lotNotFound()
-        return db.io { it.fetchSingle(STOCK_LOT, STOCK_LOT.ID.eq(id)) }.toDto()
+        return db.io { ctx ->
+            ctx.transactionResult { cfg ->
+                val tx = DSL.using(cfg)
+                val current = tx.fetchOne(STOCK_LOT, STOCK_LOT.ID.eq(id)) ?: throw lotNotFound()
+                // Reclassificar mexe nos lotes da família, por isso espera pelas operações sobre ela.
+                tx.lockFamilies(listOf(current.productId))
+                val lot = tx.selectFrom(STOCK_LOT).where(STOCK_LOT.ID.eq(id)).forUpdate().fetchSingle()
+                val target = productId ?: lot.productId
+                if (target != lot.productId && tx.topOf(target) != tx.topOf(lot.productId)) {
+                    throw ApiException(HttpStatusCode.BadRequest, "not_in_family", "O lote só muda para outro produto da mesma família")
+                }
+                barcodeId?.let { tx.barcodeOf(target, it) }
+                // Um lote esgotado não tem quantidade a que o preço se refira, por isso fica como veio.
+                val per = pricePerQty ?: lot.qty?.takeIf { price != null && it.signum() > 0 }?.toQuantity()
+                tx.update(STOCK_LOT)
+                    .set(STOCK_LOT.PRODUCT_ID, target)
+                    .set(STOCK_LOT.DUE_DATE, dueDate)
+                    .set(STOCK_LOT.PURCHASED_ON, purchasedOn)
+                    .set(STOCK_LOT.STORE_ID, storeId)
+                    .set(STOCK_LOT.BARCODE_ID, barcodeId)
+                    .set(STOCK_LOT.NOTE, input.note?.trim()?.ifEmpty { null })
+                    .set(STOCK_LOT.PRICE, price?.toBigDecimal())
+                    .set(STOCK_LOT.PRICE_PER_QTY, per?.toBigDecimal())
+                    .where(STOCK_LOT.ID.eq(id))
+                    .execute()
+                tx.fetchSingle(STOCK_LOT, STOCK_LOT.ID.eq(id)).toDto()
+            }
+        }
     }
 
     suspend fun purchase(userId: UUID, input: PurchaseInput): BatchDto {
@@ -122,7 +154,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 inputQty != null -> tx.toBase(product, inputQty, input.unitId)
                 else -> tx.onePack(product, barcode)
             }
-            create(newLot(product, qty, values.copy(purchasedOn = values.purchasedOn ?: today)), MovementKind.purchase)
+            create(newLot(product, qty, values.copy(purchasedOn = values.purchasedOn ?: today, storage = barcode?.storage)), MovementKind.purchase)
         }
     }
 
@@ -132,7 +164,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         val locationId = input.locationId?.let { parseUuid("locationId", it) }
         val kind = if (input.spoiled) MovementKind.spoil else MovementKind.consume
         return operate(userId, productId) { product ->
-            val lots = tx.lotsInUse(productId, lotId, locationId)
+            val lots = tx.lotsInUse(tx.servedBy(product), lotId, locationId)
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
                 if (lots.isEmpty()) throw notEnoughStock(null)
@@ -149,22 +181,21 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         val lotId = input.lotId?.let { parseUuid("lotId", it) }
         val locationId = input.locationId?.let { parseUuid("locationId", it) }
         return operate(userId, productId) { product ->
-            val lots = tx.lotsInUse(productId, lotId, locationId)
+            val lots = tx.lotsInUse(tx.servedBy(product), lotId, locationId)
             if (lotId != null && lots.singleOrNull()?.openedOn != null) {
                 throw ApiException(HttpStatusCode.Conflict, "lot_already_opened", "O lote já está aberto")
             }
             val closed = lots.filter { it.openedOn == null }
-            val daysAfterOpen = product.defaultDueDaysAfterOpen
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
-                open(closed.firstOrNull() ?: throw notEnoughStock(null), null, daysAfterOpen)
+                open(closed.firstOrNull() ?: throw notEnoughStock(null), null)
                 return@operate
             }
             // Sem quantidade, abre uma embalagem do primeiro lote fechado.
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId) }
                 ?: closed.firstOrNull()?.let { lot -> minOf(tx.packOf(lot, product.dimension) ?: lot.quantity, lot.quantity) }
                 ?: throw notEnoughStock(Quantity.ZERO)
-            for ((lot, part) in portions(closed, qty)) open(lot, part, daysAfterOpen)
+            for ((lot, part) in portions(closed, qty)) open(lot, part)
         }
     }
 
@@ -174,7 +205,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         val lotId = input.lotId?.let { parseUuid("lotId", it) }
         val from = input.fromLocationId?.let { parseUuid("fromLocationId", it) }
         return operate(userId, productId) { product ->
-            val lots = tx.lotsInUse(productId, lotId, from)
+            val lots = tx.lotsInUse(tx.servedBy(product), lotId, from)
             if (lotId != null && lots.singleOrNull()?.locationId == to) {
                 throw ApiException(HttpStatusCode.BadRequest, "same_location", "O lote já está nessa localização")
             }
@@ -182,18 +213,25 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
                 if (movable.isEmpty()) throw notEnoughStock(null)
-                movable.forEach { lot -> split(lot, null, MovementKind.transfer) { locationId = to } }
+                movable.forEach { lot -> transfer(lot, null, to) }
                 return@operate
             }
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId) } ?: wholeLot(lotId, movable)
-            for ((lot, part) in portions(movable, qty)) split(lot, part, MovementKind.transfer) { locationId = to }
+            for ((lot, part) in portions(movable, qty)) transfer(lot, part, to)
         }
     }
 
-    /** Diz-se quanto há (do produto ou de um lote), e não quanto mudou. */
+    /**
+     * Diz-se quanto há, e não quanto mudou: do produto, de um lote, dos lotes de um código ou dos lotes sem código
+     * (docs/stock.md, Acertar o inventário).
+     */
     suspend fun adjust(userId: UUID, input: AdjustInput): BatchDto {
         val productId = parseUuid("productId", input.productId)
         val lotId = input.lotId?.let { parseUuid("lotId", it) }
+        val barcodeId = input.barcodeId?.let { parseUuid("barcodeId", it) }
+        if (listOf(lotId != null, barcodeId != null, input.withoutBarcode).count { it } > 1) {
+            throw ApiException(HttpStatusCode.BadRequest, "bad_request", "'lotId', 'barcodeId' e 'withoutBarcode' não vêm juntos")
+        }
         val values = NewLot(
             dueDate = input.dueDate?.let { parseDate("dueDate", it) },
             locationId = input.locationId?.let { parseUuid("locationId", it) },
@@ -203,16 +241,19 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         return operate(userId, productId) { product ->
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
+                if (barcodeId != null || input.withoutBarcode) {
+                    throw ApiException(HttpStatusCode.BadRequest, "bad_request", "Num produto por presença, acerta-se o produto ou um lote")
+                }
                 val present = input.present
                     ?: throw ApiException(HttpStatusCode.BadRequest, "invalid_value", "Num produto por presença, acertar leva 'present'")
                 if (lotId != null) {
-                    val lot = tx.lotOf(productId, lotId)
+                    val lot = tx.lotOf(tx.servedBy(product), lotId)
                     val target = if (present) null else Quantity.ZERO
                     if (lot.qty?.toQuantity() == target) throw noChange()
                     change(lot, target, kind)
                     return@operate
                 }
-                val lots = tx.lotsInUse(productId, null, null)
+                val lots = tx.lotsInUse(tx.servedBy(product), null, null)
                 when {
                     !present && lots.isNotEmpty() -> lots.forEach { change(it, Quantity.ZERO, kind) }
                     present && lots.isEmpty() -> create(newLot(product, null, values), kind)
@@ -226,15 +267,31 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId, allowZero = true) }
                 ?: throw ApiException(HttpStatusCode.BadRequest, "invalid_quantity", "Falta 'qty', a quantidade que há")
             if (lotId != null) {
-                val lot = tx.lotOf(productId, lotId)
+                val lot = tx.lotOf(tx.servedBy(product), lotId)
                 if (lot.quantity == qty) throw noChange()
                 change(lot, qty, kind)
                 return@operate
             }
-            val lots = tx.lotsInUse(productId, null, null)
+            // Com um código, só os lotes dele (do produto ou, num pai, da família); sem código, só os que não têm.
+            val served = tx.servedBy(product)
+            val barcode = barcodeId?.let { id ->
+                tx.fetchOne(PRODUCT_BARCODE, PRODUCT_BARCODE.ID.eq(id), PRODUCT_BARCODE.PRODUCT_ID.`in`(served))
+                    ?: throw ApiException(HttpStatusCode.BadRequest, "invalid_reference", "O código de barras não é deste produto")
+            }
+            val lots = tx.lotsInUse(served, null, null).filter { lot ->
+                when {
+                    barcode != null -> lot.barcodeId == barcode.id
+                    input.withoutBarcode -> lot.barcodeId == null
+                    else -> true
+                }
+            }
             val total = lots.total()
             when {
-                qty > total -> create(newLot(product, qty - total, values), kind)
+                qty > total -> {
+                    // O que sobe fica com o código, no produto dele, e vai para o sítio do tipo do código, como ao comprar.
+                    val owner = barcode?.let { tx.fetchSingle(PRODUCT, PRODUCT.ID.eq(it.productId)) } ?: product
+                    create(newLot(owner, qty - total, values.copy(barcodeId = barcode?.id, storage = barcode?.storage)), kind)
+                }
                 qty < total -> for ((lot, part) in portions(lots, total - qty)) change(lot, lot.quantity - part, kind)
                 else -> throw noChange()
             }
@@ -246,10 +303,12 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
      * escalados para as porções pedidas, num batch com a receita. Se o stock de um produto não chega,
      * desconta o que há e diz o que faltava: se se cozinhou, o stock é que estava errado. Para uma
      * refeição do plano, o batch liga-se a ela e cria-se sempre, porque é ele que a marca como feita.
+     * Um ingrediente genérico (um pai) tira da família, ou só da variedade escolhida em `choices`.
      */
     suspend fun cook(userId: UUID, recipeId: UUID, input: CookInput): CookResultDto {
         val requested = input.servings?.let { parseServings("servings", it) }
         val meal = mealOf(input)
+        val choices = input.choices.entries.associate { (product, chosen) -> parseUuid("choices", product) to parseUuid("choices", chosen) }
         val (batchId, missing) = mealDoneOnRace {
             db.io { ctx ->
                 ctx.transactionResult { cfg ->
@@ -268,26 +327,50 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                         .fetch()
                         .groupBy({ it.productId }, { it.qty!!.toQuantity().scale(servings, base) })
                         .mapValues { (_, parts) -> parts.fold(Quantity.ZERO, Quantity::plus) }
-                    val products = tx.lockProducts(needs.keys)
-    
-                    // Primeiro vê o que há, para só abrir um batch se houver alguma coisa a descontar.
-                    val takes = mutableListOf<Triple<ProductRecord, List<StockLotRecord>, Quantity>>()
+                    val products = tx.lockFamilies(needs.keys)
+
+                    // De onde tira cada produto: a variedade escolhida, a família de um pai, ou ele próprio.
+                    val served = needs.keys.associateWith { tx.servedBy(products.getValue(it)) }
+                    val sources = served.mapValues { (productId, family) ->
+                        choices[productId]?.let { chosen ->
+                            if (chosen !in family) {
+                                throw ApiException(HttpStatusCode.BadRequest, "not_in_family", "O produto escolhido não é da família do ingrediente")
+                            }
+                            listOf(chosen)
+                        } ?: family
+                    }
+                    // Primeiro vê o que há, para só abrir um batch se houver alguma coisa a descontar. As
+                    // variedades e os produtos simples ficam primeiro com o stock deles; os pais, com o que sobra.
+                    val order = needs.keys.sortedWith(compareBy({ served.getValue(it).size > 1 }, { it }))
+                    val totals = mutableMapOf<UUID, Quantity>()
+                    val taken = mutableMapOf<UUID, Quantity>()
+                    val takes = mutableListOf<Pair<ProductRecord, Quantity>>()
                     val missing = mutableListOf<MissingDto>()
-                    for ((productId, needed) in needs.toSortedMap()) {
+                    for (productId in order) {
                         val product = products.getValue(productId)
+                        val needed = needs.getValue(productId)
                         // Num produto por presença, consume comporta-se como check: nunca se desconta.
                         if (product.stockMode != StockMode.quantity || needed == Quantity.ZERO) continue
-                        val lots = tx.lotsInUse(productId, null, null)
-                        val available = lots.total()
+                        val source = sources.getValue(productId)
+                        val available = source.fold(Quantity.ZERO) { sum, id ->
+                            sum + totals.getOrPut(id) { tx.lotsInUse(listOf(id), null, null).total() } - (taken[id] ?: Quantity.ZERO)
+                        }
                         if (available < needed) missing += MissingDto(productId.toString(), needed.toString(), (needed - available).toString())
                         val take = minOf(needed, available)
-                        if (take > Quantity.ZERO) takes += Triple(product, lots, take)
+                        if (take == Quantity.ZERO) continue
+                        takes += product to take
+                        // Quem tira de vários produtos (um pai) vem depois de todos os outros: chega saber o total.
+                        if (source.size == 1) taken[source.single()] = (taken[source.single()] ?: Quantity.ZERO) + take
                     }
                     val batchId = if (takes.isEmpty() && meal == null) {
                         null
                     } else {
                         Ledger.start(tx, userId, today(), recipeId, meal).run {
-                            for ((product, lots, qty) in takes) consumeFrom(product, lots, qty, MovementKind.consume)
+                            // Os lotes leem-se outra vez antes de cada desconto: gastar parte de uma embalagem
+                            // abre-a num lote novo, que o desconto seguinte da família tem de ver.
+                            for ((product, qty) in takes) {
+                                consumeFrom(product, tx.lotsInUse(sources.getValue(product.id!!), null, null), qty, MovementKind.consume)
+                            }
                             batchId
                         }
                     }
@@ -361,7 +444,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                     .orderBy(STOCK_MOVEMENT.ID.desc())
                     .fetch()
                 val lotIds = movements.map { it.lotId }.toSet()
-                tx.lockProducts(tx.selectDistinct(STOCK_LOT.PRODUCT_ID).from(STOCK_LOT).where(STOCK_LOT.ID.`in`(lotIds)).fetch(STOCK_LOT.PRODUCT_ID).filterNotNull())
+                tx.lockFamilies(tx.selectDistinct(STOCK_LOT.PRODUCT_ID).from(STOCK_LOT).where(STOCK_LOT.ID.`in`(lotIds)).fetch(STOCK_LOT.PRODUCT_ID).filterNotNull())
                 val lots = tx.selectFrom(STOCK_LOT).where(STOCK_LOT.ID.`in`(lotIds)).forUpdate().fetch().associateBy { it.id!! }
 
                 val restored = lots.mapValuesTo(mutableMapOf()) { (_, lot) -> lot.qty?.toQuantity() }
@@ -427,7 +510,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 val items = carted.filter { it.productId != null }
                 if (items.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, "nothing_to_apply", "Não há itens riscados com produto")
 
-                val products = tx.lockProducts(items.map { it.productId!! })
+                val products = tx.lockFamilies(items.map { it.productId!! })
                 val stores = tx.select(SHOPPING_LIST.ID, SHOPPING_LIST.STORE_ID)
                     .from(SHOPPING_LIST)
                     .where(SHOPPING_LIST.ID.`in`(items.map { it.listId }))
@@ -436,9 +519,10 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 val batchId = Ledger.start(tx, userId, today()).run {
                     for (item in items) {
                         val product = products.getValue(item.productId!!)
+                        val barcode = item.barcodeId?.let { tx.barcodeOf(product.id!!, it) }
                         val qty = when (product.stockMode) {
                             StockMode.presence -> null
-                            else -> item.qty?.toQuantity() ?: tx.onePack(product, item.barcodeId?.let { tx.barcodeOf(product.id!!, it) })
+                            else -> item.qty?.toQuantity() ?: tx.onePack(product, barcode)
                         }
                         val values = NewLot(
                             purchasedOn = today,
@@ -446,6 +530,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                             barcodeId = item.barcodeId,
                             price = item.price?.toMoney(),
                             pricePerQty = item.pricePerQty?.toQuantity(),
+                            storage = barcode?.storage,
                         )
                         create(newLot(product, qty, values), MovementKind.purchase)
                     }
@@ -461,12 +546,12 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         return ApplyResultDto(batch(batchId), pending)
     }
 
-    /** Uma operação sobre um produto: bloqueia-o, abre um batch e devolve-o no fim. */
+    /** Uma operação sobre um produto: bloqueia a família dele, abre um batch e devolve-o no fim. */
     private suspend fun operate(userId: UUID, productId: UUID, block: Ledger.(ProductRecord) -> Unit): BatchDto {
         val batchId = db.io { ctx ->
             ctx.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
-                val product = tx.lockProducts(listOf(productId))[productId] ?: throw notFound("product_not_found", "Produto não encontrado")
+                val product = tx.lockFamilies(listOf(productId))[productId] ?: throw notFound("product_not_found", "Produto não encontrado")
                 Ledger.start(tx, userId, today()).apply { block(product) }.batchId
             }
         }
@@ -482,7 +567,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
 internal val inStock: Condition = STOCK_LOT.QTY.isNull.or(STOCK_LOT.QTY.gt(BigDecimal.ZERO))
 
 /** A ordem de uso: os abertos primeiro, depois a validade mais próxima e a compra mais antiga. */
-private val useOrder = listOf(
+internal val useOrder = listOf(
     DSL.field(STOCK_LOT.OPENED_ON.isNull).asc(),
     STOCK_LOT.DUE_DATE.asc().nullsLast(),
     STOCK_LOT.PURCHASED_ON.asc().nullsLast(),
@@ -524,18 +609,17 @@ private fun DSLContext.restoreItems(batchId: UUID) {
 
 /**
  * Tira [qty] de um produto por quantidade, dos [lots] pela ordem dada. A embalagem começada de um lote
- * fechado fica aberta, se o produto tiver dias depois de aberto; as embalagens inteiras continuam fechadas.
+ * fechado fica aberta, se o produto tiver uma regra de abertura efetiva; as embalagens inteiras continuam fechadas.
  */
 private fun Ledger.consumeFrom(product: ProductRecord, lots: List<StockLotRecord>, qty: Quantity, kind: MovementKind) {
-    val daysAfterOpen = product.defaultDueDaysAfterOpen
     for ((lot, part) in portions(lots, qty)) {
         val closed = lot.openedOn == null
         val left = lot.quantity - part
         change(lot, left, kind)
-        if (closed && left > Quantity.ZERO && daysAfterOpen != null) {
+        if (closed && left > Quantity.ZERO && tree.opensOnUse(lot.productId.toString())) {
             val pack = tx.packOf(lot, product.dimension)
             val started = if (pack == null) left else left % pack
-            if (started > Quantity.ZERO) open(lot, started, daysAfterOpen)
+            if (started > Quantity.ZERO) open(lot, started)
         }
     }
 }
@@ -550,23 +634,29 @@ private data class NewLot(
     val price: Money? = null,
     val pricePerQty: Quantity? = null,
     val note: String? = null,
+    /** O tipo de armazenamento do código comprado: manda o lote para um sítio desse tipo. */
+    val storage: StorageKind? = null,
 )
 
 /**
- * Um lote novo de [product]. A validade e a localização em falta vêm do produto. Num lote por
- * quantidade, um preço sem pricePerQty é do lote inteiro e fica guardado por essa quantidade, para
- * continuar certo quando o lote for dividido ao abrir ou transferir.
+ * Um lote novo de [product] (docs/stock.md, Comprar). Sem localização, vai para um sítio do tipo do código, se
+ * ele tiver tipo, ou para o da regra `purchase` efetiva; sem validade, leva os dias do tipo de armazenamento
+ * do sítio onde fica. Num lote por quantidade, um preço sem pricePerQty é do lote inteiro e fica guardado por
+ * essa quantidade, para continuar certo quando o lote for dividido ao abrir ou transferir.
  */
 private fun Ledger.newLot(product: ProductRecord, qty: Quantity?, values: NewLot): StockLotRecord {
     if (values.pricePerQty != null && values.price == null) {
         throw ApiException(HttpStatusCode.BadRequest, "invalid_price", "'pricePerQty' só vem com 'price'")
     }
+    val rule = tree.location(product.id!!.toString(), LotEvent.PURCHASE).value?.let(UUID::fromString)
+    // O código manda para o sítio da regra, se for do tipo dele; senão, para o sítio desse tipo; sem nenhum, segue o produto.
+    val place = values.locationId ?: values.storage?.let { kind -> rule?.takeIf { storageOf(it) == kind } ?: placeOf(kind) } ?: rule
     return tx.newRecord(STOCK_LOT).apply {
         productId = product.id!!
         stockMode = product.stockMode!!
         this.qty = qty?.toBigDecimal()
-        dueDate = values.dueDate ?: product.defaultDueDays?.let { today.plusDays(it.toLong()) }
-        locationId = values.locationId ?: product.defaultLocationId
+        dueDate = values.dueDate ?: storageDays(product.id!!, storageOf(place))?.let { today.plusDays(it.toLong()) }
+        locationId = place
         purchasedOn = values.purchasedOn
         storeId = values.storeId
         barcodeId = values.barcodeId
@@ -577,18 +667,27 @@ private fun Ledger.newLot(product: ProductRecord, qty: Quantity?, values: NewLot
 }
 
 /**
- * Bloqueia os produtos pela ordem dos ids: duas operações com vários produtos nunca se bloqueiam uma à
- * outra. NO KEY UPDATE não impede outras transações de criar linhas que referem o produto (itens da lista).
+ * Bloqueia o topo da família de cada produto (o pai, ou o próprio produto), pela ordem dos ids: duas
+ * operações com vários produtos nunca se bloqueiam uma à outra, e quem gasta "Batata" e quem gasta
+ * "Batata roxa" esperam um pelo outro. NO KEY UPDATE não impede outras transações de criar linhas que
+ * referem o produto (itens da lista). Devolve os produtos pedidos.
  */
-private fun DSLContext.lockProducts(ids: Collection<UUID>): Map<UUID, ProductRecord> =
-    selectFrom(PRODUCT).where(PRODUCT.ID.`in`(ids)).orderBy(PRODUCT.ID).forNoKeyUpdate().fetch().associateBy { it.id!! }
+private fun DSLContext.lockFamilies(ids: Collection<UUID>): Map<UUID, ProductRecord> {
+    val tops = select(DSL.coalesce(PRODUCT.PARENT_ID, PRODUCT.ID)).from(PRODUCT).where(PRODUCT.ID.`in`(ids)).fetch { it.value1()!! }
+    selectFrom(PRODUCT).where(PRODUCT.ID.`in`(tops)).orderBy(PRODUCT.ID).forNoKeyUpdate().fetch()
+    return selectFrom(PRODUCT).where(PRODUCT.ID.`in`(ids)).fetch().associateBy { it.id!! }
+}
 
-/** Os lotes com stock do produto, pela ordem de uso. Com [lotId], só esse lote (404 se não for do produto). */
-private fun DSLContext.lotsInUse(productId: UUID, lotId: UUID?, locationId: UUID?): List<StockLotRecord> {
-    if (lotId != null) lotOf(productId, lotId)
+/** Os produtos cujos lotes servem a [product] (docs/stock.md, Ordem de uso): num pai, a família; noutro, só ele. */
+private fun DSLContext.servedBy(product: ProductRecord): List<UUID> =
+    listOf(product.id!!) + select(PRODUCT.ID).from(PRODUCT).where(PRODUCT.PARENT_ID.eq(product.id)).fetch { it.value1()!! }
+
+/** Os lotes com stock de [products], pela ordem de uso. Com [lotId], só esse lote (404 se não for de nenhum deles). */
+private fun DSLContext.lotsInUse(products: Collection<UUID>, lotId: UUID?, locationId: UUID?): List<StockLotRecord> {
+    if (lotId != null) lotOf(products, lotId)
     return selectFrom(STOCK_LOT)
         .where(
-            STOCK_LOT.PRODUCT_ID.eq(productId),
+            STOCK_LOT.PRODUCT_ID.`in`(products),
             inStock,
             lotId?.let { STOCK_LOT.ID.eq(it) } ?: DSL.noCondition(),
             locationId?.let { STOCK_LOT.LOCATION_ID.eq(it) } ?: DSL.noCondition(),
@@ -597,8 +696,8 @@ private fun DSLContext.lotsInUse(productId: UUID, lotId: UUID?, locationId: UUID
         .fetch()
 }
 
-private fun DSLContext.lotOf(productId: UUID, lotId: UUID): StockLotRecord =
-    fetchOne(STOCK_LOT, STOCK_LOT.ID.eq(lotId), STOCK_LOT.PRODUCT_ID.eq(productId)) ?: throw lotNotFound()
+private fun DSLContext.lotOf(products: Collection<UUID>, lotId: UUID): StockLotRecord =
+    fetchOne(STOCK_LOT, STOCK_LOT.ID.eq(lotId), STOCK_LOT.PRODUCT_ID.`in`(products)) ?: throw lotNotFound()
 
 /** Reparte [qty] pelos lotes, pela ordem dada. Se não chegarem, falha antes de mudar alguma coisa. */
 private fun portions(lots: List<StockLotRecord>, qty: Quantity): List<Pair<StockLotRecord, Quantity>> {
@@ -639,26 +738,39 @@ private fun noQuantity(qty: String?): Nothing? {
 }
 
 /**
- * "Sem quantidade, uma embalagem": a do código lido; senão a do código favorito ou, sem favorito,
- * do mais comprado; sem nenhuma, 1 unidade de visualização.
+ * "Sem quantidade, uma embalagem": a do código lido; senão a do código preferido; sem nenhuma, 1
+ * unidade de visualização.
  */
 internal fun DSLContext.onePack(product: ProductRecord, barcode: ProductBarcodeRecord?): Quantity =
     barcode?.packQty?.toQuantity()
         ?: preferredBarcode(product)?.packQty?.toQuantity()
         ?: toProductBase(product.id!!, product.dimension, Quantity.ONE, product.displayUnitId)
 
-/** O código favorito ou, sem favorito, o mais comprado; num empate, o mais antigo. */
-internal fun DSLContext.preferredBarcode(product: ProductRecord): ProductBarcodeRecord? {
-    product.favoriteBarcodeId?.let { return fetchOne(PRODUCT_BARCODE, PRODUCT_BARCODE.ID.eq(it)) }
-    return select(PRODUCT_BARCODE.asterisk())
+/**
+ * O código preferido (docs/modelo-de-dados.md, Produtos e códigos de barras): o último comprado; sem
+ * compras, o mais antigo. Um pai sem códigos seus usa os da família.
+ */
+internal fun DSLContext.preferredBarcode(product: ProductRecord): ProductBarcodeRecord? =
+    lastBought(listOf(product.id!!)) ?: product.takeIf { it.parentId == null }?.let { lastBought(servedBy(it)) }
+
+/**
+ * O código do lote comprado mais recente, como no último preço: os que entraram, e não os que vieram de
+ * dividir outro. Os lotes sem data de compra vêm depois dos outros, e os códigos nunca comprados no fim,
+ * o mais antigo primeiro. Os ids dos lotes são UUIDv7, que crescem com o tempo.
+ */
+private fun DSLContext.lastBought(products: Collection<UUID>): ProductBarcodeRecord? =
+    select(PRODUCT_BARCODE.asterisk())
         .from(PRODUCT_BARCODE)
         .leftJoin(STOCK_LOT).on(STOCK_LOT.BARCODE_ID.eq(PRODUCT_BARCODE.ID), STOCK_LOT.SOURCE_LOT_ID.isNull)
-        .where(PRODUCT_BARCODE.PRODUCT_ID.eq(product.id))
-        .groupBy(PRODUCT_BARCODE.ID)
-        .orderBy(DSL.count(STOCK_LOT.ID).desc(), PRODUCT_BARCODE.CREATED_AT, PRODUCT_BARCODE.ID)
+        .where(PRODUCT_BARCODE.PRODUCT_ID.`in`(products))
+        .orderBy(
+            STOCK_LOT.PURCHASED_ON.desc().nullsLast(),
+            STOCK_LOT.ID.desc().nullsLast(),
+            PRODUCT_BARCODE.CREATED_AT,
+            PRODUCT_BARCODE.ID,
+        )
         .limit(1)
         .fetchOneInto(PRODUCT_BARCODE)
-}
 
 /**
  * Uma embalagem do lote: o packQty do código dele; sem ele, 1 un num produto contado à unidade;
@@ -719,3 +831,8 @@ private fun missingQuantity() = ApiException(HttpStatusCode.BadRequest, "invalid
 private fun noChange() = ApiException(HttpStatusCode.BadRequest, "no_change", "O stock já é esse")
 
 private fun lotNotFound() = notFound("lot_not_found", "Lote não encontrado")
+
+/** O topo da família de um produto: o pai, ou ele próprio. */
+private fun DSLContext.topOf(productId: UUID): UUID =
+    select(DSL.coalesce(PRODUCT.PARENT_ID, PRODUCT.ID)).from(PRODUCT).where(PRODUCT.ID.eq(productId)).fetchOne()?.value1()
+        ?: throw notFound("product_not_found", "Produto não encontrado")

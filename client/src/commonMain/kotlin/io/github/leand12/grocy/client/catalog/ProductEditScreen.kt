@@ -3,6 +3,7 @@ package io.github.leand12.grocy.client.catalog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -12,13 +13,18 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,12 +45,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.client.recipes.ProductPickerSheet
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.barcode_brand
@@ -55,17 +64,17 @@ import io.github.leand12.grocy.client.resources.barcode_image
 import io.github.leand12.grocy.client.resources.barcode_label
 import io.github.leand12.grocy.client.resources.barcode_label_hint
 import io.github.leand12.grocy.client.resources.barcode_pack
+import io.github.leand12.grocy.client.resources.barcode_storage
+import io.github.leand12.grocy.client.resources.barcode_storage_help
+import io.github.leand12.grocy.client.resources.barcode_storage_product
 import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.catalog_offline
 import io.github.leand12.grocy.client.resources.conversion_delete
 import io.github.leand12.grocy.client.resources.conversion_new
 import io.github.leand12.grocy.client.resources.conversion_text
-import io.github.leand12.grocy.client.resources.days
 import io.github.leand12.grocy.client.resources.dimension_count
 import io.github.leand12.grocy.client.resources.dimension_mass
 import io.github.leand12.grocy.client.resources.dimension_volume
-import io.github.leand12.grocy.client.resources.due_best_before
-import io.github.leand12.grocy.client.resources.due_use_by
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_cloud_off
@@ -74,51 +83,60 @@ import io.github.leand12.grocy.client.resources.item_quantity
 import io.github.leand12.grocy.client.resources.mode_presence
 import io.github.leand12.grocy.client.resources.mode_quantity
 import io.github.leand12.grocy.client.resources.new_product_dimension
-import io.github.leand12.grocy.client.resources.new_product_due_help
 import io.github.leand12.grocy.client.resources.product_add_barcode
 import io.github.leand12.grocy.client.resources.product_add_conversion
 import io.github.leand12.grocy.client.resources.product_archive
 import io.github.leand12.grocy.client.resources.product_archived_note
 import io.github.leand12.grocy.client.resources.product_barcodes
 import io.github.leand12.grocy.client.resources.product_category
+import io.github.leand12.grocy.client.resources.product_choose_parent
 import io.github.leand12.grocy.client.resources.product_conversions
 import io.github.leand12.grocy.client.resources.product_conversions_new
+import io.github.leand12.grocy.client.resources.product_created
 import io.github.leand12.grocy.client.resources.product_delete
 import io.github.leand12.grocy.client.resources.product_description
 import io.github.leand12.grocy.client.resources.product_display_unit
-import io.github.leand12.grocy.client.resources.product_due
-import io.github.leand12.grocy.client.resources.product_due_after_open
-import io.github.leand12.grocy.client.resources.product_due_after_open_help
-import io.github.leand12.grocy.client.resources.product_due_days
 import io.github.leand12.grocy.client.resources.product_edit
-import io.github.leand12.grocy.client.resources.product_favorite
-import io.github.leand12.grocy.client.resources.product_favorite_help
+import io.github.leand12.grocy.client.resources.product_has_varieties
 import io.github.leand12.grocy.client.resources.product_image
 import io.github.leand12.grocy.client.resources.product_image_help
 import io.github.leand12.grocy.client.resources.product_keep_switch
-import io.github.leand12.grocy.client.resources.product_location
 import io.github.leand12.grocy.client.resources.product_min_stock
 import io.github.leand12.grocy.client.resources.product_min_stock_help
 import io.github.leand12.grocy.client.resources.product_mode
 import io.github.leand12.grocy.client.resources.product_name
 import io.github.leand12.grocy.client.resources.product_name_help
 import io.github.leand12.grocy.client.resources.product_new
+import io.github.leand12.grocy.client.resources.product_no_parent
 import io.github.leand12.grocy.client.resources.product_none
+import io.github.leand12.grocy.client.resources.product_parent
+import io.github.leand12.grocy.client.resources.product_parent_fixed
+import io.github.leand12.grocy.client.resources.product_rules_help
+import io.github.leand12.grocy.client.resources.product_saved
+import io.github.leand12.grocy.client.resources.product_section_main
+import io.github.leand12.grocy.client.resources.product_section_rules
+import io.github.leand12.grocy.client.resources.product_section_stock
 import io.github.leand12.grocy.client.resources.product_unarchive
+import io.github.leand12.grocy.client.resources.rule_due_kind
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.CategoryField
+import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
-import io.github.leand12.grocy.client.ui.RadioChoices
-import io.github.leand12.grocy.client.ui.SectionHeader
-import io.github.leand12.grocy.client.ui.SegmentedChoices
+import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
+import io.github.leand12.grocy.client.ui.displayUnitLabel
+import io.github.leand12.grocy.client.ui.placeIcon
+import io.github.leand12.grocy.client.ui.rememberLeave
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
+import io.github.leand12.grocy.units.Quantity
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
@@ -126,8 +144,11 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-/** Os formulários ficam estreitos num ecrã largo: lê-se melhor. */
-private val FORM_WIDTH = 720.dp
+/** Num ecrã largo, o formulário vai até aqui, em duas colunas; mais largo, lia-se mal. */
+private val WIDE_FORM_WIDTH = 1040.dp
+
+/** A partir desta largura, as secções ficam em duas colunas. */
+private val TWO_COLUMNS = 840.dp
 
 /**
  * O formulário de um produto (docs/catalogo.md, Produtos): o produto, e depois de criado os códigos
@@ -142,32 +163,56 @@ fun ProductEditScreen(
     vm: ProductEditViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val messages = LocalMessages.current
+    val snackbar = messages.host
     var barcode by remember { mutableStateOf<BarcodeLine?>(null) }
     var newBarcode by remember { mutableStateOf(false) }
     var conversion by remember { mutableStateOf<ConversionLine?>(null) }
     var newConversion by remember { mutableStateOf(false) }
+    var choosingParent by remember { mutableStateOf(false) }
+    var creatingCategory by remember { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
-                is ProductEditEvent.Message -> snackbar.showSnackbar(getString(event.message))
-                is ProductEditEvent.Created -> onCreated(event.id)
+                is ProductEditEvent.Message -> snackbar.showSnackbar(event.name?.let { getString(event.message, it) } ?: getString(event.message))
+                // Guardar volta ao ecrã de onde se veio, e o aviso aparece lá (docs/fluxos.md, Regras comuns).
+                is ProductEditEvent.Saved -> {
+                    messages.show(getString(Res.string.product_saved, event.name))
+                    onBack()
+                }
+                is ProductEditEvent.Created -> {
+                    messages.show(getString(Res.string.product_created, event.name))
+                    onCreated(event.id)
+                }
                 ProductEditEvent.Deleted -> onBack()
             }
         }
     }
     val form = state.form
     val editable = state.online && !state.busy
+    val leave = rememberLeave(state.dirty, onBack)
+    // Acabado de criar, o formulário desce até às embalagens, que é o passo seguinte.
+    val packsView = remember { BringIntoViewRequester() }
+    LaunchedEffect(state.loaded) {
+        if (route.created && state.loaded) {
+            withFrameNanos {}
+            packsView.bringIntoView()
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (state.isNew) Res.string.product_new else Res.string.product_edit)) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconButton(leave) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
                 actions = {
-                    Button(vm::save, Modifier.padding(end = 8.dp), enabled = editable && form.name.isNotBlank() && form.displayUnitId != null) {
-                        Text(stringResource(Res.string.save))
-                    }
+                    SaveButton(
+                        vm::save,
+                        dirty = state.dirty,
+                        busy = state.busy,
+                        modifier = Modifier.padding(end = 8.dp),
+                        enabled = state.online && form.name.isNotBlank() && form.displayUnitId != null,
+                    )
                 },
             )
         },
@@ -176,109 +221,184 @@ fun ProductEditScreen(
     ) { padding ->
         if (!state.loaded) return@Scaffold
         Box(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = FORM_WIDTH).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!state.online) InfoNote(stringResource(Res.string.catalog_offline), Res.drawable.ic_cloud_off, Modifier)
-                if (state.archived) InfoNote(stringResource(Res.string.product_archived_note), Res.drawable.ic_info, Modifier)
-                OutlinedTextField(
-                    form.name,
-                    { value -> vm.update { it.copy(name = value) } },
-                    Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(Res.string.product_name)) },
-                    supportingText = { Text(stringResource(Res.string.product_name_help)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    form.description,
-                    { value -> vm.update { it.copy(description = value) } },
-                    Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(Res.string.product_description)) },
-                )
-                Label(Res.string.product_category)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(form.categoryId == null, { vm.update { it.copy(categoryId = null) } }, label = { Text(stringResource(Res.string.product_none)) })
-                    state.categories.forEach { category ->
-                        FilterChip(form.categoryId == category.id, { vm.update { it.copy(categoryId = category.id) } }, label = { Text(category.name) })
-                    }
-                }
-                Label(Res.string.product_location)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(form.locationId == null, { vm.update { it.copy(locationId = null) } }, label = { Text(stringResource(Res.string.product_none)) })
-                    state.locations.forEach { location ->
-                        FilterChip(form.locationId == location.id, { vm.update { it.copy(locationId = location.id) } }, label = { Text(location.name) })
-                    }
-                }
-                Label(Res.string.new_product_dimension)
-                SegmentedChoices(
-                    listOf("mass" to stringResource(Res.string.dimension_mass), "volume" to stringResource(Res.string.dimension_volume), "count" to stringResource(Res.string.dimension_count)),
-                    form.dimension,
-                    onSelect = vm::setDimension,
-                )
-                Label(Res.string.product_mode)
-                RadioChoices(listOf("quantity" to stringResource(Res.string.mode_quantity), "presence" to stringResource(Res.string.mode_presence)), form.stockMode) { mode ->
-                    vm.update { it.copy(stockMode = mode) }
-                }
-                Label(Res.string.product_display_unit)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.displayUnits.forEach { unit ->
-                        FilterChip(form.displayUnitId == unit.id, { vm.update { it.copy(displayUnitId = unit.id) } }, label = { Text(unitLabel(unit)) })
-                    }
-                }
-                if (form.stockMode == "quantity") {
-                    OutlinedTextField(
-                        form.minStock,
-                        { value -> vm.update { it.copy(minStock = value) } },
-                        Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(Res.string.product_min_stock)) },
-                        suffix = state.displayUnit?.let { { Text(unitLabel(it)) } },
-                        supportingText = { Text(stringResource(Res.string.product_min_stock_help)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    )
-                } else {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(Res.string.product_keep_switch), Modifier.weight(1f))
-                        Switch(form.keepInStock, { value -> vm.update { it.copy(keepInStock = value) } })
-                    }
-                }
-                Label(Res.string.product_due)
-                RadioChoices(listOf("use_by" to stringResource(Res.string.due_use_by), "best_before" to stringResource(Res.string.due_best_before)), form.dueKind) { kind ->
-                    vm.update { it.copy(dueKind = kind) }
-                }
-                // Um por baixo do outro: lado a lado, as etiquetas partiam-se no telemóvel.
-                DaysField(form.dueDays, Res.string.product_due_days, Res.string.new_product_due_help, Modifier.fillMaxWidth()) { value -> vm.update { it.copy(dueDays = value) } }
-                DaysField(form.dueAfterOpen, Res.string.product_due_after_open, Res.string.product_due_after_open_help, Modifier.fillMaxWidth()) { value ->
-                    vm.update { it.copy(dueAfterOpen = value) }
-                }
-                if (state.isNew) {
-                    InfoNote(stringResource(Res.string.product_conversions_new), Res.drawable.ic_info, Modifier)
-                } else {
-                    SectionHeader(stringResource(Res.string.product_image))
-                    ImageField(
-                        state.imageId,
-                        editable,
-                        onPicked = { vm.setImage(null, it) },
-                        onRemove = { vm.setImage(null, null) },
-                        onFailed = vm::imageFailed,
-                    )
-                    Text(stringResource(Res.string.product_image_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Codes(state, editable, onEdit = { barcode = it }, onAdd = { newBarcode = true }, onFavorite = { id -> vm.update { it.copy(favoriteBarcodeId = id) } })
-                    Conversions(state, editable, onEdit = { conversion = it }, onAdd = { newConversion = true })
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(vm::toggleArchived, enabled = editable) {
-                            Text(stringResource(if (state.archived) Res.string.product_unarchive else Res.string.product_archive))
+            BoxWithConstraints(Modifier.widthIn(max = WIDE_FORM_WIDTH).fillMaxWidth().padding(16.dp)) {
+                val twoColumns = maxWidth >= TWO_COLUMNS
+                val main = @Composable {
+                    FormSection(stringResource(Res.string.product_section_main)) {
+                        OutlinedTextField(
+                            form.name,
+                            { value -> vm.update { it.copy(name = value) } },
+                            Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(Res.string.product_name)) },
+                            supportingText = { Text(stringResource(Res.string.product_name_help)) },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            form.description,
+                            { value -> vm.update { it.copy(description = value) } },
+                            Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(Res.string.product_description)) },
+                        )
+                        // A variedade de um pai (docs/catalogo.md, Variedades): usa a categoria, a dimensão e a maneira de contar dele.
+                        Label(Res.string.product_parent)
+                        if (state.hasVarieties) {
+                            Text(stringResource(Res.string.product_has_varieties), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FilterChip(form.parentId == null, { vm.setParent(null) }, label = { Text(stringResource(Res.string.product_no_parent)) })
+                                state.parentName?.let { name -> FilterChip(true, { choosingParent = true }, label = { Text(name) }) }
+                                TextButton({ choosingParent = true }) { Text(stringResource(Res.string.product_choose_parent)) }
+                            }
                         }
-                        TextButton(vm::delete, enabled = editable) { Text(stringResource(Res.string.product_delete), color = MaterialTheme.colorScheme.error) }
+                        if (form.parentId == null) {
+                            CategoryField(
+                                stringResource(Res.string.product_category),
+                                state.categories,
+                                form.categoryId,
+                                stringResource(Res.string.product_none),
+                                onSelect = vm::setCategory,
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = editable,
+                                onCreate = { creatingCategory = true },
+                            )
+                        } else {
+                            val category = state.parentCategory ?: stringResource(Res.string.product_none).lowercase()
+                            Text(stringResource(Res.string.product_parent_fixed, category), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                val stock = @Composable {
+                    FormSection(stringResource(Res.string.product_section_stock)) {
+                        if (form.parentId == null) {
+                            Label(Res.string.new_product_dimension)
+                            ChipChoices(
+                                listOf("mass" to stringResource(Res.string.dimension_mass), "volume" to stringResource(Res.string.dimension_volume), "count" to stringResource(Res.string.dimension_count)),
+                                form.dimension,
+                                onSelect = vm::setDimension,
+                            )
+                            Label(Res.string.product_mode)
+                            ChipChoices(listOf("quantity" to stringResource(Res.string.mode_quantity), "presence" to stringResource(Res.string.mode_presence)), form.stockMode) { mode ->
+                                vm.update { it.copy(stockMode = mode) }
+                            }
+                        }
+                        Label(Res.string.product_display_unit)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            state.displayUnits.forEach { unit ->
+                                FilterChip(form.displayUnitId == unit.id, { vm.update { it.copy(displayUnitId = unit.id) } }, label = { Text(displayUnitLabel(unit)) })
+                            }
+                        }
+                        if (form.stockMode == "quantity") {
+                            OutlinedTextField(
+                                form.minStock,
+                                { value -> vm.update { it.copy(minStock = value) } },
+                                Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(Res.string.product_min_stock)) },
+                                suffix = state.displayUnit?.let { { Text(unitLabel(it)) } },
+                                supportingText = { Text(stringResource(Res.string.product_min_stock_help)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            )
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(Res.string.product_keep_switch), Modifier.weight(1f))
+                                Switch(form.keepInStock, { value -> vm.update { it.copy(keepInStock = value) } })
+                            }
+                        }
+                    }
+                }
+                val rules = @Composable {
+                    // Os valores herdados do pai e da categoria: cada um numa linha com o que vale e de onde vem; tocar abre-o.
+                    FormSection(stringResource(Res.string.product_section_rules), Arrangement.spacedBy(0.dp)) {
+                        Text(stringResource(Res.string.product_rules_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val locations = state.locations.map { it.id to it.name }
+                        InheritedChoiceField(
+                            stringResource(Res.string.rule_due_kind),
+                            form.dueKind,
+                            dueKindOptions(),
+                            null,
+                            Hint(dueKindName(state.dueKindHint.value), state.dueKindHint.from),
+                        ) { own -> vm.update { it.copy(dueKind = own) } }
+                        val divider = @Composable { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
+                        divider()
+                        RuleFields(form.rules, state.ruleHints, locations, onChange = { rules -> vm.update { it.copy(rules = rules) } }, separator = divider)
+                    }
+                }
+                val packs = @Composable {
+                    Column(Modifier.bringIntoViewRequester(packsView), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (state.isNew) {
+                            InfoNote(stringResource(Res.string.product_conversions_new), Res.drawable.ic_info, Modifier)
+                        } else {
+                            FormSection(stringResource(Res.string.product_image)) {
+                                ImageField(
+                                    state.imageId,
+                                    editable,
+                                    onPicked = { vm.setImage(null, it) },
+                                    onRemove = { vm.setImage(null, null) },
+                                    onFailed = vm::imageFailed,
+                                )
+                                Text(stringResource(Res.string.product_image_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            FormSection(stringResource(Res.string.product_barcodes)) {
+                                Codes(state, editable, onEdit = { barcode = it }, onAdd = { newBarcode = true })
+                            }
+                            FormSection(stringResource(Res.string.product_conversions)) {
+                                Conversions(state, editable, onEdit = { conversion = it }, onAdd = { newConversion = true })
+                            }
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (!state.online) InfoNote(stringResource(Res.string.catalog_offline), Res.drawable.ic_cloud_off, Modifier)
+                    if (state.archived) InfoNote(stringResource(Res.string.product_archived_note), Res.drawable.ic_info, Modifier)
+                    // Num ecrã largo, duas colunas: o produto e o que herda à esquerda; o stock e as embalagens à direita.
+                    if (twoColumns) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Column(Modifier.weight(3f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                main()
+                                rules()
+                            }
+                            Column(Modifier.weight(2f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                stock()
+                                packs()
+                            }
+                        }
+                    } else {
+                        main()
+                        stock()
+                        rules()
+                        packs()
+                    }
+                    if (!state.isNew) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(vm::toggleArchived, enabled = editable) {
+                                Text(stringResource(if (state.archived) Res.string.product_unarchive else Res.string.product_archive))
+                            }
+                            TextButton(vm::delete, enabled = editable) { Text(stringResource(Res.string.product_delete), color = MaterialTheme.colorScheme.error) }
+                        }
                     }
                 }
             }
         }
     }
 
+    if (choosingParent) {
+        ProductPickerSheet(state.parents, onDismiss = { choosingParent = false }) { id ->
+            vm.setParent(id)
+            choosingParent = false
+        }
+    }
+    if (creatingCategory) {
+        remember { vm.categoryOptions() }?.let { options ->
+            CategorySheet(CategoryForm(), options, enabled = editable, onSave = vm::createCategory, onDismiss = { creatingCategory = false })
+        }
+    }
     if (newBarcode || barcode != null) {
         val line = barcode
         BarcodeSheet(
             line,
             state.displayUnit,
+            state.baseUnit,
+            vm::repack,
             // A imagem muda com o pull, depois de enviada: lê-se do estado, e não da linha aberta.
             imageId = line?.let { open -> state.barcodes.firstOrNull { it.barcode.id == open.barcode.id }?.barcode?.imageId },
             imageEnabled = editable,
@@ -288,10 +408,10 @@ fun ProductEditScreen(
                 barcode = null
                 newBarcode = false
             },
-            onSave = { code, brand, label, pack ->
+            onSave = { code, brand, label, pack, storage ->
                 barcode = null
                 newBarcode = false
-                vm.saveBarcode(line?.barcode?.id, code, brand, label, pack)
+                vm.saveBarcode(line?.barcode?.id, code, brand, label, pack, storage)
             },
             onDelete = line?.let {
                 {
@@ -331,27 +451,27 @@ private fun Label(text: StringResource) {
     Text(stringResource(text), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** Uma secção do formulário: um cartão com o título e os campos. */
 @Composable
-private fun DaysField(value: String, label: StringResource, help: StringResource, modifier: Modifier, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value,
-        { onChange(it.filter(Char::isDigit)) },
-        modifier,
-        label = { Text(stringResource(label)) },
-        suffix = { Text(stringResource(Res.string.days)) },
-        supportingText = { Text(stringResource(help)) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    )
+private fun FormSection(title: String, arrangement: Arrangement.Vertical = Arrangement.spacedBy(12.dp), content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = arrangement) {
+            Text(title, Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
 }
 
-/** Os códigos de barras do produto, cada um com a marca e a embalagem, e qual é o preferido. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Os códigos de barras do produto, cada um com a marca e a embalagem. */
 @Composable
-private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (BarcodeLine) -> Unit, onAdd: () -> Unit, onFavorite: (String?) -> Unit) {
-    SectionHeader(stringResource(Res.string.product_barcodes))
+private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (BarcodeLine) -> Unit, onAdd: () -> Unit) {
     state.barcodes.forEach { line ->
-        val details = listOfNotNull(line.barcode.brand, line.barcode.label, line.pack?.text()).joinToString(" · ")
+        val details = listOfNotNull(
+            line.barcode.brand,
+            line.barcode.label,
+            line.pack?.text(),
+            line.barcode.storage?.let { stringResource(storageNames.getValue(it)).lowercase() },
+        ).joinToString(" · ")
         ListRow(
             supportingContent = if (details.isEmpty()) null else ({ Text(details) }),
             leadingContent = { Thumb(line.barcode.imageId, line.barcode.brand ?: line.barcode.code) },
@@ -363,22 +483,11 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
         Icon(painterResource(Res.drawable.ic_add), null)
         Text(stringResource(Res.string.product_add_barcode), Modifier.padding(start = 8.dp))
     }
-    if (state.barcodes.size > 1) {
-        Label(Res.string.product_favorite)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(state.form.favoriteBarcodeId == null, { onFavorite(null) }, label = { Text(stringResource(Res.string.product_none)) })
-            state.barcodes.forEach { line ->
-                FilterChip(state.form.favoriteBarcodeId == line.barcode.id, { onFavorite(line.barcode.id) }, label = { Text(line.barcode.brand ?: line.barcode.code) })
-            }
-        }
-        Text(stringResource(Res.string.product_favorite_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
 }
 
 /** As conversões do produto: "1 pacote = 500 g", "250 ml = 120 g". */
 @Composable
 private fun ColumnScope.Conversions(state: ProductEditUi, editable: Boolean, onEdit: (ConversionLine) -> Unit, onAdd: () -> Unit) {
-    SectionHeader(stringResource(Res.string.product_conversions))
     state.conversions.forEach { line ->
         ListRow(
             colors = SheetItemColors,
@@ -391,23 +500,30 @@ private fun ColumnScope.Conversions(state: ProductEditUi, editable: Boolean, onE
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun BarcodeSheet(
     line: BarcodeLine?,
     displayUnit: UnitDto?,
+    baseUnit: UnitDto?,
+    repack: (String, Boolean) -> Quantity?,
     imageId: String?,
     imageEnabled: Boolean,
     onImage: (ByteArray?) -> Unit,
     onImageFailed: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit,
+    onSave: (String, String, String, String, String?) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     var code by rememberSaveable { mutableStateOf(line?.barcode?.code.orEmpty()) }
     var brand by rememberSaveable { mutableStateOf(line?.barcode?.brand.orEmpty()) }
     var label by rememberSaveable { mutableStateOf(line?.barcode?.label.orEmpty()) }
     var pack by rememberSaveable { mutableStateOf(line?.packInDisplay?.display().orEmpty()) }
+    var storage by rememberSaveable { mutableStateOf(line?.barcode?.storage) }
+    val frozen = storage == Storage.FREEZER
+    // O conteúdo como estava antes de entrar ou sair do congelador: voltar atrás repõe-no, em vez de converter
+    // outra vez o que já foi arredondado (400 g → 2,667 un → 400,05 g). Escrever no campo esquece-o.
+    var before by rememberSaveable { mutableStateOf<String?>(null) }
     // Com a imagem, o painel fica alto: abre inteiro e desliza.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -423,12 +539,35 @@ private fun BarcodeSheet(
                     placeholder = { Text(stringResource(Res.string.barcode_label_hint)) },
                     singleLine = true,
                 )
+                // Uma embalagem que vai para o congelador conta-se na unidade base: entrar ou sair dele passa o
+                // conteúdo escrito para a outra unidade.
+                Column {
+                    Text(stringResource(Res.string.barcode_storage), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(Res.string.barcode_storage_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (listOf<String?>(null) + Storage.all).forEach { option ->
+                        val name = option?.let { stringResource(storageNames.getValue(it)) } ?: stringResource(Res.string.barcode_storage_product)
+                        FilterChip(option == storage, {
+                            val freezer = option == Storage.FREEZER
+                            if (freezer != frozen) {
+                                val converted = before ?: repack(pack, freezer)?.display()
+                                before = pack
+                                if (converted != null) pack = converted
+                            }
+                            storage = option
+                        }, label = { Text(name) }, leadingIcon = option?.let { { Icon(painterResource(placeIcon(it)), null, Modifier.size(18.dp)) } })
+                    }
+                }
                 OutlinedTextField(
                     pack,
-                    { pack = it },
+                    {
+                        pack = it
+                        before = null
+                    },
                     Modifier.fillMaxWidth(),
                     label = { Text(stringResource(Res.string.barcode_pack)) },
-                    suffix = displayUnit?.let { { Text(unitLabel(it)) } },
+                    suffix = (if (frozen) baseUnit else displayUnit)?.let { { Text(unitLabel(it)) } },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
@@ -437,7 +576,7 @@ private fun BarcodeSheet(
                     Label(Res.string.barcode_image)
                     ImageField(imageId, imageEnabled, onPicked = onImage, onRemove = { onImage(null) }, onFailed = onImageFailed)
                 }
-                SheetButtons(onDismiss, { onSave(code, brand, label, pack) }, code.isNotBlank(), onDelete, Res.string.barcode_delete)
+                SheetButtons(onDismiss, { onSave(code, brand, label, pack, storage) }, code.isNotBlank(), onDelete, Res.string.barcode_delete)
             }
         }
     }
@@ -497,3 +636,4 @@ private fun SheetButtons(onDismiss: () -> Unit, onSave: () -> Unit, canSave: Boo
         }
     }
 }
+

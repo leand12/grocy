@@ -11,12 +11,12 @@ Todas exigem token e ficam em `/api/v1`.
 
 | Rota | O que faz |
 |---|---|
-| `GET/POST /categories`, `PUT/DELETE /categories/{id}` | Categorias (agrupam a lista de compras) |
+| `GET/POST /categories`, `PUT/DELETE /categories/{id}` | Categorias, em árvore, com as regras e as sugestões |
 | `GET/POST /locations`, `PUT/DELETE /locations/{id}` | Localizações em casa |
 | `GET/POST /stores`, `PUT/DELETE /stores/{id}` | Lojas |
 | `GET/POST /units`, `PUT/DELETE /units/{id}` | Unidades; só as da casa se editam |
 | `GET /products` | Produtos sem os arquivados; `?includeArchived=true` mostra todos |
-| `POST /products`, `GET/PUT/DELETE /products/{id}` | Um produto; o `GET` traz também os códigos e as conversões |
+| `POST /products`, `GET/PUT/DELETE /products/{id}` | Um produto; o `GET` traz também os códigos, as conversões e as regras |
 | `PUT /products/{id}/archived` | Arquivar ou reativar (`{"archived": true}`) |
 | `POST /products/{id}/barcodes`, `PUT/DELETE /products/{id}/barcodes/{barcodeId}` | Códigos de barras do produto |
 | `GET /barcodes/{code}` | O produto e a embalagem de um código lido |
@@ -55,19 +55,50 @@ Todas exigem token e ficam em `/api/v1`.
   - conversões;
   - códigos com `packQty`;
   - ingredientes e itens de listas com quantidade;
-  - entradas do plano.
-- **`stockMode`:** só muda sem stock em casa (`409 stock_mode_locked`). Um lote esgotado (`qty = 0`) serve nos dois modos.
+  - entradas do plano;
+  - variedades.
+- **`stockMode`:** só muda sem stock em casa e sem variedades (`409 stock_mode_locked`). Um lote esgotado (`qty = 0`) serve nos dois modos.
+- **`parentId`:** torna o produto uma [variedade](#variedades).
+- **`categoryId`:** numa variedade tem de vir a NULL, porque usa a do pai (`400 invalid_category`).
+- **`dueKind`, `dueRules` e `locationRules`:** os [valores herdados](#valores-herdados). `dueKind` a NULL herda.
 - **`minStock` e `keepInStock`:** `minStock` só existe em `quantity`, e `keepInStock` só em `presence` (`400 invalid_min_stock` e `400 invalid_keep_in_stock`).
-- **`favoriteBarcodeId`:** tem de ser um código do próprio produto (`400 invalid_favorite_barcode`), por isso um produto novo ainda não o tem. Se o código for apagado, o produto fica sem favorito.
 - **Arquivar:** esconde o produto da lista e da pesquisa, sem perder o histórico. Arquivar duas vezes mantém a data da primeira.
-- **Apagar:** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`); nesses casos, arquiva-se. Os códigos, as conversões e os itens de listas do produto são apagados com ele.
+- **Apagar:** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`); nesses casos, arquiva-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades de um pai apagado passam a produtos simples, e guardam como seu o que herdavam dele: a categoria, as conversões, as regras e o tipo de validade.
+
+## Variedades
+
+O que são, e o que muda no stock, nas receitas e na lista, está no [modelo de dados](modelo-de-dados.md#variedades). Aqui ficam as regras do serviço.
+
+- **Escolher o pai:** com `parentId`, o produto passa a variedade. O pai tem de ser um produto sem pai e com a mesma `dimension` e o mesmo `stockMode`, e o produto não pode ter variedades suas (`400 invalid_parent`). A base garante o mesmo pela FK.
+- **Passar um produto que já existe para dentro de um pai** (já havia "Arroz agulha" e só depois se criou "Arroz"): os lotes, os códigos e as conversões ficam com ele. Como deixa de ter categoria, a app envia `categoryId` a NULL.
+- **Sair do pai, ou mudar de pai:** `parentId` a NULL (a app propõe a categoria do pai), ou outro pai. Se uma unidade em uso só convertia pela conversão do pai antigo, é recusado (`409 unit_in_use`): junta-se primeiro a conversão à variedade.
+- **Arquivar um pai** não arquiva as variedades.
+- **No JSON:** o produto traz `parentId`. O pai não diz quais são as variedades; os clientes veem-nas pelos produtos que lhe apontam.
+
+## Valores herdados
+
+As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herdados). Num produto e numa categoria escrevem-se da mesma maneira, e vêm no `PUT` completo, como o resto:
+
+```json
+"dueKind": null,
+"dueRules": [{"event": "ambient", "days": 365}, {"event": "fridge", "days": 30}, {"event": "open", "days": null}],
+"locationRules": [{"event": "open", "locationId": "…"}]
+```
+
+- **Eventos:** nas regras de validade, `ambient`, `fridge`, `freezer` (os dias em cada tipo de armazenamento) e `open`; nas de localização, `purchase` e `open` (ver [Valores herdados](modelo-de-dados.md#valores-herdados)).
+- **Um evento que não vem herda.** `"days": null` quer dizer "sem validade", e `"locationId": null` quer dizer "sem localização" (na compra) ou "fica onde está" (ao abrir).
+- **Substituir:** as regras que vêm substituem as que havia. Um evento que deixa de vir passa a herdar.
+- **Validar:** um evento repetido ou desconhecido, ou dias negativos, dão `400 invalid_rule`. Uma localização que não existe dá `400 invalid_reference`.
+- **No pull,** as regras vêm à parte (`dueRules`, `locationRules`), com `id`, `productId` ou `categoryId`, e versão, como as conversões. Os clientes calculam com elas o valor efetivo e a origem, com o código do `shared`.
 
 ## Códigos de barras
 
 - **Formato:** de 1 a 64 caracteres, sem espaços; os espaços à volta são retirados (`400 invalid_barcode`).
 - **Únicos:** cada código pertence a um só produto da casa. O erro `409 barcode_taken` diz a que produto pertence.
-- **Editar substitui todos os campos:** o código, a marca, a descrição e `packQty` (o conteúdo da embalagem, em unidade base).
+- **Editar substitui todos os campos:** o código, a marca, a descrição, `packQty` (o conteúdo da embalagem, em unidade base) e `storage`.
+- **`storage`:** como se arruma o que se compra com este código (`ambient`, `fridge` ou `freezer`): o saco de cebola picada congelada vai para o congelador (ver [Comprar](stock.md#comprar)). NULL, por omissão, segue o produto.
 - **Mudar de produto:** um código não muda de produto; apaga-se e cria-se no outro.
+- **Num pai:** também pode ter códigos, para as embalagens que não dizem a variedade ("Batata 3 kg").
 - **`GET /barcodes/{code}`:** é o que a app usa quando está online. Sem rede, procura o código nos dados guardados no telemóvel. Para um código desconhecido, há a sugestão do [Open Food Facts](open-food-facts.md).
 
 ## Conversões
@@ -82,7 +113,9 @@ Todas exigem token e ficam em `/api/v1`.
 - **Redundantes:** uma conversão para uma unidade da mesma dimensão do produto é recusada (`400 redundant_conversion`): kg num produto em gramas já converte pelo fator.
 - **Apagar:** `DELETE /products/{id}/units/{unitId}` apaga a conversão que serve essa unidade. Apagar pela chávena apaga a conversão de volume. É recusado (`409 unit_in_use`) se alguma unidade usada pelo produto deixar de converter. Contam:
   - a unidade de visualização;
-  - as unidades dos ingredientes, dos itens de listas e das entradas do plano.
+  - as unidades dos ingredientes, dos itens de listas e das entradas do plano;
+  - num pai, as mesmas unidades nas variedades que usam a conversão dele.
+- **Variedades:** usam as conversões do pai para as unidades que não têm. Uma conversão da variedade para a mesma unidade ganha à do pai.
 
 ## Unidades da casa
 
@@ -94,16 +127,29 @@ Todas exigem token e ficam em `/api/v1`.
   - uma unidade em uso não se apaga (`409 in_use`).
 - **Nomes únicos:** entre todas as unidades, incluindo as do sistema, sem distinguir maiúsculas.
 
-## Categorias, localizações e lojas
+## Categorias
 
-- **Campos:** só nome (até 100 caracteres, único sem distinguir maiúsculas) e `sortOrder`.
-- **Apagar:** deixa NULL onde a categoria, localização ou loja era usada (produtos, lotes, listas).
+- **Campos:**
+  - o nome (até 100 caracteres, único sem distinguir maiúsculas na casa toda) e `sortOrder`, que ordena os irmãos;
+  - `parentId`, NULL numa raiz;
+  - os [valores herdados](#valores-herdados): `dueKind`, `dueRules` e `locationRules`;
+  - as sugestões para um produto novo: `dimension`, `displayUnitId` e `stockMode`, todas opcionais.
+- **Ciclos:** o pai de uma categoria não pode ser ela própria nem uma subcategoria dela (`400 category_cycle`).
+- **Sugestões:** `displayUnitId` precisa de `dimension` e tem de ser uma unidade dessa dimensão (`400 invalid_value`).
+- **Apagar:** as subcategorias e os produtos passam para a categoria de cima, ou ficam sem categoria se ela for uma raiz. As regras dela são apagadas com ela.
+- **No JSON:** `GET /categories` traz todas, numa lista plana com `parentId`, as regras e as sugestões. A árvore monta-se no cliente.
+
+## Localizações e lojas
+
+- **Campos:** o nome (até 100 caracteres, único sem distinguir maiúsculas) e `sortOrder`; a localização tem também `storage` (`ambient`, por omissão, `fridge` ou `freezer`), o [tipo de armazenamento](modelo-de-dados.md#armazenamento).
+- **Mudar o tipo de uma localização** não mexe na validade dos lotes que lá estão: muda só o que acontece daí para a frente.
+- **Apagar:** deixa NULL onde a localização ou a loja era usada (lotes, listas). As [regras de localização](#valores-herdados) que usavam a localização são apagadas, e esses produtos voltam a herdar.
 
 ## Erros
 
 São os mesmos do resto da API (`{code, message}`, ver [autenticação](autenticacao.md#erros)).
 
-Os códigos específicos do catálogo estão nas secções acima. Se o serviço não validar algo antes e for a base de dados a recusar, a resposta é um destes erros genéricos:
+Os códigos específicos do catálogo estão nas secções acima: `invalid_parent`, `invalid_category`, `invalid_rule` e `category_cycle` são os da hierarquia. Se o serviço não validar algo antes e for a base de dados a recusar, a resposta é um destes erros genéricos:
 
 | Código | Estado | Quando |
 |---|---|---|

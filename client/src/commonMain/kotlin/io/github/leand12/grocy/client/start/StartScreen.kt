@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.data.Preparation
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.change_server
@@ -207,7 +208,10 @@ private fun DownloadStep(state: StartState, vm: StartViewModel) {
 @Composable
 private fun PrepareStep(state: StartState, vm: StartViewModel) {
     val meals = listOf(Res.string.meal_breakfast, Res.string.meal_lunch, Res.string.meal_snack, Res.string.meal_dinner).map { stringResource(it) }
-    val locations = listOf(Res.string.location_fridge, Res.string.location_freezer, Res.string.location_pantry).map { stringResource(it) }
+    // Cada localização leva o seu tipo de armazenamento (docs/modelo-de-dados.md, Armazenamento).
+    val storages = listOf(Res.string.location_fridge to Storage.FRIDGE, Res.string.location_freezer to Storage.FREEZER, Res.string.location_pantry to Storage.AMBIENT)
+        .map { (name, storage) -> stringResource(name) to storage }
+    val locations = storages.map { it.first }
     val chosenMeals = remember { mutableStateListOf(*meals.toTypedArray()) }
     val chosenLocations = remember { mutableStateListOf(*locations.toTypedArray()) }
     var stores by rememberSaveable { mutableStateOf("") }
@@ -217,7 +221,7 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
         vm.prepare(
             Preparation(
                 mealSlots = meals.filter { it in chosenMeals },
-                locations = locations.filter { it in chosenLocations },
+                locations = storages.filter { it.first in chosenLocations },
                 stores = stores.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                 firstList = list.trim().ifEmpty { null },
             ),

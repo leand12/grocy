@@ -4,6 +4,11 @@ import io.github.leand12.grocy.catalog.ArchivedRequest
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.BarcodeLookupDto
+import io.github.leand12.grocy.catalog.CategoryDetailDto
+import io.github.leand12.grocy.catalog.CategoryDto
+import io.github.leand12.grocy.catalog.CategoryInput
+import io.github.leand12.grocy.catalog.DueRuleInput
+import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductDetailDto
@@ -27,16 +32,18 @@ import java.util.UUID
 class CatalogTest {
 
     @Test
-    fun `categorias, localizações e lojas`() = catalogTest {
-        for (path in listOf("/categories", "/locations", "/stores")) {
-            val created = post(path, NamedItemInput("Laticínios", sortOrder = 2))
+    fun `localizações e lojas`() = catalogTest {
+        for (path in listOf("/locations", "/stores")) {
+            val created = post(path, NamedItemInput("Despensa", sortOrder = 2))
             assertEquals(HttpStatusCode.Created, created.status, path)
             val item = created.body<NamedItemDto>()
 
-            assertError(HttpStatusCode.Conflict, "duplicate", post(path, NamedItemInput(" laticínios ")))
+            assertError(HttpStatusCode.Conflict, "duplicate", post(path, NamedItemInput(" despensa ")))
             assertError(HttpStatusCode.BadRequest, "invalid_name", post(path, NamedItemInput("   ")))
-            assertEquals(NamedItemDto(item.id, "Lacticínios", 1), put("$path/${item.id}", NamedItemInput("Lacticínios", 1)).body<NamedItemDto>())
-            assertEquals(listOf("Lacticínios"), get(path).body<List<NamedItemDto>>().map { it.name })
+            // Só as localizações têm tipo de armazenamento, e sem ele são ambient
+            val storage = if (path == "/locations") "ambient" else null
+            assertEquals(NamedItemDto(item.id, "Despensa grande", 1, storage), put("$path/${item.id}", NamedItemInput("Despensa grande", 1)).body<NamedItemDto>())
+            assertEquals(listOf("Despensa grande"), get(path).body<List<NamedItemDto>>().map { it.name })
 
             assertEquals(HttpStatusCode.NoContent, delete("$path/${item.id}").status)
             assertEquals(HttpStatusCode.NotFound, delete("$path/${item.id}").status)
@@ -44,13 +51,146 @@ class CatalogTest {
     }
 
     @Test
-    fun `apagar uma categoria deixa os produtos sem categoria`() = catalogTest {
-        val category = post("/categories", NamedItemInput("Laticínios")).body<NamedItemDto>()
-        val milk = createProduct(milk().copy(categoryId = category.id))
-        assertEquals(category.id, milk.product.categoryId)
+    fun `o tipo de armazenamento de uma localização`() = catalogTest {
+        val freezer = post("/locations", NamedItemInput("Congelador", storage = "freezer")).body<NamedItemDto>()
+        assertEquals("freezer", freezer.storage)
+        assertEquals("fridge", put("/locations/${freezer.id}", NamedItemInput("Congelador", storage = "fridge")).body<NamedItemDto>().storage)
+        // Editar substitui tudo: sem tipo, volta a ambient
+        assertEquals("ambient", put("/locations/${freezer.id}", NamedItemInput("Congelador")).body<NamedItemDto>().storage)
+        assertError(HttpStatusCode.BadRequest, "invalid_value", post("/locations", NamedItemInput("Cave", storage = "cave")))
+    }
 
-        delete("/categories/${category.id}")
-        assertNull(get("/products/${milk.product.id}").body<ProductDetailDto>().product.categoryId)
+    @Test
+    fun `categorias em árvore, com regras e sugestões`() = catalogTest {
+        val created = post("/categories", CategoryInput("Legumes e vegetais", sortOrder = 2))
+        assertEquals(HttpStatusCode.Created, created.status)
+        val vegetables = created.body<CategoryDetailDto>().category
+        val tubers = category(CategoryInput("Tubérculos", parentId = vegetables.id))
+        assertEquals(vegetables.id, tubers.parentId)
+
+        assertError(HttpStatusCode.Conflict, "duplicate", post("/categories", CategoryInput(" tubérculos ")))
+        assertError(HttpStatusCode.BadRequest, "invalid_name", post("/categories", CategoryInput("   ")))
+        assertError(HttpStatusCode.BadRequest, "invalid_reference", post("/categories", CategoryInput("Raízes", parentId = UUID.randomUUID().toString())))
+
+        // Sem ciclos: nem dentro de si própria, nem dentro de uma filha
+        assertError(HttpStatusCode.BadRequest, "category_cycle", put("/categories/${vegetables.id}", CategoryInput("Legumes e vegetais", parentId = vegetables.id)))
+        assertError(HttpStatusCode.BadRequest, "category_cycle", put("/categories/${vegetables.id}", CategoryInput("Legumes e vegetais", parentId = tubers.id)))
+
+        // A unidade sugerida precisa da dimensão, e tem de ser dela
+        val grams = unitId("g")
+        assertError(HttpStatusCode.BadRequest, "invalid_value", put("/categories/${tubers.id}", CategoryInput("Tubérculos", displayUnitId = grams)))
+        assertError(
+            HttpStatusCode.BadRequest,
+            "invalid_value",
+            put("/categories/${tubers.id}", CategoryInput("Tubérculos", dimension = "volume", displayUnitId = grams)),
+        )
+
+        // Uma regra por evento, eventos conhecidos e dias positivos
+        val twice = listOf(DueRuleInput("ambient", 30), DueRuleInput("ambient", 45))
+        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = twice)))
+        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = listOf(DueRuleInput("cook", 2)))))
+        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = listOf(DueRuleInput("open", -1)))))
+
+        val pantry = post("/locations", NamedItemInput("Despensa")).body<NamedItemDto>().id
+        val full = CategoryInput(
+            "Tubérculos",
+            parentId = vegetables.id,
+            dueKind = "best_before",
+            dimension = "mass",
+            displayUnitId = grams,
+            stockMode = "quantity",
+            dueRules = listOf(DueRuleInput("open", null), DueRuleInput("ambient", 30)),
+            locationRules = listOf(LocationRuleInput("purchase", pantry)),
+        )
+        val saved = put("/categories/${tubers.id}", full).body<CategoryDetailDto>()
+        assertEquals(CategoryDto(tubers.id, "Tubérculos", 0, vegetables.id, "best_before", "mass", grams, "quantity"), saved.category)
+        // Pela ordem dos eventos; "sem validade" ao abrir é uma regra, e não herdar
+        assertEquals(listOf(DueRuleInput("ambient", 30), DueRuleInput("open", null)), saved.dueRules)
+        assertEquals(listOf(LocationRuleInput("purchase", pantry)), saved.locationRules)
+
+        // Um evento que deixa de vir passa a herdar
+        val fewer = put("/categories/${tubers.id}", full.copy(dueRules = listOf(DueRuleInput("ambient", 45)), locationRules = emptyList()))
+        assertEquals(listOf(DueRuleInput("ambient", 45)) to emptyList<LocationRuleInput>(), fewer.body<CategoryDetailDto>().let { it.dueRules to it.locationRules })
+        assertEquals(listOf("Tubérculos", "Legumes e vegetais"), get("/categories").body<List<CategoryDetailDto>>().map { it.category.name })
+    }
+
+    @Test
+    fun `apagar uma categoria passa as filhas e os produtos para a de cima`() = catalogTest {
+        val vegetables = category(CategoryInput("Legumes e vegetais"))
+        val tubers = category(CategoryInput("Tubérculos", parentId = vegetables.id, dueRules = listOf(DueRuleInput("ambient", 30))))
+        val potatoes = category(CategoryInput("Batatas", parentId = tubers.id))
+        val milk = createProduct(milk().copy(categoryId = tubers.id)).product.id
+
+        assertEquals(HttpStatusCode.NoContent, delete("/categories/${tubers.id}").status)
+        assertEquals(vegetables.id, categories().getValue(potatoes.id).parentId)
+        assertEquals(vegetables.id, get("/products/$milk").body<ProductDetailDto>().product.categoryId)
+
+        // Numa raiz, ficam sem categoria
+        delete("/categories/${vegetables.id}")
+        assertNull(categories().getValue(potatoes.id).parentId)
+        assertNull(get("/products/$milk").body<ProductDetailDto>().product.categoryId)
+        assertEquals(HttpStatusCode.NotFound, delete("/categories/${vegetables.id}").status)
+    }
+
+    @Test
+    fun `as regras do produto substituem-se no PUT`() = catalogTest {
+        val fridge = post("/locations", NamedItemInput("Frigorífico")).body<NamedItemDto>().id
+        val input = milk().copy(
+            dueKind = "use_by",
+            dueRules = listOf(DueRuleInput("ambient", 90), DueRuleInput("open", 3)),
+            locationRules = listOf(LocationRuleInput("purchase", fridge), LocationRuleInput("open", null)),
+        )
+        val created = createProduct(input)
+        assertEquals("use_by", created.product.dueKind)
+        assertEquals(input.dueRules to input.locationRules, created.dueRules to created.locationRules)
+
+        val updated = put("/products/${created.product.id}", input.copy(dueKind = null, dueRules = listOf(DueRuleInput("open", 4)))).body<ProductDetailDto>()
+        assertNull(updated.product.dueKind)
+        assertEquals(listOf(DueRuleInput("open", 4)), updated.dueRules)
+        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/products/${created.product.id}", input.copy(locationRules = listOf(LocationRuleInput("cook", fridge)))))
+
+        // Apagar a localização apaga as regras que a usam
+        delete("/locations/$fridge")
+        assertEquals(listOf(LocationRuleInput("open", null)), get("/products/${created.product.id}").body<ProductDetailDto>().locationRules)
+    }
+
+    @Test
+    fun `variedades`() = catalogTest {
+        val tubers = category(CategoryInput("Tubérculos"))
+        val potato = createProduct(
+            ProductInput("Batata", categoryId = tubers.id, dimension = "mass", displayUnitId = unitId("g"), dueRules = listOf(DueRuleInput("ambient", 45))),
+        ).product
+        put("/products/${potato.id}/units/${unitId("pc")}", ProductUnitInput("1", "150"))
+
+        // Uma variedade nova já converte pela conversão do pai: mostra-se à unidade
+        val purple = createProduct(ProductInput("Batata roxa", parentId = potato.id, dimension = "mass", displayUnitId = unitId("pc"))).product
+        assertEquals(potato.id to null, purple.parentId to purple.categoryId)
+
+        val grams = unitId("g")
+        fun variety(name: String) = ProductInput(name, parentId = potato.id, dimension = "mass", displayUnitId = grams)
+        assertError(HttpStatusCode.BadRequest, "invalid_category", post("/products", variety("Batata branca").copy(categoryId = tubers.id)))
+        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Batata neta").copy(parentId = purple.id)))
+        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Batata à unidade").copy(dimension = "count", displayUnitId = unitId("pc"))))
+        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Batata a granel").copy(stockMode = "presence")))
+        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Batata órfã").copy(parentId = UUID.randomUUID().toString())))
+
+        // Um pai com variedades não passa a variedade, nem muda de modo
+        val rice = createProduct(ProductInput("Arroz", dimension = "mass", displayUnitId = unitId("g"))).product
+        val potatoInput = ProductInput("Batata", categoryId = tubers.id, dimension = "mass", displayUnitId = unitId("g"))
+        assertError(HttpStatusCode.BadRequest, "invalid_parent", put("/products/${potato.id}", potatoInput.copy(categoryId = null, parentId = rice.id)))
+        assertError(HttpStatusCode.Conflict, "stock_mode_locked", put("/products/${potato.id}", potatoInput.copy(stockMode = "presence")))
+
+        // A conversão do pai é usada pela variedade; sair do pai também
+        assertError(HttpStatusCode.Conflict, "unit_in_use", delete("/products/${potato.id}/units/${unitId("pc")}"))
+        val purpleInput = ProductInput("Batata roxa", parentId = potato.id, dimension = "mass", displayUnitId = unitId("pc"))
+        assertError(HttpStatusCode.Conflict, "unit_in_use", put("/products/${purple.id}", purpleInput.copy(parentId = null)))
+
+        // Apagar o pai solta as variedades, que guardam o que herdavam dele
+        assertEquals(HttpStatusCode.NoContent, delete("/products/${potato.id}").status)
+        val released = get("/products/${purple.id}").body<ProductDetailDto>()
+        assertEquals(null to tubers.id, released.product.parentId to released.product.categoryId)
+        assertEquals(listOf(ProductUnitDto(unitId("pc"), "1", "150")), released.units)
+        assertEquals(listOf(DueRuleInput("ambient", 45)), released.dueRules)
     }
 
     @Test
@@ -118,17 +258,19 @@ class CatalogTest {
         assertEquals("Leite meio-gordo" to "Mimosa", lookup.product.name to lookup.barcode.brand)
         assertError(HttpStatusCode.NotFound, "barcode_not_found", get("/barcodes/0000000"))
 
-        // Favorito: só um código do próprio produto; apagá-lo deixa o produto sem favorito
-        val withFavorite = put("/products/$id", milk().copy(favoriteBarcodeId = mimosa.id)).body<ProductDetailDto>()
-        assertEquals(mimosa.id, withFavorite.product.favoriteBarcodeId)
-        val eggCode = post("/products/$eggs/barcodes", BarcodeInput("5609999000006", packQty = "12")).body<BarcodeDto>()
-        assertError(HttpStatusCode.BadRequest, "invalid_favorite_barcode", put("/products/$id", milk().copy(favoriteBarcodeId = eggCode.id)))
+        // Apagar um código
         assertEquals(HttpStatusCode.NoContent, delete("/products/$id/barcodes/${mimosa.id}").status)
-        assertNull(get("/products/$id").body<ProductDetailDto>().product.favoriteBarcodeId)
+        assertEquals(listOf("5601234000002"), get("/products/$id").body<ProductDetailDto>().barcodes.map { it.code })
 
         // Editar substitui tudo: a embalagem passa a pack de 6 e a marca fica vazia
         val edited = put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", packQty = "6000")).body<BarcodeDto>()
         assertEquals("6000" to null, edited.packQty to edited.brand)
+
+        // Uma embalagem que vai para o congelador; editar sem dizer volta a seguir o produto
+        assertNull(agros.storage)
+        assertEquals("freezer", put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", storage = "freezer")).body<BarcodeDto>().storage)
+        assertNull(put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002")).body<BarcodeDto>().storage)
+        assertError(HttpStatusCode.BadRequest, "invalid_value", put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", storage = "cave")))
         assertError(HttpStatusCode.NotFound, "barcode_not_found", put("/products/$eggs/barcodes/${agros.id}", BarcodeInput("1")))
     }
 
@@ -257,7 +399,16 @@ class CatalogTest {
 private fun catalogTest(block: suspend LoggedInApi.() -> Unit) = loggedInTest(block = block)
 
 private suspend fun LoggedInApi.milk() =
-    ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = unitId("l"), minStock = "2000", defaultDueDays = 90)
+    ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = unitId("l"), minStock = "2000", dueRules = listOf(DueRuleInput("ambient", 90)))
 
 private suspend fun LoggedInApi.cream(dimension: String = "volume", displayUnitId: String? = null) =
     ProductInput("Natas", dimension = dimension, displayUnitId = displayUnitId ?: unitId("ml"))
+
+private suspend fun LoggedInApi.category(input: CategoryInput): CategoryDto {
+    val response = post("/categories", input)
+    assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
+    return response.body<CategoryDetailDto>().category
+}
+
+private suspend fun LoggedInApi.categories(): Map<String, CategoryDto> =
+    get("/categories").body<List<CategoryDetailDto>>().associate { it.category.id to it.category }

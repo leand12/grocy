@@ -2,6 +2,9 @@ package io.github.leand12.grocy.sync
 
 import io.github.leand12.grocy.auth.UserDto
 import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.CategoryDto
+import io.github.leand12.grocy.catalog.DueRuleDto
+import io.github.leand12.grocy.catalog.LocationRuleDto
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
@@ -23,12 +26,14 @@ data class SyncChangesDto(
     val full: Boolean,
     val users: List<UserDto>,
     val units: List<UnitDto>,
-    val categories: List<NamedItemDto>,
+    val categories: List<CategoryDto>,
     val locations: List<NamedItemDto>,
     val stores: List<NamedItemDto>,
     val products: List<ProductDto>,
     val productUnits: List<SyncProductUnitDto>,
     val barcodes: List<BarcodeDto>,
+    val dueRules: List<DueRuleDto>,
+    val locationRules: List<LocationRuleDto>,
     val lots: List<LotDto>,
     val shoppingLists: List<ShoppingListDto>,
     val shoppingListItems: List<ShoppingListItemDto>,

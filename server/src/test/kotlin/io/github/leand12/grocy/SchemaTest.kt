@@ -9,14 +9,8 @@ class SchemaTest {
     private val db = TestDatabase.fresh().apply { seedCatalog() }
 
     @Test
-    fun `o código favorito tem de ser do próprio produto`() {
-        db.rejects("23503", "UPDATE product SET favorite_barcode_id = '$OVOS_DUZIA' WHERE id = '$LEITE'")
-    }
-
-    @Test
-    fun `apagar o código favorito limpa o favorito e regista o apagamento`() {
+    fun `apagar um código regista o apagamento`() {
         db.sql("DELETE FROM product_barcode WHERE id = '$MIMOSA'")
-        assertNull(db.value("SELECT favorite_barcode_id FROM product WHERE id = '$LEITE'"))
         assertEquals("product_barcode", db.value("SELECT entity FROM sync_tombstone WHERE entity_id = '$MIMOSA'"))
     }
 
@@ -247,6 +241,97 @@ class SchemaTest {
     }
 
     @Test
+    fun `uma variedade tem um pai sem pai, com a mesma dimensão e o mesmo modo`() {
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA)")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, parent_id) VALUES ('$BATATA_ROXA', 'Batata roxa', 'mass', $GRAMA, '$BATATA')")
+
+        // Um só nível; a mesma dimensão e o mesmo modo
+        db.rejects("23503", "INSERT INTO product (name, dimension, display_unit_id, parent_id) VALUES ('Neta', 'mass', $GRAMA, '$BATATA_ROXA')")
+        db.rejects("23503", "INSERT INTO product (name, dimension, display_unit_id, parent_id) VALUES ('Batata à unidade', 'count', $GRAMA, '$BATATA')")
+        db.rejects(
+            "23503",
+            "INSERT INTO product (name, dimension, stock_mode, display_unit_id, parent_id) VALUES ('Batata há', 'mass', 'presence', $GRAMA, '$BATATA')",
+        )
+        // Um pai com variedades não passa a variedade, nem muda sozinho de dimensão
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id) VALUES ('$TUBERCULO', 'Tubérculo', 'mass', $GRAMA)")
+        db.rejects("23503", "UPDATE product SET parent_id = '$TUBERCULO' WHERE id = '$BATATA'")
+        db.rejects("23503", "UPDATE product SET dimension = 'count' WHERE id = '$BATATA'")
+        // Pai de si próprio: deixaria de ser uma raiz
+        db.rejects("23503", "UPDATE product SET parent_id = id WHERE id = '$TUBERCULO'")
+
+        // A família muda de uma vez, num só UPDATE
+        db.sql("UPDATE product SET dimension = 'count' WHERE id IN ('$BATATA', '$BATATA_ROXA')")
+        assertEquals("count", db.value("SELECT dimension::text FROM product WHERE id = '$BATATA_ROXA'"))
+
+        // O pai só se apaga depois de soltar as variedades
+        db.rejects("23503", "DELETE FROM product WHERE id = '$BATATA'")
+        db.sql("UPDATE product SET parent_id = NULL WHERE id = '$BATATA_ROXA'")
+        db.sql("DELETE FROM product WHERE id = '$BATATA'")
+    }
+
+    @Test
+    fun `uma variedade não tem categoria`() {
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA)")
+        db.rejects(
+            "23514",
+            "INSERT INTO product (name, dimension, display_unit_id, parent_id, category_id) VALUES ('Batata roxa', 'mass', $GRAMA, '$BATATA', '$LATICINIOS')",
+        )
+    }
+
+    @Test
+    fun `categorias em árvore`() {
+        db.sql("INSERT INTO category (id, name, parent_id) VALUES ('$QUEIJOS', 'Queijos', '$LATICINIOS')")
+        db.rejects("23514", "UPDATE category SET parent_id = id WHERE id = '$LATICINIOS'")
+        // O serviço passa as filhas para a categoria de cima antes de apagar
+        db.rejects("23503", "DELETE FROM category WHERE id = '$LATICINIOS'")
+        // A unidade sugerida precisa da dimensão
+        db.rejects("23514", "UPDATE category SET display_unit_id = $GRAMA WHERE id = '$QUEIJOS'")
+        db.sql("UPDATE category SET dimension = 'mass', display_unit_id = $GRAMA, stock_mode = 'quantity', due_kind = 'use_by' WHERE id = '$QUEIJOS'")
+    }
+
+    @Test
+    fun `regras de validade e de localização`() {
+        db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'open', 4)")
+        db.sql("INSERT INTO due_rule (category_id, event, days) VALUES ('$LATICINIOS', 'open', NULL)")
+        db.sql("INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'open', '$FRIGORIFICO')")
+
+        // Exatamente um dono, e uma regra por dono e evento
+        db.rejects("23514", "INSERT INTO due_rule (event, days) VALUES ('ambient', 7)")
+        db.rejects("23514", "INSERT INTO due_rule (product_id, category_id, event, days) VALUES ('$OVOS', '$LATICINIOS', 'ambient', 7)")
+        db.rejects("23505", "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'open', 3)")
+        db.rejects("23505", "INSERT INTO location_rule (category_id, event) VALUES ('$LATICINIOS', 'purchase'), ('$LATICINIOS', 'purchase')")
+        db.rejects("23514", "INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'ambient', -1)")
+
+        // Apagar a localização apaga as regras que a usam; apagar o produto apaga as dele
+        db.sql("DELETE FROM location WHERE id = '$FRIGORIFICO'")
+        assertEquals(0L, db.long("SELECT count(*) FROM location_rule"))
+        db.sql("DELETE FROM product WHERE id = '$LEITE'")
+        assertEquals(1L, db.long("SELECT count(*) FROM due_rule"))
+        assertEquals(
+            "due_rule,location_rule",
+            db.value("SELECT string_agg(DISTINCT entity, ',' ORDER BY entity) FROM sync_tombstone WHERE entity LIKE '%_rule'"),
+        )
+    }
+
+    @Test
+    fun `tipos de armazenamento`() {
+        // Uma localização é ambient por omissão, e o tipo nunca falta
+        assertEquals("ambient", db.value("SELECT storage::text FROM location WHERE id = '$FRIGORIFICO'"))
+        db.sql("UPDATE location SET storage = 'fridge' WHERE id = '$FRIGORIFICO'")
+        db.rejects("23502", "UPDATE location SET storage = NULL WHERE id = '$FRIGORIFICO'")
+        db.rejects("22P02", "UPDATE location SET storage = 'cave' WHERE id = '$FRIGORIFICO'")
+
+        // Um código segue o produto (NULL), ou diz como se arruma
+        assertNull(db.value("SELECT storage::text FROM product_barcode WHERE id = '$MIMOSA'"))
+        db.sql("UPDATE product_barcode SET storage = 'freezer' WHERE id = '$MIMOSA'")
+
+        // A validade é por tipo de armazenamento e depois de aberto; a localização, ao comprar e depois de aberto
+        db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'ambient', 30), ('$OVOS', 'fridge', 45), ('$OVOS', 'freezer', NULL)")
+        db.rejects("22P02", "INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'purchase', 30)")
+        db.rejects("22P02", "INSERT INTO location_rule (product_id, event) VALUES ('$OVOS', 'freezer')")
+    }
+
+    @Test
     fun `unidades`() {
         db.rejects(
             "23505",
@@ -277,6 +362,10 @@ class SchemaTest {
         const val RECEITA = "01900000-0000-7000-8000-000000000080"
         const val JANTAR = "01900000-0000-7000-8000-000000000090"
         const val INVERNO = "01900000-0000-7000-8000-0000000000a0"
+        const val BATATA = "01900000-0000-7000-8000-0000000000b0"
+        const val BATATA_ROXA = "01900000-0000-7000-8000-0000000000b1"
+        const val TUBERCULO = "01900000-0000-7000-8000-0000000000b2"
+        const val QUEIJOS = "01900000-0000-7000-8000-0000000000b3"
 
         const val GRAMA = "(SELECT id FROM unit WHERE code = 'g')"
         const val LITRO = "(SELECT id FROM unit WHERE code = 'l')"
@@ -286,15 +375,16 @@ class SchemaTest {
             "INSERT INTO location (id, name) VALUES ('$FRIGORIFICO', 'Frigorífico')",
             "INSERT INTO store (id, name) VALUES ('$CONTINENTE', 'Continente')",
             """
-            INSERT INTO product (id, name, dimension, display_unit_id, category_id, default_location_id, default_due_days)
-            VALUES ('$LEITE', 'Leite meio-gordo', 'volume', $LITRO, '$LATICINIOS', '$FRIGORIFICO', 90)
+            INSERT INTO product (id, name, dimension, display_unit_id, category_id)
+            VALUES ('$LEITE', 'Leite meio-gordo', 'volume', $LITRO, '$LATICINIOS')
             """,
+            "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'fridge', 90)",
+            "INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'purchase', '$FRIGORIFICO')",
             """
             INSERT INTO product_barcode (id, product_id, code, brand, pack_qty) VALUES
                 ('$MIMOSA', '$LEITE', '5601234000001', 'Mimosa', 1000),
                 ('$AGROS', '$LEITE', '5601234000002', 'Agros', 1000)
             """,
-            "UPDATE product SET favorite_barcode_id = '$MIMOSA' WHERE id = '$LEITE'",
             "INSERT INTO product (id, name, dimension, display_unit_id) VALUES ('$OVOS', 'Ovos', 'count', (SELECT id FROM unit WHERE code = 'pc'))",
             "INSERT INTO product_barcode (id, product_id, code, pack_qty) VALUES ('$OVOS_DUZIA', '$OVOS', '5609999000006', 12)",
             "INSERT INTO product_unit (product_id, unit_id, unit_qty, base_qty) VALUES ('$OVOS', $GRAMA, 60, 1)",
