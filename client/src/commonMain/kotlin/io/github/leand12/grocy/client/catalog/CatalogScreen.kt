@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,6 +123,7 @@ import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.displayUnitLabel
+import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
@@ -391,8 +393,6 @@ private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (Nam
         if (items.isEmpty()) item { Nothing() }
         itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
             ListRow(
-                // Numa localização, o tipo de armazenamento, se não for o de omissão.
-                supportingContent = item.storage?.takeIf { it != Storage.AMBIENT }?.let { { Text(stringResource(storageNames.getValue(it))) } },
                 trailingContent = {
                     Row {
                         IconButton({ onMove(item.id, true) }, enabled = editable && i > 0) {
@@ -404,7 +404,15 @@ private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (Nam
                     }
                 },
                 modifier = Modifier.clickable(enabled = editable) { onEdit(item) },
-            ) { Text(item.name) }
+            ) {
+                // Numa localização, o ícone do tipo antes do nome, nos três tipos, para os nomes ficarem alinhados.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item.storage?.let { storage ->
+                        Icon(painterResource(placeIcon(storage)), stringResource(storageNames.getValue(storage)), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(item.name)
+                }
+            }
         }
     }
 }
@@ -438,7 +446,12 @@ private fun NamedSheet(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Storage.all.forEach { option ->
-                        FilterChip(option == storage, { storage = option }, label = { Text(stringResource(storageNames.getValue(option))) })
+                        FilterChip(
+                            option == storage,
+                            { storage = option },
+                            label = { Text(stringResource(storageNames.getValue(option))) },
+                            leadingIcon = { Icon(painterResource(placeIcon(option)), null, Modifier.size(18.dp)) },
+                        )
                     }
                 }
             }

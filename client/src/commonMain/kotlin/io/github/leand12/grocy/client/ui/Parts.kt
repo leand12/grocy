@@ -1,21 +1,29 @@
 package io.github.leand12.grocy.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,10 +32,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import io.github.leand12.grocy.catalog.Storage
+import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.due_in
 import io.github.leand12.grocy.client.resources.due_none
@@ -36,6 +53,14 @@ import io.github.leand12.grocy.client.resources.due_today
 import io.github.leand12.grocy.client.resources.due_tomorrow
 import io.github.leand12.grocy.client.resources.due_until
 import io.github.leand12.grocy.client.resources.due_yesterday
+import io.github.leand12.grocy.client.resources.ic_air
+import io.github.leand12.grocy.client.resources.ic_chevron_right
+import io.github.leand12.grocy.client.resources.ic_hourglass_empty
+import io.github.leand12.grocy.client.resources.ic_hourglass_bottom
+import io.github.leand12.grocy.client.resources.ic_hourglass_top
+import io.github.leand12.grocy.client.resources.ic_lock_open
+import io.github.leand12.grocy.client.resources.ic_mode_cool
+import io.github.leand12.grocy.client.resources.ic_nest_eco_leaf
 import io.github.leand12.grocy.client.resources.when_date
 import io.github.leand12.grocy.client.resources.when_today
 import io.github.leand12.grocy.client.resources.weekdays
@@ -97,8 +122,105 @@ fun DueTag(due: String, tone: DueTone?) {
         DueTone.Soon -> MaterialTheme.extraColors.warnContainer to MaterialTheme.extraColors.onWarnContainer
         null -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Tag(dateText(due), background, content)
+    Tag(dateText(due), background, content, dueIcon(tone))
 }
+
+/**
+ * O ícone de uma validade, uma ampulheta que se vai esvaziando: cheia em cima, a esvaziar quando está
+ * a acabar, e vazia quando passou.
+ */
+fun dueIcon(tone: DueTone?): DrawableResource = when (tone) {
+    DueTone.Past -> Res.drawable.ic_hourglass_empty
+    DueTone.Soon -> Res.drawable.ic_hourglass_bottom
+    null -> Res.drawable.ic_hourglass_top
+}
+
+/** A cor de uma validade fora de uma etiqueta: vermelha se passou, amarela se está a acabar. */
+@Composable
+fun dueColor(tone: DueTone?): Color = when (tone) {
+    DueTone.Past -> MaterialTheme.colorScheme.error
+    DueTone.Soon -> MaterialTheme.extraColors.onWarnContainer
+    null -> Color.Unspecified
+}
+
+/**
+ * Um detalhe de uma linha: o texto e, se o tiver, o ícone do que é (o frio de um sítio, a marca).
+ * Com [color], o ícone e o texto destacam-se, como uma validade a acabar.
+ */
+class Detail(val text: String, val icon: DrawableResource? = null, val color: Color = Color.Unspecified)
+
+/**
+ * Os detalhes de uma linha lado a lado, separados pelo espaço e não por "·", e cada um com o seu
+ * ícone; os que não cabem passam para baixo.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Details(details: List<Detail>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        details.forEach { detail ->
+            val color = detail.color.takeOrElse { LocalContentColor.current }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                detail.icon?.let {
+                    Icon(painterResource(it), null, Modifier.size(16.dp), tint = color)
+                    Spacer(Modifier.size(4.dp))
+                }
+                Text(detail.text, color = color)
+            }
+        }
+    }
+}
+
+/**
+ * As embalagens de um produto (docs/fluxos.md, Em embalagens), uma linha por tamanho, em colunas alinhadas:
+ * o número de fechadas à direita, o conteúdo e, com o cadeado e a cinzento, o que resta das começadas. Uma
+ * coluna vazia em todas as linhas não ocupa espaço. Cada célula é uma linha de texto com o mesmo estilo, por
+ * isso as colunas ficam com as linhas à mesma altura.
+ */
+@Composable
+fun PackLines(packs: Packs, style: TextStyle = LocalTextStyle.current) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val lock = mapOf(
+        LOCK to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+            Icon(painterResource(Res.drawable.ic_lock_open), null, Modifier.fillMaxSize(), tint = muted)
+        },
+    )
+    val counts = packs.lines.map { line -> line.count?.takeIf { it > 0 }?.let { AnnotatedString("$it ×") } }
+    // Um tamanho só com começadas não diz o conteúdo: a linha é só o aberto.
+    val sizes = packs.lines.map { line -> line.size?.text()?.takeIf { line.count != 0 }?.let(::AnnotatedString) }
+    val started = packs.lines.map { line ->
+        line.started?.text()?.let { buildAnnotatedString { appendInlineContent(LOCK, "🔓"); append(" "); append(it) } }
+    }
+    @Composable
+    fun Cells(cells: List<AnnotatedString?>, alignment: Alignment.Horizontal = Alignment.Start, color: Color = Color.Unspecified) {
+        if (cells.all { it == null }) return
+        Column(horizontalAlignment = alignment) {
+            cells.forEach { Text(it ?: AnnotatedString(""), style = style, color = color, maxLines = 1, softWrap = false, inlineContent = lock) }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Cells(counts, Alignment.End)
+        Cells(sizes)
+        Cells(started, color = muted)
+    }
+}
+
+private const val LOCK = "lock"
+
+/**
+ * O ícone de um tipo de armazenamento frio (docs/fluxos.md, Regras comuns): o congelador e o frigorífico têm, o
+ * ambiente não; com a folha do ambiente, é o [placeIcon].
+ */
+fun storageIcon(storage: String?): DrawableResource? = when (storage) {
+    Storage.FREEZER -> Res.drawable.ic_mode_cool
+    Storage.FRIDGE -> Res.drawable.ic_air
+    else -> null
+}
+
+/**
+ * O ícone do sítio de um lote, nos três tipos: o floco de neve do congelado, o ar frio do refrigerado e a
+ * folha do ambiente (a despensa, um armário).
+ */
+fun placeIcon(storage: String?): DrawableResource = storageIcon(storage) ?: Res.drawable.ic_nest_eco_leaf
 
 @Composable
 fun Tag(text: String, background: Color, content: Color, icon: DrawableResource? = null) {
@@ -138,11 +260,19 @@ fun whenText(instant: String): String {
     }
 }
 
-/** O título de uma secção, a verde, com um texto opcional à direita. */
+/**
+ * O título de uma secção, a verde, com um texto opcional à direita. Com [onClick], o título é uma
+ * ligação, com a seta, como a variedade de uma secção da ficha do pai, que abre a ficha dela.
+ */
 @Composable
-fun SectionHeader(title: String, trailing: String? = null) {
+fun SectionHeader(title: String, trailing: String? = null, onClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.weight(1f)) {
+            Row(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier, verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                if (onClick != null) Icon(painterResource(Res.drawable.ic_chevron_right), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            }
+        }
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

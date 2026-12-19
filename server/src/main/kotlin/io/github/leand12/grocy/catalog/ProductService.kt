@@ -69,9 +69,6 @@ class ProductService(private val db: DSLContext) {
 
     suspend fun create(input: ProductInput): ProductDetailDto {
         val values = input.toValues()
-        if (values.favoriteBarcodeId != null) {
-            throw ApiException(HttpStatusCode.BadRequest, "invalid_favorite_barcode", "Um produto novo ainda não tem códigos de barras")
-        }
         val id = db.io { ctx ->
             ctx.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
@@ -108,10 +105,6 @@ class ProductService(private val db: DSLContext) {
                 }
                 if (values.stockMode != current.stockMode && (hasVarieties || tx.hasStock(id))) {
                     throw ApiException(HttpStatusCode.Conflict, "stock_mode_locked", "O modo de stock só muda sem stock em casa e sem variedades")
-                }
-                val favorite = values.favoriteBarcodeId
-                if (favorite != null && !tx.fetchExists(PRODUCT_BARCODE, PRODUCT_BARCODE.ID.eq(favorite), PRODUCT_BARCODE.PRODUCT_ID.eq(id))) {
-                    throw ApiException(HttpStatusCode.BadRequest, "invalid_favorite_barcode", "O código favorito tem de ser deste produto")
                 }
                 // Com o pai novo (ou sem pai), as conversões herdadas mudam: as unidades em uso têm de continuar a converter.
                 val conversions = inheritConversions(tx.ownConversionsOf(id), values.parentId?.let { tx.ownConversionsOf(it) }.orEmpty())

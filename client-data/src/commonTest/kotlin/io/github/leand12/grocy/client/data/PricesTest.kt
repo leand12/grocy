@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.units.Quantity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -35,5 +36,14 @@ class PricesTest {
         val house = house(lot("a", "sup", "5.34", "6000", "2026-11-12"))
         assertEquals(Money.parse("5.34"), house.lastPrice("leite", "sup", "b", null)?.perPack)
         assertNull(house.lastPrice("leite", "mer", "b", "1000"))
+    }
+
+    @Test
+    fun `o preço de um lote passa à embalagem ou ao que o lote tem`() {
+        // 5,34 € por 6 L: 0,89 € por embalagem de 1 L, ou 2,67 € pelos 3 L que restam.
+        assertEquals(Money.parse("0.89"), pricePer("5.34", "6000", Quantity.parse("1000")))
+        assertEquals(Money.parse("2.67"), pricePer("5.34", "6000", Quantity.parse("3000")))
+        // Por presença não há quantidades: fica como foi pago.
+        assertEquals(Money.parse("1.50"), pricePer("1.50", null, null))
     }
 }

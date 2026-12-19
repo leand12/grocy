@@ -60,7 +60,6 @@ data class ProductDto(
     val keepInStock: Boolean,
     val dueKind: String?,
     val imageId: String?,
-    val favoriteBarcodeId: String?,
     val archived: Boolean,
 )
 
@@ -92,7 +91,6 @@ data class ProductInput(
     val dueKind: String? = null,
     val dueRules: List<DueRuleInput> = emptyList(),
     val locationRules: List<LocationRuleInput> = emptyList(),
-    val favoriteBarcodeId: String? = null,
 )
 
 @Serializable

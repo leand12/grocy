@@ -62,11 +62,11 @@
     <string name="location_freezer">Congelador</string>
     <string name="location_pantry">Despensa</string>
     <!-- O tipo de armazenamento de uma localização (docs/modelo-de-dados.md, Armazenamento) -->
-    <string name="storage_ambient">Despensa</string>
-    <string name="storage_fridge">Frigorífico</string>
-    <string name="storage_freezer">Congelador</string>
+    <string name="storage_ambient">Ambiente</string>
+    <string name="storage_fridge">Refrigerado</string>
+    <string name="storage_freezer">Congelado</string>
     <string name="location_storage">Tipo de armazenamento</string>
-    <string name="location_storage_help">Um lote num congelador está congelado. Entrar e sair do congelador muda a validade.</string>
+    <string name="location_storage_help">Um lote num sítio congelado está congelado. Entrar e sair dele muda a validade.</string>
 
     <!-- Erros à entrada; os códigos da API estão em docs/autenticacao.md -->
     <string name="error_network">Não consegui ligar ao servidor. Confirma o endereço e a rede.</string>
@@ -345,14 +345,18 @@
     <string name="pantry_pick_text">A ficha dele abre aqui, ao lado da lista.</string>
 
     <!-- A ficha do produto (docs/fluxos.md, percurso 3) -->
-    <string name="product_opened">%1$s aberto</string>
     <string name="product_frozen">%1$s congelado</string>
-    <string name="product_variety_of">Variedade de %1$s</string>
+    <string name="product_family_total">de %1$s de %2$s</string>
+    <string name="product_family_crumb">%1$s ›</string>
+    <string name="product_choose_variety">Escolher a variedade</string>
     <string name="variety_unknown">Variedade desconhecida</string>
     <string name="product_minimum">mínimo %1$s</string>
     <string name="product_keep">manter sempre em casa</string>
     <string name="product_lots">Lotes</string>
-    <string name="product_lots_hint">toca num lote para agir só nele</string>
+    <string name="product_in_house">Em casa</string>
+    <string name="product_in_house_at">Em casa · %1$s</string>
+    <string name="product_no_place">Sem sítio</string>
+    <string name="product_all_varieties">Todas</string>
     <string name="product_more">Mais</string>
     <string name="product_no_lots">Não há em casa.</string>
     <string name="product_offline">Sem rede, o stock só se vê. Pôr na lista funciona.</string>
@@ -366,10 +370,6 @@
     <string name="action_spoil">Deitar fora</string>
     <string name="action_spoil_amount">Deitar fora %1$s</string>
     <string name="action_move">Mudar de sítio</string>
-    <string name="action_freeze">Congelar</string>
-    <string name="action_freeze_amount">Congelar %1$s</string>
-    <string name="action_thaw">Descongelar</string>
-    <string name="action_thaw_amount">Descongelar %1$s</string>
     <string name="action_adjust">Acertar</string>
     <string name="action_put_on_list">Pôr na lista</string>
     <string name="action_on_list">Na lista %1$s</string>
@@ -381,16 +381,25 @@
     <string name="adjust_text">Diz quanto há agora, e não quanto mudou.</string>
     <string name="adjust_presence_text">Diz se há, e não o que mudou.</string>
     <string name="adjust_field">Quanto há agora?</string>
+    <string name="adjust_all">Tudo</string>
     <string name="adjust_invalid">Escreve quanto há, por exemplo 0,5.</string>
     <string name="other_title">Gastar: %1$s</string>
     <string name="other_text">Há %1$s. Tira-se dos lotes abertos primeiro, e depois dos que expiram mais cedo.</string>
     <string name="other_unit">Unidade</string>
     <string name="action_purchase_other">Comprar outra quantidade</string>
+    <string name="buy_pack_text">Que embalagem compraste? A última comprada vem primeiro.</string>
+    <string name="buy_pack_other">Outra quantidade</string>
+    <string name="choose_consume_title">Gastar: %1$s</string>
+    <string name="choose_spoil_title">Deitar fora: %1$s</string>
+    <string name="choose_open_title">Abrir: %1$s</string>
+    <string name="choose_lot_text">Qual delas? A primeira é a que expira primeiro.</string>
     <string name="purchase_title">Comprar: %1$s</string>
     <string name="purchase_text">Também para o que não tem código, como os legumes da horta.</string>
     <string name="purchase_due">Validade</string>
     <string name="purchase_no_due">Sem validade</string>
     <string name="purchase_location">Onde fica</string>
+    <string name="purchase_pack">Embalagem</string>
+    <string name="purchase_packs_count">Embalagens</string>
     <string name="purchase_action">Comprar</string>
     <string name="other_invalid">Escreve uma quantidade maior do que zero.</string>
     <string name="other_too_much">Só há %1$s.</string>
@@ -413,6 +422,13 @@
     <string name="lot_brand_help">O código de barras do lote: a marca e o tamanho.</string>
     <string name="lot_no_pack">Sem embalagem</string>
     <string name="lot_note">Nota</string>
+    <string name="lot_price">%1$s por %2$s</string>
+    <string name="lot_price_pack">Preço da embalagem (%1$s)</string>
+    <string name="lot_price_lot">Preço do lote (%1$s)</string>
+    <string name="lot_price_field">Preço</string>
+    <string name="lot_new_store">Nova loja…</string>
+    <string name="lot_new_store_name">Nome da loja ou origem</string>
+    <string name="lot_create_store">Criar</string>
     <string name="lot_edit_history">As correções a um lote não ficam no histórico nem se desfazem. A quantidade, o sítio e a abertura mudam pelas ações do lote.</string>
     <string name="lot_saved">Lote corrigido.</string>
     <string name="stock_failed">Não consegui. Confirma a ligação ao servidor.</string>
@@ -826,17 +842,12 @@
     <string name="days_count_invalid">Escreve um número de dias.</string>
     <string name="rule_purchase_location">Onde se guarda</string>
     <string name="rule_due">Validade</string>
-    <string name="rule_due_ambient">Na despensa</string>
-    <string name="rule_due_fridge">No frigorífico</string>
-    <string name="rule_due_freezer">No congelador</string>
     <string name="rule_opened">Depois de aberto</string>
     <string name="rule_opened_due">Validade</string>
     <string name="rule_opened_place">Vai para</string>
     <string name="rule_location_none">Nenhuma</string>
     <string name="rule_location_stays">Fica onde está</string>
     <string name="rule_due_kind">Tipo de validade</string>
-    <string name="product_favorite">Código preferido</string>
-    <string name="product_favorite_help">É a embalagem que conta como «uma embalagem» sem código lido.</string>
     <string name="product_image">Imagem</string>
     <string name="product_image_help">Para os produtos sem código, como a fruta. Os outros mostram a imagem da embalagem preferida.</string>
     <string name="product_barcodes">Códigos de barras</string>

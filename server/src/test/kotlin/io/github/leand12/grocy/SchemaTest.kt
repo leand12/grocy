@@ -9,14 +9,8 @@ class SchemaTest {
     private val db = TestDatabase.fresh().apply { seedCatalog() }
 
     @Test
-    fun `o código favorito tem de ser do próprio produto`() {
-        db.rejects("23503", "UPDATE product SET favorite_barcode_id = '$OVOS_DUZIA' WHERE id = '$LEITE'")
-    }
-
-    @Test
-    fun `apagar o código favorito limpa o favorito e regista o apagamento`() {
+    fun `apagar um código regista o apagamento`() {
         db.sql("DELETE FROM product_barcode WHERE id = '$MIMOSA'")
-        assertNull(db.value("SELECT favorite_barcode_id FROM product WHERE id = '$LEITE'"))
         assertEquals("product_barcode", db.value("SELECT entity FROM sync_tombstone WHERE entity_id = '$MIMOSA'"))
     }
 
@@ -391,7 +385,6 @@ class SchemaTest {
                 ('$MIMOSA', '$LEITE', '5601234000001', 'Mimosa', 1000),
                 ('$AGROS', '$LEITE', '5601234000002', 'Agros', 1000)
             """,
-            "UPDATE product SET favorite_barcode_id = '$MIMOSA' WHERE id = '$LEITE'",
             "INSERT INTO product (id, name, dimension, display_unit_id) VALUES ('$OVOS', 'Ovos', 'count', (SELECT id FROM unit WHERE code = 'pc'))",
             "INSERT INTO product_barcode (id, product_id, code, pack_qty) VALUES ('$OVOS_DUZIA', '$OVOS', '5609999000006', 12)",
             "INSERT INTO product_unit (product_id, unit_id, unit_qty, base_qty) VALUES ('$OVOS', $GRAMA, 60, 1)",

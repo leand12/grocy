@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -96,8 +97,6 @@ import io.github.leand12.grocy.client.resources.product_delete
 import io.github.leand12.grocy.client.resources.product_description
 import io.github.leand12.grocy.client.resources.product_display_unit
 import io.github.leand12.grocy.client.resources.product_edit
-import io.github.leand12.grocy.client.resources.product_favorite
-import io.github.leand12.grocy.client.resources.product_favorite_help
 import io.github.leand12.grocy.client.resources.product_has_varieties
 import io.github.leand12.grocy.client.resources.product_image
 import io.github.leand12.grocy.client.resources.product_image_help
@@ -133,6 +132,7 @@ import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.displayUnitLabel
+import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.rememberLeave
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
@@ -339,7 +339,7 @@ fun ProductEditScreen(
                                 Text(stringResource(Res.string.product_image_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             FormSection(stringResource(Res.string.product_barcodes)) {
-                                Codes(state, editable, onEdit = { barcode = it }, onAdd = { newBarcode = true }, onFavorite = { id -> vm.update { it.copy(favoriteBarcodeId = id) } })
+                                Codes(state, editable, onEdit = { barcode = it }, onAdd = { newBarcode = true })
                             }
                             FormSection(stringResource(Res.string.product_conversions)) {
                                 Conversions(state, editable, onEdit = { conversion = it }, onAdd = { newConversion = true })
@@ -462,10 +462,9 @@ private fun FormSection(title: String, arrangement: Arrangement.Vertical = Arran
     }
 }
 
-/** Os códigos de barras do produto, cada um com a marca e a embalagem, e qual é o preferido. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Os códigos de barras do produto, cada um com a marca e a embalagem. */
 @Composable
-private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (BarcodeLine) -> Unit, onAdd: () -> Unit, onFavorite: (String?) -> Unit) {
+private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (BarcodeLine) -> Unit, onAdd: () -> Unit) {
     state.barcodes.forEach { line ->
         val details = listOfNotNull(
             line.barcode.brand,
@@ -483,16 +482,6 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
     OutlinedButton(onAdd, enabled = editable) {
         Icon(painterResource(Res.drawable.ic_add), null)
         Text(stringResource(Res.string.product_add_barcode), Modifier.padding(start = 8.dp))
-    }
-    if (state.barcodes.size > 1) {
-        Label(Res.string.product_favorite)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(state.form.favoriteBarcodeId == null, { onFavorite(null) }, label = { Text(stringResource(Res.string.product_none)) })
-            state.barcodes.forEach { line ->
-                FilterChip(state.form.favoriteBarcodeId == line.barcode.id, { onFavorite(line.barcode.id) }, label = { Text(packName(line)) })
-            }
-        }
-        Text(stringResource(Res.string.product_favorite_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -567,7 +556,7 @@ private fun BarcodeSheet(
                                 if (converted != null) pack = converted
                             }
                             storage = option
-                        }, label = { Text(name) })
+                        }, label = { Text(name) }, leadingIcon = option?.let { { Icon(painterResource(placeIcon(it)), null, Modifier.size(18.dp)) } })
                     }
                 }
                 OutlinedTextField(
@@ -648,7 +637,3 @@ private fun SheetButtons(onDismiss: () -> Unit, onSave: () -> Unit, canSave: Boo
     }
 }
 
-/** Uma embalagem pelo nome: a marca, a descrição e o conteúdo ("Super Bock · mini · 20 cl"); sem nada disso, o código. */
-@Composable
-private fun packName(line: BarcodeLine): String =
-    listOfNotNull(line.barcode.brand, line.barcode.label, line.pack?.text()).joinToString(" · ").ifEmpty { line.barcode.code }

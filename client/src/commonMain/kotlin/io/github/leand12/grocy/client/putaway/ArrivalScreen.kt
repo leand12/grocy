@@ -66,6 +66,7 @@ import io.github.leand12.grocy.client.resources.choose
 import io.github.leand12.grocy.client.resources.clear_date
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_barcode_scanner
+import io.github.leand12.grocy.client.resources.ic_hourglass_top
 import io.github.leand12.grocy.client.resources.put_away_action
 import io.github.leand12.grocy.client.resources.put_away_done
 import io.github.leand12.grocy.client.resources.put_away_failed
@@ -76,10 +77,13 @@ import io.github.leand12.grocy.client.resources.undo_done
 import io.github.leand12.grocy.client.scan.IdentifySheet
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
+import io.github.leand12.grocy.client.ui.Detail
+import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.dateText
+import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.stock.LotDto
 import kotlinx.datetime.LocalDate
@@ -202,12 +206,14 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
 
 @Composable
 private fun LotLine(item: ArrivalLot, onDate: () -> Unit) {
-    val details = listOfNotNull(item.amount?.text(), item.location).joinToString(" · ")
+    val details = listOfNotNull(item.amount?.let { Detail(it.text()) }, item.location?.let { Detail(it, placeIcon(item.storage)) })
     val due = item.lot.dueDate
     ListRow(
-        supportingContent = { Text(details) },
+        supportingContent = { Details(details) },
         trailingContent = {
             TextButton(onDate) {
+                Icon(painterResource(Res.drawable.ic_hourglass_top), null, Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
                 Text(if (due == null) stringResource(Res.string.arrival_no_due_tag) else stringResource(Res.string.arrival_due, dateText(due)))
             }
         },

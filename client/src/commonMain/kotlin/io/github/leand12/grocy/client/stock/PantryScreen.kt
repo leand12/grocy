@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +26,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -32,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +52,8 @@ import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_kitchen
+import io.github.leand12.grocy.client.resources.ic_lock_open
+import io.github.leand12.grocy.client.resources.ic_mode_cool
 import io.github.leand12.grocy.client.resources.ic_search
 import io.github.leand12.grocy.client.resources.list_no_category
 import io.github.leand12.grocy.client.resources.pantry_all
@@ -60,13 +67,14 @@ import io.github.leand12.grocy.client.resources.pantry_pick_text
 import io.github.leand12.grocy.client.resources.pantry_pick_title
 import io.github.leand12.grocy.client.resources.pantry_search
 import io.github.leand12.grocy.client.resources.pantry_show_varieties
-import io.github.leand12.grocy.client.resources.product_frozen
 import io.github.leand12.grocy.client.resources.stock_finished
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
 import io.github.leand12.grocy.client.resources.tab_pantry
 import io.github.leand12.grocy.client.resources.variety_unknown
 import io.github.leand12.grocy.client.ui.CategoryMenu
+import io.github.leand12.grocy.client.ui.Detail
+import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
@@ -74,6 +82,7 @@ import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.PackLines
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
@@ -87,6 +96,15 @@ private val TWO_PANES = 900.dp
 
 /** A largura da lista quando a ficha está ao lado. */
 private val LIST_PANE = 440.dp
+
+/**
+ * O lugar da seta de um pai, à direita, guardado também nos produtos sem variedades, e a indentação das
+ * variedades, à esquerda: as variedades têm a largura dos outros, só que deslocadas (docs/fluxos.md, percurso 4).
+ */
+private val NEST = 48.dp
+
+/** A largura mínima do total, para as embalagens ao lado começarem no mesmo sítio em quase todas as linhas. */
+private val TOTAL = 56.dp
 
 /**
  * A Despensa (docs/fluxos.md, percurso 4): tocar num produto abre a ficha. Num ecrã largo, a ficha abre
@@ -116,7 +134,7 @@ fun PantryScreen(
                     EmptyState(Res.drawable.ic_kitchen, stringResource(Res.string.pantry_pick_title), stringResource(Res.string.pantry_pick_text))
                 } else {
                     // Na ficha ao lado, o pai de uma variedade abre também ao lado.
-                    ProductScreen(ProductRoute(id), onBack = { selected = null }, onEdit = onEdit, onProduct = { selected = it }, fab = {}, inPane = true)
+                    ProductScreen(ProductRoute(id), onBack = { selected = null }, onEdit = onEdit, fab = {}, inPane = true)
                 }
             }
         }
@@ -203,40 +221,57 @@ private fun PantryList(
 }
 
 /** Uma linha da Despensa. Um pai tem [onExpand], que abre as variedades; uma variedade fica [indent]ada. [selected] é a que está aberta ao lado. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)?, indent: Boolean = false, onClick: () -> Unit) {
-    val main = row.packs?.text() ?: row.amount?.text()
+    // As embalagens, uma linha por tamanho (docs/fluxos.md, Em embalagens).
+    val packs = row.packs
+    val strong = MaterialTheme.colorScheme.onSurface
+    // Fora das embalagens, a quantidade e cada detalhe com o seu ícone (docs/fluxos.md, Os detalhes de uma linha).
     val details = buildList {
         when {
-            !row.inStock -> add(stringResource(Res.string.stock_finished))
-            main == null && row.frozen == null -> add(stringResource(Res.string.stock_present))
+            !row.inStock -> add(Detail(stringResource(Res.string.stock_finished)))
+            row.amount == null && row.frozen == null -> add(Detail(stringResource(Res.string.stock_present)))
         }
-        main?.let(::add)
-        // Em embalagens, o total também conta: "8 × 330 ml + 6 × 200 ml · 3,84 L".
-        if (row.packs != null) row.amount?.let { add(it.text()) }
-        // O congelado conta-se à parte, na unidade base: "4 un · 400 g congelado".
-        row.frozen?.let { add(stringResource(Res.string.product_frozen, it.text())) }
-        if (row.opened) add(stringResource(Res.string.stock_opened))
-        if (row.locations.isNotEmpty()) add(row.locations.joinToString(", "))
+        row.amount?.let { add(Detail(it.text(), color = strong)) }
+        // O congelado conta-se à parte, na unidade base, com o floco de neve: "4 un  ❄ 400 g".
+        row.frozen?.let { add(Detail(it.text(), Res.drawable.ic_mode_cool)) }
+        if (row.opened) add(Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open))
     }
     ListRow(
         leadingContent = { ProductThumb(row.productId, row.name) },
-        supportingContent = { Text(details.joinToString(" · ")) },
+        supportingContent = {
+            when {
+                packs == null -> Details(details)
+                // Uma quantidade só, que é o total ("2,4 kg", "🔓 210 ml").
+                packs.isTotal -> CompositionLocalProvider(LocalContentColor provides strong) { PackLines(packs) }
+                // O total primeiro e, à direita, as embalagens, a cinzento; se não couberem ao lado, passam para baixo.
+                else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(row.amount?.text().orEmpty(), Modifier.widthIn(min = TOTAL).alignByBaseline(), color = strong)
+                    Box(Modifier.alignByBaseline()) { PackLines(packs, MaterialTheme.typography.bodySmall) }
+                }
+            }
+        },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 row.nextDue?.let { DueTag(it, row.tone) }
-                if (onExpand != null) {
-                    IconButton(onExpand) {
-                        Icon(
-                            painterResource(if (row.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
-                            stringResource(if (row.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties),
-                        )
+                // Fora das variedades, o lugar da seta fica guardado, mesmo sem ela: a coluna da direita é a mesma em todos.
+                if (!indent) {
+                    Box(Modifier.width(NEST), contentAlignment = Alignment.Center) {
+                        if (onExpand != null) {
+                            IconButton(onExpand) {
+                                Icon(
+                                    painterResource(if (row.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
+                                    stringResource(if (row.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties),
+                                )
+                            }
+                        }
                     }
                 }
             }
         },
         colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
-        modifier = Modifier.clickable(onClick = onClick).then(if (indent) Modifier.padding(start = 24.dp) else Modifier),
+        modifier = Modifier.clickable(onClick = onClick).then(if (indent) Modifier.padding(start = NEST) else Modifier),
     ) {
         if (row.unknownVariety) Text(stringResource(Res.string.variety_unknown), fontStyle = FontStyle.Italic) else Text(row.name)
     }

@@ -55,6 +55,15 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
 
     suspend fun mealSlots(): List<NamedItemDto> = account.api().mealSlots().sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
 
+    /**
+     * Cria uma loja no fim da lista e devolve o id, para ficar escolhida onde se criou, no Editar de um
+     * lote (docs/fluxos.md, Criar onde se escolhe).
+     */
+    suspend fun createStore(name: String): String {
+        val order = store.house.value?.stores?.size ?: 0
+        return write { it.createNamed(NamedKind.Store.path, NamedItemInput(name.trim(), order)) }.id
+    }
+
     /** Sem [id], cria; um item novo vai para o fim da lista ([sortOrder]). */
     suspend fun saveNamed(kind: NamedKind, id: String?, input: NamedItemInput) {
         write { api ->

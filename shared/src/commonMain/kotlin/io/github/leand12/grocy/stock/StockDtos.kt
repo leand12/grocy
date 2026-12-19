@@ -97,7 +97,11 @@ data class TransferInput(
     val fromLocationId: String? = null,
 )
 
-/** `qty` é o novo total (do produto, ou do lote com `lotId`); num produto por presença, usa-se `present`. */
+/**
+ * `qty` é o novo total (docs/stock.md, Acertar o inventário): do produto, de um lote ([lotId]), dos lotes de um
+ * código ([barcodeId]) ou dos lotes sem código ([withoutBarcode]), um de cada vez. Num produto por presença,
+ * usa-se `present`.
+ */
 @Serializable
 data class AdjustInput(
     val productId: String,
@@ -108,11 +112,14 @@ data class AdjustInput(
     val dueDate: String? = null,
     val locationId: String? = null,
     val note: String? = null,
+    val barcodeId: String? = null,
+    val withoutBarcode: Boolean = false,
 )
 
 /**
  * Representação completa: um campo em falta fica vazio. Sem `productId`, o produto fica o mesmo; com
- * ele, o lote reclassifica-se dentro da família (docs/stock.md, Editar um lote).
+ * ele, o lote reclassifica-se dentro da família (docs/stock.md, Editar um lote). O preço segue as regras
+ * de comprar: sem `pricePerQty`, é do lote como está agora.
  */
 @Serializable
 data class LotInput(
@@ -122,6 +129,8 @@ data class LotInput(
     val barcodeId: String? = null,
     val note: String? = null,
     val productId: String? = null,
+    val price: String? = null,
+    val pricePerQty: String? = null,
 )
 
 @Serializable

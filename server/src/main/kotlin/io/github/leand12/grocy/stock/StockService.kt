@@ -90,7 +90,8 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
 
     /**
      * Muda só os atributos que não são stock; não fica no histórico. Com `productId`, reclassifica o lote
-     * dentro da família ("afinal era roxa"): a dimensão é a mesma, por isso a quantidade não muda.
+     * dentro da família ("afinal era roxa"): a dimensão é a mesma, por isso a quantidade não muda. O preço
+     * guarda-se como ao comprar: sem `pricePerQty`, é do lote como está agora (docs/stock.md, Preços).
      */
     suspend fun editLot(id: UUID, input: LotInput): LotDto {
         val dueDate = input.dueDate?.let { parseDate("dueDate", it) }
@@ -98,6 +99,11 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         val storeId = input.storeId?.let { parseUuid("storeId", it) }
         val barcodeId = input.barcodeId?.let { parseUuid("barcodeId", it) }
         val productId = input.productId?.let { parseUuid("productId", it) }
+        val price = input.price?.let { parseMoney("price", it) }
+        val pricePerQty = input.pricePerQty?.let { parsePositiveQuantity("pricePerQty", it) }
+        if (pricePerQty != null && price == null) {
+            throw ApiException(HttpStatusCode.BadRequest, "invalid_price", "'pricePerQty' só vem com 'price'")
+        }
         return db.io { ctx ->
             ctx.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
@@ -110,6 +116,8 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                     throw ApiException(HttpStatusCode.BadRequest, "not_in_family", "O lote só muda para outro produto da mesma família")
                 }
                 barcodeId?.let { tx.barcodeOf(target, it) }
+                // Um lote esgotado não tem quantidade a que o preço se refira, por isso fica como veio.
+                val per = pricePerQty ?: lot.qty?.takeIf { price != null && it.signum() > 0 }?.toQuantity()
                 tx.update(STOCK_LOT)
                     .set(STOCK_LOT.PRODUCT_ID, target)
                     .set(STOCK_LOT.DUE_DATE, dueDate)
@@ -117,6 +125,8 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                     .set(STOCK_LOT.STORE_ID, storeId)
                     .set(STOCK_LOT.BARCODE_ID, barcodeId)
                     .set(STOCK_LOT.NOTE, input.note?.trim()?.ifEmpty { null })
+                    .set(STOCK_LOT.PRICE, price?.toBigDecimal())
+                    .set(STOCK_LOT.PRICE_PER_QTY, per?.toBigDecimal())
                     .where(STOCK_LOT.ID.eq(id))
                     .execute()
                 tx.fetchSingle(STOCK_LOT, STOCK_LOT.ID.eq(id)).toDto()
@@ -211,10 +221,17 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         }
     }
 
-    /** Diz-se quanto há (do produto ou de um lote), e não quanto mudou. */
+    /**
+     * Diz-se quanto há, e não quanto mudou: do produto, de um lote, dos lotes de um código ou dos lotes sem código
+     * (docs/stock.md, Acertar o inventário).
+     */
     suspend fun adjust(userId: UUID, input: AdjustInput): BatchDto {
         val productId = parseUuid("productId", input.productId)
         val lotId = input.lotId?.let { parseUuid("lotId", it) }
+        val barcodeId = input.barcodeId?.let { parseUuid("barcodeId", it) }
+        if (listOf(lotId != null, barcodeId != null, input.withoutBarcode).count { it } > 1) {
+            throw ApiException(HttpStatusCode.BadRequest, "bad_request", "'lotId', 'barcodeId' e 'withoutBarcode' não vêm juntos")
+        }
         val values = NewLot(
             dueDate = input.dueDate?.let { parseDate("dueDate", it) },
             locationId = input.locationId?.let { parseUuid("locationId", it) },
@@ -224,6 +241,9 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         return operate(userId, productId) { product ->
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
+                if (barcodeId != null || input.withoutBarcode) {
+                    throw ApiException(HttpStatusCode.BadRequest, "bad_request", "Num produto por presença, acerta-se o produto ou um lote")
+                }
                 val present = input.present
                     ?: throw ApiException(HttpStatusCode.BadRequest, "invalid_value", "Num produto por presença, acertar leva 'present'")
                 if (lotId != null) {
@@ -252,10 +272,26 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 change(lot, qty, kind)
                 return@operate
             }
-            val lots = tx.lotsInUse(tx.servedBy(product), null, null)
+            // Com um código, só os lotes dele (do produto ou, num pai, da família); sem código, só os que não têm.
+            val served = tx.servedBy(product)
+            val barcode = barcodeId?.let { id ->
+                tx.fetchOne(PRODUCT_BARCODE, PRODUCT_BARCODE.ID.eq(id), PRODUCT_BARCODE.PRODUCT_ID.`in`(served))
+                    ?: throw ApiException(HttpStatusCode.BadRequest, "invalid_reference", "O código de barras não é deste produto")
+            }
+            val lots = tx.lotsInUse(served, null, null).filter { lot ->
+                when {
+                    barcode != null -> lot.barcodeId == barcode.id
+                    input.withoutBarcode -> lot.barcodeId == null
+                    else -> true
+                }
+            }
             val total = lots.total()
             when {
-                qty > total -> create(newLot(product, qty - total, values), kind)
+                qty > total -> {
+                    // O que sobe fica com o código, no produto dele, e vai para o sítio do tipo do código, como ao comprar.
+                    val owner = barcode?.let { tx.fetchSingle(PRODUCT, PRODUCT.ID.eq(it.productId)) } ?: product
+                    create(newLot(owner, qty - total, values.copy(barcodeId = barcode?.id, storage = barcode?.storage)), kind)
+                }
                 qty < total -> for ((lot, part) in portions(lots, total - qty)) change(lot, lot.quantity - part, kind)
                 else -> throw noChange()
             }
@@ -702,8 +738,8 @@ private fun noQuantity(qty: String?): Nothing? {
 }
 
 /**
- * "Sem quantidade, uma embalagem": a do código lido; senão a do código favorito ou, sem favorito,
- * do mais comprado; sem nenhuma, 1 unidade de visualização.
+ * "Sem quantidade, uma embalagem": a do código lido; senão a do código preferido; sem nenhuma, 1
+ * unidade de visualização.
  */
 internal fun DSLContext.onePack(product: ProductRecord, barcode: ProductBarcodeRecord?): Quantity =
     barcode?.packQty?.toQuantity()
@@ -711,22 +747,28 @@ internal fun DSLContext.onePack(product: ProductRecord, barcode: ProductBarcodeR
         ?: toProductBase(product.id!!, product.dimension, Quantity.ONE, product.displayUnitId)
 
 /**
- * O código preferido (docs/modelo-de-dados.md, Produtos e códigos de barras): o favorito ou, sem
- * favorito, o mais comprado; num empate, o mais antigo. Um pai sem códigos seus usa o mais comprado
- * da família.
+ * O código preferido (docs/modelo-de-dados.md, Produtos e códigos de barras): o último comprado; sem
+ * compras, o mais antigo. Um pai sem códigos seus usa os da família.
  */
-internal fun DSLContext.preferredBarcode(product: ProductRecord): ProductBarcodeRecord? {
-    product.favoriteBarcodeId?.let { return fetchOne(PRODUCT_BARCODE, PRODUCT_BARCODE.ID.eq(it)) }
-    return mostBought(listOf(product.id!!)) ?: product.takeIf { it.parentId == null }?.let { mostBought(servedBy(it)) }
-}
+internal fun DSLContext.preferredBarcode(product: ProductRecord): ProductBarcodeRecord? =
+    lastBought(listOf(product.id!!)) ?: product.takeIf { it.parentId == null }?.let { lastBought(servedBy(it)) }
 
-private fun DSLContext.mostBought(products: Collection<UUID>): ProductBarcodeRecord? =
+/**
+ * O código do lote comprado mais recente, como no último preço: os que entraram, e não os que vieram de
+ * dividir outro. Os lotes sem data de compra vêm depois dos outros, e os códigos nunca comprados no fim,
+ * o mais antigo primeiro. Os ids dos lotes são UUIDv7, que crescem com o tempo.
+ */
+private fun DSLContext.lastBought(products: Collection<UUID>): ProductBarcodeRecord? =
     select(PRODUCT_BARCODE.asterisk())
         .from(PRODUCT_BARCODE)
         .leftJoin(STOCK_LOT).on(STOCK_LOT.BARCODE_ID.eq(PRODUCT_BARCODE.ID), STOCK_LOT.SOURCE_LOT_ID.isNull)
         .where(PRODUCT_BARCODE.PRODUCT_ID.`in`(products))
-        .groupBy(PRODUCT_BARCODE.ID)
-        .orderBy(DSL.count(STOCK_LOT.ID).desc(), PRODUCT_BARCODE.CREATED_AT, PRODUCT_BARCODE.ID)
+        .orderBy(
+            STOCK_LOT.PURCHASED_ON.desc().nullsLast(),
+            STOCK_LOT.ID.desc().nullsLast(),
+            PRODUCT_BARCODE.CREATED_AT,
+            PRODUCT_BARCODE.ID,
+        )
         .limit(1)
         .fetchOneInto(PRODUCT_BARCODE)
 

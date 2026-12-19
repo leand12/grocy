@@ -62,7 +62,6 @@ Todas exigem token e ficam em `/api/v1`.
 - **`categoryId`:** numa variedade tem de vir a NULL, porque usa a do pai (`400 invalid_category`).
 - **`dueKind`, `dueRules` e `locationRules`:** os [valores herdados](#valores-herdados). `dueKind` a NULL herda.
 - **`minStock` e `keepInStock`:** `minStock` só existe em `quantity`, e `keepInStock` só em `presence` (`400 invalid_min_stock` e `400 invalid_keep_in_stock`).
-- **`favoriteBarcodeId`:** tem de ser um código do próprio produto (`400 invalid_favorite_barcode`), por isso um produto novo ainda não o tem. Se o código for apagado, o produto fica sem favorito.
 - **Arquivar:** esconde o produto da lista e da pesquisa, sem perder o histórico. Arquivar duas vezes mantém a data da primeira.
 - **Apagar:** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`); nesses casos, arquiva-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades de um pai apagado passam a produtos simples, e guardam como seu o que herdavam dele: a categoria, as conversões, as regras e o tipo de validade.
 

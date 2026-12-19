@@ -84,38 +84,65 @@ private fun Quantity.rounded(decimals: Int): Quantity {
 }
 
 /**
- * Quanto há em embalagens inteiras e o resto (docs/fluxos.md, Regras comuns): "8 × 330 ml + 6 × 200 ml",
- * ou "2 × 1 kg + 500 g". [packs] são o número de embalagens e o conteúdo de cada uma, as maiores primeiro.
+ * Quanto há em embalagens (docs/fluxos.md, Em embalagens): uma linha por tamanho, as maiores primeiro, e
+ * no fim a dos lotes sem código.
  */
-data class Packs(val packs: List<Pair<Int, Amount>>, val rest: Amount?)
+data class Packs(val lines: List<PackLine>) {
+    /**
+     * Uma linha só, que diz uma quantidade só ("2,4 kg", "🔓 210 ml"): é o total, e o total à parte
+     * repeti-la-ia.
+     */
+    val isTotal: Boolean get() = lines.singleOrNull()?.let { line ->
+        when (line.count) {
+            0 -> true
+            null -> line.size == null || line.started == null
+            else -> false
+        }
+    } ?: false
+}
 
 /**
- * [lots] contados em embalagens, só com a unidade automática (a base) e fora das contagens à unidade
- * (8 iogurtes leem-se melhor do que "2 × 4 un"). Uma embalagem é a do código do lote ou, sem código, a
- * do código preferido; um lote aberto, ou o que não chega a uma embalagem, fica no resto. Os congelados
- * contam-se à parte, por isso ficam de fora. Null se não houver nenhuma embalagem inteira, porque aí o total chega.
+ * Uma linha de [Packs]. Num tamanho, [count] embalagens fechadas de [size] e, em [started], o que resta das
+ * começadas desse tamanho: "2 × 1 kg 🔓 320 g". Na dos lotes sem código, [count] é null, [size] é o que há
+ * fechado e [started] o que há aberto: "1,2 kg 🔓 300 g".
+ */
+data class PackLine(val count: Int?, val size: Amount?, val started: Amount?)
+
+/**
+ * [lots] contados em embalagens, só na unidade automática (a base) e fora das contagens à unidade (8
+ * iogurtes leem-se melhor do que "2 × 4 un"). O tamanho é o conteúdo do código do lote, e mais nada: a
+ * marca, o sítio e a variedade não contam. Começada é uma aberta ou, fechada, a que já não chega a uma
+ * embalagem (gastou-se parte sem a abrir). Null fora da unidade automática, ou sem lotes por quantidade.
  */
 fun House.packs(product: ProductDto, lots: List<LotDto>): Packs? {
     val automatic = units[product.displayUnitId]?.let { it.isBase && it.dimension == product.dimension } ?: true
     if (!automatic || product.dimension == "count") return null
-    val whole = mutableMapOf<Quantity, Int>()
-    var rest = Quantity.ZERO
+    val closed = mutableMapOf<Quantity, Int>()
+    val started = mutableMapOf<Quantity, Quantity>()
+    var loose = Quantity.ZERO
+    var looseOpen = Quantity.ZERO
+    var counted = false
     for (lot in lots) {
-        if (isFrozen(lot)) continue
         val qty = lot.quantity ?: continue
-        val owner = products[lot.productId] ?: product
-        val pack = (lot.barcodeId?.let { barcodes[it] } ?: preferredBarcode(owner))?.packQty?.let(Quantity::parse)
-        if (pack == null || pack <= Quantity.ZERO || lot.isOpen) {
-            rest += qty
-            continue
+        counted = true
+        val pack = lot.barcodeId?.let { barcodes[it] }?.packQty?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO }
+        when {
+            pack == null -> if (lot.isOpen) looseOpen += qty else loose += qty
+            lot.isOpen -> started[pack] = (started[pack] ?: Quantity.ZERO) + qty
+            else -> {
+                closed[pack] = (closed[pack] ?: 0) + (qty.milli / pack.milli).toInt()
+                val rest = qty % pack
+                if (rest > Quantity.ZERO) started[pack] = (started[pack] ?: Quantity.ZERO) + rest
+            }
         }
-        val count = (qty.milli / pack.milli).toInt()
-        if (count > 0) whole[pack] = (whole[pack] ?: 0) + count
-        rest += qty % pack
     }
-    if (whole.isEmpty()) return null
-    val packs = whole.entries.sortedByDescending { it.key }.mapNotNull { (pack, count) -> amount(product, pack)?.let { count to it } }
-    return Packs(packs, rest.takeIf { it > Quantity.ZERO }?.let { amount(product, it) })
+    if (!counted) return null
+    fun shown(qty: Quantity) = qty.takeIf { it > Quantity.ZERO }?.let { amount(product, it) }
+    val sizes = (closed.keys + started.keys).sortedDescending().mapNotNull { pack ->
+        amount(product, pack)?.let { PackLine(closed[pack] ?: 0, it, started[pack]?.let(::shown)) }
+    }
+    val rest = if (loose > Quantity.ZERO || looseOpen > Quantity.ZERO) PackLine(null, shown(loose), shown(looseOpen)) else null
+    return Packs(sizes + listOfNotNull(rest))
 }
 
 /** Uma quantidade escrita na unidade de visualização, na unidade base do produto; null se não converter. */

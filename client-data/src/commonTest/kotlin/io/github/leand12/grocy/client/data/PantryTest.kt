@@ -24,9 +24,9 @@ class PantryTest {
         UnitDto("pc", "pc", "unidade", null, "un", "count", "1", true, true, 3),
     ).associateBy { it.id }
 
-    private fun product(id: String, dimension: String = "volume", unit: String = "l", minStock: String? = null, presence: Boolean = false, keep: Boolean = false, archived: Boolean = false, favorite: String? = null, image: String? = null) =
+    private fun product(id: String, dimension: String = "volume", unit: String = "l", minStock: String? = null, presence: Boolean = false, keep: Boolean = false, archived: Boolean = false, image: String? = null) =
         ProductDto(
-            id, id, null, null, null, dimension, if (presence) "presence" else "quantity", unit, minStock, keep, null, image, favorite, archived,
+            id, id, null, null, null, dimension, if (presence) "presence" else "quantity", unit, minStock, keep, null, image, archived,
         )
 
     private fun lot(
@@ -116,25 +116,75 @@ class PantryTest {
     }
 
     @Test
-    fun `comprar sem quantidade compra a embalagem lida, a preferida ou 1 unidade de visualização`() {
+    fun `gastar e abrir agrupam os lotes pela embalagem e pelo sítio, e gastar acaba primeiro os abertos`() {
+        val milk = product("leite")
+        val lots = listOf(
+            lot("agros-frigorifico", barcode = "agros", location = "frigorifico", due = "2026-12-20"),
+            lot("mimosa-frigorifico-1", barcode = "mimosa", location = "frigorifico", due = "2026-12-14"),
+            lot("mimosa-frigorifico-2", barcode = "mimosa", location = "frigorifico", due = "2026-12-18"),
+            lot("mimosa-despensa", barcode = "mimosa", location = "despensa", due = "2026-12-30"),
+        )
+        fun ids(groups: List<List<LotDto>>) = groups.map { group -> group.map { it.id } }
+        // Os grupos vêm pela ordem de uso; dentro do grupo, decide também a ordem de uso.
+        val expected = listOf(listOf("mimosa-frigorifico-1", "mimosa-frigorifico-2"), listOf("agros-frigorifico"), listOf("mimosa-despensa"))
+        val closed = house(listOf(milk), lots)
+        assertEquals(expected, ids(closed.consumeGroups("leite")))
+        assertEquals(expected, ids(closed.openGroups("leite")))
+
+        // Com um aberto, gastar acaba-o sem perguntar; abrir continua a escolher entre os fechados.
+        val opened = house(listOf(milk), lots + lot("aberto", barcode = "agros", location = "frigorifico", opened = "2026-12-10"))
+        assertEquals(listOf(listOf("aberto")), ids(opened.consumeGroups("leite")))
+        assertEquals(expected, ids(opened.openGroups("leite")))
+    }
+
+    @Test
+    fun `comprar sem quantidade compra a embalagem lida, a do último comprado ou 1 unidade de visualização`() {
         val codes = listOf(barcode("0001", pack = "1000"), barcode("0002", pack = "1500"), barcode("0003", pack = "200"))
         val milk = product("leite")
-        // O 0002 foi comprado mais vezes; um lote que veio de abrir outro não conta.
-        val bought = listOf(lot("x", barcode = "0002"), lot("y", barcode = "0002"), lot("z", barcode = "0001"), lot("w", barcode = "0001", source = "z"))
+        // O 0002 foi comprado mais vezes, mas o último foi o 0001; um lote que veio de dividir outro não conta.
+        val bought = listOf(
+            lot("x", barcode = "0002", purchased = "2026-11-01"),
+            lot("y", barcode = "0002", purchased = "2026-11-10"),
+            lot("z", barcode = "0001", purchased = "2026-11-20"),
+            lot("w", barcode = "0003", purchased = "2026-11-25", source = "z"),
+        )
 
         assertEquals(Quantity.parse("200"), house(listOf(milk), bought, codes).onePack(milk, "0003"))
-        assertEquals(Quantity.parse("1500"), house(listOf(milk), bought, codes).onePack(milk))
-        assertEquals(Quantity.parse("200"), house(listOf(product("leite", favorite = "0003")), bought, codes).onePack(milk.copy(favoriteBarcodeId = "0003")))
-        // Num empate, o mais antigo.
+        assertEquals(Quantity.parse("1000"), house(listOf(milk), bought, codes).onePack(milk))
+        // No mesmo dia, o registado depois (os ids crescem com o tempo); sem data, depois dos que a têm.
+        assertEquals(Quantity.parse("1500"), house(listOf(milk), bought + lot("zz", barcode = "0002", purchased = "2026-11-20"), codes).onePack(milk))
+        assertEquals(Quantity.parse("1000"), house(listOf(milk), bought + lot("zzz", barcode = "0003"), codes).onePack(milk))
+        // Sem compras, o mais antigo.
         assertEquals(Quantity.parse("1000"), house(listOf(milk), barcodes = codes).onePack(milk))
         assertEquals(Quantity.parse("1000"), house(listOf(milk)).onePack(milk))
     }
 
     @Test
+    fun `as embalagens para comprar vão da última comprada às nunca compradas, e num pai são as da família`() {
+        val rice = product("arroz", dimension = "mass", unit = "g")
+        val basmati = product("basmati", dimension = "mass", unit = "g").copy(parentId = "arroz")
+        val house = house(
+            listOf(rice, basmati),
+            lots = listOf(
+                lot("l1", "basmati", barcode = "basmati-1kg", purchased = "2026-11-01"),
+                lot("l2", "arroz", barcode = "arroz-5kg", purchased = "2026-11-10"),
+            ),
+            barcodes = listOf(barcode("arroz-1kg", "arroz"), barcode("arroz-5kg", "arroz"), barcode("basmati-1kg", "basmati")),
+        )
+        assertEquals(listOf("arroz-5kg", "basmati-1kg", "arroz-1kg"), house.packsToBuy(rice).map { it.id })
+        assertEquals(listOf("basmati-1kg"), house.packsToBuy(basmati).map { it.id })
+    }
+
+    @Test
     fun `a imagem mostrada é a do produto ou a da embalagem preferida`() {
         val house = house(
-            listOf(product("laranjas", image = "foto-laranjas"), product("leite"), product("arroz", favorite = "arroz-1kg"), product("sal")),
-            lots = listOf(lot("l1", barcode = "leite-1l"), lot("l2", barcode = "leite-1l"), lot("l3", barcode = "leite-6l")),
+            listOf(product("laranjas", image = "foto-laranjas"), product("leite"), product("arroz"), product("sal")),
+            lots = listOf(
+                lot("l1", barcode = "leite-6l", purchased = "2026-11-01"),
+                lot("l2", barcode = "leite-6l", purchased = "2026-11-02"),
+                lot("l3", barcode = "leite-1l", purchased = "2026-11-03"),
+                lot("a1", "arroz", barcode = "arroz-1kg", purchased = "2026-11-05"),
+            ),
             barcodes = listOf(
                 barcode("leite-6l", image = "foto-pack"),
                 barcode("leite-1l", image = "foto-pacote"),
@@ -142,7 +192,7 @@ class PantryTest {
                 barcode("arroz-5kg", "arroz", image = "foto-saco"),
             ),
         )
-        // O leite mostra o código mais comprado; o arroz, o favorito, mesmo sem imagem; o sal não tem nenhuma.
+        // O leite mostra o último comprado, mesmo com menos compras; o arroz também, mesmo sem imagem; o sal não tem nenhuma.
         val expected = mapOf("laranjas" to "foto-laranjas", "leite" to "foto-pacote")
         assertEquals(expected, house.shownImages())
         assertEquals(listOf("foto-laranjas", "foto-pacote", null, null), listOf("laranjas", "leite", "arroz", "sal").map { house.shownImageId(house.products.getValue(it)) })

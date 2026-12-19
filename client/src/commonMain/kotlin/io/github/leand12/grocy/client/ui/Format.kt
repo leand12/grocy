@@ -3,7 +3,6 @@ package io.github.leand12.grocy.client.ui
 import androidx.compose.runtime.Composable
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
-import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.months_short
 import io.github.leand12.grocy.client.resources.unit_automatic
@@ -77,10 +76,6 @@ fun displayUnitLabel(unit: UnitDto): String = when (unit.code.takeIf { unit.isBa
 
 @Composable
 fun Amount.text(): String = "${value.display()} ${unitLabel(unit)}"
-
-/** "8 × 330 ml + 6 × 200 ml", e o resto no fim ("2 × 1 kg + 500 g"). */
-@Composable
-fun Packs.text(): String = (packs.map { (count, pack) -> "$count × ${pack.text()}" } + listOfNotNull(rest?.text())).joinToString(" + ")
 
 // As mesmas, fora da composição: para os avisos, que se montam numa corrotina.
 suspend fun unitLabelText(unit: UnitDto): String = systemUnit(unit)?.let { getString(it) } ?: unit.abbreviation ?: unit.name

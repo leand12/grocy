@@ -114,7 +114,7 @@ class MissingTest {
         val lines = refresh(RefreshInput(list)).lines.associateBy { it.productId }
         assertEquals(Line(milk, "1500", "1000", "1000"), lines.getValue(milk).toLine())
         assertEquals(Line(oil, "500", "0", "500"), lines.getValue(oil).toLine())
-        // Um item sem quantidade conta como uma embalagem do código favorito ou do mais comprado
+        // Um item sem quantidade conta como uma embalagem do código preferido
         assertEquals(Line(eggs, "12", "6", "6"), lines.getValue(eggs).toLine())
         assertEquals(Line(salt, null, null, null), lines.getValue(salt).toLine())
         // A pimenta já está na lista: não há item automático

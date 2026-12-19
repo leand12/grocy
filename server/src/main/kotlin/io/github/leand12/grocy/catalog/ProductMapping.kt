@@ -29,7 +29,6 @@ internal class ProductValues(
     val minStock: Quantity?,
     val keepInStock: Boolean,
     val dueKind: DueKind?,
-    val favoriteBarcodeId: UUID?,
     val rules: Rules,
 ) {
     fun columns(): Map<Field<*>, Any?> = mapOf(
@@ -43,7 +42,6 @@ internal class ProductValues(
         PRODUCT.MIN_STOCK to minStock?.toBigDecimal(),
         PRODUCT.KEEP_IN_STOCK to keepInStock,
         PRODUCT.DUE_KIND to dueKind,
-        PRODUCT.FAVORITE_BARCODE_ID to favoriteBarcodeId,
     )
 }
 
@@ -72,7 +70,6 @@ internal fun ProductInput.toValues(): ProductValues {
         minStock = minStock,
         keepInStock = keepInStock,
         dueKind = dueKind?.let { parseLiteral<DueKind>("dueKind", it) },
-        favoriteBarcodeId = favoriteBarcodeId?.let { parseUuid("favoriteBarcodeId", it) },
         rules = parseRules(dueRules, locationRules),
     )
 }
@@ -117,7 +114,6 @@ internal fun ProductRecord.toDto() = ProductDto(
     keepInStock = keepInStock!!,
     dueKind = dueKind?.literal,
     imageId = imageId?.toString(),
-    favoriteBarcodeId = favoriteBarcodeId?.toString(),
     archived = archivedAt != null,
 )
 

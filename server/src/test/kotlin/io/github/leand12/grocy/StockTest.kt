@@ -158,19 +158,22 @@ class StockTest {
     }
 
     @Test
-    fun `sem quantidade compra uma embalagem do código, do favorito ou do mais comprado`() = loggedInTest {
+    fun `sem quantidade compra uma embalagem do código ou do último comprado`() = loggedInTest {
         val milk = createProduct(milk()).product.id
         assertEquals("1000", purchase(PurchaseInput(milk)).lots.single().qty)   // 1 l, a unidade de visualização
 
         val single = barcode(milk, "5601234000001", packQty = "1000")
         val pack = barcode(milk, "5601234000002", packQty = "6000")
-        assertEquals("1000", purchase(PurchaseInput(milk)).lots.single().qty)   // empate: o código mais antigo
+        assertEquals("1000", purchase(PurchaseInput(milk)).lots.single().qty)   // nenhum comprado: o código mais antigo
         purchase(PurchaseInput(milk, barcodeId = pack))
+        assertEquals("6000", purchase(PurchaseInput(milk)).lots.single().qty)   // o último comprado
         purchase(PurchaseInput(milk, barcodeId = pack))
-        assertEquals("6000", purchase(PurchaseInput(milk)).lots.single().qty)   // o mais comprado
+        purchase(PurchaseInput(milk, barcodeId = single))
+        assertEquals("1000", purchase(PurchaseInput(milk)).lots.single().qty)   // o último, mesmo com menos compras
 
-        put("/products/$milk", milk().copy(favoriteBarcodeId = single))
-        assertEquals("1000", purchase(PurchaseInput(milk)).lots.single().qty)   // o favorito
+        // Conta a data de compra, e não quando se registou
+        purchase(PurchaseInput(milk, barcodeId = pack, purchasedOn = TODAY.minusDays(3).toString()))
+        assertEquals("1000", purchase(PurchaseInput(milk)).lots.single().qty)
     }
 
     @Test
@@ -400,6 +403,45 @@ class StockTest {
     }
 
     @Test
+    fun `acertar por embalagem conta só os lotes desse código, e os sem código à parte`() = loggedInTest {
+        val milk = createProduct(milk()).product.id
+        val mimosa = barcode(milk, "5601234000001", packQty = "1000")
+        val agros = barcode(milk, "5601234000002", packQty = "1000")
+        purchase(PurchaseInput(milk, qty = "2000", barcodeId = mimosa))
+        val agrosLot = purchase(PurchaseInput(milk, qty = "1000", barcodeId = agros)).lots.single().id
+        val loose = purchase(PurchaseInput(milk, qty = "500")).lots.single().id
+
+        // Há 4 pacotes da Mimosa: o que sobe fica com o código, e os outros lotes não mudam
+        val up = adjust(AdjustInput(milk, qty = "4000", barcodeId = mimosa)).lots.single()
+        assertEquals("2000" to mimosa, up.qty to up.barcodeId)
+        // Há 1: tira só dos da Mimosa, pela ordem de uso
+        val down = adjust(AdjustInput(milk, qty = "1000", barcodeId = mimosa))
+        assertEquals(setOf(mimosa), down.lots.map { it.barcodeId }.toSet())
+        assertEquals("2500", summary().single().qty)
+        assertError(HttpStatusCode.BadRequest, "no_change", post("/stock/adjust", AdjustInput(milk, qty = "1000", barcodeId = mimosa)))
+
+        // Sem código: só os lotes sem código, e o que sobe fica sem código
+        assertEquals(mapOf(loose to "200"), adjust(AdjustInput(milk, qty = "200", withoutBarcode = true)).lots.associate { it.id to it.qty })
+        val looseUp = adjust(AdjustInput(milk, qty = "900", withoutBarcode = true)).lots.single()
+        assertEquals("700" to null, looseUp.qty to looseUp.barcodeId)
+        assertEquals("1000", lots(milk).single { it.id == agrosLot }.qty)
+
+        // Um de cada vez, e um código de outro produto não serve
+        assertError(HttpStatusCode.BadRequest, "bad_request", post("/stock/adjust", AdjustInput(milk, qty = "1", lotId = agrosLot, barcodeId = agros)))
+        assertError(HttpStatusCode.BadRequest, "bad_request", post("/stock/adjust", AdjustInput(milk, qty = "1", barcodeId = agros, withoutBarcode = true)))
+        val other = createProduct(ProductInput("Natas", dimension = "volume", displayUnitId = unitId("ml"))).product.id
+        assertError(HttpStatusCode.BadRequest, "invalid_reference", post("/stock/adjust", AdjustInput(other, qty = "1", barcodeId = mimosa)))
+
+        // Num pai, o código de uma variedade acerta os lotes dela, e o que sobe fica na variedade
+        val grams = unitId("g")
+        val potato = createProduct(ProductInput("Batata", dimension = "mass", displayUnitId = grams)).product.id
+        val purple = createProduct(ProductInput("Batata roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val bag = barcode(purple, "5601234000020", packQty = "2000")
+        val purpleUp = adjust(AdjustInput(potato, qty = "4000", barcodeId = bag)).lots.single()
+        assertEquals(Triple(purple, "4000", bag), Triple(purpleUp.productId, purpleUp.qty, purpleUp.barcodeId))
+    }
+
+    @Test
     fun `um produto por presença só tem há ou não há`() = loggedInTest {
         val pantry = named("/locations", "Despensa")
         val thyme = createProduct(
@@ -437,6 +479,23 @@ class StockTest {
         assertEquals(lot.copy(dueDate = "2027-02-01", storeId = store, purchasedOn = null, note = null), edited)
         assertEquals(1, history(milk).size)
         assertError(HttpStatusCode.NotFound, "lot_not_found", put("/stock/lots/${UUID.randomUUID()}", LotInput()))
+    }
+
+    @Test
+    fun `editar o preço de um lote guarda-o como ao comprar`() = loggedInTest {
+        val milk = createProduct(milk()).product.id
+        val lot = purchase(PurchaseInput(milk, qty = "6000")).lots.single()
+
+        // Sem pricePerQty, o preço é do lote como está; com ele, de uma embalagem.
+        val whole = put("/stock/lots/${lot.id}", LotInput(price = "5.34")).body<LotDto>()
+        assertEquals("5.34" to "6000", whole.price to whole.pricePerQty)
+        val pack = put("/stock/lots/${lot.id}", LotInput(price = "0.89", pricePerQty = "1000")).body<LotDto>()
+        assertEquals("0.89" to "1000", pack.price to pack.pricePerQty)
+        // Representação completa: sem preço, fica sem preço.
+        val cleared = put("/stock/lots/${lot.id}", LotInput()).body<LotDto>()
+        assertEquals(null to null, cleared.price to cleared.pricePerQty)
+        assertError(HttpStatusCode.BadRequest, "invalid_price", put("/stock/lots/${lot.id}", LotInput(pricePerQty = "1000")))
+        assertError(HttpStatusCode.BadRequest, "invalid_price", put("/stock/lots/${lot.id}", LotInput(price = "0.899")))
     }
 
     @Test
@@ -487,8 +546,7 @@ class StockTest {
         val milk = createProduct(milk(defaultLocationId = fridge)).product.id
         val mimosa = barcode(milk, "5601234000001", packQty = "1000")
         val eggs = createProduct(ProductInput("Ovos", dimension = "count", displayUnitId = unitId("pc"))).product.id
-        val dozen = barcode(eggs, "5609999000006", packQty = "12")
-        put("/products/$eggs", ProductInput("Ovos", dimension = "count", displayUnitId = unitId("pc"), favoriteBarcodeId = dozen))
+        barcode(eggs, "5609999000006", packQty = "12")
         val thyme = createProduct(
             ProductInput("Tomilho seco", dimension = "mass", stockMode = "presence", keepInStock = true, displayUnitId = unitId("g")),
         ).product.id
@@ -521,7 +579,7 @@ class StockTest {
         assertEquals(listOf("2000", "1.78", "2000"), listOf(milkLot.qty, milkLot.price, milkLot.pricePerQty))
         assertEquals(listOf(continente, mimosa, fridge), listOf(milkLot.storeId, milkLot.barcodeId, milkLot.locationId))
         assertEquals(TODAY.plusDays(90).toString() to TODAY.toString(), milkLot.dueDate to milkLot.purchasedOn)
-        assertEquals("12", byProduct.getValue(eggs).qty)   // sem quantidade: uma embalagem do favorito
+        assertEquals("12", byProduct.getValue(eggs).qty)   // sem quantidade: uma embalagem do único código
         assertNull(byProduct.getValue(thyme).qty)
         assertEquals(3L, db.long("SELECT count(*) FROM shopping_list_item WHERE applied_batch_id = '${result.batch.id}'"))
 

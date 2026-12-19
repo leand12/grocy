@@ -2,7 +2,7 @@
 
 Modelo do servidor (PostgreSQL 18). O esquema está em
 [`V1__esquema_inicial.sql`](../server/src/main/resources/db/migration/V1__esquema_inicial.sql) e as unidades do sistema em
-[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`, e a [`V6__hierarquia_do_catalogo.sql`](../server/src/main/resources/db/migration/V6__hierarquia_do_catalogo.sql) a árvore das categorias, as variedades e as regras dos lotes, e a [`V7__armazenamento.sql`](../server/src/main/resources/db/migration/V7__armazenamento.sql) o [tipo de armazenamento](#armazenamento) das localizações e dos códigos, com a validade de cada um.
+[`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`, e a [`V6__hierarquia_do_catalogo.sql`](../server/src/main/resources/db/migration/V6__hierarquia_do_catalogo.sql) a árvore das categorias, as variedades e as regras dos lotes, e a [`V7__armazenamento.sql`](../server/src/main/resources/db/migration/V7__armazenamento.sql) o [tipo de armazenamento](#armazenamento) das localizações e dos códigos, com a validade de cada um, e a [`V8__sem_codigo_favorito.sql`](../server/src/main/resources/db/migration/V8__sem_codigo_favorito.sql) tira o código favorito (ver [Produtos e códigos de barras](#produtos-e-códigos-de-barras)).
 As colunas estão nas migrações. Aqui ficam o porquê e as regras.
 
 Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso não há `household_id`: tudo o que está numa base pertence a uma só casa.
@@ -31,7 +31,7 @@ Duas regras que envolvem duas tabelas são garantidas por FKs compostas com `ON 
 | Um lote de um produto `quantity` tem quantidade; um de um produto `presence` não tem (ou tem 0) | `stock_lot.stock_mode` copia `product.stock_mode` pela FK `(product_id, stock_mode)`, e um CHECK no lote valida a quantidade. Mudar o modo do produto com lotes incompatíveis falha. |
 | `week_index` de uma entrada é menor que o `week_count` da rotação | `meal_rotation_entry.week_count` copia o da rotação pela FK `(rotation_id, week_count)`. Encolher um ciclo com entradas nas semanas que desaparecem falha. |
 
-O mesmo padrão, com FKs compostas para `product_barcode (product_id, id)`, garante que o código favorito, o código de um lote e o código lido num item são todos do mesmo produto.
+O mesmo padrão, com FKs compostas para `product_barcode (product_id, id)`, garante que o código de um lote e o código lido num item são do mesmo produto.
 
 As [variedades](#variedades) usam uma variante, com duas colunas geradas e sem `ON UPDATE CASCADE`:
 - `is_root` é `parent_id IS NULL`, e `parent_is_root` é `true` quando há pai (NULL quando não há);
@@ -116,11 +116,12 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
   - Cada código é único na casa.
   - Tem a marca (`brand`), o conteúdo da embalagem em unidade base (`pack_qty`) e a imagem da embalagem.
   - `storage`: como se arruma o que se compra com este código, como o saco de cebola picada, que vai para o congelador. NULL segue o produto (ver [Armazenamento](#armazenamento)).
-- **`product.favorite_barcode_id`:** escolha opcional do utilizador, entre os códigos do próprio produto. O **código preferido** é o favorito; sem favorito, o mais comprado do produto; num pai sem nenhum dos dois, o mais comprado da família. Serve para:
+- **O código preferido** é o último comprado entre os códigos do produto: o do lote comprado mais recente, sem `source_lot_id`, como no último preço (ver [Lotes](#lotes-stock_lot)). Conta a data de compra e, no mesmo dia, o lote registado depois; um lote sem data vem depois dos outros. Se nenhum foi comprado, é o mais antigo. Um pai sem códigos seus usa os da família. Serve para:
   - a imagem do produto;
   - o arredondamento à embalagem;
   - o "item sem quantidade = 1 embalagem";
   - a marca e o preço mostrados na lista.
+- **Porque não um favorito:** havia um `favorite_barcode_id`, escolhido no formulário, e sem ele valia o mais comprado. Mas o "Comprar" da ficha comprava a embalagem do preferido sem dizer qual, e cada compra assim contava para o mais comprado: depois de mudar de marca, o preferido continuava a ser o antigo. Agora comprar na ficha escolhe a embalagem (ver [fluxos.md](fluxos.md#3-ler-um-código)), os lotes dizem a marca que se comprou de facto, e o último comprado acerta logo na compra seguinte. Só erra quando se alterna entre marcas, e aí nenhuma regra acertava.
 - **`product.image_id`:** imagem de produtos sem código (fruta). A imagem mostrada é a do produto, se existir; senão, a do código preferido.
 - **`location`**, **`store`:** listas simples com `sort_order`. Os nomes são únicos sem distinguir maiúsculas. A loja é a origem de um lote, por isso também serve para o que não se compra: "Horta da avó". A localização tem também o tipo de armazenamento (`storage`, ver [Armazenamento](#armazenamento)).
 
@@ -225,7 +226,7 @@ Cada localização tem um tipo de armazenamento (`location.storage`): `ambient` 
 
   Sem regra para esse tipo, ou com ela a "sem validade", a validade fica como está (ao entrar em casa, sem validade). A validade proposta pode sempre mudar-se.
 - **O que já vem congelado:** é o código que diz como se arruma (`product_barcode.storage`, NULL segue o produto). Na "Cebola branca", a rede de 4 cebolas fica a NULL e vai para a despensa, e o saco de 400 g de cebola picada é `freezer`. Ao comprar, um código com tipo vai para o sítio da regra `purchase` do produto, se for desse tipo, ou senão para o sítio desse tipo. Se a casa não tiver nenhum, segue o produto.
-- **O sítio de um tipo:** o primeiro desse tipo pela ordem das localizações (`sort_order`, e depois o nome). É para onde vai o que um código manda para esse tipo, e para onde os atalhos "Congelar" e "Descongelar" da app mudam um lote (o congelador e o frigorífico).
+- **O sítio de um tipo:** o primeiro desse tipo pela ordem das localizações (`sort_order`, e depois o nome). É para onde vai o que um código manda para esse tipo.
 - **As unidades:** a dimensão é do produto e não do lote. Uma família com cebolas à unidade e sacos ao peso fica em g, com `1 un ≈ 150 g` no pai (ver [Unidades](#unidades)), e os códigos com `pack_qty` 600 e 400.
 - **Cozinhado não é um estado:** o cheesecake e as bolachas caseiras são produtos, cada um com as suas regras (ver [Fora da v1](#fora-da-v1)).
 

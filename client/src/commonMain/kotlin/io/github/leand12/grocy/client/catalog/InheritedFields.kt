@@ -49,9 +49,6 @@ import io.github.leand12.grocy.client.resources.inherited_own
 import io.github.leand12.grocy.client.resources.no_due
 import io.github.leand12.grocy.client.resources.product_due_days
 import io.github.leand12.grocy.client.resources.rule_due
-import io.github.leand12.grocy.client.resources.rule_due_ambient
-import io.github.leand12.grocy.client.resources.rule_due_freezer
-import io.github.leand12.grocy.client.resources.rule_due_fridge
 import io.github.leand12.grocy.client.resources.rule_location_none
 import io.github.leand12.grocy.client.resources.rule_location_stays
 import io.github.leand12.grocy.client.resources.rule_opened
@@ -199,7 +196,7 @@ internal fun RuleFields(
         hints.place(LotEvent.PURCHASE),
     ) { onChange(rules.withPlace(LotEvent.PURCHASE, it)) }
     separator()
-    // Validade: "despensa: 30 dias · congelador: 180 dias", só com os tipos que têm validade.
+    // Validade: "ambiente: 30 dias · congelado: 180 dias", só com os tipos que têm validade.
     val none = stringResource(Res.string.no_due).lowercase()
     val dueParts = Storage.all.mapNotNull { storage ->
         daysOf(rules.days(storage), hints.days(storage))?.let { "${stringResource(storageNames.getValue(storage)).lowercase()}: ${daysText(it)}" }
@@ -213,13 +210,13 @@ internal fun RuleFields(
     ) {
         Storage.all.forEach { storage ->
             val days = rules.days(storage)
-            InheritedDaysField(stringResource(dueLabels.getValue(storage)), days, hints.days(storage), days.invalidDays()) {
+            InheritedDaysField(stringResource(storageNames.getValue(storage)), days, hints.days(storage), days.invalidDays()) {
                 onChange(rules.withDays(storage, it))
             }
         }
     }
     separator()
-    // Depois de aberto: "3 dias · Frigorífico".
+    // Depois de aberto: "Frigorífico · 3 dias". O sítio vem antes da validade, como em todos os painéis.
     val openDays = rules.days(LotEvent.OPEN)
     val openPlace = rules.place(LotEvent.OPEN)
     val stays = stringResource(Res.string.rule_location_stays)
@@ -230,16 +227,16 @@ internal fun RuleFields(
     }
     InheritedGroup(
         stringResource(Res.string.rule_opened),
-        listOf(daysOf(openDays, hints.days(LotEvent.OPEN))?.let { daysText(it) } ?: none, placeName ?: stays.lowercase()).joinToString(" · "),
+        listOf(placeName ?: stays, daysOf(openDays, hints.days(LotEvent.OPEN))?.let { daysText(it) } ?: none).joinToString(" · "),
         own = openDays != Own.Inherit || openPlace != Own.Inherit,
-        from = hints.days(LotEvent.OPEN).from ?: hints.place(LotEvent.OPEN).from,
+        from = hints.place(LotEvent.OPEN).from ?: hints.days(LotEvent.OPEN).from,
         forceOpen = openDays.invalidDays(),
     ) {
-        InheritedDaysField(stringResource(Res.string.rule_opened_due), openDays, hints.days(LotEvent.OPEN), openDays.invalidDays()) {
-            onChange(rules.withDays(LotEvent.OPEN, it))
-        }
         InheritedChoiceField(stringResource(Res.string.rule_opened_place), openPlace, locations, stays, hints.place(LotEvent.OPEN)) {
             onChange(rules.withPlace(LotEvent.OPEN, it))
+        }
+        InheritedDaysField(stringResource(Res.string.rule_opened_due), openDays, hints.days(LotEvent.OPEN), openDays.invalidDays()) {
+            onChange(rules.withDays(LotEvent.OPEN, it))
         }
     }
 }
@@ -259,12 +256,6 @@ internal val storageNames = mapOf(
     Storage.AMBIENT to Res.string.storage_ambient,
     Storage.FRIDGE to Res.string.storage_fridge,
     Storage.FREEZER to Res.string.storage_freezer,
-)
-
-private val dueLabels = mapOf(
-    Storage.AMBIENT to Res.string.rule_due_ambient,
-    Storage.FRIDGE to Res.string.rule_due_fridge,
-    Storage.FREEZER to Res.string.rule_due_freezer,
 )
 
 /**

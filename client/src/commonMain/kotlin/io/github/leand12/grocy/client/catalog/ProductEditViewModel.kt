@@ -69,7 +69,6 @@ data class ProductForm(
     val keepInStock: Boolean = false,
     val dueKind: Own<String> = Own.Inherit,
     val rules: OwnRules = OwnRules(),
-    val favoriteBarcodeId: String? = null,
 )
 
 /**
@@ -207,7 +206,6 @@ class ProductEditViewModel(
             dueKind = (current.dueKind as? Own.Value)?.value,
             dueRules = dueRules,
             locationRules = current.rules.locationInputs(),
-            favoriteBarcodeId = current.favoriteBarcodeId,
         )
         val id = route.id
         act {
@@ -363,7 +361,6 @@ class ProductEditViewModel(
             keepInStock = product.keepInStock,
             dueKind = product.dueKind?.let { Own.Value(it) } ?: Own.Inherit,
             rules = house.productRules(product.id),
-            favoriteBarcodeId = product.favoriteBarcodeId,
         )
     }
 

@@ -258,13 +258,9 @@ class CatalogTest {
         assertEquals("Leite meio-gordo" to "Mimosa", lookup.product.name to lookup.barcode.brand)
         assertError(HttpStatusCode.NotFound, "barcode_not_found", get("/barcodes/0000000"))
 
-        // Favorito: só um código do próprio produto; apagá-lo deixa o produto sem favorito
-        val withFavorite = put("/products/$id", milk().copy(favoriteBarcodeId = mimosa.id)).body<ProductDetailDto>()
-        assertEquals(mimosa.id, withFavorite.product.favoriteBarcodeId)
-        val eggCode = post("/products/$eggs/barcodes", BarcodeInput("5609999000006", packQty = "12")).body<BarcodeDto>()
-        assertError(HttpStatusCode.BadRequest, "invalid_favorite_barcode", put("/products/$id", milk().copy(favoriteBarcodeId = eggCode.id)))
+        // Apagar um código
         assertEquals(HttpStatusCode.NoContent, delete("/products/$id/barcodes/${mimosa.id}").status)
-        assertNull(get("/products/$id").body<ProductDetailDto>().product.favoriteBarcodeId)
+        assertEquals(listOf("5601234000002"), get("/products/$id").body<ProductDetailDto>().barcodes.map { it.code })
 
         // Editar substitui tudo: a embalagem passa a pack de 6 e a marca fica vazia
         val edited = put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", packQty = "6000")).body<BarcodeDto>()

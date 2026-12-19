@@ -38,7 +38,7 @@ Todas exigem token e ficam em `/api/v1`.
 - **Presença:** um produto por presença não tem quantidade, por isso um pedido com `qty` é recusado (`400 invalid_quantity`).
 - **Sem quantidade, uma embalagem:** comprar sem `qty` compra uma embalagem, que é a mesma regra de [aplicar a lista](modelo-de-dados.md#aplicar-ao-stock). Por ordem:
   1. o `packQty` do código indicado;
-  2. o do [código preferido](modelo-de-dados.md#produtos-e-códigos-de-barras): o favorito ou, sem favorito, o mais comprado do produto (num empate, o mais antigo) e, num pai, da família;
+  2. o do [código preferido](modelo-de-dados.md#produtos-e-códigos-de-barras): o último comprado do produto ou, sem compras, o mais antigo; um pai sem códigos seus usa os da família;
   3. 1 unidade de visualização.
 
 ## Ordem de uso
@@ -100,7 +100,7 @@ As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de
 ### Transferir
 
 - **Lotes novos:** tira `qty` dos lotes que ainda não estão no destino, pela ordem de uso, e cria lotes novos em `toLocationId`. Ficam com os mesmos atributos, incluindo a abertura. Os dois movimentos são `transfer`.
-- **Validade:** muda só ao entrar num congelador ou ao sair de um, com os dias do tipo de armazenamento (ver [Armazenamento](modelo-de-dados.md#armazenamento)). Transferir para o congelador é congelar, e tirar de lá é descongelar; a app tem atalhos para isso, mas o serviço só vê uma transferência.
+- **Validade:** muda só ao entrar num congelador ou ao sair de um, com os dias do tipo de armazenamento (ver [Armazenamento](modelo-de-dados.md#armazenamento)). Transferir para o congelador é congelar, e tirar de lá é descongelar: o serviço só vê uma transferência.
 - **Restringir:** com `lotId` e sem `qty`, transfere o lote inteiro; `fromLocationId` restringe a origem.
 - **Por presença:** transfere os lotes inteiros: todos, os da origem ou o indicado.
 - **Já no destino:** transferir um lote para onde ele já está dá `400 same_location`.
@@ -113,12 +113,16 @@ Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`.
   - Se subir, cria um lote com a diferença. Aceita `dueDate`, `locationId` e `note`, com os valores por omissão de comprar, mas não tem data de compra.
   - Num pai, o total é o da família, e o lote que sobe fica no pai.
 - **De um lote:** com `lotId`, `qty` é a nova quantidade desse lote. Serve também para reavivar um lote esgotado.
+- **De uma embalagem:** com `barcodeId` (um código do produto ou, num pai, da família), `qty` é o novo total dos lotes desse código, e os outros não mudam. Se baixar, tira a diferença desses lotes, pela ordem de uso; se subir, cria um lote com o código, no produto dele, e com o sítio do tipo do código, se ele tiver tipo, como ao comprar.
+- **Dos lotes sem código:** com `withoutBarcode: true`, `qty` é o novo total dos lotes sem código. Se subir, o lote novo fica no produto pedido (num pai, no pai), sem código.
+- **Um de cada vez:** `lotId`, `barcodeId` e `withoutBarcode` não vêm juntos (`400 bad_request`), nem num produto por presença.
 - **Por presença:** leva `present` em vez de `qty`. Sem lote indicado, `false` põe a 0 todos os lotes e `true` cria um lote, se ainda não houver nenhum.
 - **Sem mudança:** se o stock já for esse, a resposta é `400 no_change`.
 
 ### Editar um lote
 
-`PUT /stock/lots/{id}` substitui a validade, a data de compra, a loja, o código, a nota e o produto. Um campo em falta fica vazio; sem `productId`, o produto fica o mesmo.
+`PUT /stock/lots/{id}` substitui a validade, a data de compra, a loja, o código, o preço, a nota e o produto. Um campo em falta fica vazio; sem `productId`, o produto fica o mesmo.
+- **Preço:** guarda-se como ao comprar (ver [Preços](#preços)). Sem `pricePerQty`, é do lote como está agora; num lote esgotado, fica sem quantidade. Como um campo em falta fica vazio, quem só corrige outra coisa manda o preço e o `pricePerQty` como estavam, para o preço continuar a referir-se à mesma quantidade.
 - **Reclassificar:** `productId` muda o lote para outro produto da família: do pai para uma variedade ("afinal era roxa"), de uma variedade para outra, ou de volta ao pai. Fora da família, a resposta é `400 not_in_family`. O código tem de ser do produto novo (`400 invalid_reference`); por isso, ao reclassificar, a app envia o código a NULL, a não ser que se escolha outro.
 - **O que não muda aqui:** a quantidade muda só por operações, a localização ao transferir e a abertura ao abrir. O painel do lote, na app, junta a edição e as operações sobre esse lote (ver [clientes.md](clientes.md#stock)).
 - **Histórico:** as edições não ficam no histórico nem se desfazem (ver [Movimentos](modelo-de-dados.md#movimentos-stock_batch-stock_movement)).
