@@ -110,9 +110,10 @@ class PantryTest {
         // O pacote aberto acaba-se; um lote de dois pacotes gasta um.
         assertEquals(Quantity.parse("600"), house.quickAmount(milk, lot("a", qty = "600", barcode = "pacote", opened = "2026-12-10")))
         assertEquals(Quantity.parse("1000"), house.quickAmount(milk, lot("b", qty = "2000", barcode = "pacote")))
-        // Sem código, o lote inteiro; abrir é que pergunta quanto.
-        assertEquals(Quantity.parse("900"), house.quickAmount(jam, lot("c", "doce", qty = "900")))
+        // Sem código, gastar e abrir perguntam quanto; um aberto acaba-se inteiro (a meia courgette).
+        assertNull(house.quickAmount(jam, lot("c", "doce", qty = "900")))
         assertNull(house.openingUnit(jam, lot("c", "doce", qty = "900")))
+        assertEquals(Quantity.parse("450"), house.quickAmount(jam, lot("c2", "doce", qty = "450", opened = "2026-12-10")))
         assertNull(house.quickAmount(product("sal", presence = true), lot("d", "sal", qty = null)))
     }
 

@@ -159,7 +159,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             val inputQty = input.qty
             val qty = when {
                 product.stockMode == StockMode.presence -> noQuantity(inputQty)
-                inputQty != null -> tx.toBase(product, inputQty, input.unitId)
+                inputQty != null -> wholePacks(tx.toBase(product, inputQty, input.unitId), barcode)
                 else -> tx.onePack(product, barcode)
             }
             val lot = create(newLot(product, qty, values.copy(purchasedOn = values.purchasedOn ?: today, storage = barcode?.storage)), MovementKind.purchase)
@@ -311,11 +311,11 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 openRest(lot, product.dimension)
                 return@operate
             }
-            // O total: o que sobe é um lote sem código, no produto; o que desce sai pela ordem de uso.
+            // O total: o que sobe é um lote sem código, no produto, onde estão os outros; o que desce sai pela ordem de uso.
             val lots = tx.lotsInUse(served, null, null)
             val total = lots.total()
             when {
-                qty > total -> openRest(create(newLot(product, qty - total, values), kind), product.dimension)
+                qty > total -> openRest(create(newLot(product, qty - total, values.copy(nearLocationId = lots.firstOrNull()?.locationId)), kind), product.dimension)
                 qty < total -> for ((lot, part) in portions(lots, total - qty)) {
                     change(lot, lot.quantity - part, kind)
                     openRest(lot, product.dimension)
@@ -549,7 +549,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                         val barcode = item.barcodeId?.let { tx.barcodeOf(product.id!!, it) }
                         val qty = when (product.stockMode) {
                             StockMode.presence -> null
-                            else -> item.qty?.toQuantity() ?: tx.onePack(product, barcode)
+                            else -> item.qty?.toQuantity()?.let { wholePacks(it, barcode) } ?: tx.onePack(product, barcode)
                         }
                         val values = NewLot(
                             purchasedOn = today,
@@ -669,7 +669,10 @@ private fun Ledger.adjustPart(product: ProductRecord, served: List<UUID>, part: 
         }
     }
     val owner = barcode?.let { tx.fetchSingle(PRODUCT, PRODUCT.ID.eq(it.productId)) } ?: product
-    val fresh = values.copy(barcodeId = barcode?.id, storage = barcode?.storage)
+    // Sem regra, o que sobe vai para onde estão os lotes da parte e, sem eles, os do produto.
+    val all = tx.lotsInUse(served, null, null)
+    val near = (lots(opened = false) + lots(opened = true)).firstOrNull()?.locationId ?: all.firstOrNull()?.locationId
+    val fresh = values.copy(barcodeId = barcode?.id, storage = barcode?.storage, nearLocationId = near)
     val kind = MovementKind.adjust
     var changed = false
     closedTarget?.let { target ->
@@ -706,6 +709,8 @@ private data class NewLot(
     val note: String? = null,
     /** O tipo de armazenamento do código comprado: manda o lote para um sítio desse tipo. */
     val storage: StorageKind? = null,
+    /** Ao acertar, sem sítio pedido nem regra: o sítio dos outros lotes, onde o que se contou está. */
+    val nearLocationId: UUID? = null,
 )
 
 /**
@@ -719,8 +724,9 @@ private fun Ledger.newLot(product: ProductRecord, qty: Quantity?, values: NewLot
         throw ApiException(HttpStatusCode.BadRequest, "invalid_price", "'pricePerQty' só vem com 'price'")
     }
     val rule = tree.location(product.id!!.toString(), LotEvent.PURCHASE).value?.let(UUID::fromString)
-    // O código manda para o sítio da regra, se for do tipo dele; senão, para o sítio desse tipo; sem nenhum, segue o produto.
-    val place = values.locationId ?: values.storage?.let { kind -> rule?.takeIf { storageOf(it) == kind } ?: placeOf(kind) } ?: rule
+    // O código manda para o sítio da regra, se for do tipo dele; senão, para o sítio desse tipo; sem nenhum, segue o produto,
+    // e, ao acertar, sem regra, os outros lotes.
+    val place = values.locationId ?: values.storage?.let { kind -> rule?.takeIf { storageOf(it) == kind } ?: placeOf(kind) } ?: rule ?: values.nearLocationId
     return tx.newRecord(STOCK_LOT).apply {
         productId = product.id!!
         stockMode = product.stockMode!!
@@ -782,6 +788,15 @@ private fun portions(lots: List<StockLotRecord>, qty: Quantity): List<Pair<Stock
             remaining -= part
         }
     }
+}
+
+/**
+ * Com um código, compra-se em embalagens inteiras (docs/stock.md, Comprar): não há meias embalagens, por isso o que
+ * não der um número certo sobe para a embalagem seguinte. Sem código, fica como veio.
+ */
+private fun wholePacks(qty: Quantity, barcode: ProductBarcodeRecord?): Quantity {
+    val pack = barcode?.packQty?.toQuantity()?.takeIf { it > Quantity.ZERO } ?: return qty
+    return Quantity((qty.milli + pack.milli - 1) / pack.milli * pack.milli)
 }
 
 /** Sem `qty`, só com um lote indicado: o lote inteiro. */

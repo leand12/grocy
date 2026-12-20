@@ -429,8 +429,10 @@ class ProductViewModel(
         val lot = house.lots[lotId] ?: return
         when (action) {
             ProductAction.Consume, ProductAction.Spoil -> {
-                val input = ConsumeInput(product.id, qty = house.quickAmount(product, lot)?.toString(), lotId = lot.id, spoiled = action == ProductAction.Spoil)
-                actions.run { consume(input) }
+                // Gastar um lote solto pergunta quanto (consumeAmount); deitar fora tira uma embalagem, ou o lote solto inteiro.
+                val spoiled = action == ProductAction.Spoil
+                val qty = (if (spoiled) house.packOf(product, lot) else house.quickAmount(product, lot)) ?: return
+                actions.run { consume(ConsumeInput(product.id, qty = qty.toString(), lotId = lot.id, spoiled = spoiled)) }
             }
             ProductAction.Open -> actions.run { open(OpenInput(product.id, lotId = lot.id)) }
             else -> return
@@ -445,7 +447,7 @@ class ProductViewModel(
             TransferInput(product.id, locationId)
         } else {
             val lot = house.lotsInUse(product.id).firstOrNull { it.locationId != locationId } ?: return
-            TransferInput(product.id, locationId, qty = house.quickAmount(product, lot)?.toString(), lotId = lot.id)
+            TransferInput(product.id, locationId, qty = house.packOf(product, lot)?.toString(), lotId = lot.id)
         }
         actions.run { transfer(input) }
         last.value.value = ProductAction.Move
@@ -488,6 +490,17 @@ class ProductViewModel(
         val unitId = if (house.isFrozen(lot)) null else product.displayUnitId
         actions.run { open(OpenInput(product.id, qty = value.toString(), unitId = unitId, lotId = lot.id)) }
         last.value.value = ProductAction.Open
+        return true
+    }
+
+    /** Gasta [text] de um lote sem código fechado (docs/fluxos.md, percurso 4), como em [openAmount]. */
+    fun consumeAmount(lotId: String, text: String): Boolean {
+        val (house, product) = current() ?: return true
+        val lot = house.lots[lotId] ?: return true
+        val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
+        val unitId = if (house.isFrozen(lot)) null else product.displayUnitId
+        actions.run { consume(ConsumeInput(product.id, qty = value.toString(), unitId = unitId, lotId = lot.id)) }
+        last.value.value = ProductAction.Consume
         return true
     }
 
@@ -565,7 +578,8 @@ class ProductViewModel(
         val lot = house.lots[lotId] ?: return
         when (action) {
             LotAction.Consume -> {
-                val qty = if (product.byPresence) null else house.quickAmount(product, lot)
+                // Um lote solto fechado pergunta quanto (consumeAmount): sem quantidade, o servidor tirava-o todo.
+                val qty = if (product.byPresence) null else house.quickAmount(product, lot) ?: return
                 actions.run { consume(ConsumeInput(product.id, qty = qty?.toString(), lotId = lot.id)) }
             }
             LotAction.Open -> actions.run { open(OpenInput(product.id, lotId = lot.id)) }
@@ -706,7 +720,7 @@ class ProductViewModel(
             location = first.locationId?.let { house.locations[it]?.name },
             dueDate = first.dueDate,
             tone = dueTone(first.dueDate, today, house.settings.dueSoonDays),
-            asksAmount = house.openingUnit(product, first) == null,
+            asksAmount = !first.isOpen && house.openingUnit(product, first) == null,
         )
     }
 
@@ -730,7 +744,6 @@ class ProductViewModel(
         val first = lots.firstOrNull()
         // O que o botão rápido mexe, na unidade em que o lote se mostra.
         fun quickOf(lot: LotDto?) = lot?.let { house.quickAmount(product, it)?.let { qty -> house.amount(product, it, qty) } }
-        val quick = quickOf(first)
         val offline = !inputs.online
         val onList = house.shoppingListItems.values.firstOrNull { it.productId == product.id && it.appliedBatchId == null }
         // O que "Comprar" compra: com várias embalagens e nenhuma certa, o botão diz só "Comprar" e abre a escolha.
@@ -747,6 +760,8 @@ class ProductViewModel(
             house.openingUnit(product, lot)?.let { house.packOf(product, lot) }?.let { house.amount(product, lot, it) }
         }
         val consumeOne = consumeChoices.singleOrNull()
+        // Deitar fora tira uma embalagem, ou o lote solto inteiro: não pergunta quanto, como gastar.
+        val spoilOne = consumeOne?.let { house.lots[it.lotId] }?.let { lot -> house.packOf(product, lot)?.let { house.amount(product, lot, it) } }
         val openOne = openChoices.singleOrNull()
         val buttons = buildList {
             if (presence) {
@@ -756,7 +771,7 @@ class ProductViewModel(
                 add(ActionButton(ProductAction.Consume, consumeOne?.moves, !offline && consumeChoices.isNotEmpty(), consumeOne?.brand))
                 add(ActionButton(ProductAction.Open, openOne?.moves, !offline && openChoices.isNotEmpty(), openOne?.brand))
                 add(ActionButton(ProductAction.Purchase, buyAmount, !offline, buyBrand))
-                add(ActionButton(ProductAction.Spoil, consumeOne?.moves, !offline && consumeChoices.isNotEmpty(), consumeOne?.brand))
+                add(ActionButton(ProductAction.Spoil, spoilOne, !offline && consumeChoices.isNotEmpty(), consumeOne?.brand))
                 add(ActionButton(ProductAction.Move, null, !offline && stocked))
             }
             add(ActionButton(ProductAction.Adjust, null, !offline))
@@ -887,7 +902,7 @@ class ProductViewModel(
             lots = lotLines,
             lotSections = sections(lotLines),
             scannedPack = read?.id,
-            moving = if (presence) null else quick,
+            moving = if (presence) null else first?.let { lot -> house.packOf(product, lot)?.let { house.amount(product, lot, it) } },
             places = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { location ->
                 Place(location.id, location.name, lots.any { it.locationId != location.id }, house.storageOf(location.id))
             },

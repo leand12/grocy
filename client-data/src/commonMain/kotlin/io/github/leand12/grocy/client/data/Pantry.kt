@@ -95,9 +95,11 @@ fun House.packOf(product: ProductDto, lot: LotDto): Quantity? {
 
 /**
  * O botão rápido de gastar (docs/fluxos.md, percurso 4): 1 unidade num produto contado à unidade (1 ovo, 1 iogurte),
- * e 1 embalagem nos outros (o pacote de leite, o frasco). Num aberto, o que resta dele.
+ * e 1 embalagem nos outros (o pacote de leite, o frasco). Num aberto, o que resta dele (a meia courgette). Null num
+ * lote fechado sem código, em massa ou volume: pode ser um frasco ou muitas courgettes, por isso pergunta-se quanto.
  */
-fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? = packOf(product, lot)
+fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? =
+    if (!lot.isOpen && openingUnit(product, lot) == null) null else packOf(product, lot)
 
 /**
  * O código preferido (docs/modelo-de-dados.md, Produtos e códigos de barras): o último comprado; sem

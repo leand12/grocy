@@ -60,7 +60,7 @@ Um lote está aberto quando tem `openedOn`, e só isso: a app não tem outro est
   - num produto contado à unidade, 1 un, mesmo com o código de um pack: abrir o pack de iogurtes não abre os iogurtes, e meio iogurte é um aberto;
   - num lote com código, em massa ou volume, o `packQty` do código;
   - num lote sem código, em massa ou volume, não há. Pode ser um frasco de molho ou 2,4 kg de courgettes, e o serviço não sabe qual.
-- **Um lote fechado tem sempre um número certo de unidades de abertura.** Uma operação que deixe um resto (consumir, deitar fora, cozinhar, transferir parte, acertar, comprar ou abrir uma quantidade que não seja inteira) abre esse resto, no mesmo batch, como em [Abrir](#abrir). Com a regra `open` efetiva, a validade e o sítio mudam; sem ela, o lote só fica marcado como aberto. Por exemplo:
+- **Um lote fechado tem sempre um número certo de unidades de abertura.** Uma operação que deixe um resto (consumir, deitar fora, cozinhar, transferir parte, acertar ou abrir uma quantidade que não seja inteira) abre esse resto, no mesmo batch, como em [Abrir](#abrir). Comprar e aplicar a lista com um código não deixam resto, porque arredondam para embalagens inteiras (ver [Comprar](#comprar)). Com a regra `open` efetiva, a validade e o sítio mudam; sem ela, o lote só fica marcado como aberto. Por exemplo:
   - num lote de 2 L com o código de um pacote de 1 L, consumir 250 ml abre 750 ml e deixa 1 L fechado;
   - acertar esse lote para 2,1 L abre os 100 ml que sobram;
   - num lote de 4 iogurtes, comer um não abre nada, e comer meio abre a outra metade;
@@ -84,7 +84,7 @@ Cada operação é um batch, e cada operação sobre um produto bloqueia a linha
 | `dueDate` | hoje + os dias do tipo de armazenamento do sítio onde o lote fica (sem sítio, `ambient`); sem validade, se a regra disser isso ou se não houver nenhuma |
 | `purchasedOn` | hoje |
 
-As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de-dados.md#valores-herdados)). São só uma proposta: a validade e a localização que vêm no pedido ganham à regra. Com uma localização no pedido, a validade é a do tipo dela: o peixe que já se compra congelado compra-se para o congelador, e entra com os dias de congelador. O `barcodeId` (a marca comprada) tem de ser do produto. A loja, o preço e a nota são opcionais. Comprar um pai cria o lote no pai: é a batata de variedade desconhecida. Com um código, uma quantidade que não seja de embalagens inteiras abre o resto (ver [Lotes abertos](#lotes-abertos)).
+As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de-dados.md#valores-herdados)). São só uma proposta: a validade e a localização que vêm no pedido ganham à regra. Com uma localização no pedido, a validade é a do tipo dela: o peixe que já se compra congelado compra-se para o congelador, e entra com os dias de congelador. O `barcodeId` (a marca comprada) tem de ser do produto. A loja, o preço e a nota são opcionais. Comprar um pai cria o lote no pai: é a batata de variedade desconhecida. Com um código, a quantidade sobe para embalagens inteiras: não há meias embalagens, por isso 1,5 L com o código de 1 L são 2 L. Sem código, fica como veio; num produto contado à unidade, a parte que não chega a uma unidade fica aberta (meio melão).
 
 ### Consumir e deitar fora
 
@@ -117,7 +117,7 @@ As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de
 Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`, e os de abrir um resto são `open`. O `unitId` vale para todas as quantidades do pedido.
 - **Do produto:** `qty` é o novo total, que pode ser 0. É o que a receita usa quando falta um ingrediente.
   - Se baixar, tira a diferença pela ordem de uso.
-  - Se subir, cria um lote sem código com a diferença. Aceita `dueDate`, `locationId` e `note`, com os valores por omissão de comprar, mas não tem data de compra.
+  - Se subir, cria um lote sem código com a diferença. Aceita `dueDate`, `locationId` e `note`, com os valores por omissão de comprar, mas não tem data de compra. Sem sítio no pedido nem regra, o lote vai para o sítio dos outros lotes do produto, onde está o que se contou.
   - Num pai, o total é o da família, e o lote que sobe fica no pai.
 - **De um lote:** com `lotId`, `qty` é a nova quantidade desse lote. Serve também para reavivar um lote esgotado.
 - **Por partes:** `parts` diz o que passa a haver fechado (`closedQty`) e aberto (`openedQty`) em cada parte, todas num batch. É o painel "Acertar" da ficha (ver [fluxos.md](fluxos.md#3-ler-um-código)). Uma parte é:
@@ -125,7 +125,7 @@ Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`, e os de abr
   - os lotes sem código (`withoutBarcode: true`). O que sobe fica no produto pedido (num pai, no pai), sem código;
   - sem nenhum dos dois, todos os lotes, como num produto contado à unidade.
 
-  O fechado que desce sai dos lotes fechados, e o aberto dos abertos, pela ordem de uso. O aberto que sobe é um lote novo, já aberto, com as regras de [Abrir](#abrir). Sem `closedQty`, ou sem `openedQty`, essa metade fica como está.
+  O fechado que desce sai dos lotes fechados, e o aberto dos abertos, pela ordem de uso. O aberto que sobe é um lote novo, já aberto, com as regras de [Abrir](#abrir). Sem sítio no pedido nem regra, o que sobe vai para o sítio dos lotes da parte e, sem eles, dos do produto. Sem `closedQty`, ou sem `openedQty`, essa metade fica como está.
 - **Restos:** um lote fechado que fique com um resto abre-o (ver [Lotes abertos](#lotes-abertos)).
 - **Juntos não:** `parts` não vem com `qty` nem com `lotId`, as partes não repetem lotes (o mesmo código duas vezes, ou "todos" com outra) e uma parte não tem um código e `withoutBarcode` ao mesmo tempo. Qualquer destes dá `400 bad_request`; uma parte sem `closedQty` nem `openedQty` dá `400 invalid_quantity`.
 - **Por presença:** leva `present` em vez de `qty`, e não leva `parts`. Sem lote indicado, `false` põe a 0 todos os lotes e `true` cria um lote, se ainda não houver nenhum.
@@ -163,7 +163,7 @@ O histórico (`GET /stock/batches`) não mostra os batches que ficaram sem movim
 `POST /shopping-lists/apply` recebe `{"items": [{"id": "…", "version": 42}, …]}`: os itens riscados e ainda não aplicados de todas as listas, com a versão que a app está a mostrar.
 O fluxo está em [Aplicar ao stock](modelo-de-dados.md#aplicar-ao-stock); aqui ficam os pormenores:
 - **Conferir:** os itens têm de ser exatamente os do servidor, nas mesmas versões. Se faltar um, sobrar um ou uma versão for diferente, a resposta é `409 list_changed`, e a app sincroniza antes de tentar outra vez.
-- **Lotes:** cria um lote por item com produto, como numa compra. Leva a loja da lista do item, o código lido e o preço do item, e um item sem quantidade conta como uma embalagem. A localização e a validade são as de uma compra: um código lido com tipo de armazenamento manda o lote para um sítio desse tipo.
+- **Lotes:** cria um lote por item com produto, como numa compra. Leva a loja da lista do item, o código lido e o preço do item, e um item sem quantidade conta como uma embalagem. Com o código lido, a quantidade do item sobe para embalagens inteiras dele, como ao comprar. A localização e a validade são as de uma compra: um código lido com tipo de armazenamento manda o lote para um sítio desse tipo.
 - **Texto livre:** os itens sem produto ficam na lista, e a resposta traz os ids deles em `pendingItemIds`.
 - **Nada para aplicar:** sem itens riscados com produto, a resposta é `400 nothing_to_apply`.
 

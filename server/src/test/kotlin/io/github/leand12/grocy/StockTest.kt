@@ -147,6 +147,8 @@ class StockTest {
         val perLiter = purchase(PurchaseInput(milk, qty = "3000", price = "0.89", pricePerQty = "1000")).lots.single()
         assertEquals("0.89" to "1000", perLiter.price to perLiter.pricePerQty)
         assertEquals(StockSummaryDto(milk, "12000", "0", "0", "2027-01-15"), summary().single())
+        // Com um código, não há meias embalagens: 1,5 L de pacotes de 1 L são 2
+        assertEquals("2000", purchase(PurchaseInput(milk, qty = "1500", barcodeId = mimosa)).lots.single().qty)
 
         assertError(HttpStatusCode.BadRequest, "unit_not_convertible", post("/stock/purchase", PurchaseInput(milk, qty = "1", unitId = unitId("pc"))))
         assertError(HttpStatusCode.BadRequest, "invalid_quantity", post("/stock/purchase", PurchaseInput(milk, qty = "0")))
@@ -405,6 +407,14 @@ class StockTest {
 
         assertError(HttpStatusCode.BadRequest, "invalid_quantity", post("/stock/adjust", AdjustInput(milk)))
         assertError(HttpStatusCode.BadRequest, "invalid_value", post("/stock/adjust", AdjustInput(milk, present = true)))
+
+        // Sem regra de sítio, o que sobe vai para onde estão os outros lotes
+        val pantry = named("/locations", "Despensa")
+        val flour = createProduct(ProductInput("Farinha", dimension = "mass", displayUnitId = unitId("g"))).product.id
+        val bag = barcode(flour, "5601234000050", packQty = "1000")
+        purchase(PurchaseInput(flour, barcodeId = bag, locationId = pantry))
+        assertEquals(pantry, adjust(AdjustInput(flour, parts = listOf(AdjustPart(barcodeId = bag, openedQty = "300")))).lots.single().locationId)
+        assertEquals(pantry, adjust(AdjustInput(flour, qty = "2000")).lots.single().locationId)
     }
 
     @Test
@@ -586,7 +596,7 @@ class StockTest {
         db.sql(
             """
             INSERT INTO shopping_list_item (id, list_id, product_id, free_text, qty, barcode_id, price, in_cart, carted_at) VALUES
-                ('$MILK_ITEM', '$LIST', '$milk', NULL, 2000, '$mimosa', 1.78, true, now()),
+                ('$MILK_ITEM', '$LIST', '$milk', NULL, 1500, '$mimosa', 1.78, true, now()),
                 ('$EGGS_ITEM', '$LIST', '$eggs', NULL, NULL, NULL, NULL, true, now()),
                 ('$THYME_ITEM', '$LIST', '$thyme', NULL, NULL, NULL, NULL, true, now()),
                 ('$BATTERIES_ITEM', '$LIST', NULL, 'Pilhas', NULL, NULL, NULL, true, now()),
@@ -607,6 +617,7 @@ class StockTest {
         assertEquals(List(3) { "purchase" }, result.batch.movements.map { it.kind })
         val byProduct = result.batch.lots.associateBy { it.productId }
         val milkLot = byProduct.getValue(milk)
+        // 1,5 L com o código de 1 L: arruma-se em embalagens inteiras
         assertEquals(listOf("2000", "1.78", "2000"), listOf(milkLot.qty, milkLot.price, milkLot.pricePerQty))
         assertEquals(listOf(continente, mimosa, fridge), listOf(milkLot.storeId, milkLot.barcodeId, milkLot.locationId))
         assertEquals(TODAY.plusDays(90).toString() to TODAY.toString(), milkLot.dueDate to milkLot.purchasedOn)

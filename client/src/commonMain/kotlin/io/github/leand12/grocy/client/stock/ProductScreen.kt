@@ -99,7 +99,9 @@ import io.github.leand12.grocy.client.resources.adjust_invalid_whole
 import io.github.leand12.grocy.client.resources.adjust_opened
 import io.github.leand12.grocy.client.resources.adjust_rows_invalid
 import io.github.leand12.grocy.client.resources.open_amount_field
-import io.github.leand12.grocy.client.resources.open_amount_invalid
+import io.github.leand12.grocy.client.resources.amount_invalid
+import io.github.leand12.grocy.client.resources.consume_amount_field
+import io.github.leand12.grocy.client.resources.consume_amount_text
 import io.github.leand12.grocy.client.resources.open_amount_text
 import io.github.leand12.grocy.client.resources.adjust_lot_text
 import io.github.leand12.grocy.client.resources.adjust_presence_text
@@ -252,6 +254,9 @@ private sealed interface LotSheet {
     /** Abrir quanto, num lote sem código (docs/fluxos.md, percurso 3). */
     data class Open(override val lotId: String) : LotSheet
 
+    /** Gastar quanto, num lote sem código fechado (docs/fluxos.md, percurso 4). */
+    data class Consume(override val lotId: String) : LotSheet
+
     data class Edit(override val lotId: String) : LotSheet
 }
 
@@ -320,7 +325,14 @@ fun ProductScreen(
                         when (action) {
                             ProductAction.Move -> sheet = ProductSheet.Move
                             ProductAction.Purchase -> if (state.choosePack) sheet = ProductSheet.Packs else vm.act(action)
-                            ProductAction.Consume -> if (state.chooseConsume) sheet = ProductSheet.ConsumeFrom else vm.act(action)
+                            ProductAction.Consume -> {
+                                val only = state.consumeChoices.singleOrNull()
+                                when {
+                                    state.chooseConsume -> sheet = ProductSheet.ConsumeFrom
+                                    only?.asksAmount == true -> lotSheet = LotSheet.Consume(only.lotId)
+                                    else -> vm.act(action)
+                                }
+                            }
                             ProductAction.Spoil -> if (state.chooseConsume) sheet = ProductSheet.SpoilFrom else vm.act(action)
                             ProductAction.Open -> {
                                 val only = state.openChoices.singleOrNull()
@@ -401,11 +413,12 @@ fun ProductScreen(
             }
             LotChoiceSheet(stringResource(title, state.name), choices, onDismiss = { sheet = null }) { lotId ->
                 sheet = null
-                // Abrir um lote sem código pergunta quanto.
-                if (action == ProductAction.Open && choices.firstOrNull { it.lotId == lotId }?.asksAmount == true) {
-                    lotSheet = LotSheet.Open(lotId)
-                } else {
-                    vm.actFrom(action, lotId)
+                // Abrir e gastar um lote sem código fechado perguntam quanto; deitar fora, não.
+                val asks = choices.firstOrNull { it.lotId == lotId }?.asksAmount == true
+                when {
+                    asks && action == ProductAction.Open -> lotSheet = LotSheet.Open(lotId)
+                    asks && action == ProductAction.Consume -> lotSheet = LotSheet.Consume(lotId)
+                    else -> vm.actFrom(action, lotId)
                 }
             }
         }
@@ -427,11 +440,13 @@ fun ProductScreen(
                 lot,
                 onDismiss = close,
                 onAction = {
-                    if (it == LotAction.Open && lot.asksAmount) {
-                        lotSheet = LotSheet.Open(lot.id)
-                    } else {
-                        vm.actOnLot(lot.id, it)
-                        close()
+                    when {
+                        it == LotAction.Open && lot.asksAmount -> lotSheet = LotSheet.Open(lot.id)
+                        it == LotAction.Consume && lot.asksAmount && !lot.opened -> lotSheet = LotSheet.Consume(lot.id)
+                        else -> {
+                            vm.actOnLot(lot.id, it)
+                            close()
+                        }
                     }
                 },
                 onMove = { lotSheet = LotSheet.Move(lot.id) },
@@ -457,14 +472,20 @@ fun ProductScreen(
                 pack = lot.content.takeIf { lot.adjustPack != null },
                 whole = lot.adjustPack != null || lot.wholeUnits,
             )
-            is LotSheet.Open -> OpenAmountSheet(
-                state.name,
-                unit = if (lot.frozen) state.baseUnit else state.displayUnit,
-                // Num produto com outra unidade de visualização (a cebola em unidades), começa em 1 dela.
-                initial = "1".takeIf { !lot.frozen && state.displayUnit != null && state.displayUnit != state.baseUnit },
-                onOpen = { vm.openAmount(lot.id, it) },
-                onDismiss = close,
-            )
+            is LotSheet.Open, is LotSheet.Consume -> {
+                val opening = open is LotSheet.Open
+                AmountSheet(
+                    stringResource(if (opening) Res.string.choose_open_title else Res.string.choose_consume_title, state.name),
+                    text = stringResource(if (opening) Res.string.open_amount_text else Res.string.consume_amount_text),
+                    label = stringResource(if (opening) Res.string.open_amount_field else Res.string.consume_amount_field),
+                    action = stringResource(if (opening) Res.string.action_open else Res.string.action_consume),
+                    unit = if (lot.frozen) state.baseUnit else state.displayUnit,
+                    // Num produto com outra unidade de visualização (a cebola em unidades), começa em 1 dela.
+                    initial = "1".takeIf { !lot.frozen && state.displayUnit != null && state.displayUnit != state.baseUnit },
+                    onDone = { if (opening) vm.openAmount(lot.id, it) else vm.consumeAmount(lot.id, it) },
+                    onDismiss = close,
+                )
+            }
             is LotSheet.Edit -> LotEditSheet(state, lot, onDismiss = close, onCreateStore = vm::createStore) {
                 vm.editLot(lot.id, it)
                 close()
@@ -927,33 +948,43 @@ private fun AdjustRowsSheet(name: String, rows: List<AdjustRow>, unit: UnitDto?,
 }
 
 /**
- * Abrir quanto, num lote sem código (docs/fluxos.md, percurso 3): pode ser um frasco ou muitas courgettes, por isso
- * diz-se o que se abriu, em [unit]. [initial] começa preenchido; [onOpen] devolve false se não for uma quantidade.
+ * Abrir ou gastar quanto, num lote sem código (docs/fluxos.md, percursos 3 e 4): pode ser um frasco ou muitas
+ * courgettes, por isso diz-se quanto, em [unit]. [initial] começa preenchido; [onDone] devolve false se não for uma
+ * quantidade.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OpenAmountSheet(name: String, unit: UnitDto?, initial: String?, onOpen: (String) -> Boolean, onDismiss: () -> Unit) {
+internal fun AmountSheet(
+    title: String,
+    text: String,
+    label: String,
+    action: String,
+    unit: UnitDto?,
+    initial: String?,
+    onDone: (String) -> Boolean,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
-            Text(stringResource(Res.string.choose_open_title, name), style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(Res.string.open_amount_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
             var value by rememberSaveable { mutableStateOf(initial.orEmpty()) }
             var invalid by remember { mutableStateOf(false) }
-            val go = { if (onOpen(value)) onDismiss() else invalid = true }
+            val go = { if (onDone(value)) onDismiss() else invalid = true }
             QuantityField(
                 value,
                 onChange = {
                     value = it
                     invalid = false
                 },
-                label = stringResource(Res.string.open_amount_field),
+                label = label,
                 suffix = unit?.let { unitLabel(it) },
                 invalid = invalid,
                 onDone = go,
                 modifier = Modifier.fillMaxWidth(),
-                error = stringResource(Res.string.open_amount_invalid),
+                error = stringResource(Res.string.amount_invalid),
             )
-            SheetButtons(stringResource(Res.string.action_open), onDismiss, go)
+            SheetButtons(action, onDismiss, go)
         }
     }
 }
@@ -1324,8 +1355,10 @@ private fun LotActionsSheet(
                 if (state.presence) {
                     LotButton(Res.drawable.ic_remove_shopping_cart, stringResource(Res.string.action_finished), enabled) { onAction(LotAction.Consume) }
                 } else {
+                    // Num lote solto fechado, gastar pergunta quanto, por isso o botão não diz.
                     val consume = lot.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) } ?: stringResource(Res.string.action_consume)
-                    LotButton(Res.drawable.ic_remove, consume, enabled && lot.quick != null) { onAction(LotAction.Consume) }
+                    val asks = lot.asksAmount && !lot.opened
+                    LotButton(Res.drawable.ic_remove, consume, enabled && (lot.quick != null || asks)) { onAction(LotAction.Consume) }
                 }
                 if (!lot.opened) {
                     // Num lote sem código, abrir pergunta quanto, por isso o botão não diz.

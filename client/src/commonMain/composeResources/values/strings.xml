@@ -387,7 +387,9 @@
     <string name="adjust_rows_invalid">Escreve quanto há. As embalagens fechadas e as unidades fechadas são inteiras.</string>
     <string name="open_amount_text">Diz quanto abriste; o resto fica fechado.</string>
     <string name="open_amount_field">Quanto abriste?</string>
-    <string name="open_amount_invalid">Escreve quanto, por exemplo 150.</string>
+    <string name="consume_amount_text">Diz quanto gastaste.</string>
+    <string name="consume_amount_field">Quanto gastaste?</string>
+    <string name="amount_invalid">Escreve quanto, por exemplo 150.</string>
     <string name="other_title">Gastar: %1$s</string>
     <string name="other_text">Há %1$s. Tira-se dos lotes abertos primeiro, e depois dos que expiram mais cedo.</string>
     <string name="other_unit">Unidade</string>
@@ -490,6 +492,7 @@
     <string name="today_best_before">Consumir de preferência antes de</string>
     <string name="today_still_good">Ainda está bom?</string>
     <string name="today_yes_consume">Sim, gastar %1$s</string>
+    <string name="today_yes_consume_ask">Sim, gastar</string>
     <string name="today_no_spoil">Não, deitar fora</string>
     <string name="today_low">Há %1$s · mínimo %2$s</string>
     <string name="today_none_minimum">Não há · mínimo %1$s</string>
