@@ -137,9 +137,6 @@ class PantryTest {
         assertEquals("150" to "0", house.openCut(onion, bag, Quantity.ONE)?.let { it.qty to it.usedQty })
         assertEquals("150" to "75", house.openCut(onion, bag, Quantity.parse("0.5"))?.let { it.qty to it.usedQty })
         assertEquals("300" to "75", house.openCut(onion, bag, Quantity.parse("1.5"))?.let { it.qty to it.usedQty })
-        // Gastar meia abre a cebola e deixa a outra metade aberta; uma inteira gasta-se sem abrir.
-        assertEquals("150" to "75", house.consumeCut(onion, bag, Quantity.parse("0.5"))?.let { it.qty to it.usedQty })
-        assertNull(house.consumeCut(onion, bag, Quantity.ONE))
     }
 
     @Test

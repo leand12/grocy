@@ -18,7 +18,6 @@ import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.byPresence
-import io.github.leand12.grocy.client.data.consumeCut
 import io.github.leand12.grocy.client.data.consumeGroups
 import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.data.cutsInUnits
@@ -503,20 +502,15 @@ class ProductViewModel(
     }
 
     /**
-     * Gasta [text] de um lote sem código fechado (docs/fluxos.md, percurso 4), como em [openAmount]. Num que se corta em
-     * unidades, gastar uma parte de uma unidade abre-a, e o resto dela fica aberto (0,5 un de cebola deixam meia aberta).
+     * Gasta [text] de um lote sem código fechado (docs/fluxos.md, percurso 4), na unidade em que ele se mostra. Na
+     * cebola em unidades, o servidor corta: 0,5 un deixam a outra metade aberta (docs/stock.md, Consumir).
      */
     fun consumeAmount(lotId: String, text: String): Boolean {
         val (house, product) = current() ?: return true
         val lot = house.lots[lotId] ?: return true
         val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
-        val cut = if (house.cutsInUnits(product, lot)) house.consumeCut(product, lot, value) else null
-        if (cut != null) {
-            actions.run { open(cut) }
-        } else {
-            val unitId = if (house.isFrozen(lot)) null else product.displayUnitId
-            actions.run { consume(ConsumeInput(product.id, qty = value.toString(), unitId = unitId, lotId = lot.id)) }
-        }
+        val unitId = if (house.isFrozen(lot)) null else product.displayUnitId
+        actions.run { consume(ConsumeInput(product.id, qty = value.toString(), unitId = unitId, lotId = lot.id)) }
         last.value.value = ProductAction.Consume
         return true
     }

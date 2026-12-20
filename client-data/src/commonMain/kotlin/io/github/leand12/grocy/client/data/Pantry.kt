@@ -126,17 +126,6 @@ fun House.openCut(product: ProductDto, lot: LotDto, left: Quantity): OpenInput? 
     return OpenInput(product.id, qty = open.toString(), lotId = lot.id, usedQty = (open - kept).toString())
 }
 
-/**
- * Gastar uma parte de uma unidade num lote que se corta em unidades: 0,333 un de cebola abrem uma e gastam um terço
- * dela, e o resto fica aberto. Null se [used] for de unidades inteiras (gasta-se sem abrir) ou se não chegar.
- */
-fun House.consumeCut(product: ProductDto, lot: LotDto, used: Quantity): OpenInput? {
-    if (used % Quantity.ONE == Quantity.ZERO) return null
-    val open = cutBase(product, lot, used.ceil()) ?: return null
-    val spent = converter(product).toBase(used, product.displayUnitId)?.takeIf { it <= open } ?: return null
-    return OpenInput(product.id, qty = open.toString(), lotId = lot.id, usedQty = spent.toString())
-}
-
 /** [units] unidades de visualização, na unidade base, sem passar do lote. */
 private fun House.cutBase(product: ProductDto, lot: LotDto, units: Quantity): Quantity? {
     val qty = lot.quantity ?: return null

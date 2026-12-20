@@ -91,6 +91,7 @@ As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de
 - **Por quantidade:** tira `qty` pela ordem de uso, com movimentos `consume`, ou `spoil` com `"spoiled": true`. Com `lotId` e sem `qty`, tira o lote inteiro.
 - **Por presença:** acabou. Os lotes que "há" passam a 0: todos, os da localização indicada ou o lote indicado.
 - **A embalagem começada abre:** o que sobra de uma embalagem fechada fica aberto, no mesmo batch, com ou sem regra de abertura (ver [Lotes abertos](#lotes-abertos)). Deitar fora parte de uma embalagem também a abre. Um lote sem código, em massa ou volume, não abre.
+- **Cortar numa unidade:** num produto em massa ou volume, gastar numa unidade de contagem (`unitId` "un", com a conversão do produto) diz que se cortou: se de um lote fechado sem código se tirar parte de uma unidade, o resto dela abre, no mesmo batch. 0,5 un de 450 g de cebolas tiram 75 g e abrem os outros 75 g dessa cebola. Não vale no congelador, nem em g, kg, ml ou L, nem ao comprar ou acertar, porque a conversão é uma média.
 
 ### Abrir
 

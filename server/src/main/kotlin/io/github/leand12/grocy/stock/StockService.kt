@@ -27,6 +27,7 @@ import io.github.leand12.grocy.db.tables.references.SHOPPING_LIST_ITEM
 import io.github.leand12.grocy.db.tables.references.STOCK_BATCH
 import io.github.leand12.grocy.db.tables.references.STOCK_LOT
 import io.github.leand12.grocy.db.tables.references.STOCK_MOVEMENT
+import io.github.leand12.grocy.db.tables.references.UNIT
 import io.github.leand12.grocy.io
 import io.github.leand12.grocy.joinWriteQueue
 import io.github.leand12.grocy.money.Money
@@ -181,7 +182,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 return@operate
             }
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId) } ?: wholeLot(lotId, lots)
-            consumeFrom(product, lots, qty, kind)
+            consumeFrom(product, lots, qty, kind, cutUnit = input.unitId?.let { tx.cutUnit(product, it) })
         }
     }
 
@@ -642,13 +643,31 @@ private fun DSLContext.restoreItems(batchId: UUID) {
 
 /**
  * Tira [qty] de um produto por quantidade, dos [lots] pela ordem dada. A embalagem começada de um lote fechado
- * fica aberta (openRest); as embalagens inteiras continuam fechadas.
+ * fica aberta (openRest); as embalagens inteiras continuam fechadas. Com [cutUnit], gastou-se numa unidade que se
+ * corta (a cebola em un), e o resto da última unidade tirada de um lote fechado sem código fica aberto.
  */
-private fun Ledger.consumeFrom(product: ProductRecord, lots: List<StockLotRecord>, qty: Quantity, kind: MovementKind) {
+private fun Ledger.consumeFrom(product: ProductRecord, lots: List<StockLotRecord>, qty: Quantity, kind: MovementKind, cutUnit: Quantity? = null) {
     for ((lot, part) in portions(lots, qty)) {
+        val closed = lot.openedOn == null
         change(lot, lot.quantity - part, kind)
         openRest(lot, product.dimension)
+        if (cutUnit != null && closed && lot.barcodeId == null && storageOf(lot.locationId) != StorageKind.freezer) {
+            // 0,5 un de 450 g de cebolas: tiram-se 75 g, e os outros 75 g dessa cebola ficam abertos.
+            val rest = minOf((cutUnit - part % cutUnit) % cutUnit, lot.quantity)
+            if (rest > Quantity.ZERO) open(lot, rest)
+        }
     }
+}
+
+/**
+ * A unidade que se corta, ao gastar numa unidade de contagem (un) um produto em massa ou volume (docs/stock.md,
+ * Consumir): a cebola em un. Na unidade base; null noutra unidade, ou num produto contado à unidade.
+ */
+private fun DSLContext.cutUnit(product: ProductRecord, unitId: String): Quantity? {
+    if (product.dimension == UnitDimension.count) return null
+    val unit = fetchOne(UNIT, UNIT.ID.eq(parseUuid("unitId", unitId))) ?: return null
+    if (unit.dimension == UnitDimension.mass || unit.dimension == UnitDimension.volume) return null
+    return toProductBase(product.id!!, product.dimension, Quantity.ONE, unit.id!!)
 }
 
 /** Uma parte do acertar, já com o código lido; as quantidades leem-se dentro da operação, com o produto. */

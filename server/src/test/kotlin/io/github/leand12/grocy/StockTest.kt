@@ -9,6 +9,7 @@ import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.AdjustPart
 import io.github.leand12.grocy.stock.ApplyInput
@@ -283,6 +284,23 @@ class StockTest {
 
         // Não se gasta mais do que se abre
         assertError(HttpStatusCode.BadRequest, "invalid_quantity", post("/stock/open", OpenInput(onion, qty = "150", lotId = lot, usedQty = "200")))
+    }
+
+    @Test
+    fun `gastar parte de uma unidade que se corta abre o resto dela`() = loggedInTest {
+        val pieces = unitId("pc")
+        val onion = createProduct(ProductInput("Cebola", dimension = "mass", displayUnitId = unitId("g"))).product.id
+        put("/products/$onion/units/$pieces", ProductUnitInput("1", "150"))
+        purchase(PurchaseInput(onion, qty = "450"))
+
+        // Meia cebola, em unidades: tiram-se 75 g, e a outra metade dessa cebola fica aberta
+        val half = consume(ConsumeInput(onion, qty = "0.5", unitId = pieces))
+        assertEquals(listOf("consume" to "375", "open" to "300", "open" to "75"), half.movements.map { it.kind to it.qtyAfter })
+        // Mais uma: acaba a metade aberta e corta outra, de que fica meia aberta
+        consume(ConsumeInput(onion, qty = "1", unitId = pieces))
+        assertEquals(listOf("75" to true, "150" to false), lots(onion).map { it.qty to (it.openedOn != null) })
+        // Em gramas não se corta
+        assertEquals(listOf("consume"), consume(ConsumeInput(onion, qty = "10", unitId = unitId("g"))).movements.map { it.kind })
     }
 
     @Test
