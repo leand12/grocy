@@ -13,7 +13,9 @@ import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PantryTest {
 
@@ -103,16 +105,47 @@ class PantryTest {
         val jam = product("doce", dimension = "mass", unit = "g")
         val house = house(listOf(eggs, milk, jam), barcodes = listOf(barcode("duzia", "ovos", "12"), barcode("pacote", "leite", "1000")))
 
-        // Nos ovos conta 1 ovo, mesmo vindo de uma caixa de 12; abrir é que abre a caixa.
+        // Nos ovos conta 1 ovo, mesmo vindo de uma caixa de 12, e abrir também abre 1: a caixa não conta.
         val box = lot("caixa", "ovos", qty = "8", barcode = "duzia")
         assertEquals(Quantity.ONE, house.quickAmount(eggs, box))
-        assertEquals(Quantity.parse("8"), house.packOf(eggs, box))
-        // O pacote começado acaba-se; um lote de dois pacotes gasta um.
-        assertEquals(Quantity.parse("600"), house.quickAmount(milk, lot("a", qty = "600", barcode = "pacote")))
+        assertEquals(Quantity.ONE, house.packOf(eggs, box))
+        // O pacote aberto acaba-se; um lote de dois pacotes gasta um.
+        assertEquals(Quantity.parse("600"), house.quickAmount(milk, lot("a", qty = "600", barcode = "pacote", opened = "2026-12-10")))
         assertEquals(Quantity.parse("1000"), house.quickAmount(milk, lot("b", qty = "2000", barcode = "pacote")))
-        // Sem código, o lote é um só recipiente.
-        assertEquals(Quantity.parse("900"), house.quickAmount(jam, lot("c", "doce", qty = "900")))
+        // Sem código, gastar e abrir perguntam quanto; um aberto acaba-se inteiro (a meia courgette).
+        assertNull(house.quickAmount(jam, lot("c", "doce", qty = "900")))
+        assertNull(house.openingUnit(jam, lot("c", "doce", qty = "900")))
+        assertEquals(Quantity.parse("450"), house.quickAmount(jam, lot("c2", "doce", qty = "450", opened = "2026-12-10")))
         assertNull(house.quickAmount(product("sal", presence = true), lot("d", "sal", qty = null)))
+    }
+
+    @Test
+    fun `abrir abre uma unidade, ou o que se disser ao peso, e gasta logo o que se disser`() {
+        val onion = product("cebola", dimension = "mass", unit = "pc")
+        val house = House(
+            units = units,
+            products = mapOf("cebola" to onion),
+            productUnits = mapOf("unidade" to SyncProductUnitDto("unidade", "cebola", "pc", "1", "150")),
+            settings = SettingsDto(5),
+        )
+        val bag = lot("saco", "cebola", qty = "600")
+        assertTrue(house.cutsInUnits(onion, bag))
+        // No congelador, ao peso; e um produto em g não se corta em unidades.
+        assertFalse(house.cutsInUnits(product("farinha", dimension = "mass", unit = "g"), lot("f", "farinha", qty = "600")))
+
+        // A cebola em unidades abre 1 un (150 g); "Gastei 0,5" gasta logo metade dela, e vazio é só abrir.
+        assertEquals(Quantity.parse("150"), house.opens(onion, bag))
+        assertEquals("150" to "75", house.openInput(onion, bag, null, Quantity.parse("0.5"))?.let { it.qty to it.usedQty })
+        assertEquals("150" to null, house.openInput(onion, bag, null, null)?.let { it.qty to it.usedQty })
+        // Não se gasta mais do que se abre.
+        assertNull(house.openInput(onion, bag, null, Quantity.parse("1.5")))
+
+        // Ao peso, diz-se quanto se abriu, e sem isso não se abre.
+        val flour = product("farinha", dimension = "mass", unit = "g")
+        val sack = lot("f", "farinha", qty = "600")
+        assertNull(house.opens(flour, sack))
+        assertEquals("200" to "50", house.openInput(flour, sack, Quantity.parse("200"), Quantity.parse("50"))?.let { it.qty to it.usedQty })
+        assertNull(house.openInput(flour, sack, null, null))
     }
 
     @Test
@@ -243,6 +276,10 @@ class PantryTest {
         // Consumir parte de um pacote fechado abre o resto, no mesmo batch.
         val opening = batch(move("a", "consume", "1000", "750"), move("a2", "open", "750", "0"), move("c", "open", "0", "750")).summary()
         assertEquals(BatchKind.Consume to Quantity.parse("250"), opening.kind to opening.amount)
+
+        // Abrir uma cebola e gastar logo um terço dela é abrir, com o gasto à parte.
+        val cut = batch(move("a", "open", "600", "450", "cebola"), move("c", "open", "0", "150", "cebola"), move("c", "consume", "150", "100", "cebola")).summary()
+        assertEquals(Triple(BatchKind.Open, Quantity.parse("150"), Quantity.parse("50")), Triple(cut.kind, cut.amount, cut.used))
 
         // Mudar de sítio cria um lote no destino.
         val moved = batch(move("a", "transfer", "1000", "0"), move("c", "transfer", "0", "1000"), lots = listOf(lot("c", location = "frig"))).summary()

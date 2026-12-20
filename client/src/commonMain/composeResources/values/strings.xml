@@ -345,7 +345,6 @@
     <string name="pantry_pick_text">A ficha dele abre aqui, ao lado da lista.</string>
 
     <!-- A ficha do produto (docs/fluxos.md, percurso 3) -->
-    <string name="product_frozen">%1$s congelado</string>
     <string name="product_family_total">de %1$s de %2$s</string>
     <string name="product_family_crumb">%1$s ›</string>
     <string name="product_choose_variety">Escolher a variedade</string>
@@ -353,8 +352,6 @@
     <string name="product_minimum">mínimo %1$s</string>
     <string name="product_keep">manter sempre em casa</string>
     <string name="product_lots">Lotes</string>
-    <string name="product_in_house">Em casa</string>
-    <string name="product_in_house_at">Em casa · %1$s</string>
     <string name="product_no_place">Sem sítio</string>
     <string name="product_all_varieties">Todas</string>
     <string name="product_more">Mais</string>
@@ -381,8 +378,19 @@
     <string name="adjust_text">Diz quanto há agora, e não quanto mudou.</string>
     <string name="adjust_presence_text">Diz se há, e não o que mudou.</string>
     <string name="adjust_field">Quanto há agora?</string>
-    <string name="adjust_all">Tudo</string>
     <string name="adjust_invalid">Escreve quanto há, por exemplo 0,5.</string>
+    <string name="adjust_invalid_whole">Escreve um número inteiro, por exemplo 2.</string>
+    <string name="adjust_closed_packs">Fechadas</string>
+    <string name="adjust_closed">Fechado</string>
+    <string name="adjust_opened">Aberto</string>
+    <string name="adjust_rows_invalid">Escreve quanto há. As embalagens fechadas e as unidades fechadas são inteiras.</string>
+    <string name="open_text">Diz o que gastaste logo do que abriste; vazio, só abres.</string>
+    <string name="open_opened">Abri</string>
+    <string name="open_used">Gastei</string>
+    <string name="open_invalid">Escreve quanto abriste e, se gastaste logo, quanto, sem passar do que abriste.</string>
+    <string name="consume_amount_text">Diz quanto gastaste.</string>
+    <string name="consume_amount_field">Quanto gastaste?</string>
+    <string name="amount_invalid">Escreve quanto, por exemplo 150.</string>
     <string name="other_title">Gastar: %1$s</string>
     <string name="other_text">Há %1$s. Tira-se dos lotes abertos primeiro, e depois dos que expiram mais cedo.</string>
     <string name="other_unit">Unidade</string>
@@ -444,6 +452,7 @@
     <string name="did_consume">Gastaste %1$s</string>
     <string name="did_spoil">Deitaste fora %1$s</string>
     <string name="did_open">Abriste %1$s</string>
+    <string name="did_open_used">Abriste %1$s e gastaste %2$s</string>
     <string name="did_transfer">Mudaste %1$s para %2$s</string>
     <string name="did_freeze">Congelaste %1$s</string>
     <string name="did_thaw">Descongelaste %1$s</string>
@@ -453,6 +462,7 @@
     <string name="other_did_consume">%1$s gastou %2$s</string>
     <string name="other_did_spoil">%1$s deitou fora %2$s</string>
     <string name="other_did_open">%1$s abriu %2$s</string>
+    <string name="other_did_open_used">%1$s abriu %2$s e gastou %3$s</string>
     <string name="other_did_transfer">%1$s mudou %2$s para %3$s</string>
     <string name="other_did_freeze">%1$s congelou %2$s</string>
     <string name="other_did_thaw">%1$s descongelou %2$s</string>
@@ -485,6 +495,7 @@
     <string name="today_best_before">Consumir de preferência antes de</string>
     <string name="today_still_good">Ainda está bom?</string>
     <string name="today_yes_consume">Sim, gastar %1$s</string>
+    <string name="today_yes_consume_ask">Sim, gastar</string>
     <string name="today_no_spoil">Não, deitar fora</string>
     <string name="today_low">Há %1$s · mínimo %2$s</string>
     <string name="today_none_minimum">Não há · mínimo %1$s</string>

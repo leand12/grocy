@@ -5,6 +5,7 @@ import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.stock.OpenInput
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -73,24 +74,69 @@ private fun byHand(lots: List<LotDto>): List<List<LotDto>> = lots.groupBy { Trip
 fun House.total(productId: String): Quantity = lotsInUse(productId).fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
 
 /**
- * Uma embalagem do lote, como o servidor a conta ao abrir e ao consumir: o `packQty` do código dele;
- * sem código, 1 un num produto contado à unidade; senão o lote inteiro, que é um só recipiente.
+ * O que se abre de cada vez num lote, como no servidor (docs/stock.md, Lotes abertos): num produto contado à unidade,
+ * 1 un, mesmo com o código de um pack; com código, o conteúdo dele. Null num lote sem código, em massa ou volume: pode
+ * ser um frasco ou muitas courgettes, por isso abrir pergunta quanto.
+ */
+fun House.openingUnit(product: ProductDto, lot: LotDto): Quantity? =
+    if (product.dimension == "count") {
+        Quantity.ONE
+    } else {
+        lot.barcodeId?.let { barcodes[it]?.packQty }?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO }
+    }
+
+/**
+ * Uma embalagem do lote, como o servidor a conta ao abrir sem quantidade: a unidade de abertura ([openingUnit]);
+ * num lote sem código, em massa ou volume, o lote inteiro. Nunca mais do que o lote tem.
  */
 fun House.packOf(product: ProductDto, lot: LotDto): Quantity? {
     val qty = lot.quantity ?: return null
-    val pack = lot.barcodeId?.let { barcodes[it]?.packQty }?.let(Quantity::parse)
-        ?: Quantity.ONE.takeIf { product.dimension == "count" }
-        ?: qty
-    return minOf(pack, qty)
+    return minOf(openingUnit(product, lot) ?: qty, qty)
 }
 
 /**
- * O botão rápido de gastar (docs/fluxos.md, percurso 4): 1 unidade num produto contado à unidade (1
- * ovo, 1 iogurte), e 1 embalagem nos outros (o pacote de leite, o frasco). Nunca mais do que o lote tem.
+ * O botão rápido de gastar (docs/fluxos.md, percurso 4): 1 unidade num produto contado à unidade (1 ovo, 1 iogurte),
+ * e 1 embalagem nos outros (o pacote de leite, o frasco). Num aberto, o que resta dele (a meia courgette). Null num
+ * lote fechado sem código, em massa ou volume: pode ser um frasco ou muitas courgettes, por isso pergunta-se quanto.
  */
-fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? {
+fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? =
+    if (!lot.isOpen && openingUnit(product, lot) == null) null else packOf(product, lot)
+
+/**
+ * Um lote solto que se corta em unidades inteiras (docs/fluxos.md, percurso 3): sem código, de um produto em massa ou
+ * volume que se mostra numa unidade (a cebola em un), fora do congelador. Abrir e gastar uma parte dele dizem-se em
+ * unidades: o que se corta é uma unidade inteira. A conversão é uma média, por isso nada abre sozinho ao comprar.
+ */
+fun House.cutsInUnits(product: ProductDto, lot: LotDto): Boolean {
+    if (lot.barcodeId != null || lot.isOpen || product.dimension == "count" || isFrozen(lot)) return false
+    val display = units[product.displayUnitId] ?: return false
+    // "un" é a base das contagens, por isso conta a dimensão: uma unidade de outra (ou só do produto), e não kg nem L.
+    return display.dimension != product.dimension && display.dimension != "mass" && display.dimension != "volume"
+}
+
+/**
+ * O que "Abrir" abre num lote (docs/fluxos.md, percurso 3), na unidade base: uma unidade de abertura (uma embalagem,
+ * 1 un de iogurte), ou 1 un da cebola em unidades ([cutsInUnits]). Nunca mais do que o lote tem. Null num lote solto
+ * ao peso, em que se diz quanto se abriu.
+ */
+fun House.opens(product: ProductDto, lot: LotDto): Quantity? {
     val qty = lot.quantity ?: return null
-    return if (product.dimension == "count") minOf(Quantity.ONE, qty) else packOf(product, lot)
+    val unit = if (cutsInUnits(product, lot)) converter(product).toBase(Quantity.ONE, product.displayUnitId) else openingUnit(product, lot)
+    return unit?.let { minOf(it, qty) }
+}
+
+/**
+ * Abrir e gastar logo parte do que se abriu, num batch (docs/fluxos.md, percurso 3). [opened] e [used] estão na
+ * unidade em que o lote se mostra (num congelador, a base); [opened] só conta num lote sem [opens], e [used] null é
+ * não gastar nada. Null se não converter, se faltar quanto se abriu, ou se se gastar mais do que se abre.
+ */
+fun House.openInput(product: ProductDto, lot: LotDto, opened: Quantity?, used: Quantity?): OpenInput? {
+    val unitId = if (isFrozen(lot)) null else product.displayUnitId
+    fun base(value: Quantity) = if (unitId == null) value else converter(product).toBase(value, unitId)
+    val open = opens(product, lot) ?: opened?.takeIf { it > Quantity.ZERO }?.let { base(it) ?: return null } ?: return null
+    val spent = used?.let { base(it) ?: return null } ?: Quantity.ZERO
+    if (spent > open) return null
+    return OpenInput(product.id, qty = open.toString(), lotId = lot.id, usedQty = spent.takeIf { it > Quantity.ZERO }?.toString())
 }
 
 /**

@@ -64,7 +64,6 @@ import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_kitchen
 import io.github.leand12.grocy.client.resources.ic_lock_open
-import io.github.leand12.grocy.client.resources.ic_mode_cool
 import io.github.leand12.grocy.client.resources.ic_search
 import io.github.leand12.grocy.client.resources.list_no_category
 import io.github.leand12.grocy.client.resources.pantry_all
@@ -258,15 +257,14 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
     // As embalagens, uma linha por tamanho (docs/fluxos.md, Em embalagens).
     val packs = row.packs
     val strong = MaterialTheme.colorScheme.onSurface
-    // Fora das embalagens, a quantidade e cada detalhe com o seu ícone (docs/fluxos.md, Os detalhes de uma linha).
+    // Fora das embalagens, a quantidade e o aberto, com o cadeado (docs/fluxos.md, Os detalhes de uma linha). O frio não
+    // se mostra: o congelado já está no total.
     val details = buildList {
         when {
             !row.inStock -> add(Detail(stringResource(Res.string.stock_finished)))
-            row.amount == null && row.frozen == null -> add(Detail(stringResource(Res.string.stock_present)))
+            row.amount == null -> add(Detail(stringResource(Res.string.stock_present)))
+            else -> add(Detail(row.amount.text(), color = strong))
         }
-        row.amount?.let { add(Detail(it.text(), color = strong)) }
-        // O congelado conta-se à parte, na unidade base, com o floco de neve: "4 un  ❄ 400 g".
-        row.frozen?.let { add(Detail(it.text(), Res.drawable.ic_mode_cool)) }
         if (row.opened) add(Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open))
     }
     // A árvore liga a imagem do pai às das variedades: as posições medem-se, para a linha bater na imagem.
@@ -320,30 +318,27 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
 
 /**
  * Desenha a parte de [node] da árvore de uma família (docs/fluxos.md, percurso 4). [thumb] é a imagem da linha, nas
- * coordenadas dela. A linha desce pelo centro da imagem do pai ([TRUNK]) e vira para a imagem de cada variedade; na
- * última, acaba com o canto redondo, como a seta da variedade (↳).
+ * coordenadas dela. A linha desce pelo centro da imagem do pai ([TRUNK]) e vira, com o canto redondo, para a imagem de
+ * cada variedade, como a seta da variedade (↳); na última, acaba aí.
  */
 private fun DrawScope.drawTree(node: TreeNode, thumb: Rect, color: Color) {
     val x = TRUNK.toPx()
     val width = 1.5.dp.toPx()
-    val y = thumb.center.y
-    when (node) {
-        TreeNode.Parent -> drawLine(color, Offset(x, thumb.bottom), Offset(x, size.height), width)
-        TreeNode.Middle -> {
-            drawLine(color, Offset(x, 0f), Offset(x, size.height), width)
-            drawLine(color, Offset(x, y), Offset(thumb.left, y), width)
-        }
-        TreeNode.Last -> {
-            val radius = 8.dp.toPx()
-            val corner = Path().apply {
-                moveTo(x, 0f)
-                lineTo(x, y - radius)
-                quadraticTo(x, y, x + radius, y)
-                lineTo(thumb.left, y)
-            }
-            drawPath(corner, color, style = Stroke(width))
-        }
+    if (node == TreeNode.Parent) {
+        drawLine(color, Offset(x, thumb.bottom), Offset(x, size.height), width)
+        return
     }
+    // Numa variedade a meio, a linha continua para a seguinte, e o ramo sai dela com o mesmo canto.
+    if (node == TreeNode.Middle) drawLine(color, Offset(x, 0f), Offset(x, size.height), width)
+    val y = thumb.center.y
+    val radius = 8.dp.toPx()
+    val branch = Path().apply {
+        moveTo(x, 0f)
+        lineTo(x, y - radius)
+        quadraticTo(x, y, x + radius, y)
+        lineTo(thumb.left, y)
+    }
+    drawPath(branch, color, style = Stroke(width))
 }
 
 /**

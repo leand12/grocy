@@ -73,6 +73,8 @@ data class BatchSummary(
     val locationId: String?,
     val recipeId: String?,
     val lotIds: List<String> = emptyList(),
+    /** Ao abrir, o que se gastou logo do que se abriu (a cebola cortada, de que se usou um terço), na unidade base. */
+    val used: Quantity? = null,
 ) {
     val productId: String? get() = productIds.singleOrNull()
 }
@@ -83,14 +85,20 @@ data class BatchSummary(
  */
 fun BatchDto.summary(storageOf: (String?) -> String = { Storage.AMBIENT }): BatchSummary {
     val kinds = movements.map { it.kind }.toSet()
+    // Abrir e gastar logo do aberto (OpenInput.usedQty): só se gastou dos lotes que o próprio batch abriu.
+    val openedHere = movements.filter { it.kind == "open" && it.qtyBefore == "0" }.map { it.lotId }.toSet()
+    val usedFromOpened = movements.filter { it.kind == "consume" }.let { used -> used.isNotEmpty() && used.all { it.lotId in openedHere } }
     val operation = when {
         recipeId != null -> BatchKind.Cook
         "purchase" in kinds -> BatchKind.Purchase
         "spoil" in kinds -> BatchKind.Spoil
-        // Consumir parte de uma embalagem fechada também a abre, no mesmo batch.
+        usedFromOpened -> BatchKind.Open
+        // Gastar, mudar de sítio ou acertar parte de uma embalagem fechada também a abre, no mesmo batch
+        // (docs/stock.md, Lotes abertos): abrir só é a operação quando não há outra.
         "consume" in kinds -> BatchKind.Consume
-        "open" in kinds -> BatchKind.Open
         "transfer" in kinds -> BatchKind.Transfer
+        "adjust" in kinds -> BatchKind.Adjust
+        "open" in kinds -> BatchKind.Open
         else -> BatchKind.Adjust
     }
     val main = movements.filter { it.kind == operation.movement }
@@ -115,7 +123,12 @@ fun BatchDto.summary(storageOf: (String?) -> String = { Storage.AMBIENT }): Batc
         intoFreezer -> BatchKind.Freeze
         else -> BatchKind.Thaw
     }
-    return BatchSummary(kind, products, amount, destination, recipeId, counted.map { it.lotId }.distinct())
+    val used = if (usedFromOpened && operation == BatchKind.Open) {
+        movements.filter { it.kind == "consume" }.fold(Quantity.ZERO) { sum, m -> sum + Quantity.parse(m.qtyBefore!!) - Quantity.parse(m.qtyAfter!!) }
+    } else {
+        null
+    }
+    return BatchSummary(kind, products, amount, destination, recipeId, counted.map { it.lotId }.distinct(), used)
 }
 
 private val BatchKind.movement: String

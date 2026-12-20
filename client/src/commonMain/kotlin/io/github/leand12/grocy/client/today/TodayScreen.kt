@@ -47,8 +47,12 @@ import io.github.leand12.grocy.client.plan.DoneTag
 import io.github.leand12.grocy.client.plan.MealEntries
 import io.github.leand12.grocy.client.plan.SlotRow
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.action_consume
 import io.github.leand12.grocy.client.resources.action_consume_amount
 import io.github.leand12.grocy.client.resources.action_finished
+import io.github.leand12.grocy.client.resources.choose_consume_title
+import io.github.leand12.grocy.client.resources.consume_amount_field
+import io.github.leand12.grocy.client.resources.consume_amount_text
 import io.github.leand12.grocy.client.resources.action_on_list
 import io.github.leand12.grocy.client.resources.action_open
 import io.github.leand12.grocy.client.resources.action_put_on_list
@@ -92,6 +96,9 @@ import io.github.leand12.grocy.client.resources.today_offline
 import io.github.leand12.grocy.client.resources.today_still_good
 import io.github.leand12.grocy.client.resources.today_use_by
 import io.github.leand12.grocy.client.resources.today_yes_consume
+import io.github.leand12.grocy.client.resources.today_yes_consume_ask
+import io.github.leand12.grocy.client.stock.AmountSheet
+import io.github.leand12.grocy.client.stock.OpenSheet
 import io.github.leand12.grocy.client.stock.PutOnListSheet
 import io.github.leand12.grocy.client.stock.StockSnackbars
 import io.github.leand12.grocy.client.ui.Detail
@@ -134,6 +141,12 @@ fun TodayScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = LocalMessages.current.host
     var listing by remember { mutableStateOf<MissingAlert?>(null) }
+    // O lote sem código fechado de que se está a dizer quanto se gastou.
+    var consuming by remember { mutableStateOf<LotAlert?>(null) }
+    val consume = { alert: LotAlert -> if (alert.asksAmount) consuming = alert else vm.consume(alert) }
+    // O lote que se está a abrir, com o painel "Abri" e "Gastei"; por presença, abre-se logo.
+    var opening by remember { mutableStateOf<LotAlert?>(null) }
+    val open = { alert: LotAlert -> if (alert.presence) vm.open(alert) else opening = alert }
     StockSnackbars(vm.actions, snackbar)
     LaunchedEffect(Unit) { vm.refresh() }
 
@@ -149,7 +162,7 @@ fun TodayScreen(
             if (state.empty) {
                 item { EmptyState(Res.drawable.ic_today, stringResource(Res.string.today_empty_title), stringResource(Res.string.today_empty_text)) }
             } else {
-                attention(state, actionsOn, vm, onProduct, onList = { listing = it })
+                attention(state, actionsOn, vm, onProduct, onList = { listing = it }, onConsume = consume, onOpen = open)
             }
             item { SectionHeader(stringResource(Res.string.today_meals), state.today?.let { longDateText(it) }) }
             item { Meals(state.meals, onRecipe) }
@@ -162,9 +175,39 @@ fun TodayScreen(
             listing = null
         }
     }
+    opening?.let { alert ->
+        OpenSheet(alert.name, alert.opens, alert.askUnit, onOpen = { opened, used -> vm.openWith(alert, opened, used) }, onDismiss = { opening = null })
+    }
+    consuming?.let { alert ->
+        AmountSheet(
+            stringResource(Res.string.choose_consume_title, alert.name),
+            text = stringResource(Res.string.consume_amount_text),
+            label = stringResource(Res.string.consume_amount_field),
+            action = stringResource(Res.string.action_consume),
+            unit = alert.askUnit,
+            initial = alert.askInitial,
+            onDone = { vm.consumeAmount(alert, it) },
+            onDismiss = { consuming = null },
+        )
+    }
 }
 
-private fun LazyListScope.attention(state: TodayUi, actionsOn: Boolean, vm: TodayViewModel, onProduct: (String) -> Unit, onList: (MissingAlert) -> Unit) {
+/** "Gastar 1 L"; num lote sem código fechado, só "Gastar", porque pergunta quanto; por presença, "Acabou". */
+@Composable
+private fun consumeLabel(alert: LotAlert): String = when {
+    alert.presence -> stringResource(Res.string.action_finished)
+    else -> alert.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) } ?: stringResource(Res.string.action_consume)
+}
+
+private fun LazyListScope.attention(
+    state: TodayUi,
+    actionsOn: Boolean,
+    vm: TodayViewModel,
+    onProduct: (String) -> Unit,
+    onList: (MissingAlert) -> Unit,
+    onConsume: (LotAlert) -> Unit,
+    onOpen: (LotAlert) -> Unit,
+) {
     val count = state.expired.size + state.dueSoon.size + state.missing.size
     item {
         SectionHeader(stringResource(Res.string.today_attention), if (count > 0) pluralStringResource(Res.plurals.today_attention_count, count, count) else null)
@@ -175,14 +218,14 @@ private fun LazyListScope.attention(state: TodayUi, actionsOn: Boolean, vm: Toda
     }
     if (state.expired.isNotEmpty()) {
         item { GroupTitle(Res.drawable.ic_hourglass_empty, stringResource(Res.string.today_expired), MaterialTheme.colorScheme.error) }
-        item { Group(state.expired) { ExpiredRow(it, state, actionsOn, vm, onProduct) } }
+        item { Group(state.expired) { ExpiredRow(it, state, actionsOn, vm, onProduct, onConsume) } }
     }
     if (state.dueSoon.isNotEmpty()) {
         item {
             val title = pluralStringResource(Res.plurals.today_due_soon, state.dueSoonDays, state.dueSoonDays)
             GroupTitle(Res.drawable.ic_hourglass_bottom, title, MaterialTheme.extraColors.onWarnContainer)
         }
-        item { Group(state.dueSoon) { SoonRow(it, state, actionsOn, vm, onProduct) } }
+        item { Group(state.dueSoon) { SoonRow(it, state, actionsOn, vm, onProduct, onConsume, onOpen) } }
     }
     if (state.missing.isNotEmpty()) {
         item { GroupTitle(Res.drawable.ic_production_quantity_limits, stringResource(Res.string.today_missing), MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -258,30 +301,38 @@ private fun lotDetails(alert: LotAlert, today: LocalDate?, tone: DueTone): List<
  * em destaque; depois do "consumir de preferência", a app pergunta se ainda está bom.
  */
 @Composable
-private fun ExpiredRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayViewModel, onProduct: (String) -> Unit) {
+private fun ExpiredRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayViewModel, onProduct: (String) -> Unit, onConsume: (LotAlert) -> Unit) {
     val kind = stringResource(if (alert.useBy) Res.string.today_use_by else Res.string.today_best_before)
     AlertRow(alert.productId, alert.name, lotDetails(alert, state.today, DueTone.Past), kind, onProduct = { onProduct(alert.productId) }) {
-        val consume = if (alert.presence) stringResource(Res.string.action_finished) else alert.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) }.orEmpty()
+        val consume = consumeLabel(alert)
         if (alert.useBy) {
             val spoil = alert.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
             Button({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(spoil) }
-            TextButton({ vm.consume(alert) }, enabled = on) { ButtonText(consume) }
+            TextButton({ onConsume(alert) }, enabled = on) { ButtonText(consume) }
         } else {
             Text(stringResource(Res.string.today_still_good), Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelLarge)
-            val yes = if (alert.presence) consume else alert.quick?.let { stringResource(Res.string.today_yes_consume, it.text()) }.orEmpty()
-            Button({ vm.consume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(yes) }
+            val yes = if (alert.presence) consume else alert.quick?.let { stringResource(Res.string.today_yes_consume, it.text()) } ?: stringResource(Res.string.today_yes_consume_ask)
+            Button({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(yes) }
             FilledTonalButton({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(stringResource(Res.string.today_no_spoil)) }
         }
     }
 }
 
 @Composable
-private fun SoonRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayViewModel, onProduct: (String) -> Unit) {
+private fun SoonRow(
+    alert: LotAlert,
+    state: TodayUi,
+    on: Boolean,
+    vm: TodayViewModel,
+    onProduct: (String) -> Unit,
+    onConsume: (LotAlert) -> Unit,
+    onOpen: (LotAlert) -> Unit,
+) {
     val kind = if (alert.useBy) stringResource(Res.string.today_use_by) else null
     AlertRow(alert.productId, alert.name, lotDetails(alert, state.today, DueTone.Soon), kind, onProduct = { onProduct(alert.productId) }) {
-        val consume = if (alert.presence) stringResource(Res.string.action_finished) else alert.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) }.orEmpty()
-        FilledTonalButton({ vm.consume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(consume) }
-        if (!alert.opened) OutlinedButton({ vm.open(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(stringResource(Res.string.action_open)) }
+        val consume = consumeLabel(alert)
+        FilledTonalButton({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(consume) }
+        if (alert.canOpen) OutlinedButton({ onOpen(alert) }, enabled = on, contentPadding = AlertButtonPadding) { ButtonText(stringResource(Res.string.action_open)) }
         TextButton({ vm.spoil(alert) }, enabled = on) { ButtonText(stringResource(Res.string.action_spoil)) }
     }
 }

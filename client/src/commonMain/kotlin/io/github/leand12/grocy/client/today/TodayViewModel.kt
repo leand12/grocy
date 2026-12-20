@@ -2,7 +2,9 @@ package io.github.leand12.grocy.client.today
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.Storage
+import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.DoneMeal
@@ -17,8 +19,12 @@ import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.attention
 import io.github.leand12.grocy.client.data.byPresence
+import io.github.leand12.grocy.client.data.cutsInUnits
 import io.github.leand12.grocy.client.data.doneMeal
+import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
+import io.github.leand12.grocy.client.data.openInput
+import io.github.leand12.grocy.client.data.opens
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.total
@@ -29,6 +35,7 @@ import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.client.stock.Choice
 import io.github.leand12.grocy.client.stock.StockActions
 import io.github.leand12.grocy.client.stock.StockEvent
+import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.stock.ConsumeInput
 import io.github.leand12.grocy.stock.LotDto
@@ -60,6 +67,19 @@ data class LotAlert(
     val dueDate: String,
     val useBy: Boolean,
     val presence: Boolean,
+    /**
+     * Um lote fechado abre-se aqui, com o painel de abrir (docs/fluxos.md, percurso 4): [opens] é o que se abre, fixo
+     * (uma embalagem, 1 un), e null num lote solto ao peso, em que se diz quanto. Por presença, abre-se logo.
+     */
+    val canOpen: Boolean = false,
+    val opens: Amount? = null,
+    /**
+     * Gastar pergunta quanto, num lote sem código fechado: em [askUnit], a unidade em que o lote se mostra, a começar em
+     * [askInitial] (1, se o produto se mostrar noutra unidade, como a cebola em unidades).
+     */
+    val asksAmount: Boolean = false,
+    val askUnit: UnitDto? = null,
+    val askInitial: String? = null,
 )
 
 /** Um produto que falta: abaixo do mínimo, ou de "manter sempre em casa" sem nenhum lote. */
@@ -131,11 +151,23 @@ class TodayViewModel(
         }
     }
 
-    /** Gasta o que o botão diz, desse lote; por presença, acabou. */
+    /**
+     * Gasta o que o botão diz, desse lote; por presença, acabou. Um lote sem código fechado pergunta quanto
+     * ([consumeAmount]): sem quantidade, o servidor tirava-o todo.
+     */
     fun consume(alert: LotAlert) {
         val lot = lot(alert) ?: return
-        val qty = if (alert.presence) null else store.house.value?.let { house -> house.products[lot.productId]?.let { house.quickAmount(it, lot) } }
+        val qty = if (alert.presence) null else store.house.value?.let { house -> house.products[lot.productId]?.let { house.quickAmount(it, lot) } } ?: return
         actions.run { consume(ConsumeInput(lot.productId, qty = qty?.toString(), lotId = lot.id)) }
+    }
+
+    /** Gasta [text] de um lote sem código fechado, na unidade em que ele se mostra. Devolve false se não for uma quantidade. */
+    fun consumeAmount(alert: LotAlert, text: String): Boolean {
+        val lot = lot(alert) ?: return true
+        val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
+        // Na cebola em unidades, o servidor corta: 0,5 un deixam a outra metade aberta.
+        actions.run { consume(ConsumeInput(lot.productId, qty = value.toString(), unitId = alert.askUnit?.id, lotId = lot.id)) }
+        return true
     }
 
     /** Deita fora o lote inteiro: sem quantidade e com o lote, o servidor tira-o todo. */
@@ -144,9 +176,25 @@ class TodayViewModel(
         actions.run { consume(ConsumeInput(lot.productId, lotId = lot.id, spoiled = true)) }
     }
 
+    /** Abre um lote por presença, que não tem quantidades. */
     fun open(alert: LotAlert) {
         val lot = lot(alert) ?: return
         actions.run { open(OpenInput(lot.productId, lotId = lot.id)) }
+    }
+
+    /**
+     * Abre o lote e gasta logo parte do que se abriu, como na ficha (ProductViewModel.openWith). Devolve false se não for
+     * uma quantidade, ou se se gastar mais do que se abre.
+     */
+    fun openWith(alert: LotAlert, opened: String, used: String): Boolean {
+        val lot = lot(alert) ?: return true
+        val house = store.house.value ?: return true
+        val product = house.products[lot.productId] ?: return true
+        val openedValue = opened.ifBlank { null }?.let { parse(it) ?: return false }
+        val usedValue = used.ifBlank { null }?.let { parse(it)?.takeIf { value -> value >= Quantity.ZERO } ?: return false }
+        val input = house.openInput(product, lot, openedValue, usedValue) ?: return false
+        actions.run { open(input) }
+        return true
     }
 
     fun putOnList(productId: String, listId: String) {
@@ -170,6 +218,8 @@ class TodayViewModel(
         val today = today()
         val attention = house.attention(today)
         val live = house.shoppingListItems.values.filter { it.appliedBatchId == null }
+        // A unidade base do produto, em que se mostra um lote congelado.
+        fun baseOf(product: ProductDto) = house.units.values.firstOrNull { it.isBase && it.dimension == product.dimension }
         fun alert(lot: LotDto): LotAlert? {
             val product = house.products[lot.productId] ?: return null
             return LotAlert(
@@ -184,6 +234,11 @@ class TodayViewModel(
                 dueDate = lot.dueDate ?: return null,
                 useBy = house.tree.dueKind(product.id).value == "use_by",
                 presence = product.byPresence,
+                canOpen = !lot.isOpen,
+                opens = house.opens(product, lot)?.let { house.amount(product, lot, it) },
+                asksAmount = !product.byPresence && house.quickAmount(product, lot) == null,
+                askUnit = if (house.isFrozen(lot)) baseOf(product) else house.units[product.displayUnitId],
+                askInitial = "1".takeIf { house.cutsInUnits(product, lot) },
             )
         }
         val meals = when {

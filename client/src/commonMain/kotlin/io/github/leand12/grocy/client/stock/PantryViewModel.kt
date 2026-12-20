@@ -9,10 +9,8 @@ import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.data.amount
-import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.categoryTree
-import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.packs
@@ -39,13 +37,12 @@ data class PantryRow(
     val name: String,
     val inStock: Boolean,
     /**
-     * Com [packs], o total, que vai à direita; sem elas, quanto há fora do congelador, e o congelado conta-se
-     * à parte, em [frozen], na unidade base (docs/fluxos.md, Em embalagens).
+     * O total, na unidade de visualização, com o congelado: a Despensa não mostra o frio, só o aberto
+     * (docs/fluxos.md, percurso 4). Com [packs], vai à esquerda delas.
      */
     val amount: Amount?,
     /** Quanto há em embalagens, uma linha por tamanho, quando se conta assim. */
     val packs: Packs? = null,
-    val frozen: Amount? = null,
     val opened: Boolean,
     val nextDue: String?,
     val tone: DueTone?,
@@ -132,18 +129,14 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             // Sem stock só aparecem com "Também sem stock", e nunca filtrados por localização; a variedade desconhecida, nunca.
             if (lots.isEmpty() && (!filters.alsoEmpty || filters.location != null || unknownVariety)) return null
             val next = all.mapNotNull { it.dueDate }.minOrNull()
-            fun sum(of: List<LotDto>) = of.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
-            // Nas embalagens, o congelado entra nas linhas; fora delas, conta-se à parte, na unidade base.
-            val packs = if (product.byPresence) null else house.packs(product, all)
-            val frozen = if (packs == null) sum(all.filter { house.isFrozen(it) }) else Quantity.ZERO
-            val shown = sum(all) - frozen
+            val total = all.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
             return PantryRow(
                 productId = product.id,
                 name = product.name,
                 inStock = all.isNotEmpty(),
-                amount = if (product.byPresence || shown == Quantity.ZERO) null else house.amount(product, shown),
-                packs = packs,
-                frozen = if (product.byPresence || frozen == Quantity.ZERO) null else house.baseAmount(product, frozen),
+                // O congelado soma-se, na unidade de visualização: a cebola em unidades diz "4,667 un", e não "4 un ❄ 100 g".
+                amount = if (product.byPresence || total == Quantity.ZERO) null else house.amount(product, total),
+                packs = if (product.byPresence) null else house.packs(product, all),
                 opened = all.any { it.isOpen },
                 nextDue = next,
                 tone = dueTone(next, today, house.settings.dueSoonDays),

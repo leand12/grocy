@@ -16,6 +16,7 @@ import io.github.leand12.grocy.client.resources.did_cook
 import io.github.leand12.grocy.client.resources.did_finish
 import io.github.leand12.grocy.client.resources.did_freeze
 import io.github.leand12.grocy.client.resources.did_open
+import io.github.leand12.grocy.client.resources.did_open_used
 import io.github.leand12.grocy.client.resources.did_purchase
 import io.github.leand12.grocy.client.resources.did_put_away
 import io.github.leand12.grocy.client.resources.did_spoil
@@ -27,6 +28,7 @@ import io.github.leand12.grocy.client.resources.other_did_consume
 import io.github.leand12.grocy.client.resources.other_did_cook
 import io.github.leand12.grocy.client.resources.other_did_freeze
 import io.github.leand12.grocy.client.resources.other_did_open
+import io.github.leand12.grocy.client.resources.other_did_open_used
 import io.github.leand12.grocy.client.resources.other_did_purchase
 import io.github.leand12.grocy.client.resources.other_did_spoil
 import io.github.leand12.grocy.client.resources.other_did_thaw
@@ -67,6 +69,16 @@ suspend fun describe(batch: BatchDto, house: House, me: String?, recipes: Map<St
     }
     // Acabar um produto por presença é igual para todos.
     if (summary.kind == BatchKind.Consume && product?.byPresence == true) return getString(Res.string.did_finish, name)
+
+    // Abrir e gastar logo parte do aberto (a cebola cortada): "Abriste 1 un de cebola e gastaste 75 g".
+    val used = summary.used?.takeIf { summary.kind == BatchKind.Open && it > Quantity.ZERO }?.let { qty ->
+        product?.let { if (frozen) house.baseAmount(it, qty) else house.amount(it, qty) }?.label()
+    }
+    if (used != null) {
+        if (batch.userId != null && batch.userId == me) return getString(Res.string.did_open_used, subject, used)
+        val who = batch.userId?.let { house.users[it]?.displayName } ?: getString(Res.string.someone)
+        return getString(Res.string.other_did_open_used, who, subject, used)
+    }
 
     val place = summary.locationId?.let { house.locations[it]?.name } ?: getString(Res.string.no_location)
     if (batch.userId != null && batch.userId == me) {
