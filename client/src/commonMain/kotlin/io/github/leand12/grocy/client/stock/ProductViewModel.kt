@@ -206,6 +206,8 @@ data class LotChoice(
     val packs: Packs?,
     val amount: Amount?,
     val moves: Amount?,
+    /** Deitar fora tira uma embalagem ou, sem ela, o primeiro lote solto inteiro. */
+    val spoil: Amount?,
     val opened: Boolean,
     val storage: String,
     val location: String?,
@@ -725,6 +727,7 @@ class ProductViewModel(
             packs = house.packs(product, group),
             amount = house.amount(product, first, total),
             moves = moves,
+            spoil = house.packOf(product, first)?.let { house.amount(product, first, it) },
             opened = first.isOpen,
             storage = house.storageOf(first.locationId),
             location = first.locationId?.let { house.locations[it]?.name },
@@ -770,8 +773,6 @@ class ProductViewModel(
             house.opens(product, lot)?.let { house.amount(product, lot, it) }
         }
         val consumeOne = consumeChoices.singleOrNull()
-        // Deitar fora tira uma embalagem, ou o lote solto inteiro: não pergunta quanto, como gastar.
-        val spoilOne = consumeOne?.let { house.lots[it.lotId] }?.let { lot -> house.packOf(product, lot)?.let { house.amount(product, lot, it) } }
         val openOne = openChoices.singleOrNull()
         val buttons = buildList {
             if (presence) {
@@ -781,7 +782,7 @@ class ProductViewModel(
                 add(ActionButton(ProductAction.Consume, consumeOne?.moves, !offline && consumeChoices.isNotEmpty(), consumeOne?.brand))
                 add(ActionButton(ProductAction.Open, openOne?.moves, !offline && openChoices.isNotEmpty(), openOne?.brand))
                 add(ActionButton(ProductAction.Purchase, buyAmount, !offline, buyBrand))
-                add(ActionButton(ProductAction.Spoil, spoilOne, !offline && consumeChoices.isNotEmpty(), consumeOne?.brand))
+                add(ActionButton(ProductAction.Spoil, consumeOne?.spoil, !offline && consumeChoices.isNotEmpty(), consumeOne?.brand))
                 add(ActionButton(ProductAction.Move, null, !offline && stocked))
             }
             add(ActionButton(ProductAction.Adjust, null, !offline))

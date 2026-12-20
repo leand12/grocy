@@ -21,8 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -66,6 +64,7 @@ import io.github.leand12.grocy.client.resources.rotation_weeks
 import io.github.leand12.grocy.client.resources.weekdays
 import io.github.leand12.grocy.client.resources.weekdays_short
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.LocalMessages
@@ -74,7 +73,6 @@ import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
@@ -109,10 +107,10 @@ fun RotationScreen(
         topBar = {
             TopAppBar(
                 title = { Text(rotation?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack) },
                 actions = {
                     if (rotation != null && state.online) {
-                        IconButton({ editing = true }) { Icon(painterResource(Res.drawable.ic_edit), stringResource(Res.string.rotation_edit)) }
+                        IconAction(Res.drawable.ic_edit, Res.string.rotation_edit, { editing = true })
                     }
                 },
             )

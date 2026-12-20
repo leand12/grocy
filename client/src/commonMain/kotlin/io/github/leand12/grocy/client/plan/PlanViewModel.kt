@@ -137,11 +137,6 @@ class PlanViewModel(private val plan: Plan, store: HouseStore, private val conne
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlanUi())
 
-    init {
-        // Quando a rede volta, o que falhou lê-se outra vez.
-        viewModelScope.launch { connectivity.online.collect { if (it) reload() } }
-    }
-
     /** Lê a semana de [monday], se ainda não foi lida. */
     fun load(monday: LocalDate) {
         if (fetched.value[monday] is Fetched.Done || fetched.value[monday] == Fetched.Loading) return
@@ -154,13 +149,13 @@ class PlanViewModel(private val plan: Plan, store: HouseStore, private val conne
         viewModelScope.launch {
             try {
                 rotations.value = plan.rotations()
-                slots.value = plan.slots()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
             }
         }
-        fetched.value.keys.forEach(::fetch)
+        // Cada semana já traz as refeições do dia. A primeira pode estar a ser lida pelo pager.
+        fetched.value.filterValues { it !is Fetched.Loading }.keys.forEach(::fetch)
     }
 
     /** As receitas para escolher, lidas ao abrir o painel. */

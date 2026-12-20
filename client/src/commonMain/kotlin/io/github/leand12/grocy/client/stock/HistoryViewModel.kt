@@ -34,16 +34,12 @@ class HistoryViewModel(private val stock: Stock, connectivity: Connectivity) : V
         HistoryUi(loaded.loading, loaded.failed, loaded.batches, loaded.recipes, online, busy)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUi())
 
-    init {
-        viewModelScope.launch { load() }
-    }
-
     fun retry() {
         loaded.value = loaded.value.copy(loading = true, failed = false)
         viewModelScope.launch { load() }
     }
 
-    private suspend fun load() {
+    suspend fun load() {
         loaded.value = try {
             val batches = stock.history()
             val recipes = if (batches.any { it.recipeId != null }) stock.recipeNames() else emptyMap()

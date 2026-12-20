@@ -19,27 +19,40 @@ data class MissingItem(val productId: String, val qty: Quantity?)
 data class Shortfall(val add: List<MissingItem>, val listed: List<Pair<String, String>>)
 
 /**
- * "Pôr na lista o que falta" (docs/fluxos.md, percurso 5): um item por produto que não chega, com o que
- * falta para estas porções. "Só ver se há", q.b. e os produtos por presença vão sem quantidade. Um
- * produto que já está numa lista fica onde está.
+ * O que falta para estas porções, descontando o que há em casa e o que já está em qualquer lista,
+ * mesmo no carrinho. Nunca se alteram os itens existentes. Sem quantidade, basta haver um item.
  */
 fun House.shortfall(availability: RecipeAvailabilityDto): Shortfall {
-    val live = shoppingListItems.values.filter { it.appliedBatchId == null }
-    val add = mutableListOf<MissingItem>()
-    val listed = mutableListOf<Pair<String, String>>()
-    for ((productId, lines) in availability.ingredients.filter { !it.enough }.groupBy { it.productId }) {
-        val onList = live.firstOrNull { it.productId == productId }
-        if (onList != null) {
-            listed += productId to onList.listId
-            continue
-        }
-        // As linhas que descontam, do mesmo produto, somam-se, como no servidor.
+    val missing = availability.ingredients.filter { !it.enough }.groupBy { it.productId }.mapValues { (_, lines) ->
+        // Um produto pode aparecer em várias secções. O stock é o mesmo em todas.
         val counted = lines.filter { it.stockRule == "consume" && it.needed != null && it.inStock != null }
         val needed = counted.fold(Quantity.ZERO) { sum, line -> sum + Quantity.parse(line.needed!!) }
-        val short = counted.firstOrNull()?.let { needed - Quantity.parse(it.inStock!!) }?.takeIf { it > Quantity.ZERO }
-        add += MissingItem(productId, short)
+        counted.firstOrNull()?.let { needed - Quantity.parse(it.inStock!!) }
     }
-    return Shortfall(add, listed)
+    val live = shoppingListItems.values.filter { it.appliedBatchId == null && it.productId != null }.groupBy { it.productId }
+    val add = mutableListOf<MissingItem>()
+    val listed = linkedSetOf<Pair<String, String>>()
+    for ((id, short) in missing) {
+        val family = tree.servedBy(id)
+        val items = family.flatMap { live[it].orEmpty() }
+        items.forEach { item -> item.productId?.let { listed += it to item.listId } }
+        if (short == null) {
+            if (items.isEmpty()) add += MissingItem(id, null)
+            continue
+        }
+        // Como no plano, só o que sobra de uma variedade pode cobrir um ingrediente genérico.
+        val covered = family.fold(Quantity.ZERO) { total, member ->
+            val amount = live[member].orEmpty().fold(Quantity.ZERO) { sum, item ->
+                val qty = item.qty?.let(Quantity::parse) ?: products[member]?.let { onePack(it, item.barcodeId) }
+                // Com o catálogo incompleto, não se duplica uma embalagem de tamanho desconhecido.
+                sum + (qty ?: short)
+            }
+            val reserved = if (member == id) Quantity.ZERO else missing[member] ?: Quantity.ZERO
+            total + maxOf(Quantity.ZERO, amount - reserved)
+        }
+        if (short > covered) add += MissingItem(id, short - covered)
+    }
+    return Shortfall(add, listed.toList())
 }
 
 /**

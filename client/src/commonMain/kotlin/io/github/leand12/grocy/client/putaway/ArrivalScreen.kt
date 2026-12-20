@@ -19,7 +19,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -79,6 +78,7 @@ import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.canScanBarcodes
 import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.Details
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ReadableList
@@ -136,7 +136,7 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.arrival_title)) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack) },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },

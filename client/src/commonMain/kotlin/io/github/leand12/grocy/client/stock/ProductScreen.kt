@@ -31,7 +31,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
@@ -204,6 +203,7 @@ import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
@@ -302,13 +302,11 @@ fun ProductScreen(
                 title = { FamilyTitle(state, select) },
                 navigationIcon = {
                     // Ao lado da Despensa, a ficha fecha-se em vez de se voltar atrás.
-                    IconButton(onBack) {
-                        if (inPane) Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.close))
-                        else Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back))
-                    }
+                    if (inPane) IconAction(Res.drawable.ic_close, Res.string.close, onBack)
+                    else IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack)
                 },
                 // "Editar" é o do produto do título.
-                actions = { IconButton({ onEdit(state.id.ifEmpty { route.id }) }) { Icon(painterResource(Res.drawable.ic_edit), stringResource(Res.string.product_edit)) } },
+                actions = { IconAction(Res.drawable.ic_edit, Res.string.product_edit, { onEdit(state.id.ifEmpty { route.id }) }) },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -412,7 +410,7 @@ fun ProductScreen(
                 ProductSheet.SpoilFrom -> Triple(ProductAction.Spoil, Res.string.choose_spoil_title, state.consumeChoices)
                 else -> Triple(ProductAction.Open, Res.string.choose_open_title, state.openChoices)
             }
-            LotChoiceSheet(stringResource(title, state.name), choices, onDismiss = { sheet = null }) { lotId ->
+            LotChoiceSheet(stringResource(title, state.name), action, choices, onDismiss = { sheet = null }) { lotId ->
                 sheet = null
                 // Abrir pergunta sempre o que se gastou logo; gastar um lote sem código fechado pergunta quanto; deitar fora, não.
                 val asks = choices.firstOrNull { it.lotId == lotId }?.asksAmount == true
@@ -1340,7 +1338,7 @@ private fun packTitles(labels: List<PackLabel>): List<String> {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LotChoiceSheet(title: String, choices: List<LotChoice>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun LotChoiceSheet(title: String, action: ProductAction, choices: List<LotChoice>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetColumn {
@@ -1352,7 +1350,15 @@ private fun LotChoiceSheet(title: String, choices: List<LotChoice>, onDismiss: (
                 choices.forEach { choice ->
                     val variety = choice.variety ?: unknown.takeIf { choice.unknownVariety }
                     val packs = choice.packs
+                    // A quantidade no título é a do grupo. Um toque só mexe no primeiro lote.
+                    val effect = when (action) {
+                        ProductAction.Consume -> choice.moves?.let { stringResource(Res.string.action_consume_amount, it.text()) }
+                        ProductAction.Open -> choice.moves?.let { stringResource(Res.string.action_open_amount, it.text()) }
+                        ProductAction.Spoil -> choice.spoil?.let { stringResource(Res.string.action_spoil_amount, it.text()) }
+                        else -> null
+                    }
                     val details = listOfNotNull(
+                        effect?.let { Detail(it) },
                         variety?.let { Detail(it, Res.drawable.ic_subdirectory_arrow_right) },
                         // Nas embalagens, o aberto já tem o cadeado no título.
                         if (choice.opened && packs == null) Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open) else null,

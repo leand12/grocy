@@ -20,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -115,6 +114,7 @@ import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
@@ -180,7 +180,7 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.catalog)) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack) },
             )
         },
         floatingActionButton = {
@@ -349,12 +349,11 @@ private fun ProductRow(product: ProductLine, vm: CatalogViewModel, onProduct: (S
                         MaterialTheme.colorScheme.surfaceContainerHighest,
                         MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    IconButton({ vm.toggleExpanded(product.id) }) {
-                        Icon(
-                            painterResource(if (product.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
-                            stringResource(if (product.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties),
-                        )
-                    }
+                    IconAction(
+                        if (product.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more,
+                        if (product.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties,
+                        { vm.toggleExpanded(product.id) },
+                    )
                 }
             }
         },
@@ -395,12 +394,8 @@ private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (Nam
             ListRow(
                 trailingContent = {
                     Row {
-                        IconButton({ onMove(item.id, true) }, enabled = editable && i > 0) {
-                            Icon(painterResource(Res.drawable.ic_arrow_upward), stringResource(Res.string.named_up))
-                        }
-                        IconButton({ onMove(item.id, false) }, enabled = editable && i < items.lastIndex) {
-                            Icon(painterResource(Res.drawable.ic_arrow_downward), stringResource(Res.string.named_down))
-                        }
+                        IconAction(Res.drawable.ic_arrow_upward, Res.string.named_up, { onMove(item.id, true) }, enabled = editable && i > 0)
+                        IconAction(Res.drawable.ic_arrow_downward, Res.string.named_down, { onMove(item.id, false) }, enabled = editable && i < items.lastIndex)
                     }
                 },
                 modifier = Modifier.clickable(enabled = editable) { onEdit(item) },

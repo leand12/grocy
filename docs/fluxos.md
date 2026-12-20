@@ -18,10 +18,11 @@ As regras do servidor estão nos outros docs, e este só as refere.
 ## Navegação
 
 - **Ecrã estreito** (o telemóvel, ou a web num telemóvel): uma barra em baixo com Hoje, Despensa, Lista, Plano e Receitas, e o botão para ler códigos sempre à vista. Na web, que não tem câmara, o botão abre só o campo onde se escreve o código.
-- **Ecrã largo** (a web num computador, ou um tablet): os mesmos cinco destinos numa barra lateral, mais Catálogo (produtos, unidades, categorias, localizações, lojas e refeições do dia) e Definições. No topo da barra fica o campo onde se escreve o código. Serve também para um leitor USB, que escreve como um teclado e acaba com Enter.
+- **Ecrã largo** (a web num computador, ou um tablet): os mesmos cinco destinos numa barra lateral, mais Histórico, Catálogo (produtos, unidades, categorias, localizações, lojas e refeições do dia) e Definições. No topo da barra fica o campo onde se escreve o código. Serve também para um leitor USB, que escreve como um teclado e acaba com Enter.
 - **Largura de leitura:** num ecrã largo, as listas e os formulários ficam ao centro, com 720 dp no máximo, porque linhas mais compridas leem-se mal. Com espaço para duas colunas, a Despensa abre a ficha do produto ao lado da lista, que fica onde estava.
 - **O botão de ler não tapa nada:** as listas com ele deixam espaço livre no fim, para o último item subir acima do botão.
-- **Em qualquer ecrã,** o catálogo, o histórico e as definições também ficam no menu do topo.
+- **Num ecrã estreito,** o histórico, o catálogo e as definições ficam no menu do topo. Com a barra lateral, esse menu desaparece.
+- **Botões só com ícone** mostram o nome da ação ao passar o rato ou com um toque prolongado.
 - **Pela largura, e não pela plataforma:** um tablet Android tem a barra lateral, e a web num telemóvel tem a barra em baixo. O catálogo é o mesmo nos dois.
 - **Os separadores guardam onde se estava:** voltar a um separador repõe o ecrã em que se estava nele. Tocar no separador onde já se está volta ao início dele (de uma receita aberta, à lista das receitas). Um ecrã interior (uma receita, a rotação) deixa marcado o separador a que pertence.
 
@@ -151,10 +152,12 @@ A app abre no "Hoje", que tem duas partes:
    - **A acabar o prazo:** lotes que expiram nos próximos dias;
    - **Falta em casa:** produtos abaixo do stock mínimo, e os de "manter sempre em casa" sem nenhum lote. Os arquivados não contam.
 
-   Nos dois primeiros grupos, cada linha tem as ações gastar, deitar fora e abrir. Abrir abre o painel de "Abri" e "Gastei", como na ficha, e gastar um lote fechado sem código, em massa ou volume, pergunta quanto. No terceiro, tem "Pôr na lista".
+   Nos dois primeiros grupos, a validade fica numa etiqueta à direita. Gastar, abrir e deitar fora dizem a quantidade quando é conhecida. Em particular, "Deitar fora 6 un" tira o lote todo, mesmo ao lado de "Gastar 1 un". Abrir abre o painel de "Abri" e "Gastei", como na ficha, e gastar um lote fechado sem código, em massa ou volume, pergunta quanto. No terceiro, tem "Pôr na lista".
 2. **As refeições de hoje,** que vêm do plano e por isso precisam de rede. Tocar numa receita leva ao percurso 5.
 
-A Despensa mostra os produtos com stock, com pesquisa e filtros por localização e por categoria. Tocar num produto abre a mesma ficha do percurso 3. No catálogo, tocar num produto também abre a ficha, e "Editar" abre o formulário.
+Quando há largura para duas colunas, os lotes ficam à esquerda e as refeições à direita, com "Falta em casa" por baixo delas. Assim, mesmo com muitos lotes a acabar o prazo, vê-se logo o que se vai cozinhar.
+
+A Despensa mostra os produtos com stock, com pesquisa e filtros por localização e por categoria. Com a barra lateral, os filtros da Despensa passam para a linha seguinte quando não cabem. Num ecrã estreito, deslizam na horizontal. Tocar num produto abre a mesma ficha do percurso 3. No catálogo, tocar num produto também abre a ficha, e "Editar" abre o formulário.
 - **Secções pela categoria raiz,** com o cabeçalho fixo ao deslizar: as mesmas da lista de compras.
 - **O filtro de categoria aceita qualquer nível:** "Tubérculos" mostra tudo o que está por baixo. É um chip com a categoria escolhida, ao lado das localizações, que abre a árvore das categorias; uma fila de chips crescia com cada categoria nova.
 - **A pesquisa encontra também as categorias:** "tubérculos" mostra as batatas.
@@ -191,7 +194,7 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
 8. Se a refeição já foi feita, a receita diz por quem e quando ("A Ana fez o almoço às 13:10"), e "Cozinhei" pergunta antes de cozinhar outra vez. Essa vez desconta, mas não marca nada.
 
 **Decisões:**
-- **"Pôr na lista o que falta"** cria itens manuais só com o que falta para esta receita. É diferente do [o que falta](lista-de-compras.md#o-que-falta), que olha para o plano todo.
+- **"Pôr na lista o que falta"** cria itens manuais só com o que falta para esta receita, descontando o que já está nas listas. Se faltarem 400 g de farinha e já houver 100 g numa lista, os outros 300 g entram à parte na lista escolhida. O item dos 100 g não muda. É diferente do [o que falta](lista-de-compras.md#o-que-falta), que olha para o plano todo.
 - **O "feito" vem do "Cozinhei":** não há outro botão. Desfazer o "Cozinhei" desmarca a refeição, e uma refeição feita deixa de contar para o [o que falta](lista-de-compras.md#o-que-falta). Assim, uma receita cozinhada hoje não volta à lista.
 - **Duas pessoas a cozinhar a mesma refeição:** a segunda é avisada antes. Se as duas carregarem ao mesmo tempo, o servidor só liga uma (`409 meal_already_done`), e a app mostra o mesmo aviso.
 - **Escrever receitas:** o formulário (ingredientes com produto, quantidade, unidade, secção e regra de stock) desenha-se para a web. No telemóvel também funciona, mas lá serve sobretudo para ler e cozinhar.
@@ -207,7 +210,7 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
 5. Os itens automáticos aparecem assinalados. Mudar-lhes o produto ou a quantidade passa-os a manuais.
 
 **Decisões:**
-- **"Até quando?":** 7 dias por omissão, como no servidor, com os atalhos "1 semana" e "2 semanas" e um calendário. Com compras semanais, um "dia habitual das compras" dava o mesmo.
+- **"Até quando?":** os atalhos "1 semana" e "2 semanas" incluem 7 e 14 dias, contando com hoje. Também se pode escolher a data no calendário. Com compras semanais, um "dia habitual das compras" dava o mesmo.
 - **"Só neste dia" vem primeiro:** a rotação muda-se na grelha, para não se alterarem todas as semanas B sem querer.
 - **A grelha precisa de largura,** porque pode ter 8 semanas × 7 dias × 4 refeições. Num ecrã largo mostra as semanas todas; num estreito (o telemóvel), um dia de cada vez.
 - **Só as quantidades:** um item automático mostra quanto falta, quanto a lista já cobre e quanto comprar. Dizer para que refeição é ("para a lasanha de quinta") obrigava a mudar o servidor, e fica para depois.

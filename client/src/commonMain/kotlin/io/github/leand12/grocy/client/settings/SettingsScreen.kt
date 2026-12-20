@@ -19,11 +19,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -111,6 +109,7 @@ import io.github.leand12.grocy.client.resources.setup_username_help
 import io.github.leand12.grocy.client.resources.sign_out
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.Tag
@@ -169,7 +168,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
             TopAppBar(
                 title = { Text(stringResource(Res.string.settings)) },
                 navigationIcon = {
-                    IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) }
+                    IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack)
                 },
             )
         },
@@ -195,14 +194,16 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                     },
                     trailingContent = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedIconButton(
-                                { vm.changeDueSoonDays(-1) },
+                            IconAction(
+                                Res.drawable.ic_remove, Res.string.settings_fewer_days, { vm.changeDueSoonDays(-1) },
                                 enabled = state.online && state.dueSoonDays > DUE_SOON_DAYS_RANGE.first,
-                            ) { Icon(painterResource(Res.drawable.ic_remove), stringResource(Res.string.settings_fewer_days)) }
-                            OutlinedIconButton(
-                                { vm.changeDueSoonDays(1) },
+                                outlined = true,
+                            )
+                            IconAction(
+                                Res.drawable.ic_add, Res.string.settings_more_days, { vm.changeDueSoonDays(1) },
                                 enabled = state.online && state.dueSoonDays < DUE_SOON_DAYS_RANGE.last,
-                            ) { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.settings_more_days)) }
+                                outlined = true,
+                            )
                         }
                     },
                 ) { Text(stringResource(Res.string.settings_due_soon)) }

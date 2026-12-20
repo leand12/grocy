@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -109,8 +108,10 @@ import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.tab_plan
 import io.github.leand12.grocy.client.resources.weekdays_short
 import io.github.leand12.grocy.client.stock.SheetItemColors
+import io.github.leand12.grocy.client.ui.ActionTooltip
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
@@ -158,7 +159,7 @@ fun PlanScreen(
     val pager = rememberPagerState(initialPage = THIS_WEEK) { WEEKS }
     var selected by remember { mutableStateOf<Pair<LocalDate, DayMeal>?>(null) }
     var picking by remember { mutableStateOf<Pair<LocalDate, DayMeal>?>(null) }
-    LaunchedEffect(Unit) { vm.reload() }
+    LaunchedEffect(vm, state.online) { if (state.online) vm.reload() }
     LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(getString(it)) } }
     val mondayOf = { page: Int -> state.thisMonday.plus(DatePeriod(days = 7 * (page - THIS_WEEK))) }
 
@@ -240,7 +241,7 @@ fun PlanScreen(
 @Composable
 private fun WeekHeader(monday: LocalDate, week: PlanWeek?, thisWeek: Boolean, onPrevious: () -> Unit, onNext: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onPrevious) { Icon(painterResource(Res.drawable.ic_chevron_left), stringResource(Res.string.plan_previous_week)) }
+        IconAction(Res.drawable.ic_chevron_left, Res.string.plan_previous_week, onPrevious)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             val sunday = monday.plus(DatePeriod(days = 6))
             Text(stringResource(Res.string.plan_week_range, dateText(monday.toString()), dateText(sunday.toString())), style = MaterialTheme.typography.titleMedium)
@@ -252,7 +253,7 @@ private fun WeekHeader(monday: LocalDate, week: PlanWeek?, thisWeek: Boolean, on
             val details = listOfNotNull(rotation, if (thisWeek) stringResource(Res.string.plan_this_week) else null)
             Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
-        IconButton(onNext) { Icon(painterResource(Res.drawable.ic_chevron_right), stringResource(Res.string.plan_next_week)) }
+        IconAction(Res.drawable.ic_chevron_right, Res.string.plan_next_week, onNext)
     }
 }
 
@@ -352,12 +353,14 @@ private fun MealCell(day: PlanDay, meal: DayMeal, modifier: Modifier, onClick: (
         val hover = remember { MutableInteractionSource() }
         val hovered by hover.collectIsHoveredAsState()
         val label = stringResource(Res.string.plan_add_meal, meal.slot, longDateText(day.date).replaceFirstChar { it.lowercase() })
-        Box(
-            modifier.clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).hoverable(hover).clickable(onClick = onClick)
-                .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(Res.drawable.ic_add), null, tint = if (hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+        ActionTooltip(label, modifier) {
+            Box(
+                Modifier.fillMaxSize().clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                    .hoverable(hover).clickable(onClick = onClick).semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(Res.drawable.ic_add), null, tint = if (hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+            }
         }
         return
     }

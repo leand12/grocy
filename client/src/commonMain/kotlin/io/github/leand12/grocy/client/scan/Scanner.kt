@@ -38,6 +38,7 @@ import io.github.leand12.grocy.client.resources.ic_close
 import io.github.leand12.grocy.client.resources.scan_hint
 import io.github.leand12.grocy.client.resources.scan_type
 import io.github.leand12.grocy.client.resources.scan_use
+import io.github.leand12.grocy.client.ui.ActionTooltip
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -66,8 +67,9 @@ fun ScanDialog(onCode: (String) -> Unit, onDismiss: () -> Unit) {
         Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             Box(Modifier.fillMaxSize()) {
                 CameraScanner(once, Modifier.fillMaxSize())
-                IconButton(onDismiss, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
-                    Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.close), tint = Color.White)
+                val close = stringResource(Res.string.close)
+                ActionTooltip(close, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
+                    IconButton(onDismiss) { Icon(painterResource(Res.drawable.ic_close), close, tint = Color.White) }
                 }
                 var typed by remember { mutableStateOf("") }
                 Column(

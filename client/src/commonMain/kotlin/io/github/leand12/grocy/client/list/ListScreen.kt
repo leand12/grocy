@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,10 +26,8 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -54,12 +53,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.data.shoppingThrough
 import io.github.leand12.grocy.client.recipes.ProductPickerSheet
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.already_in_cart
@@ -69,7 +68,6 @@ import io.github.leand12.grocy.client.resources.close
 import io.github.leand12.grocy.client.resources.delete
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_auto_awesome
-import io.github.leand12.grocy.client.resources.ic_barcode_scanner
 import io.github.leand12.grocy.client.resources.ic_close
 import io.github.leand12.grocy.client.resources.ic_cloud_done
 import io.github.leand12.grocy.client.resources.ic_cloud_off
@@ -99,6 +97,7 @@ import io.github.leand12.grocy.client.resources.list_all_in_cart
 import io.github.leand12.grocy.client.resources.list_already_on
 import io.github.leand12.grocy.client.resources.list_associate
 import io.github.leand12.grocy.client.resources.list_auto
+import io.github.leand12.grocy.client.resources.list_auto_short
 import io.github.leand12.grocy.client.resources.list_cart
 import io.github.leand12.grocy.client.resources.list_carted_by
 import io.github.leand12.grocy.client.resources.list_carted_by_you
@@ -146,7 +145,6 @@ import io.github.leand12.grocy.client.resources.refresh_until
 import io.github.leand12.grocy.client.resources.refresh_updated
 import io.github.leand12.grocy.client.resources.refresh_where
 import io.github.leand12.grocy.client.resources.save
-import io.github.leand12.grocy.client.resources.scan_action
 import io.github.leand12.grocy.client.resources.tab_list
 import io.github.leand12.grocy.client.resources.tag_new
 import io.github.leand12.grocy.client.resources.tag_updated
@@ -160,8 +158,10 @@ import io.github.leand12.grocy.client.resources.unknown_title
 import io.github.leand12.grocy.client.scan.IdentifySheet
 import io.github.leand12.grocy.client.scan.NewProductSheet
 import io.github.leand12.grocy.client.scan.ScanDialog
+import io.github.leand12.grocy.client.scan.ScanFab
 import io.github.leand12.grocy.client.scan.canScanBarcodes
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.IconThumb
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
@@ -169,9 +169,11 @@ import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
+import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
+import io.github.leand12.grocy.client.ui.rowAnimation
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.timeText
 import io.github.leand12.grocy.client.ui.today
@@ -233,9 +235,7 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             if (canScanBarcodes && state.tabs.isNotEmpty()) {
-                FloatingActionButton({ scanning = true }) {
-                    Icon(painterResource(Res.drawable.ic_barcode_scanner), stringResource(Res.string.scan_action))
-                }
+                ScanFab { scanning = true }
             }
         },
         contentWindowInsets = WindowInsets(0),
@@ -348,7 +348,7 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
         }
         for (group in state.groups) {
             item(key = "g-" + group.category) { Section(group.category ?: stringResource(Res.string.list_no_category)) }
-            items(group.items, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate) }
+            items(group.items, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
         }
         if (state.groups.isEmpty() && state.cart.isNotEmpty()) {
             item { Banner(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_all_in_cart)) }
@@ -368,7 +368,7 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
                     Icon(painterResource(if (cartOpen) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null)
                 }
             }
-            if (cartOpen) items(state.cart, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate) }
+            if (cartOpen) items(state.cart, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
         }
     }
 }
@@ -393,7 +393,7 @@ private fun AddField(state: ListUi, vm: ListViewModel) {
  * atalho para o associar a um produto ([onAssociate]).
  */
 @Composable
-private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit, onAssociate: (ItemRow) -> Unit) {
+private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit, onAssociate: (ItemRow) -> Unit, modifier: Modifier) {
     val details = buildList {
         when {
             item.productId == null -> add(stringResource(Res.string.list_free_text))
@@ -415,7 +415,7 @@ private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit
         }
     }
     val tickLabel = stringResource(if (item.inCart) Res.string.list_untick else Res.string.list_tick, item.name)
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(item.inCart, onCheckedChange = { vm.toggle(item) }, modifier = Modifier.semantics { contentDescription = tickLabel })
             if (item.productId == null) IconThumb(Res.drawable.ic_edit_note, Modifier.padding(start = 4.dp)) else ProductThumb(item.productId, item.name, Modifier.padding(start = 4.dp))
@@ -434,7 +434,12 @@ private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit
                 Highlight.Updated -> Highlighted(stringResource(Res.string.tag_updated))
                 null -> Unit
             }
-            if (item.auto) Tag(Res.drawable.ic_auto_awesome, stringResource(Res.string.list_auto))
+            if (item.auto) {
+                BoxWithConstraints {
+                    val label = if (maxWidth >= 320.dp) Res.string.list_auto else Res.string.list_auto_short
+                    Tag(stringResource(label), MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Res.drawable.ic_auto_awesome)
+                }
+            }
         }
         // Numa linha à parte, alinhada com o texto: dentro da coluna, puxava o nome para cima da miniatura.
         if (item.productId == null && !item.inCart) {
@@ -685,18 +690,6 @@ private fun Note(text: String) {
     )
 }
 
-@Composable
-private fun Tag(icon: DrawableResource, text: String) {
-    Row(
-        Modifier.background(MaterialTheme.colorScheme.tertiaryContainer, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(icon), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
-        Spacer(Modifier.size(4.dp))
-        Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onTertiaryContainer, fontWeight = FontWeight.Medium)
-    }
-}
-
 /** "Atualizar com o que falta" (docs/fluxos.md, percurso 6). Precisa de rede. */
 @Composable
 private fun RefreshRow(state: ListUi, onRefresh: () -> Unit) {
@@ -728,7 +721,7 @@ private fun RefreshedCard(refreshed: Refreshed, onClose: () -> Unit) {
                 )
                 Text(counts.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
             }
-            IconButton(onClose) { Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.close)) }
+            IconAction(Res.drawable.ic_close, Res.string.close, onClose)
         }
     }
 }
@@ -764,8 +757,8 @@ private fun Highlighted(text: String) {
 @Composable
 private fun RefreshSheet(listName: String, onDismiss: () -> Unit, onRefresh: (LocalDate) -> Unit) {
     val today = today()
-    val oneWeek = today.plus(DatePeriod(days = 7))
-    val twoWeeks = today.plus(DatePeriod(days = 14))
+    val oneWeek = today.shoppingThrough(1)
+    val twoWeeks = today.shoppingThrough(2)
     var until by remember { mutableStateOf(oneWeek) }
     var choosing by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {

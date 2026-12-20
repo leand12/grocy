@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -88,7 +87,9 @@ import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
+import io.github.leand12.grocy.client.ui.LocalHasSidebar
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
@@ -155,7 +156,7 @@ fun PantryScreen(
 }
 
 /** A lista da Despensa, com a pesquisa e os filtros; [selected] é o produto aberto ao lado. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun PantryList(
     vm: PantryViewModel,
@@ -193,13 +194,18 @@ private fun PantryList(
                 )
             }
             item {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val filters = @Composable {
                     if (state.categories.isNotEmpty()) CategoryFilter(state, vm)
                     FilterChip(state.location == null, onClick = { vm.setLocation(null) }, label = { Text(stringResource(Res.string.pantry_all)) })
                     state.locations.forEach { location ->
                         FilterChip(state.location == location.id, onClick = { vm.setLocation(location.id) }, label = { Text(location.name) })
                     }
                     FilterChip(state.alsoEmpty, onClick = vm::toggleAlsoEmpty, label = { Text(stringResource(Res.string.pantry_also_empty)) })
+                }
+                if (LocalHasSidebar.current) {
+                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { filters() }
+                } else {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { filters() }
                 }
             }
             if (state.sections.isEmpty()) {
@@ -292,12 +298,11 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
                 if (!indent) {
                     Box(Modifier.width(NEST), contentAlignment = Alignment.Center) {
                         if (onExpand != null) {
-                            IconButton(onExpand) {
-                                Icon(
-                                    painterResource(if (row.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
-                                    stringResource(if (row.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties),
-                                )
-                            }
+                            IconAction(
+                                if (row.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more,
+                                if (row.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties,
+                                onExpand,
+                            )
                         }
                     }
                 }

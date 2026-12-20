@@ -14,8 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -63,12 +61,12 @@ import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.rule_due_kind
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.displayUnitLabel
 import io.github.leand12.grocy.client.ui.rememberFormSheetState
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -87,12 +85,8 @@ internal fun CategoryTreeList(lines: List<CategoryLine>, editable: Boolean, onEd
             ListRow(
                 trailingContent = {
                     Row {
-                        IconButton({ onMove(line.id, true) }, enabled = editable && index > 0) {
-                            Icon(painterResource(Res.drawable.ic_arrow_upward), stringResource(Res.string.named_up))
-                        }
-                        IconButton({ onMove(line.id, false) }, enabled = editable && index < siblings.lastIndex) {
-                            Icon(painterResource(Res.drawable.ic_arrow_downward), stringResource(Res.string.named_down))
-                        }
+                        IconAction(Res.drawable.ic_arrow_upward, Res.string.named_up, { onMove(line.id, true) }, enabled = editable && index > 0)
+                        IconAction(Res.drawable.ic_arrow_downward, Res.string.named_down, { onMove(line.id, false) }, enabled = editable && index < siblings.lastIndex)
                     }
                 },
                 modifier = Modifier.clickable(enabled = editable) { onEdit(line.id) }.padding(start = (24 * line.depth).dp),

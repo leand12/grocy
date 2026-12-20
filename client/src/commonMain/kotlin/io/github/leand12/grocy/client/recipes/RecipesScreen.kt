@@ -22,8 +22,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -58,6 +56,7 @@ import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.tab_recipes
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
@@ -68,7 +67,6 @@ import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.units.Quantity
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -93,13 +91,13 @@ fun RecipesScreen(
     vm: RecipesViewModel = koinViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.refresh() }
+    LaunchedEffect(vm) { vm.watchRecipes() }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.tab_recipes)) },
                 actions = {
-                    IconButton(onNew, enabled = state != RecipesUi.Offline) { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.recipe_new)) }
+                    IconAction(Res.drawable.ic_add, Res.string.recipe_new, onNew, enabled = state != RecipesUi.Offline)
                     MoreMenu(menu)
                 },
             )
@@ -125,7 +123,7 @@ fun RecipesScreen(
                     }
                     RecipesUi.Failed -> wide {
                         EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.recipes_failed)) {
-                            Button(vm::refresh) { Text(stringResource(Res.string.retry)) }
+                            Button(vm::retry) { Text(stringResource(Res.string.retry)) }
                         }
                     }
                     is RecipesUi.Loaded -> if (current.recipes.isEmpty() && !current.archived) {

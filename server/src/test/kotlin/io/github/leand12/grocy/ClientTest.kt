@@ -335,9 +335,11 @@ class ClientTest {
             json(RecipeInput("Pão", servings = "2", ingredients = listOf(IngredientInput(flour.id, qty = "500"), IngredientInput(salt.id))))
         }.body<RecipeDto>()
         val list = api.createShoppingList("Mercado")
+        val other = api.createShoppingList("Mercearia")
         val stock = Stock(phone.account, phone.sync)
         stock.purchase(PurchaseInput(flour.id, qty = "600"))
-        val recipes = Recipes(phone.account, phone.sync, ShoppingLists(phone.account, phone.store, phone.sync), phone.store)
+        val lists = ShoppingLists(phone.account, phone.store, phone.sync)
+        val recipes = Recipes(phone.account, phone.sync, lists, phone.store)
 
         // A lista de receitas diz quantos faltam; para 4 porções, a farinha também deixa de chegar.
         assertEquals(listOf(1), recipes.list().map { it.missing })
@@ -345,10 +347,16 @@ class ClientTest {
         val shortfall = phone.store.house.value!!.shortfall(forFour)
         assertEquals(listOf(MissingItem(flour.id, Quantity.parse("400")), MissingItem(salt.id, null)), shortfall.add)
 
-        recipes.putOnList(list.id, shortfall.add)
+        // Dos 400 g, 100 g já estão noutra lista. Os outros 300 g entram à parte no Mercado.
+        lists.addItem(other.id, productId = flour.id, qty = "100", unitId = gram.id)
+        val remaining = phone.store.house.value!!.shortfall(forFour)
+        recipes.putOnList(list.id, remaining.add)
         phone.sync.sync()
-        val items = phone.store.house.value!!.shoppingListItems.values.filter { it.listId == list.id }
-        assertEquals(setOf(flour.id to "400", salt.id to null), items.map { it.productId to it.qty }.toSet())
+        val house = phone.store.house.value!!
+        val items = house.shoppingListItems.values
+        assertEquals(setOf(flour.id to "300", salt.id to null), items.filter { it.listId == list.id }.map { it.productId to it.qty }.toSet())
+        assertEquals("100", items.single { it.listId == other.id }.qty)
+        assertTrue(house.shortfall(forFour).add.isEmpty())
 
         // Cozinhar 4 porções desconta os 600 g que há e diz que faltavam 400 g.
         val cooked = recipes.cook(recipe.id, Quantity.parse("4"))

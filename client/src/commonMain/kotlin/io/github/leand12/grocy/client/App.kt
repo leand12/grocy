@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +61,8 @@ import io.github.leand12.grocy.client.recipes.RecipesScreen
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.app_name
 import io.github.leand12.grocy.client.resources.catalog
+import io.github.leand12.grocy.client.resources.history
+import io.github.leand12.grocy.client.resources.ic_history
 import io.github.leand12.grocy.client.resources.ic_inventory_2
 import io.github.leand12.grocy.client.resources.ic_settings
 import io.github.leand12.grocy.client.resources.settings
@@ -72,6 +77,7 @@ import io.github.leand12.grocy.client.stock.PantryScreen
 import io.github.leand12.grocy.client.stock.ProductRoute
 import io.github.leand12.grocy.client.stock.ProductScreen
 import io.github.leand12.grocy.client.today.TodayScreen
+import io.github.leand12.grocy.client.ui.LocalHasSidebar
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.imageLoader
@@ -100,7 +106,7 @@ fun App() {
     BrowserHistory(navController)
 
     // Um ecrã interior (uma receita, a rotação) pertence ao separador que está por baixo dele.
-    val places = Tab.entries.map { it.route } + listOf(CatalogRoute, SettingsRoute)
+    val places = Tab.entries.map { it.route } + listOf(HistoryRoute, CatalogRoute, SettingsRoute)
     val place = backStack.lastOrNull { entry -> places.any { entry.destination.hasRoute(it::class) } }
     val isAt = { route: Any -> place?.destination?.hasRoute(route::class) == true }
     val goTo = { route: Any ->
@@ -121,17 +127,12 @@ fun App() {
             // O botão de ler aparece em todos os ecrãs do Android; na web, só num ecrã estreito, porque num
             // largo o campo está na barra lateral. A Lista tem o seu, que risca.
             val fab = @Composable { if (canScanBarcodes || !wide) ScanFab { scanning = true } }
-            if (wide) {
-                Row(Modifier.fillMaxSize()) {
-                    Sidebar(isAt, goTo, onCode = homeScan::read)
-                    Screens(navController, fab, Modifier.weight(1f))
-                }
-            } else {
-                // Cada ecrã desenha a sua barra de topo, que já trata da barra de estado.
+            // A navegação mantém-se montada ao mudar a largura da janela.
+            CompositionLocalProvider(LocalHasSidebar provides wide) {
                 Scaffold(
                     contentWindowInsets = WindowInsets(0),
                     bottomBar = {
-                        NavigationBar {
+                        if (!wide) NavigationBar {
                             Tab.entries.forEach { tab ->
                                 val selected = isAt(tab.route)
                                 NavigationBarItem(
@@ -143,44 +144,58 @@ fun App() {
                             }
                         }
                     },
-                ) { padding -> Screens(navController, fab, Modifier.padding(padding)) }
+                ) { padding ->
+                    Row(Modifier.fillMaxSize().padding(padding)) {
+                        if (wide) Sidebar(isAt, goTo, onCode = homeScan::read)
+                        Screens(navController, fab, Modifier.weight(1f))
+                    }
+                }
             }
             HomeScan(scanning, onClose = { scanning = false }, onProduct = { navController.navigate(ProductRoute(it.productId, it.barcodeId)) }, vm = homeScan)
         }
     }
 }
 
-/** A barra lateral: o campo do código, os cinco separadores e, em baixo, o Catálogo e as Definições. */
+/** A barra lateral: o campo do código, os cinco separadores e, em baixo, o Histórico, o Catálogo e as Definições. */
 @Composable
 private fun Sidebar(isAt: (Any) -> Boolean, goTo: (Any) -> Unit, onCode: (String) -> Unit) {
     PermanentDrawerSheet(Modifier.width(280.dp)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
-            Text(stringResource(Res.string.app_name), Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
-            CodeField(onCode, Modifier.fillMaxWidth().padding(bottom = 12.dp))
-            Tab.entries.forEach { tab ->
-                val selected = isAt(tab.route)
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            // Numa janela baixa, a barra inteira pode rolar, incluindo as opções do fim.
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 12.dp)) {
+                Text(stringResource(Res.string.app_name), Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
+                CodeField(onCode, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                Tab.entries.forEach { tab ->
+                    val selected = isAt(tab.route)
+                    NavigationDrawerItem(
+                        label = { Text(stringResource(tab.label)) },
+                        selected = selected,
+                        onClick = { goTo(tab.route) },
+                        icon = { Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null) },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 NavigationDrawerItem(
-                    label = { Text(stringResource(tab.label)) },
-                    selected = selected,
-                    onClick = { goTo(tab.route) },
-                    icon = { Icon(painterResource(if (selected) tab.selectedIcon else tab.icon), contentDescription = null) },
+                    label = { Text(stringResource(Res.string.history)) },
+                    selected = isAt(HistoryRoute),
+                    onClick = { goTo(HistoryRoute) },
+                    icon = { Icon(painterResource(Res.drawable.ic_history), contentDescription = null) },
+                )
+                NavigationDrawerItem(
+                    label = { Text(stringResource(Res.string.catalog)) },
+                    selected = isAt(CatalogRoute),
+                    onClick = { goTo(CatalogRoute) },
+                    icon = { Icon(painterResource(Res.drawable.ic_inventory_2), contentDescription = null) },
+                )
+                NavigationDrawerItem(
+                    label = { Text(stringResource(Res.string.settings)) },
+                    selected = isAt(SettingsRoute),
+                    onClick = { goTo(SettingsRoute) },
+                    icon = { Icon(painterResource(Res.drawable.ic_settings), contentDescription = null) },
+                    modifier = Modifier.padding(bottom = 12.dp),
                 )
             }
-            Spacer(Modifier.weight(1f))
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            NavigationDrawerItem(
-                label = { Text(stringResource(Res.string.catalog)) },
-                selected = isAt(CatalogRoute),
-                onClick = { goTo(CatalogRoute) },
-                icon = { Icon(painterResource(Res.drawable.ic_inventory_2), contentDescription = null) },
-            )
-            NavigationDrawerItem(
-                label = { Text(stringResource(Res.string.settings)) },
-                selected = isAt(SettingsRoute),
-                onClick = { goTo(SettingsRoute) },
-                icon = { Icon(painterResource(Res.drawable.ic_settings), contentDescription = null) },
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
         }
     }
 }

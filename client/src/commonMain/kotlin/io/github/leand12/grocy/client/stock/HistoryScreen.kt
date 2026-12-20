@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -15,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -53,6 +53,7 @@ import io.github.leand12.grocy.client.resources.ic_water_drop
 import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.undo
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
@@ -73,11 +74,12 @@ fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = LocalMessages.current.host
     StockSnackbars(vm.actions, snackbar, state.recipes)
+    LaunchedEffect(vm) { vm.load() }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.history)) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack) },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },

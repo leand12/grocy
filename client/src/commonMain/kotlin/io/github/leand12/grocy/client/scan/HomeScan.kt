@@ -31,6 +31,7 @@ import io.github.leand12.grocy.client.resources.scan_action
 import io.github.leand12.grocy.client.resources.scan_failed
 import io.github.leand12.grocy.client.resources.scan_needs_network
 import io.github.leand12.grocy.client.resources.unknown_title
+import io.github.leand12.grocy.client.ui.ActionTooltip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,7 +99,10 @@ class HomeScanViewModel(private val catalog: Catalog, private val connectivity: 
 /** O botão de ler códigos (docs/fluxos.md, Navegação). */
 @Composable
 fun ScanFab(onClick: () -> Unit) {
-    FloatingActionButton(onClick) { Icon(painterResource(Res.drawable.ic_barcode_scanner), stringResource(Res.string.scan_action)) }
+    val label = stringResource(Res.string.scan_action)
+    ActionTooltip(label) {
+        FloatingActionButton(onClick) { Icon(painterResource(Res.drawable.ic_barcode_scanner), label) }
+    }
 }
 
 /**

@@ -1,5 +1,8 @@
 package io.github.leand12.grocy.client.data
 
+import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.recipes.IngredientAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
@@ -50,5 +53,51 @@ class RecipesTest {
         )
         // O açúcar já está na lista; o leite aplicado ao stock já não conta.
         assertEquals(listOf("açúcar" to "sup"), shortfall.listed)
+    }
+
+    @Test
+    fun `desconta todas as listas e o carrinho e acrescenta apenas o resto uma vez`() {
+        val recipe = RecipeAvailabilityDto("2", false, listOf(
+            line("farinha", "consume", "200", "100", false),
+            line("farinha", "consume", "300", "100", false),
+            line("sal", "check", null, null, false),
+        ))
+        val items = listOf(
+            onList("farinha", "loja").copy(qty = "60", unitId = "g"),
+            onList("farinha", "mercado").copy(id = "outro", qty = "40", unitId = "g", inCart = true, source = "auto"),
+            onList("farinha", "loja", applied = "b").copy(id = "arrumado", qty = "200", unitId = "g"),
+            onList("sal", "loja"),
+        )
+        val house = House(shoppingListItems = items.associateBy { it.id })
+        val result = house.shortfall(recipe)
+        assertEquals(listOf(MissingItem("farinha", Quantity.parse("300"))), result.add)
+        assertEquals(listOf("farinha" to "loja", "farinha" to "mercado", "sal" to "loja"), result.listed)
+        for (qty in listOf("300", "500")) {
+            val extra = onList("farinha", "loja").copy(id = "novo", qty = qty, unitId = "g")
+            assertEquals(emptyList(), house.copy(shoppingListItems = house.shoppingListItems + (extra.id to extra)).shortfall(recipe).add)
+        }
+    }
+
+    @Test
+    fun `sem quantidade conta uma embalagem e a variedade só cede o que sobra ao pai`() {
+        val rice = ProductDto("arroz", "Arroz", null, null, null, "mass", "quantity", "g", null, false, null, null, false)
+        val variety = rice.copy(id = "basmati", parentId = rice.id)
+        val pack = BarcodeDto("b", variety.id, "560", null, null, "500", null)
+        val item = onList(variety.id, "loja").copy(barcodeId = pack.id)
+        val house = House(
+            units = mapOf("g" to UnitDto("g", "g", "grama", null, "g", "mass", "1", true, true, 0)),
+            products = listOf(rice, variety).associateBy { it.id },
+            barcodes = mapOf(pack.id to pack),
+            shoppingListItems = mapOf(item.id to item),
+        )
+        val recipe = RecipeAvailabilityDto("2", false, listOf(
+            line(rice.id, "consume", "400", "0", false),
+            line(variety.id, "consume", "300", "0", false),
+        ))
+        val result = house.shortfall(recipe)
+        assertEquals(listOf(MissingItem(rice.id, Quantity.parse("200"))), result.add)
+        assertEquals(listOf(variety.id to "loja"), result.listed)
+        val withoutBarcode = house.copy(shoppingListItems = mapOf(item.id to item.copy(barcodeId = null)))
+        assertEquals(result, withoutBarcode.shortfall(recipe))
     }
 }

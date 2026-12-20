@@ -116,13 +116,14 @@ fun dueText(due: String?, today: LocalDate): String {
 
 /** A data de uma validade, a vermelho se passou e a amarelo se está a acabar. */
 @Composable
-fun DueTag(due: String, tone: DueTone?) {
+fun DueTag(due: String, tone: DueTone?, relativeTo: LocalDate? = null) {
     val (background, content) = when (tone) {
         DueTone.Past -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
         DueTone.Soon -> MaterialTheme.extraColors.warnContainer to MaterialTheme.extraColors.onWarnContainer
         null -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Tag(dateText(due), background, content, dueIcon(tone))
+    val label = relativeTo?.let { dueText(due, it) } ?: dateText(due)
+    Tag(label, background, content, dueIcon(tone))
 }
 
 /**

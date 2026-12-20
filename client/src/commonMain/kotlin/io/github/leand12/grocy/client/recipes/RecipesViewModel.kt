@@ -9,10 +9,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 sealed interface RecipesUi {
     data object Loading : RecipesUi
@@ -32,21 +31,22 @@ class RecipesViewModel(private val recipes: Recipes, private val connectivity: C
         if (online) fetched else RecipesUi.Offline
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RecipesUi.Loading)
 
-    init {
-        viewModelScope.launch { connectivity.online.collect { if (it) refresh() } }
-        viewModelScope.launch { recipes.edits.drop(1).collect { refresh() } }
-    }
+    private val retries = MutableStateFlow(0)
 
     fun showArchived(show: Boolean) {
         archived.value = show
-        refresh()
     }
 
-    /** Ao abrir o separador: o stock pode ter mudado, e com ele o que falta. */
-    fun refresh() {
-        if (!connectivity.online.value) return
-        val withArchived = archived.value
-        viewModelScope.launch {
+    fun retry() {
+        retries.value++
+    }
+
+    /** Só lê enquanto o separador está aberto. Um filtro novo cancela a leitura anterior. */
+    suspend fun watchRecipes() {
+        combine(connectivity.online, archived, recipes.edits, retries) { online, archived, _, _ ->
+            if (online) archived else null
+        }.collectLatest { withArchived ->
+            if (withArchived == null) return@collectLatest
             fetched.value = try {
                 RecipesUi.Loaded(recipes.list(withArchived), withArchived)
             } catch (e: CancellationException) {

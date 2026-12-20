@@ -22,7 +22,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -102,6 +101,7 @@ import io.github.leand12.grocy.client.resources.rule_ignore_label
 import io.github.leand12.grocy.client.scan.NewProductSheet
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
@@ -110,7 +110,6 @@ import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.rememberLeave
 import io.github.leand12.grocy.client.ui.unitLabel
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -164,7 +163,7 @@ fun RecipeEditScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (state.isNew) Res.string.recipe_new else Res.string.recipe_edit)) },
-                navigationIcon = { IconButton(leave) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, leave) },
                 actions = {
                     SaveButton(
                         vm::save,
@@ -303,13 +302,9 @@ private fun IngredientCard(ingredient: EditedIngredient, first: Boolean, last: B
         Column(Modifier.padding(start = 16.dp, end = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(ingredient.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                IconButton({ vm.moveIngredient(form.key, up = true) }, enabled = !first) {
-                    Icon(painterResource(Res.drawable.ic_arrow_upward), stringResource(Res.string.named_up))
-                }
-                IconButton({ vm.moveIngredient(form.key, up = false) }, enabled = !last) {
-                    Icon(painterResource(Res.drawable.ic_arrow_downward), stringResource(Res.string.named_down))
-                }
-                IconButton({ vm.removeIngredient(form.key) }) { Icon(painterResource(Res.drawable.ic_close), stringResource(Res.string.ingredient_remove)) }
+                IconAction(Res.drawable.ic_arrow_upward, Res.string.named_up, { vm.moveIngredient(form.key, up = true) }, enabled = !first)
+                IconAction(Res.drawable.ic_arrow_downward, Res.string.named_down, { vm.moveIngredient(form.key, up = false) }, enabled = !last)
+                IconAction(Res.drawable.ic_close, Res.string.ingredient_remove, { vm.removeIngredient(form.key) })
             }
             Column(Modifier.padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val unit = ingredient.units.firstOrNull { it.id == form.unitId }

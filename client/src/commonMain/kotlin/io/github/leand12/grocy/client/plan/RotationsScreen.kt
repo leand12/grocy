@@ -9,7 +9,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -45,6 +44,7 @@ import io.github.leand12.grocy.client.resources.rotations_empty_text
 import io.github.leand12.grocy.client.resources.rotations_empty_title
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ReadableList
@@ -86,7 +86,7 @@ fun RotationsScreen(onBack: () -> Unit, onRotation: (RotationRoute) -> Unit, vm:
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.plan_rotations)) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack) },
             )
         },
         floatingActionButton = {

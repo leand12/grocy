@@ -45,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -132,14 +133,10 @@ class TodayViewModel(
         if (house == null) TodayUi() else build(house, online, busy, fetched)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
 
-    init {
-        viewModelScope.launch { connectivity.online.collect { if (it) refresh() } }
-    }
-
-    /** Lê outra vez as refeições de hoje: ao abrir o separador e quando a rede volta. */
-    fun refresh() {
-        if (!connectivity.online.value) return
-        viewModelScope.launch {
+    /** Uma só leitura ao abrir o separador e outra quando a rede volta, apenas enquanto está à vista. */
+    suspend fun watchMeals() {
+        connectivity.online.collectLatest { online ->
+            if (!online) return@collectLatest
             fetched.value = try {
                 val date = today()
                 Fetched.Done(date, plan.days(date, date))

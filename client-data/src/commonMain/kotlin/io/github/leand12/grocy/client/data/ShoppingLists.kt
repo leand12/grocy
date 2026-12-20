@@ -3,13 +3,18 @@ package io.github.leand12.grocy.client.data
 import io.github.leand12.grocy.shopping.RefreshInput
 import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.sync.SyncOp
+import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+
+/** Último dia das compras para [weeks] semanas, contando o próprio dia de início. */
+fun LocalDate.shoppingThrough(weeks: Int): LocalDate = plus(DatePeriod(days = weeks * 7 - 1))
 
 /** O código lido e o preço de um item riscado (o grupo `price`); [pricePerQty] só vem com [price]. */
 data class PriceFields(val barcodeId: String?, val price: String?, val pricePerQty: String?)

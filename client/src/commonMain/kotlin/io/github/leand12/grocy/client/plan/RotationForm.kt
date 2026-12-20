@@ -10,11 +10,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
@@ -50,6 +48,7 @@ import io.github.leand12.grocy.client.resources.rotation_weeks
 import io.github.leand12.grocy.client.resources.rotation_weeks_label
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.rememberFormSheetState
@@ -64,7 +63,6 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.ExperimentalTime
@@ -105,9 +103,9 @@ fun RotationFormSheet(rotation: RotationDto?, busy: Boolean, onSave: (RotationIn
             )
             Text(stringResource(Res.string.rotation_weeks_label), style = MaterialTheme.typography.labelLarge)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedIconButton({ weeks-- }, enabled = weeks > WEEK_COUNTS.first) { Icon(painterResource(Res.drawable.ic_remove), stringResource(Res.string.rotation_fewer_weeks)) }
+                IconAction(Res.drawable.ic_remove, Res.string.rotation_fewer_weeks, { weeks-- }, enabled = weeks > WEEK_COUNTS.first, outlined = true)
                 Text(pluralStringResource(Res.plurals.rotation_weeks, weeks, weeks), Modifier.padding(horizontal = 16.dp))
-                OutlinedIconButton({ weeks++ }, enabled = weeks < WEEK_COUNTS.last) { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.rotation_more_weeks)) }
+                IconAction(Res.drawable.ic_add, Res.string.rotation_more_weeks, { weeks++ }, enabled = weeks < WEEK_COUNTS.last, outlined = true)
             }
             Text(stringResource(Res.string.rotation_starts), style = MaterialTheme.typography.labelLarge)
             OutlinedButton({ picking = "starts" }) { Text(longDateText(starts)) }

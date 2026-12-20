@@ -16,11 +16,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,12 +57,12 @@ import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.unitLabel
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.units.Quantity
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
@@ -109,11 +107,9 @@ fun PickSheet(
             chosen?.let { recipe ->
                 // Escolhida a receita, acertam-se as porções e guarda-se.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedIconButton({ if (servings > Quantity.ONE) servings -= Quantity.ONE }) {
-                        Icon(painterResource(Res.drawable.ic_remove), stringResource(Res.string.recipe_fewer))
-                    }
+                    IconAction(Res.drawable.ic_remove, Res.string.recipe_fewer, { if (servings > Quantity.ONE) servings -= Quantity.ONE }, outlined = true)
                     Text(servingsText(servings), Modifier.padding(horizontal = 16.dp).weight(1f), style = MaterialTheme.typography.titleMedium)
-                    OutlinedIconButton({ servings += Quantity.ONE }) { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.recipe_more)) }
+                    IconAction(Res.drawable.ic_add, Res.string.recipe_more, { servings += Quantity.ONE }, outlined = true)
                 }
                 Button({ onPick(listOf(MealEntryInput("recipe", recipeId = recipe.id, servings = servings.toString()))) }, Modifier.fillMaxWidth()) {
                     Text(stringResource(Res.string.save))

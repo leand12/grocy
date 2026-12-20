@@ -113,8 +113,8 @@ data class RecipeUi(
     val ingredients: List<IngredientLine> = emptyList(),
     /** Quantos ingredientes não chegam; null enquanto a disponibilidade não chega. */
     val missing: Int? = null,
-    /** O que "Pôr na lista o que falta" acrescenta, pelo nome. */
-    val toBuy: List<String> = emptyList(),
+    /** O produto e a quantidade que ainda falta, depois de contar o que já está nas listas. */
+    val toBuy: List<Pair<String, Amount?>> = emptyList(),
     /** Os produtos em falta que já estão numa lista: o nome e a lista. */
     val listed: List<Pair<String, String>> = emptyList(),
     val instructions: String? = null,
@@ -147,6 +147,7 @@ class RecipeViewModel(
     private val availability = MutableStateFlow<RecipeAvailabilityDto?>(null)
     private val cooked = MutableStateFlow<List<MissingDto>?>(null)
     private val cooking = MutableStateFlow(false)
+    private val listing = MutableStateFlow(false)
     /** De que produto da família tira cada ingrediente genérico, pelo id do pai (docs/receitas.md, Cozinhar). */
     private val choices = MutableStateFlow(emptyMap<String, String>())
 
@@ -164,8 +165,8 @@ class RecipeViewModel(
         check()
     }
 
-    private val inputs = combine(store.house, connectivity.online, actions.busy, cooking) { house, online, busy, cooking ->
-        Inputs(house, online, busy || cooking)
+    private val inputs = combine(store.house, connectivity.online, actions.busy, cooking, listing) { house, online, busy, cooking, listing ->
+        Inputs(house, online, busy || cooking || listing)
     }
 
     private val after = combine(failed, cooked, meal, choices) { failed, cooked, meal, choices -> After(failed, cooked, meal, choices) }
@@ -289,6 +290,8 @@ class RecipeViewModel(
         val current = availability.value ?: return
         val items: List<MissingItem> = house.shortfall(current).add
         val name = house.shoppingLists[listId]?.name ?: return
+        if (items.isEmpty() || listing.value) return
+        listing.value = true
         viewModelScope.launch {
             val event = try {
                 recipes.putOnList(listId, items)
@@ -297,6 +300,8 @@ class RecipeViewModel(
                 throw e
             } catch (_: Exception) {
                 StockEvent.Failed(Res.string.stock_failed)
+            } finally {
+                listing.value = false
             }
             actions.send(event)
         }
@@ -368,7 +373,10 @@ class RecipeViewModel(
             servings = servings,
             ingredients = ingredients,
             missing = current?.ingredients?.count { !it.enough },
-            toBuy = shortfall?.add?.map { house.products[it.productId]?.name.orEmpty() }.orEmpty(),
+            toBuy = shortfall?.add?.mapNotNull { item ->
+                val product = house.products[item.productId] ?: return@mapNotNull null
+                product.name to item.qty?.let { house.amount(product, it) }
+            }.orEmpty(),
             listed = shortfall?.listed?.map { (product, list) -> house.products[product]?.name.orEmpty() to house.shoppingLists[list]?.name.orEmpty() }.orEmpty(),
             instructions = recipe.instructions,
             imageId = recipe.imageId,

@@ -167,7 +167,8 @@
     <string name="list_associate">Associar a um produto</string>
     <string name="list_carted_by_you">riscado por ti</string>
     <string name="list_carted_by">riscado por %1$s</string>
-    <string name="list_auto">auto</string>
+    <string name="list_auto">Automático</string>
+    <string name="list_auto_short">auto</string>
     <string name="list_tick">Riscar %1$s</string>
     <string name="list_untick">Tirar %1$s do carrinho</string>
     <plurals name="list_pending">
@@ -483,6 +484,10 @@
         <item quantity="one">%1$d coisa</item>
         <item quantity="other">%1$d coisas</item>
     </plurals>
+    <plurals name="today_lots_count">
+        <item quantity="one">%1$d lote</item>
+        <item quantity="other">%1$d lotes</item>
+    </plurals>
     <string name="today_all_good">Nada passou da data nem está a acabar, e o stock mínimo chega.</string>
     <string name="today_offline">Sem rede, as ações do stock ficam desligadas. Pôr na lista funciona.</string>
     <string name="today_expired">Passou a data</string>
@@ -491,12 +496,14 @@
         <item quantity="other">A acabar o prazo · %1$d dias</item>
     </plurals>
     <string name="today_missing">Falta em casa</string>
-    <string name="today_use_by">Data limite</string>
-    <string name="today_best_before">Consumir de preferência antes de</string>
+    <string name="today_use_by">Consumir até %1$s</string>
+    <string name="today_best_before">Consumir de preferência antes de %1$s</string>
     <string name="today_still_good">Ainda está bom?</string>
     <string name="today_yes_consume">Sim, gastar %1$s</string>
     <string name="today_yes_consume_ask">Sim, gastar</string>
     <string name="today_no_spoil">Não, deitar fora</string>
+    <string name="today_no_spoil_amount">Não, deitar fora %1$s</string>
+    <string name="today_dates_good">Não há lotes fora de prazo nem a acabar o prazo.</string>
     <string name="today_low">Há %1$s · mínimo %2$s</string>
     <string name="today_none_minimum">Não há · mínimo %1$s</string>
     <string name="today_none_keep">Não há · manter sempre em casa</string>

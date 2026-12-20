@@ -24,9 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
@@ -111,6 +109,7 @@ import io.github.leand12.grocy.client.stock.AdjustSheet
 import io.github.leand12.grocy.client.stock.ListPickerSheet
 import io.github.leand12.grocy.client.stock.StockSnackbars
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.KeepScreenOn
 import io.github.leand12.grocy.client.ui.LocalMessages
@@ -150,9 +149,9 @@ fun RecipeScreen(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(Res.string.recipe_title)) },
-                navigationIcon = { IconButton(onBack) { Icon(painterResource(Res.drawable.ic_arrow_back), stringResource(Res.string.back)) } },
+                navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack) },
                 actions = {
-                    if (state.online && !state.loading) IconButton(onEdit) { Icon(painterResource(Res.drawable.ic_edit), stringResource(Res.string.recipe_edit)) }
+                    if (state.online && !state.loading) IconAction(Res.drawable.ic_edit, Res.string.recipe_edit, onEdit)
                 },
             )
         },
@@ -243,7 +242,9 @@ fun RecipeScreen(
     if (listing) {
         ListPickerSheet(
             stringResource(Res.string.recipe_to_list_title),
-            stringResource(Res.string.recipe_to_list_text, state.toBuy.joinToString(", ")),
+            stringResource(Res.string.recipe_to_list_text, state.toBuy.map { (name, amount) ->
+                if (amount == null) name else "$name (${amount.text()})"
+            }.joinToString(", ")),
             state.lists,
             onDismiss = { listing = false },
         ) {
@@ -321,9 +322,9 @@ private fun Heading(state: RecipeUi, vm: RecipeViewModel) {
         )
         if (details.isNotEmpty()) Text(details.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedIconButton({ vm.changeServings(-1) }) { Icon(painterResource(Res.drawable.ic_remove), stringResource(Res.string.recipe_fewer)) }
+            IconAction(Res.drawable.ic_remove, Res.string.recipe_fewer, { vm.changeServings(-1) }, outlined = true)
             Text(state.servings?.let { servingsText(it) }.orEmpty(), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
-            OutlinedIconButton({ vm.changeServings(1) }) { Icon(painterResource(Res.drawable.ic_add), stringResource(Res.string.recipe_more)) }
+            IconAction(Res.drawable.ic_add, Res.string.recipe_more, { vm.changeServings(1) }, outlined = true)
         }
     }
 }
