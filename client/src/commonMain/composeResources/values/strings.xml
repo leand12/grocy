@@ -384,10 +384,10 @@
     <string name="adjust_closed">Fechado</string>
     <string name="adjust_opened">Aberto</string>
     <string name="adjust_rows_invalid">Escreve quanto há. As embalagens fechadas e as unidades fechadas são inteiras.</string>
-    <string name="open_amount_text">Diz quanto abriste; o resto fica fechado.</string>
-    <string name="open_amount_field">Quanto abriste?</string>
-    <string name="open_left_text">Diz quanto sobra do que abriste; o que falta, gastaste.</string>
-    <string name="open_left_field">Quanto sobra?</string>
+    <string name="open_text">Diz o que gastaste logo do que abriste; vazio, só abres.</string>
+    <string name="open_opened">Abri</string>
+    <string name="open_used">Gastei</string>
+    <string name="open_invalid">Escreve quanto abriste e, se gastaste logo, quanto, sem passar do que abriste.</string>
     <string name="consume_amount_text">Diz quanto gastaste.</string>
     <string name="consume_amount_field">Quanto gastaste?</string>
     <string name="amount_invalid">Escreve quanto, por exemplo 150.</string>

@@ -120,7 +120,7 @@ class PantryTest {
     }
 
     @Test
-    fun `a cebola em unidades corta-se em unidades inteiras`() {
+    fun `abrir abre uma unidade, ou o que se disser ao peso, e gasta logo o que se disser`() {
         val onion = product("cebola", dimension = "mass", unit = "pc")
         val house = House(
             units = units,
@@ -133,10 +133,19 @@ class PantryTest {
         // No congelador, ao peso; e um produto em g não se corta em unidades.
         assertFalse(house.cutsInUnits(product("farinha", dimension = "mass", unit = "g"), lot("f", "farinha", qty = "600")))
 
-        // "Quanto sobra?": 1 un é abrir uma sem gastar; 0,5 un é abrir uma e gastar metade; 1,5 un é abrir duas.
-        assertEquals("150" to "0", house.openCut(onion, bag, Quantity.ONE)?.let { it.qty to it.usedQty })
-        assertEquals("150" to "75", house.openCut(onion, bag, Quantity.parse("0.5"))?.let { it.qty to it.usedQty })
-        assertEquals("300" to "75", house.openCut(onion, bag, Quantity.parse("1.5"))?.let { it.qty to it.usedQty })
+        // A cebola em unidades abre 1 un (150 g); "Gastei 0,5" gasta logo metade dela, e vazio é só abrir.
+        assertEquals(Quantity.parse("150"), house.opens(onion, bag))
+        assertEquals("150" to "75", house.openInput(onion, bag, null, Quantity.parse("0.5"))?.let { it.qty to it.usedQty })
+        assertEquals("150" to null, house.openInput(onion, bag, null, null)?.let { it.qty to it.usedQty })
+        // Não se gasta mais do que se abre.
+        assertNull(house.openInput(onion, bag, null, Quantity.parse("1.5")))
+
+        // Ao peso, diz-se quanto se abriu, e sem isso não se abre.
+        val flour = product("farinha", dimension = "mass", unit = "g")
+        val sack = lot("f", "farinha", qty = "600")
+        assertNull(house.opens(flour, sack))
+        assertEquals("200" to "50", house.openInput(flour, sack, Quantity.parse("200"), Quantity.parse("50"))?.let { it.qty to it.usedQty })
+        assertNull(house.openInput(flour, sack, null, null))
     }
 
     @Test

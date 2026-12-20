@@ -115,25 +115,29 @@ fun House.cutsInUnits(product: ProductDto, lot: LotDto): Boolean {
 }
 
 /**
- * Abrir com "Quanto sobra?" num lote que se corta em unidades ([cutsInUnits]): abrem-se as unidades inteiras que cobrem
- * [left] (pelo menos uma), e o que falta delas gastou-se. Com [left] na unidade de visualização; null se não converter
- * ou se sobrar mais do que o lote tem.
+ * O que "Abrir" abre num lote (docs/fluxos.md, percurso 3), na unidade base: uma unidade de abertura (uma embalagem,
+ * 1 un de iogurte), ou 1 un da cebola em unidades ([cutsInUnits]). Nunca mais do que o lote tem. Null num lote solto
+ * ao peso, em que se diz quanto se abriu.
  */
-fun House.openCut(product: ProductDto, lot: LotDto, left: Quantity): OpenInput? {
-    val units = maxOf(left.ceil(), Quantity.ONE)
-    val open = cutBase(product, lot, units) ?: return null
-    val kept = converter(product).toBase(left, product.displayUnitId)?.takeIf { it <= open } ?: return null
-    return OpenInput(product.id, qty = open.toString(), lotId = lot.id, usedQty = (open - kept).toString())
-}
-
-/** [units] unidades de visualização, na unidade base, sem passar do lote. */
-private fun House.cutBase(product: ProductDto, lot: LotDto, units: Quantity): Quantity? {
+fun House.opens(product: ProductDto, lot: LotDto): Quantity? {
     val qty = lot.quantity ?: return null
-    return converter(product).toBase(units, product.displayUnitId)?.let { minOf(it, qty) }
+    val unit = if (cutsInUnits(product, lot)) converter(product).toBase(Quantity.ONE, product.displayUnitId) else openingUnit(product, lot)
+    return unit?.let { minOf(it, qty) }
 }
 
-/** Arredondada para cima, para o número inteiro seguinte. */
-private fun Quantity.ceil(): Quantity = Quantity((milli + Quantity.ONE.milli - 1) / Quantity.ONE.milli * Quantity.ONE.milli)
+/**
+ * Abrir e gastar logo parte do que se abriu, num batch (docs/fluxos.md, percurso 3). [opened] e [used] estão na
+ * unidade em que o lote se mostra (num congelador, a base); [opened] só conta num lote sem [opens], e [used] null é
+ * não gastar nada. Null se não converter, se faltar quanto se abriu, ou se se gastar mais do que se abre.
+ */
+fun House.openInput(product: ProductDto, lot: LotDto, opened: Quantity?, used: Quantity?): OpenInput? {
+    val unitId = if (isFrozen(lot)) null else product.displayUnitId
+    fun base(value: Quantity) = if (unitId == null) value else converter(product).toBase(value, unitId)
+    val open = opens(product, lot) ?: opened?.takeIf { it > Quantity.ZERO }?.let { base(it) ?: return null } ?: return null
+    val spent = used?.let { base(it) ?: return null } ?: Quantity.ZERO
+    if (spent > open) return null
+    return OpenInput(product.id, qty = open.toString(), lotId = lot.id, usedQty = spent.takeIf { it > Quantity.ZERO }?.toString())
+}
 
 /**
  * O código preferido (docs/modelo-de-dados.md, Produtos e códigos de barras): o último comprado; sem

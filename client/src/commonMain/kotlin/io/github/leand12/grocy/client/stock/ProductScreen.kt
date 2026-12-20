@@ -98,13 +98,13 @@ import io.github.leand12.grocy.client.resources.adjust_invalid
 import io.github.leand12.grocy.client.resources.adjust_invalid_whole
 import io.github.leand12.grocy.client.resources.adjust_opened
 import io.github.leand12.grocy.client.resources.adjust_rows_invalid
-import io.github.leand12.grocy.client.resources.open_amount_field
-import io.github.leand12.grocy.client.resources.open_left_field
-import io.github.leand12.grocy.client.resources.open_left_text
+import io.github.leand12.grocy.client.resources.open_invalid
+import io.github.leand12.grocy.client.resources.open_opened
+import io.github.leand12.grocy.client.resources.open_text
+import io.github.leand12.grocy.client.resources.open_used
 import io.github.leand12.grocy.client.resources.amount_invalid
 import io.github.leand12.grocy.client.resources.consume_amount_field
 import io.github.leand12.grocy.client.resources.consume_amount_text
-import io.github.leand12.grocy.client.resources.open_amount_text
 import io.github.leand12.grocy.client.resources.adjust_lot_text
 import io.github.leand12.grocy.client.resources.adjust_presence_text
 import io.github.leand12.grocy.client.resources.adjust_text
@@ -338,7 +338,8 @@ fun ProductScreen(
                                 val only = state.openChoices.singleOrNull()
                                 when {
                                     state.chooseOpen -> sheet = ProductSheet.OpenFrom
-                                    only?.asksAmount == true -> lotSheet = LotSheet.Open(only.lotId)
+                                    // Abrir pergunta o que se abriu e o que se gastou logo; por presença, não há o que dizer.
+                                    only != null && !state.presence -> lotSheet = LotSheet.Open(only.lotId)
                                     else -> vm.act(action)
                                 }
                             }
@@ -413,10 +414,10 @@ fun ProductScreen(
             }
             LotChoiceSheet(stringResource(title, state.name), choices, onDismiss = { sheet = null }) { lotId ->
                 sheet = null
-                // Abrir e gastar um lote sem código fechado perguntam quanto; deitar fora, não.
+                // Abrir pergunta sempre o que se gastou logo; gastar um lote sem código fechado pergunta quanto; deitar fora, não.
                 val asks = choices.firstOrNull { it.lotId == lotId }?.asksAmount == true
                 when {
-                    asks && action == ProductAction.Open -> lotSheet = LotSheet.Open(lotId)
+                    action == ProductAction.Open -> lotSheet = LotSheet.Open(lotId)
                     asks && action == ProductAction.Consume -> lotSheet = LotSheet.Consume(lotId)
                     else -> vm.actFrom(action, lotId)
                 }
@@ -441,7 +442,7 @@ fun ProductScreen(
                 onDismiss = close,
                 onAction = {
                     when {
-                        it == LotAction.Open && lot.asksAmount -> lotSheet = LotSheet.Open(lot.id)
+                        it == LotAction.Open && !state.presence -> lotSheet = LotSheet.Open(lot.id)
                         it == LotAction.Consume && lot.asksAmount && !lot.opened -> lotSheet = LotSheet.Consume(lot.id)
                         else -> {
                             vm.actOnLot(lot.id, it)
@@ -472,25 +473,24 @@ fun ProductScreen(
                 pack = lot.content.takeIf { lot.adjustPack != null },
                 whole = lot.adjustPack != null || lot.wholeUnits,
             )
-            is LotSheet.Open, is LotSheet.Consume -> {
-                val opening = open is LotSheet.Open
-                // Num lote que se corta em unidades (a cebola), abrir pergunta quanto sobra, e os dois começam em 1.
-                val (text, label) = when {
-                    !opening -> Res.string.consume_amount_text to Res.string.consume_amount_field
-                    lot.cutsInUnits -> Res.string.open_left_text to Res.string.open_left_field
-                    else -> Res.string.open_amount_text to Res.string.open_amount_field
-                }
-                AmountSheet(
-                    stringResource(if (opening) Res.string.choose_open_title else Res.string.choose_consume_title, state.name),
-                    text = stringResource(text),
-                    label = stringResource(label),
-                    action = stringResource(if (opening) Res.string.action_open else Res.string.action_consume),
-                    unit = if (lot.frozen) state.baseUnit else state.displayUnit,
-                    initial = "1".takeIf { lot.cutsInUnits },
-                    onDone = { if (opening) vm.openAmount(lot.id, it) else vm.consumeAmount(lot.id, it) },
-                    onDismiss = close,
-                )
-            }
+            is LotSheet.Open -> OpenSheet(
+                state.name,
+                opens = lot.opens,
+                unit = if (lot.frozen) state.baseUnit else state.displayUnit,
+                onOpen = { opened, used -> vm.openWith(lot.id, opened, used) },
+                onDismiss = close,
+            )
+            // Gastar quanto, num lote sem código fechado; na cebola em unidades, começa em 1.
+            is LotSheet.Consume -> AmountSheet(
+                stringResource(Res.string.choose_consume_title, state.name),
+                text = stringResource(Res.string.consume_amount_text),
+                label = stringResource(Res.string.consume_amount_field),
+                action = stringResource(Res.string.action_consume),
+                unit = if (lot.frozen) state.baseUnit else state.displayUnit,
+                initial = "1".takeIf { lot.cutsInUnits },
+                onDone = { vm.consumeAmount(lot.id, it) },
+                onDismiss = close,
+            )
             is LotSheet.Edit -> LotEditSheet(state, lot, onDismiss = close, onCreateStore = vm::createStore) {
                 vm.editLot(lot.id, it)
                 close()
@@ -991,6 +991,68 @@ internal fun AmountSheet(
     }
 }
 
+/**
+ * Abrir (docs/fluxos.md, percurso 3): o que se abriu e o que se gastou logo, num batch. Com [opens], abre-se isso, fixo
+ * (uma embalagem, 1 un); sem ele, num lote solto ao peso, diz-se quanto, em [unit]. "Gastei" é opcional: vazio, só se
+ * abre. [onOpen] devolve false se não servir.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun OpenSheet(name: String, opens: Amount?, unit: UnitDto?, onOpen: (opened: String, used: String) -> Boolean, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        SheetColumn {
+            Text(stringResource(Res.string.choose_open_title, name), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(Res.string.open_text), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var opened by rememberSaveable { mutableStateOf("") }
+            var used by rememberSaveable { mutableStateOf("") }
+            var invalid by remember { mutableStateOf(false) }
+            val go = { if (onOpen(opened, used)) onDismiss() else invalid = true }
+            val unitText = unit?.let { unitLabel(it) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (opens != null) {
+                    // O que se abre não se escolhe: uma embalagem, ou 1 un.
+                    OutlinedTextField(
+                        value = opens.value.display(),
+                        onValueChange = {},
+                        modifier = Modifier.weight(1f),
+                        readOnly = true,
+                        label = { Text(stringResource(Res.string.open_opened)) },
+                        suffix = { Text(unitLabel(opens.unit)) },
+                        singleLine = true,
+                    )
+                } else {
+                    QuantityField(
+                        opened,
+                        onChange = {
+                            opened = it
+                            invalid = false
+                        },
+                        label = stringResource(Res.string.open_opened),
+                        suffix = unitText,
+                        invalid = invalid,
+                        onDone = go,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                QuantityField(
+                    used,
+                    onChange = {
+                        used = it
+                        invalid = false
+                    },
+                    label = stringResource(Res.string.open_used),
+                    suffix = unitText,
+                    invalid = invalid,
+                    onDone = go,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (invalid) Text(stringResource(Res.string.open_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            SheetButtons(stringResource(Res.string.action_open), onDismiss, go)
+        }
+    }
+}
+
 /** Um campo de quantidade, com o teclado de números e [suffix] depois do número; com [error], diz porque não serve. */
 @Composable
 private fun QuantityField(
@@ -1362,8 +1424,8 @@ private fun LotActionsSheet(
                     LotButton(Res.drawable.ic_remove, consume, enabled && (lot.quick != null || asks)) { onAction(LotAction.Consume) }
                 }
                 if (!lot.opened) {
-                    // Num lote sem código, abrir pergunta quanto, por isso o botão não diz.
-                    val open = lot.pack?.takeIf { !lot.asksAmount }?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
+                    // Num lote solto ao peso, abrir pergunta quanto, por isso o botão não diz.
+                    val open = lot.opens?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
                     LotButton(Res.drawable.ic_lock_open, open, enabled) { onAction(LotAction.Open) }
                 }
                 val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)

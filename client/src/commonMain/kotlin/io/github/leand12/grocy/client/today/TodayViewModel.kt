@@ -23,7 +23,8 @@ import io.github.leand12.grocy.client.data.cutsInUnits
 import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
-import io.github.leand12.grocy.client.data.openingUnit
+import io.github.leand12.grocy.client.data.openInput
+import io.github.leand12.grocy.client.data.opens
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
 import io.github.leand12.grocy.client.data.total
@@ -66,8 +67,12 @@ data class LotAlert(
     val dueDate: String,
     val useBy: Boolean,
     val presence: Boolean,
-    /** Abrir faz-se aqui; num lote sem código, pergunta quanto, e isso é na ficha (docs/fluxos.md, percurso 4). */
+    /**
+     * Um lote fechado abre-se aqui, com o painel de abrir (docs/fluxos.md, percurso 4): [opens] é o que se abre, fixo
+     * (uma embalagem, 1 un), e null num lote solto ao peso, em que se diz quanto. Por presença, abre-se logo.
+     */
     val canOpen: Boolean = false,
+    val opens: Amount? = null,
     /**
      * Gastar pergunta quanto, num lote sem código fechado: em [askUnit], a unidade em que o lote se mostra, a começar em
      * [askInitial] (1, se o produto se mostrar noutra unidade, como a cebola em unidades).
@@ -171,9 +176,25 @@ class TodayViewModel(
         actions.run { consume(ConsumeInput(lot.productId, lotId = lot.id, spoiled = true)) }
     }
 
+    /** Abre um lote por presença, que não tem quantidades. */
     fun open(alert: LotAlert) {
         val lot = lot(alert) ?: return
         actions.run { open(OpenInput(lot.productId, lotId = lot.id)) }
+    }
+
+    /**
+     * Abre o lote e gasta logo parte do que se abriu, como na ficha (ProductViewModel.openWith). Devolve false se não for
+     * uma quantidade, ou se se gastar mais do que se abre.
+     */
+    fun openWith(alert: LotAlert, opened: String, used: String): Boolean {
+        val lot = lot(alert) ?: return true
+        val house = store.house.value ?: return true
+        val product = house.products[lot.productId] ?: return true
+        val openedValue = opened.ifBlank { null }?.let { parse(it) ?: return false }
+        val usedValue = used.ifBlank { null }?.let { parse(it)?.takeIf { value -> value >= Quantity.ZERO } ?: return false }
+        val input = house.openInput(product, lot, openedValue, usedValue) ?: return false
+        actions.run { open(input) }
+        return true
     }
 
     fun putOnList(productId: String, listId: String) {
@@ -213,7 +234,8 @@ class TodayViewModel(
                 dueDate = lot.dueDate ?: return null,
                 useBy = house.tree.dueKind(product.id).value == "use_by",
                 presence = product.byPresence,
-                canOpen = !lot.isOpen && (product.byPresence || house.openingUnit(product, lot) != null),
+                canOpen = !lot.isOpen,
+                opens = house.opens(product, lot)?.let { house.amount(product, lot, it) },
                 asksAmount = !product.byPresence && house.quickAmount(product, lot) == null,
                 askUnit = if (house.isFrozen(lot)) baseOf(product) else house.units[product.displayUnitId],
                 askInitial = "1".takeIf { house.cutsInUnits(product, lot) },
