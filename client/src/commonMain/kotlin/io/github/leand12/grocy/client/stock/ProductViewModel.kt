@@ -18,12 +18,15 @@ import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.byPresence
+import io.github.leand12.grocy.client.data.consumeCut
 import io.github.leand12.grocy.client.data.consumeGroups
 import io.github.leand12.grocy.client.data.converter
+import io.github.leand12.grocy.client.data.cutsInUnits
 import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.onePack
+import io.github.leand12.grocy.client.data.openCut
 import io.github.leand12.grocy.client.data.openGroups
 import io.github.leand12.grocy.client.data.openingUnit
 import io.github.leand12.grocy.client.data.packOf
@@ -137,6 +140,8 @@ data class LotLine(
      */
     val adjustPack: Quantity? = null,
     val wholeUnits: Boolean = false,
+    /** Abrir e gastar uma parte dizem-se em unidades inteiras que se cortam (House.cutsInUnits): a cebola em un. */
+    val cutsInUnits: Boolean = false,
 ) {
     val frozen: Boolean get() = storage == Storage.FREEZER
 
@@ -478,26 +483,40 @@ class ProductViewModel(
     }
 
     /**
-     * Abre [text] de um lote sem código (docs/fluxos.md, percurso 3), na unidade em que ele se mostra: num congelador,
-     * a base. Devolve false se não for uma quantidade.
+     * Abre um lote sem código (docs/fluxos.md, percurso 3). Num que se corta em unidades (a cebola), [text] é quanto
+     * sobra: abrem-se as unidades inteiras que o cobrem, e o resto delas gastou-se. Nos outros, é quanto se abriu, na
+     * unidade em que o lote se mostra (num congelador, a base). Devolve false se não for uma quantidade que sirva.
      */
     fun openAmount(lotId: String, text: String): Boolean {
         val (house, product) = current() ?: return true
         val lot = house.lots[lotId] ?: return true
-        val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
-        val unitId = if (house.isFrozen(lot)) null else product.displayUnitId
-        actions.run { open(OpenInput(product.id, qty = value.toString(), unitId = unitId, lotId = lot.id)) }
+        val input = if (house.cutsInUnits(product, lot)) {
+            val left = parse(text)?.takeIf { it >= Quantity.ZERO } ?: return false
+            house.openCut(product, lot, left) ?: return false
+        } else {
+            val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
+            OpenInput(product.id, qty = value.toString(), unitId = if (house.isFrozen(lot)) null else product.displayUnitId, lotId = lot.id)
+        }
+        actions.run { open(input) }
         last.value.value = ProductAction.Open
         return true
     }
 
-    /** Gasta [text] de um lote sem código fechado (docs/fluxos.md, percurso 4), como em [openAmount]. */
+    /**
+     * Gasta [text] de um lote sem código fechado (docs/fluxos.md, percurso 4), como em [openAmount]. Num que se corta em
+     * unidades, gastar uma parte de uma unidade abre-a, e o resto dela fica aberto (0,5 un de cebola deixam meia aberta).
+     */
     fun consumeAmount(lotId: String, text: String): Boolean {
         val (house, product) = current() ?: return true
         val lot = house.lots[lotId] ?: return true
         val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
-        val unitId = if (house.isFrozen(lot)) null else product.displayUnitId
-        actions.run { consume(ConsumeInput(product.id, qty = value.toString(), unitId = unitId, lotId = lot.id)) }
+        val cut = if (house.cutsInUnits(product, lot)) house.consumeCut(product, lot, value) else null
+        if (cut != null) {
+            actions.run { open(cut) }
+        } else {
+            val unitId = if (house.isFrozen(lot)) null else product.displayUnitId
+            actions.run { consume(ConsumeInput(product.id, qty = value.toString(), unitId = unitId, lotId = lot.id)) }
+        }
         last.value.value = ProductAction.Consume
         return true
     }
@@ -824,6 +843,7 @@ class ProductViewModel(
                 asksAmount = !presence && house.openingUnit(product, lot) == null,
                 adjustPack = if (presence) null else adjustPackOf(house, product, lot).first,
                 wholeUnits = !presence && adjustPackOf(house, product, lot).second,
+                cutsInUnits = !presence && house.cutsInUnits(product, lot),
             )
         }
         // Os lotes em grupos do que se distingue na mão, e os grupos em secções por sítio (docs/fluxos.md, percurso 3).

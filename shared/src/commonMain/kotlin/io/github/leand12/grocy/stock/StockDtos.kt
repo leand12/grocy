@@ -78,6 +78,10 @@ data class ConsumeInput(
     val spoiled: Boolean = false,
 )
 
+/**
+ * Abrir `qty` (docs/stock.md, Abrir). Com [usedQty], gasta-se logo isso do que se abriu, no mesmo batch: cortar uma
+ * cebola e usar um terço é abrir 1 un e gastar 0,333. `unitId` vale para as duas quantidades.
+ */
 @Serializable
 data class OpenInput(
     val productId: String,
@@ -85,6 +89,7 @@ data class OpenInput(
     val unitId: String? = null,
     val lotId: String? = null,
     val locationId: String? = null,
+    val usedQty: String? = null,
 )
 
 @Serializable

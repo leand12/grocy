@@ -99,6 +99,8 @@ import io.github.leand12.grocy.client.resources.adjust_invalid_whole
 import io.github.leand12.grocy.client.resources.adjust_opened
 import io.github.leand12.grocy.client.resources.adjust_rows_invalid
 import io.github.leand12.grocy.client.resources.open_amount_field
+import io.github.leand12.grocy.client.resources.open_left_field
+import io.github.leand12.grocy.client.resources.open_left_text
 import io.github.leand12.grocy.client.resources.amount_invalid
 import io.github.leand12.grocy.client.resources.consume_amount_field
 import io.github.leand12.grocy.client.resources.consume_amount_text
@@ -472,14 +474,19 @@ fun ProductScreen(
             )
             is LotSheet.Open, is LotSheet.Consume -> {
                 val opening = open is LotSheet.Open
+                // Num lote que se corta em unidades (a cebola), abrir pergunta quanto sobra, e os dois começam em 1.
+                val (text, label) = when {
+                    !opening -> Res.string.consume_amount_text to Res.string.consume_amount_field
+                    lot.cutsInUnits -> Res.string.open_left_text to Res.string.open_left_field
+                    else -> Res.string.open_amount_text to Res.string.open_amount_field
+                }
                 AmountSheet(
                     stringResource(if (opening) Res.string.choose_open_title else Res.string.choose_consume_title, state.name),
-                    text = stringResource(if (opening) Res.string.open_amount_text else Res.string.consume_amount_text),
-                    label = stringResource(if (opening) Res.string.open_amount_field else Res.string.consume_amount_field),
+                    text = stringResource(text),
+                    label = stringResource(label),
                     action = stringResource(if (opening) Res.string.action_open else Res.string.action_consume),
                     unit = if (lot.frozen) state.baseUnit else state.displayUnit,
-                    // Num produto com outra unidade de visualização (a cebola em unidades), começa em 1 dela.
-                    initial = "1".takeIf { !lot.frozen && state.displayUnit != null && state.displayUnit != state.baseUnit },
+                    initial = "1".takeIf { lot.cutsInUnits },
                     onDone = { if (opening) vm.openAmount(lot.id, it) else vm.consumeAmount(lot.id, it) },
                     onDismiss = close,
                 )

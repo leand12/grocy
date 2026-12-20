@@ -197,6 +197,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             val closed = lots.filter { it.openedOn == null }
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
+                noQuantity(input.usedQty)
                 open(closed.firstOrNull() ?: throw notEnoughStock(null), null)
                 return@operate
             }
@@ -204,10 +205,15 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId) }
                 ?: closed.firstOrNull()?.let { lot -> minOf(tx.openingUnit(lot.barcodeId, product.dimension) ?: lot.quantity, lot.quantity) }
                 ?: throw notEnoughStock(Quantity.ZERO)
-            for ((lot, part) in portions(closed, qty)) {
-                open(lot, part)
-                openRest(lot, product.dimension)
+            val used = input.usedQty?.let { tx.toBase(product, it, input.unitId, allowZero = true) }
+            if (used != null && used > qty) {
+                throw ApiException(HttpStatusCode.BadRequest, "invalid_quantity", "'usedQty' não pode passar do que se abre")
             }
+            val opened = portions(closed, qty).map { (lot, part) ->
+                open(lot, part).also { openRest(lot, product.dimension) }
+            }
+            // O que se gastou logo do que se abriu (a cebola cortada, de que se usou um terço).
+            if (used != null && used > Quantity.ZERO) consumeFrom(product, opened, used, MovementKind.consume)
         }
     }
 

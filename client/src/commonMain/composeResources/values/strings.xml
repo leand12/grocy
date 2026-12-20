@@ -386,6 +386,8 @@
     <string name="adjust_rows_invalid">Escreve quanto há. As embalagens fechadas e as unidades fechadas são inteiras.</string>
     <string name="open_amount_text">Diz quanto abriste; o resto fica fechado.</string>
     <string name="open_amount_field">Quanto abriste?</string>
+    <string name="open_left_text">Diz quanto sobra do que abriste; o que falta, gastaste.</string>
+    <string name="open_left_field">Quanto sobra?</string>
     <string name="consume_amount_text">Diz quanto gastaste.</string>
     <string name="consume_amount_field">Quanto gastaste?</string>
     <string name="amount_invalid">Escreve quanto, por exemplo 150.</string>
@@ -450,6 +452,7 @@
     <string name="did_consume">Gastaste %1$s</string>
     <string name="did_spoil">Deitaste fora %1$s</string>
     <string name="did_open">Abriste %1$s</string>
+    <string name="did_open_used">Abriste %1$s e gastaste %2$s</string>
     <string name="did_transfer">Mudaste %1$s para %2$s</string>
     <string name="did_freeze">Congelaste %1$s</string>
     <string name="did_thaw">Descongelaste %1$s</string>
@@ -459,6 +462,7 @@
     <string name="other_did_consume">%1$s gastou %2$s</string>
     <string name="other_did_spoil">%1$s deitou fora %2$s</string>
     <string name="other_did_open">%1$s abriu %2$s</string>
+    <string name="other_did_open_used">%1$s abriu %2$s e gastou %3$s</string>
     <string name="other_did_transfer">%1$s mudou %2$s para %3$s</string>
     <string name="other_did_freeze">%1$s congelou %2$s</string>
     <string name="other_did_thaw">%1$s descongelou %2$s</string>

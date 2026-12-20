@@ -19,6 +19,8 @@ import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.attention
 import io.github.leand12.grocy.client.data.byPresence
+import io.github.leand12.grocy.client.data.consumeCut
+import io.github.leand12.grocy.client.data.cutsInUnits
 import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
@@ -159,7 +161,15 @@ class TodayViewModel(
     fun consumeAmount(alert: LotAlert, text: String): Boolean {
         val lot = lot(alert) ?: return true
         val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
-        actions.run { consume(ConsumeInput(lot.productId, qty = value.toString(), unitId = alert.askUnit?.id, lotId = lot.id)) }
+        // Na cebola em unidades, gastar uma parte de uma abre-a, e o resto fica aberto (House.consumeCut).
+        val house = store.house.value
+        val product = house?.products?.get(lot.productId)
+        val cut = if (house != null && product != null && house.cutsInUnits(product, lot)) house.consumeCut(product, lot, value) else null
+        if (cut != null) {
+            actions.run { open(cut) }
+        } else {
+            actions.run { consume(ConsumeInput(lot.productId, qty = value.toString(), unitId = alert.askUnit?.id, lotId = lot.id)) }
+        }
         return true
     }
 
@@ -214,7 +224,7 @@ class TodayViewModel(
                 canOpen = !lot.isOpen && (product.byPresence || house.openingUnit(product, lot) != null),
                 asksAmount = !product.byPresence && house.quickAmount(product, lot) == null,
                 askUnit = if (house.isFrozen(lot)) baseOf(product) else house.units[product.displayUnitId],
-                askInitial = "1".takeIf { !house.isFrozen(lot) && house.units[product.displayUnitId]?.let { it != baseOf(product) } == true },
+                askInitial = "1".takeIf { house.cutsInUnits(product, lot) },
             )
         }
         val meals = when {

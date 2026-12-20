@@ -5,6 +5,7 @@ import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.stock.OpenInput
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -100,6 +101,50 @@ fun House.packOf(product: ProductDto, lot: LotDto): Quantity? {
  */
 fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? =
     if (!lot.isOpen && openingUnit(product, lot) == null) null else packOf(product, lot)
+
+/**
+ * Um lote solto que se corta em unidades inteiras (docs/fluxos.md, percurso 3): sem código, de um produto em massa ou
+ * volume que se mostra numa unidade (a cebola em un), fora do congelador. Abrir e gastar uma parte dele dizem-se em
+ * unidades: o que se corta é uma unidade inteira. A conversão é uma média, por isso nada abre sozinho ao comprar.
+ */
+fun House.cutsInUnits(product: ProductDto, lot: LotDto): Boolean {
+    if (lot.barcodeId != null || lot.isOpen || product.dimension == "count" || isFrozen(lot)) return false
+    val display = units[product.displayUnitId] ?: return false
+    // "un" é a base das contagens, por isso conta a dimensão: uma unidade de outra (ou só do produto), e não kg nem L.
+    return display.dimension != product.dimension && display.dimension != "mass" && display.dimension != "volume"
+}
+
+/**
+ * Abrir com "Quanto sobra?" num lote que se corta em unidades ([cutsInUnits]): abrem-se as unidades inteiras que cobrem
+ * [left] (pelo menos uma), e o que falta delas gastou-se. Com [left] na unidade de visualização; null se não converter
+ * ou se sobrar mais do que o lote tem.
+ */
+fun House.openCut(product: ProductDto, lot: LotDto, left: Quantity): OpenInput? {
+    val units = maxOf(left.ceil(), Quantity.ONE)
+    val open = cutBase(product, lot, units) ?: return null
+    val kept = converter(product).toBase(left, product.displayUnitId)?.takeIf { it <= open } ?: return null
+    return OpenInput(product.id, qty = open.toString(), lotId = lot.id, usedQty = (open - kept).toString())
+}
+
+/**
+ * Gastar uma parte de uma unidade num lote que se corta em unidades: 0,333 un de cebola abrem uma e gastam um terço
+ * dela, e o resto fica aberto. Null se [used] for de unidades inteiras (gasta-se sem abrir) ou se não chegar.
+ */
+fun House.consumeCut(product: ProductDto, lot: LotDto, used: Quantity): OpenInput? {
+    if (used % Quantity.ONE == Quantity.ZERO) return null
+    val open = cutBase(product, lot, used.ceil()) ?: return null
+    val spent = converter(product).toBase(used, product.displayUnitId)?.takeIf { it <= open } ?: return null
+    return OpenInput(product.id, qty = open.toString(), lotId = lot.id, usedQty = spent.toString())
+}
+
+/** [units] unidades de visualização, na unidade base, sem passar do lote. */
+private fun House.cutBase(product: ProductDto, lot: LotDto, units: Quantity): Quantity? {
+    val qty = lot.quantity ?: return null
+    return converter(product).toBase(units, product.displayUnitId)?.let { minOf(it, qty) }
+}
+
+/** Arredondada para cima, para o número inteiro seguinte. */
+private fun Quantity.ceil(): Quantity = Quantity((milli + Quantity.ONE.milli - 1) / Quantity.ONE.milli * Quantity.ONE.milli)
 
 /**
  * O código preferido (docs/modelo-de-dados.md, Produtos e códigos de barras): o último comprado; sem

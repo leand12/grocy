@@ -13,7 +13,9 @@ import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PantryTest {
 
@@ -115,6 +117,29 @@ class PantryTest {
         assertNull(house.openingUnit(jam, lot("c", "doce", qty = "900")))
         assertEquals(Quantity.parse("450"), house.quickAmount(jam, lot("c2", "doce", qty = "450", opened = "2026-12-10")))
         assertNull(house.quickAmount(product("sal", presence = true), lot("d", "sal", qty = null)))
+    }
+
+    @Test
+    fun `a cebola em unidades corta-se em unidades inteiras`() {
+        val onion = product("cebola", dimension = "mass", unit = "pc")
+        val house = House(
+            units = units,
+            products = mapOf("cebola" to onion),
+            productUnits = mapOf("unidade" to SyncProductUnitDto("unidade", "cebola", "pc", "1", "150")),
+            settings = SettingsDto(5),
+        )
+        val bag = lot("saco", "cebola", qty = "600")
+        assertTrue(house.cutsInUnits(onion, bag))
+        // No congelador, ao peso; e um produto em g não se corta em unidades.
+        assertFalse(house.cutsInUnits(product("farinha", dimension = "mass", unit = "g"), lot("f", "farinha", qty = "600")))
+
+        // "Quanto sobra?": 1 un é abrir uma sem gastar; 0,5 un é abrir uma e gastar metade; 1,5 un é abrir duas.
+        assertEquals("150" to "0", house.openCut(onion, bag, Quantity.ONE)?.let { it.qty to it.usedQty })
+        assertEquals("150" to "75", house.openCut(onion, bag, Quantity.parse("0.5"))?.let { it.qty to it.usedQty })
+        assertEquals("300" to "75", house.openCut(onion, bag, Quantity.parse("1.5"))?.let { it.qty to it.usedQty })
+        // Gastar meia abre a cebola e deixa a outra metade aberta; uma inteira gasta-se sem abrir.
+        assertEquals("150" to "75", house.consumeCut(onion, bag, Quantity.parse("0.5"))?.let { it.qty to it.usedQty })
+        assertNull(house.consumeCut(onion, bag, Quantity.ONE))
     }
 
     @Test
@@ -245,6 +270,10 @@ class PantryTest {
         // Consumir parte de um pacote fechado abre o resto, no mesmo batch.
         val opening = batch(move("a", "consume", "1000", "750"), move("a2", "open", "750", "0"), move("c", "open", "0", "750")).summary()
         assertEquals(BatchKind.Consume to Quantity.parse("250"), opening.kind to opening.amount)
+
+        // Abrir uma cebola e gastar logo um terço dela é abrir, com o gasto à parte.
+        val cut = batch(move("a", "open", "600", "450", "cebola"), move("c", "open", "0", "150", "cebola"), move("c", "consume", "150", "100", "cebola")).summary()
+        assertEquals(Triple(BatchKind.Open, Quantity.parse("150"), Quantity.parse("50")), Triple(cut.kind, cut.amount, cut.used))
 
         // Mudar de sítio cria um lote no destino.
         val moved = batch(move("a", "transfer", "1000", "0"), move("c", "transfer", "0", "1000"), lots = listOf(lot("c", location = "frig"))).summary()

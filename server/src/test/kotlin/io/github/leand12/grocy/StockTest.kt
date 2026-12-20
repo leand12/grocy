@@ -272,6 +272,20 @@ class StockTest {
     }
 
     @Test
+    fun `abrir e gastar logo parte do aberto, num batch`() = loggedInTest {
+        val onion = createProduct(ProductInput("Cebola", dimension = "mass", displayUnitId = unitId("g"))).product.id
+        val lot = purchase(PurchaseInput(onion, qty = "600")).lots.single().id
+
+        // Cortar uma cebola (150 g) e usar um terço: abre 150 g e gasta logo 50 g deles
+        val batch = post("/stock/open", OpenInput(onion, qty = "150", lotId = lot, usedQty = "50")).batch()
+        assertEquals(listOf("open" to "450", "open" to "150", "consume" to "100"), batch.movements.map { it.kind to it.qtyAfter })
+        assertEquals(listOf("100" to true, "450" to false), lots(onion).map { it.qty to (it.openedOn != null) })
+
+        // Não se gasta mais do que se abre
+        assertError(HttpStatusCode.BadRequest, "invalid_quantity", post("/stock/open", OpenInput(onion, qty = "150", lotId = lot, usedQty = "200")))
+    }
+
+    @Test
     fun `entrar no congelador alarga a validade, e sair dele encurta-a`() = loggedInTest {
         val pantry = named("/locations", "Despensa")
         val freezer = named("/locations", "Congelador", "freezer")
