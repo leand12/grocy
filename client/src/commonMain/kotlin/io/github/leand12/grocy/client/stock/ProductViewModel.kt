@@ -17,7 +17,6 @@ import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
 import io.github.leand12.grocy.client.data.amount
-import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.consumeGroups
 import io.github.leand12.grocy.client.data.converter
@@ -288,13 +287,12 @@ data class ProductUi(
     val familyTotal: Amount? = null,
     val presence: Boolean = false,
     val inStock: Boolean = false,
-    /** Com [packs], o total de tudo; sem elas, o que está fora do congelador. */
+    /** O total de tudo, na unidade de visualização, com o congelado: o frio vê-se nas secções por sítio, e não no cabeçalho. */
     val total: Amount? = null,
     /** Quanto há em embalagens, uma linha por tamanho, quando se conta assim (docs/fluxos.md, Em embalagens). */
     val packs: Packs? = null,
-    /** O aberto e o congelado contam-se à parte só sem [packs]; o congelado na unidade base. */
+    /** O aberto conta-se à parte só sem [packs], que já o têm com o cadeado. */
     val opened: Amount? = null,
-    val frozen: Amount? = null,
     val minimum: Amount? = null,
     /** Há menos do que o [minimum]: o produto está em "Falta em casa" (num pai, conta a família). */
     val belowMinimum: Boolean = false,
@@ -786,11 +784,9 @@ class ProductViewModel(
         val family = house.tree.familyOf(product.id).takeIf { it.size > 1 }.orEmpty()
         val total = house.total(product.id)
         fun sum(of: List<LotDto>) = of.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
-        // Nas embalagens, o congelado entra nas linhas, e o aberto tem o cadeado nelas; fora delas, contam-se à parte.
+        // Nas embalagens, o aberto tem o cadeado nelas; fora delas, conta-se à parte. O congelado soma-se no total.
         val packs = if (presence) null else house.packs(product, lots)
         val opened = if (packs == null) sum(lots.filter { it.isOpen }) else Quantity.ZERO
-        val frozen = if (packs == null) sum(lots.filter { house.isFrozen(it) }) else Quantity.ZERO
-        val notFrozen = total - frozen
         val lotLines = lots.map { lot ->
             val barcode = lot.barcodeId?.let { house.barcodes[it] }
             // O preço por embalagem, como na Lista; sem embalagem, pelo que o lote tem. Por presença, como foi pago.
@@ -867,10 +863,9 @@ class ProductViewModel(
             familyTotal = familyTotal?.let { house.amount(top, it) },
             presence = presence,
             inStock = stocked,
-            total = if (presence || notFrozen == Quantity.ZERO) null else house.amount(product, notFrozen),
+            total = if (presence || total == Quantity.ZERO) null else house.amount(product, total),
             packs = packs,
             opened = if (presence || opened == Quantity.ZERO) null else house.amount(product, opened),
-            frozen = if (presence || frozen == Quantity.ZERO) null else house.baseAmount(product, frozen),
             minimum = product.minStock?.let { house.amount(product, Quantity.parse(it)) },
             belowMinimum = !presence && product.minStock?.let { total < Quantity.parse(it) } == true,
             keepInStock = product.keepInStock,

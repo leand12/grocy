@@ -345,7 +345,6 @@
     <string name="pantry_pick_text">A ficha dele abre aqui, ao lado da lista.</string>
 
     <!-- A ficha do produto (docs/fluxos.md, percurso 3) -->
-    <string name="product_frozen">%1$s congelado</string>
     <string name="product_family_total">de %1$s de %2$s</string>
     <string name="product_family_crumb">%1$s ›</string>
     <string name="product_choose_variety">Escolher a variedade</string>

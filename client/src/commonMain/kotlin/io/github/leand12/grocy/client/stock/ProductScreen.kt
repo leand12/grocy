@@ -128,7 +128,6 @@ import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_lock_open
 import io.github.leand12.grocy.client.resources.ic_production_quantity_limits
-import io.github.leand12.grocy.client.resources.ic_mode_cool
 import io.github.leand12.grocy.client.resources.ic_sell
 import io.github.leand12.grocy.client.resources.ic_storefront
 import io.github.leand12.grocy.client.resources.ic_remove
@@ -169,7 +168,6 @@ import io.github.leand12.grocy.client.resources.other_title
 import io.github.leand12.grocy.client.resources.other_too_much
 import io.github.leand12.grocy.client.resources.other_unit
 import io.github.leand12.grocy.client.resources.product_edit
-import io.github.leand12.grocy.client.resources.product_frozen
 import io.github.leand12.grocy.client.resources.product_keep
 import io.github.leand12.grocy.client.resources.product_lots
 import io.github.leand12.grocy.client.resources.product_no_place
@@ -509,13 +507,11 @@ private fun Header(state: ProductUi) {
         Column(Modifier.weight(1f)) {
             // As embalagens, como na Despensa (docs/fluxos.md, Em embalagens); uma quantidade só é o próprio total.
             val packs = state.packs?.takeIf { state.inStock }
-            // Fora das embalagens, o congelado conta-se à parte; só é o título quando é tudo o que há.
-            val frozen = state.frozen?.let { stringResource(Res.string.product_frozen, it.text()) }
-            val main = state.total?.text()
+            // O congelado soma-se no total, como na Despensa: o frio vê-se nas secções por sítio (docs/fluxos.md, percurso 3).
             val headline = when {
                 !state.inStock -> stringResource(Res.string.stock_absent)
                 state.presence -> stringResource(Res.string.stock_present)
-                else -> main ?: frozen.orEmpty()
+                else -> state.total?.text().orEmpty()
             }
             // O total da família e o mínimo vão na linha do total: por baixo das embalagens, longe dele, perdia-se a que
             // se referiam. Se não couberem, passam para baixo dele.
@@ -539,9 +535,8 @@ private fun Header(state: ProductUi) {
             }
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
                 if (packs != null && !packs.isTotal) PackLines(packs, MaterialTheme.typography.bodyLarge)
-                // Fora das embalagens, o congelado e o aberto com os ícones dos lotes: "❄ 400 g", "🔓 200 g".
+                // Fora das embalagens, o aberto com o cadeado: "🔓 1 un".
                 val details = buildList {
-                    if (main != null) state.frozen?.let { add(Detail(it.text(), Res.drawable.ic_mode_cool)) }
                     state.opened?.let { add(Detail(it.text(), Res.drawable.ic_lock_open)) }
                     if (state.presence && state.keepInStock) add(Detail(stringResource(Res.string.product_keep)))
                 }.ifEmpty { listOfNotNull(state.category?.let { Detail(it) }.takeIf { packs == null && state.minimum == null }) }
@@ -1030,9 +1025,8 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(stringResource(Res.string.other_title, state.name), style = MaterialTheme.typography.headlineSmall)
-            // Gastar também tira dos congelados, por isso contam no que há.
-            val has = listOfNotNull(state.total?.text(), state.frozen?.let { stringResource(Res.string.product_frozen, it.text()) })
-                .joinToString(" · ").ifEmpty { null }
+            // Gastar também tira dos congelados, que já estão no total.
+            val has = state.total?.text()
             has?.let { Text(stringResource(Res.string.other_text, it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             var unitId by rememberSaveable { mutableStateOf(state.displayUnit?.id ?: state.units.firstOrNull()?.id) }
             var value by rememberSaveable { mutableStateOf("") }
