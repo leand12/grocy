@@ -187,7 +187,10 @@ private fun PantryList(
                 val filters = @Composable {
                     if (state.categories.isNotEmpty()) CategoryFilter(state, vm)
                     if (state.locations.isNotEmpty()) LocationFilter(state, vm)
-                    ToggleChip(state.alsoEmpty, vm::toggleAlsoEmpty, stringResource(Res.string.pantry_also_empty))
+                    // Um produto sem stock não está em nenhum sítio: com uma localização escolhida, o filtro não mudava
+                    // nada, por isso desliga-se e aparece desmarcado. O que estava escolhido volta sem a localização.
+                    val anywhere = state.location == null
+                    ToggleChip(state.alsoEmpty && anywhere, vm::toggleAlsoEmpty, stringResource(Res.string.pantry_also_empty), enabled = anywhere)
                 }
                 if (LocalHasSidebar.current) {
                     FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { filters() }

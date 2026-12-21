@@ -57,14 +57,16 @@ fun SelectChip(label: String, active: Boolean, menu: @Composable (expanded: Bool
 
 /**
  * Um filtro que se liga e desliga ("Também sem stock", "Também arquivados"): ligado, tem o visto à esquerda, como no
- * Material, para não se confundir com um [SelectChip] escolhido.
+ * Material, para não se confundir com um [SelectChip] escolhido. Sem [enabled], o filtro não tem efeito com os outros
+ * escolhidos.
  */
 @Composable
-fun ToggleChip(selected: Boolean, onClick: () -> Unit, label: String) {
+fun ToggleChip(selected: Boolean, onClick: () -> Unit, label: String, enabled: Boolean = true) {
     FilterChip(
         selected,
         onClick,
         label = { Text(label) },
+        enabled = enabled,
         leadingIcon = if (selected) ({ Icon(painterResource(Res.drawable.ic_check), null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
     )
 }
