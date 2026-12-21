@@ -65,6 +65,7 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 - **Na web,** quem decide é o cookie: ao abrir a página, `GET /auth/me` diz se já se entrou.
 - **Um token recusado** (`401` sem corpo) leva de volta ao "Entrar", com o utilizador preenchido e o aviso de que a sessão terminou. Um `401` com corpo é um erro da API, como uma password errada.
 - **"Preparar a casa"** só se propõe logo a seguir a entrar, e só numa casa vazia: sem produtos, sem localizações, sem listas e sem refeições do dia. Ao abrir a app outra vez, já não aparece.
+  - As categorias sugeridas são uma só escolha, porque são muitas. A casa vazia pode já ter categorias (alguém as criou no catálogo antes de haver localizações); nesse caso não se sugerem, porque os nomes são únicos. Estão em `SuggestedCategories.kt`, com os nomes num ficheiro de resources à parte (`suggested_categories.xml`). O `Sync.prepare` cria-as pela ordem da árvore, a raiz antes das filhas, e liga as regras de localização às localizações criadas no mesmo passo, pelo tipo de armazenamento (ver [As categorias sugeridas](fluxos.md#as-categorias-sugeridas)).
 
 ## Formulários
 

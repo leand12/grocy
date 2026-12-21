@@ -132,7 +132,7 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
   - `sort_order` ordena os irmãos. Os nomes são únicos na casa toda, sem distinguir maiúsculas.
   - Não há ciclos: o CHECK impede que uma categoria seja pai de si própria, e o serviço recusa os ciclos maiores.
 - **Para que serve:**
-  - **arrumar:** a lista de compras e a Despensa agrupam pela categoria raiz, que costuma ser a secção da loja;
+  - **arrumar:** a lista de compras e a Despensa agrupam pela categoria raiz, que costuma ser a secção da loja. As que a app sugere numa casa nova são as secções da loja (ver [As categorias sugeridas](fluxos.md#as-categorias-sugeridas));
   - **valores por omissão:** os produtos herdam dela a validade, a localização e o `due_kind` (ver [Valores herdados](#valores-herdados));
   - **sugestões:** `dimension`, `display_unit_id` e `stock_mode` preenchem o formulário de um produto novo. Só se copiam ao criar, porque dão significado às quantidades guardadas. Valem as da categoria mais próxima que as tiver.
 - **Apagar:** as subcategorias e os produtos passam para a categoria de cima (numa raiz, ficam sem categoria), e as regras da categoria vão com ela. A FK de `parent_id` é `RESTRICT`, para o serviço ter de os mudar primeiro.

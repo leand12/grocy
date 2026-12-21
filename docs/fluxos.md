@@ -230,6 +230,7 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
 5. Numa casa vazia, a app propõe "Preparar a casa", com sugestões que se podem desmarcar:
    - as refeições do dia (Pequeno-almoço, Almoço, Lanche, Jantar), que o servidor não cria (ver [Refeições do dia](plano.md#refeições-do-dia));
    - as localizações (Frigorífico, Congelador, Despensa), cada uma com o seu tipo de armazenamento;
+   - as categorias: as secções da loja, com subcategorias e com as regras de validade e de localização (ver [As categorias sugeridas](#as-categorias-sugeridas));
    - as lojas e a primeira lista.
 
    Este passo pode saltar-se.
@@ -245,6 +246,21 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
 - **Uma só casa na v1:** uma pessoa em duas casas tem uma conta em cada uma, e cada casa pode estar noutro endereço (ver [Casas e utilizadores](arquitetura.md#casas-e-utilizadores)). Ligar a app a várias casas fica para depois.
 - **HTTPS obrigatório** nas versões normais da app; HTTP só nas de desenvolvimento. O token do telemóvel não expira, por isso não pode passar em claro.
 - **A password inicial não se muda à força:** obrigar exigia uma coluna e uma regra novas no servidor, e numa casa de 3–4 pessoas não compensa.
+
+### As categorias sugeridas
+
+A lista completa, com os dias de cada uma, está em [`SuggestedCategories.kt`](../client/src/commonMain/kotlin/io/github/leand12/grocy/client/start/SuggestedCategories.kt).
+
+- **As raízes são as secções da loja,** pela ordem em que se percorre a loja, porque a Lista e a Despensa agrupam pela raiz: Fruta e legumes, Padaria e pastelaria, Talho, Peixaria, Charcutaria e queijos, Laticínios e ovos, Pronto a comer, Mercearia, Conservas, Molhos e temperos, Doces e snacks, Bebidas e Congelados. Os Congelados ficam no fim, porque são os últimos a entrar no carrinho.
+- **Congelados e Conservas são categorias,** apesar de dizerem como o alimento se conserva, e não o que é: na loja são secções, e as regras são as mesmas para tudo o que lá está. O que só às vezes vem congelado fica na sua secção, e o código diz que vai para o congelador (ver [Armazenamento](modelo-de-dados.md#armazenamento)).
+- **As subcategorias** servem para encontrar (o filtro da Despensa e a pesquisa aceitam qualquer nível) e para mudar as regras da raiz: os frutos vermelhos vão para o frigorífico, e o sal e as especiarias contam-se por presença e não têm validade.
+- **Com regras:** cada categoria traz a validade em cada tipo de armazenamento e depois de aberto, onde se guarda e para onde vai depois de aberto, o tipo de validade e as sugestões para um produto novo. É assim que as categorias poupam trabalho: um produto novo já sabe para onde vai e quanto dura.
+  - Os dias servem para o que não traz data impressa. Ao comprar, a validade proposta pode sempre mudar-se.
+  - As regras de localização apontam para o primeiro sítio de cada tipo criado no mesmo passo. Se não houver nenhum desse tipo, a regra não se cria, e a categoria herda.
+  - Uma subcategoria que contraria a raiz diz-o numa regra sua: as especiarias ficam onde estão ao abrir, em vez de irem para o frigorífico como os molhos.
+- **Leite e natas na despensa:** o UHT é o caso mais comum, e o leite fresco é uma exceção no produto.
+- **Congelados com 2 dias no frigorífico:** o que se descongela fica com os dias do sítio para onde vai, e sem esta regra ficava com a validade do congelador.
+- **Só numa casa vazia,** como o resto deste passo. Numa casa que já existe, as categorias criam-se no catálogo.
 
 ## Fica para depois
 
