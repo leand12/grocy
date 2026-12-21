@@ -1,6 +1,12 @@
 package io.github.leand12.grocy.client.data
 
+import io.github.leand12.grocy.catalog.CategoryInput
+import io.github.leand12.grocy.catalog.DueRuleInput
+import io.github.leand12.grocy.catalog.LocationRuleInput
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemInput
+import io.github.leand12.grocy.catalog.Storage
+import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.sync.Hlc
 import io.github.leand12.grocy.sync.HlcClock
 import io.github.leand12.grocy.sync.PushInput
@@ -20,6 +26,25 @@ data class Preparation(
     val locations: List<Pair<String, String>>,
     val stores: List<String>,
     val firstList: String?,
+    /** A árvore das categorias, pela ordem em que se mostram (docs/fluxos.md, As categorias sugeridas). */
+    val categories: List<CategorySeed> = emptyList(),
+)
+
+/**
+ * Uma categoria a criar ao preparar a casa, com as filhas. As localizações ainda não existem quando se
+ * escreve a sugestão, por isso cada regra de localização diz só o tipo de armazenamento do sítio, e
+ * [Sync.prepare] liga-a à primeira localização desse tipo.
+ */
+data class CategorySeed(
+    val name: String,
+    val dueRules: List<DueRuleInput> = emptyList(),
+    /** O evento ([LotEvent]) e o tipo de armazenamento ([Storage]); NULL é "sem localização" ao comprar e "fica onde está" ao abrir. */
+    val locationRules: List<Pair<String, String?>> = emptyList(),
+    val dueKind: String? = null,
+    /** O código de uma unidade do sistema ("kg"); a dimensão sugerida é a dela. */
+    val displayUnit: String? = null,
+    val stockMode: String? = null,
+    val children: List<CategorySeed> = emptyList(),
 )
 
 /** O que o ecrã da lista mostra em baixo: "3 alterações por enviar" ou "Sincronizado às 18:42". */
@@ -63,10 +88,40 @@ class Sync(
     suspend fun prepare(preparation: Preparation): House {
         val api = account.api()
         preparation.mealSlots.forEachIndexed { i, name -> api.createNamed("/meal-slots", NamedItemInput(name, sortOrder = i)) }
-        preparation.locations.forEachIndexed { i, (name, storage) -> api.createNamed("/locations", NamedItemInput(name, sortOrder = i, storage = storage)) }
+        val locations = preparation.locations.mapIndexed { i, (name, storage) ->
+            api.createNamed("/locations", NamedItemInput(name, sortOrder = i, storage = storage))
+        }
         preparation.stores.forEachIndexed { i, name -> api.createNamed("/stores", NamedItemInput(name, sortOrder = i)) }
         preparation.firstList?.let { api.createShoppingList(it) }
+        // O primeiro sítio de cada tipo, como o "sítio de um tipo" (docs/modelo-de-dados.md, Armazenamento).
+        val places = locations.groupBy { it.storage }.mapValues { (_, same) -> same.first().id }
+        val units = store.load().units.values.filter { it.code != null }.associateBy { it.code }
+        api.createCategories(preparation.categories, parentId = null, places, units)
         return pull()
+    }
+
+    /** Cada categoria antes das filhas, que precisam do id dela. */
+    private suspend fun Api.createCategories(seeds: List<CategorySeed>, parentId: String?, places: Map<String?, String>, units: Map<String?, UnitDto>) {
+        seeds.forEachIndexed { i, seed ->
+            val unit = seed.displayUnit?.let(units::getValue)
+            val created = createCategory(
+                CategoryInput(
+                    name = seed.name,
+                    sortOrder = i,
+                    parentId = parentId,
+                    dueKind = seed.dueKind,
+                    dimension = unit?.dimension,
+                    displayUnitId = unit?.id,
+                    stockMode = seed.stockMode,
+                    dueRules = seed.dueRules,
+                    // Sem nenhum sítio desse tipo, a regra fica de fora, e a categoria herda.
+                    locationRules = seed.locationRules.mapNotNull { (event, storage) ->
+                        if (storage == null) LocationRuleInput(event, null) else places[storage]?.let { LocationRuleInput(event, it) }
+                    },
+                ),
+            )
+            createCategories(seed.children, created.category.id, places, units)
+        }
     }
 
     /**

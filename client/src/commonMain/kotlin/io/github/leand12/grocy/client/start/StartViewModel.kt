@@ -45,6 +45,8 @@ data class StartState(
     val expired: Boolean = false,
     /** A descarga é a primeira depois de entrar: numa casa vazia, segue-se "Preparar a casa". */
     val firstRun: Boolean = false,
+    /** "Preparar a casa" só sugere as categorias se ainda não houver nenhuma, porque os nomes são únicos. */
+    val suggestCategories: Boolean = true,
     val busy: Boolean = false,
     val error: StartError? = null,
 )
@@ -133,7 +135,11 @@ class StartViewModel(
     private suspend fun download(firstRun: Boolean) {
         mutable.update { it.copy(step = Step.Downloading, firstRun = firstRun, error = null) }
         val house = sync.pull()
-        if (firstRun && sync.isEmpty(house)) mutable.update { it.copy(step = Step.Prepare) } else done(refresh = false)
+        if (firstRun && sync.isEmpty(house)) {
+            mutable.update { it.copy(step = Step.Prepare, suggestCategories = house.categories.isEmpty()) }
+        } else {
+            done(refresh = false)
+        }
     }
 
     /** A app. Ao arrancar com uma sessão guardada, sincroniza em segundo plano; sem rede, fica o que está guardado. */

@@ -1,6 +1,8 @@
 package io.github.leand12.grocy
 
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.DueRuleInput
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
@@ -12,6 +14,7 @@ import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.BatchKind
 import io.github.leand12.grocy.client.data.BatchSummary
 import io.github.leand12.grocy.client.data.Catalog
+import io.github.leand12.grocy.client.data.CategorySeed
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.ClientKind
 import io.github.leand12.grocy.client.data.CodeLookup
@@ -585,6 +588,65 @@ class ClientTest {
         assertEquals(listOf("Mercado"), house.stores.values.map { it.name })
         assertEquals(listOf("Compras"), house.shoppingLists.values.map { it.name })
         assertFalse(phone.sync.isEmpty(house))
+    }
+
+    @Test
+    fun `preparar a casa cria as categorias, com as regras de localização no primeiro sítio de cada tipo`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        phone.sync.pull()
+
+        val house = phone.sync.prepare(
+            Preparation(
+                mealSlots = emptyList(),
+                locations = listOf("Frigorífico" to Storage.FRIDGE, "Despensa" to Storage.AMBIENT, "Arrumos" to Storage.AMBIENT),
+                stores = emptyList(),
+                firstList = null,
+                categories = listOf(
+                    CategorySeed(
+                        "Molhos e temperos",
+                        dueRules = listOf(DueRuleInput(Storage.AMBIENT, 365), DueRuleInput(LotEvent.OPEN, 60)),
+                        locationRules = listOf(LotEvent.PURCHASE to Storage.AMBIENT, LotEvent.OPEN to Storage.FRIDGE),
+                        children = listOf(
+                            CategorySeed("Molhos"),
+                            CategorySeed(
+                                "Sal e especiarias",
+                                dueRules = listOf(DueRuleInput(Storage.AMBIENT, null), DueRuleInput(LotEvent.OPEN, null)),
+                                locationRules = listOf(LotEvent.OPEN to null),
+                                stockMode = "presence",
+                            ),
+                        ),
+                    ),
+                    CategorySeed("Congelados", locationRules = listOf(LotEvent.PURCHASE to Storage.FREEZER), dueKind = "use_by", displayUnit = "kg"),
+                ),
+            ),
+        )
+
+        val categories = house.categories.values.sortedBy { it.sortOrder }
+        val byName = categories.associateBy { it.name }
+        val sauces = byName.getValue("Molhos e temperos")
+        assertEquals(listOf("Molhos e temperos", "Congelados"), categories.filter { it.parentId == null }.map { it.name })
+        assertEquals(listOf("Molhos", "Sal e especiarias"), categories.filter { it.parentId == sauces.id }.map { it.name })
+
+        val places = house.locations.values.associate { it.name to it.id }
+        fun locationRules(name: String) =
+            house.locationRules.values.filter { it.categoryId == byName.getValue(name).id }.associate { it.event to it.locationId }
+        fun dueRules(name: String) = house.dueRules.values.filter { it.categoryId == byName.getValue(name).id }.associate { it.event to it.days }
+        // Das duas localizações ambient, vale a primeira
+        assertEquals(mapOf(LotEvent.PURCHASE to places["Despensa"], LotEvent.OPEN to places["Frigorífico"]), locationRules("Molhos e temperos"))
+        assertEquals(mapOf(Storage.AMBIENT to 365, LotEvent.OPEN to 60), dueRules("Molhos e temperos"))
+        // A filha que não diz nada herda; a que contraria a raiz tem regras suas, a NULL
+        assertEquals(emptyMap<String, String?>(), locationRules("Molhos"))
+        assertEquals(mapOf<String, String?>(LotEvent.OPEN to null), locationRules("Sal e especiarias"))
+        assertEquals(mapOf<String, Int?>(Storage.AMBIENT to null, LotEvent.OPEN to null), dueRules("Sal e especiarias"))
+        assertEquals("presence", byName.getValue("Sal e especiarias").stockMode)
+        // Sem congelador, a regra de compra dos Congelados fica de fora; a unidade traz a dimensão
+        val frozen = byName.getValue("Congelados")
+        assertEquals(emptyMap<String, String?>(), locationRules("Congelados"))
+        assertEquals("use_by", frozen.dueKind)
+        assertEquals("mass", frozen.dimension)
+        assertEquals("kg", house.units.getValue(frozen.displayUnitId!!).code)
     }
 
     @Test
