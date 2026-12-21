@@ -71,7 +71,9 @@ O protocolo está em [Sincronização](modelo-de-dados.md#sincronização) e as 
 - **Cluster:** k3s de um só nó, em NixOS, no host `atlas`, com etcd embutido.
 - **Armazenamento:** só há a storage class `local-path`.
 - **Deploy:** Flux (GitOps). Os manifestos estão noutro repositório, o `leand12/ruojide`, em `apps/grocy`.
-- **Imagem:** feita pelo Jib a partir do Gradle (`./gradlew :server:jib`), sem Docker. Leva o servidor e a app web, e vai para o GHCR (`ghcr.io/leand12/grocy`), público. A etiqueta é o commit, e o manifesto fixa-a: atualizar é mudar a etiqueta no `ruojide`. Os passos estão no [README](../README.md#deploy).
+- **Imagem:** feita pelo Jib a partir do Gradle (`./gradlew :server:jib`), sem Docker. Leva o servidor e a app web, e vai para o GHCR (`ghcr.io/leand12/grocy`), público. A etiqueta é `<commit>-<hora do commit>`, em segundos desde 1970: o commit diz de onde vem a imagem, e a hora ordena as etiquetas, o que um hash sozinho não faz.
+- **CI:** um GitHub Actions (`.github/workflows/ci.yml`) corre o `./gradlew build` dentro do `nix develop`, com o ambiente do flake, em cada PR e em cada push para o `main`. Só o `main` envia a imagem, para o GHCR não se encher de imagens de ramos que nunca chegam ao cluster. O envio usa o `GITHUB_TOKEN` do workflow, e não um token pessoal.
+- **Deploy automático:** o *image automation* do Flux, no `ruojide` (`apps/grocy/image-automation.yaml`). Vê as etiquetas do GHCR, escolhe a do commit mais recente, escreve-a no `deployment.yaml` e faz commit no `main` do `ruojide`. Assim o cluster não precisa de credenciais do GitHub além da deploy key que o Flux já tem (com escrita), e o histórico do `ruojide` continua a dizer que versão corre. Os passos estão no [README](../README.md#deploy).
 - **PostgreSQL:** gerido pelo CloudNativePG, com uma `Cluster` de uma instância por casa. O servidor recebe a ligação pela chave `jdbc-uri` do secret que o operador cria (ver [README](../README.md#configuração-do-servidor)).
 - **Endereço:** `grocy.ruojide.dev`, pelo Traefik do k3s e com o certificado `*.ruojide.dev` do Let's Encrypt, que já serve as outras apps. Substitui o Grocy original, que corria nesse endereço.
 - **Acesso remoto:** o Tailscale, instalado no `atlas` (NixOS) e no telemóvel. O nome aponta para o IP do `atlas` no tailnet, por isso só se chega à app de dentro do tailnet, e o certificado continua a ser o mesmo. Nada fica exposto à internet.
@@ -80,5 +82,4 @@ O protocolo está em [Sincronização](modelo-de-dados.md#sincronização) e as 
 
 ## Em aberto
 
-- **CI:** um GitHub Actions que corra o build em cada push e publique a imagem. Até lá, a imagem envia-se a partir do computador de quem desenvolve.
 - **Backups:** o destino, para a base de dados e para o volume das imagens.
