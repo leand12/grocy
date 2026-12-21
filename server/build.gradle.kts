@@ -134,9 +134,11 @@ tasks.named<JavaExec>("run") {
 
 // ─── Imagem de contentor (docs/arquitetura.md, Infraestrutura) ───
 
-// O Jib monta a imagem sem Docker: o servidor e, em /app/web, a app web. A etiqueta é o commit, e é
-// ela que o manifesto do cluster fixa. `./gradlew :server:jibBuildTar` só a monta, em build/jib-image.tar.
+// O Jib monta a imagem sem Docker: o servidor e, em /app/web, a app web. A etiqueta é o commit e a hora
+// dele (`<commit>-<segundos desde 1970>`): a hora ordena as etiquetas, e o Flux do cluster escolhe a mais
+// recente. `./gradlew :server:jibBuildTar` só a monta, em build/jib-image.tar.
 val commit = providers.exec { commandLine("git", "rev-parse", "--short", "HEAD") }.standardOutput.asText.map { it.trim() }
+val commitTime = providers.exec { commandLine("git", "log", "-1", "--format=%ct") }.standardOutput.asText.map { it.trim() }
 val webDist = rootProject.layout.projectDirectory.dir("client/build/dist/wasmJs/productionExecutable")
 
 jib {
@@ -145,7 +147,7 @@ jib {
     }
     to {
         image = "ghcr.io/leand12/grocy"
-        tags = setOf(commit.get())
+        tags = setOf("${commit.get()}-${commitTime.get()}")
         // O token do GitHub (com write:packages) vem do ambiente; sem ele, o Jib tenta o login do Docker.
         auth {
             username = providers.environmentVariable("GHCR_USER").orNull

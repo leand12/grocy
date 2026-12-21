@@ -80,19 +80,17 @@ Os detalhes estão em [docs/autenticacao.md](docs/autenticacao.md).
 
 A app corre no `atlas` (k3s), em `https://grocy.ruojide.dev`. Os manifestos estão no repositório `leand12/ruojide`, em `apps/grocy`, e o Flux aplica-os. As decisões estão em [docs/arquitetura.md](docs/arquitetura.md#infraestrutura).
 
-1. **Enviar a imagem** para o GHCR. É preciso um token do GitHub com `write:packages`, e não pode haver alterações por gravar, porque a etiqueta é o commit:
+Um merge no `main` chega sozinho ao cluster:
 
-   ```bash
-   GHCR_USER=leand12 GHCR_TOKEN=… ./gradlew :server:jib
-   ```
-
-   Da primeira vez, o pacote fica privado: muda-se para público nas definições do pacote, no GitHub, para o cluster o descarregar sem credenciais. Para só montar a imagem, sem a enviar, há o `./gradlew :server:jibBuildTar`.
-2. **Mudar a etiqueta** (`image: ghcr.io/leand12/grocy:<commit>`) em `apps/grocy/deployment.yaml`, no `ruojide`, e fazer push. O Flux aplica-a num minuto; as migrações correm no arranque.
+1. **O CI** (`.github/workflows/ci.yml`) corre o build e envia a imagem `ghcr.io/leand12/grocy:<commit>-<hora do commit>`. Nos PRs só corre o build.
+2. **O Flux**, no `ruojide`, vê a etiqueta nova em menos de 5 minutos, escreve-a em `apps/grocy/deployment.yaml` e faz commit no `main` do `ruojide`. Depois aplica-a como qualquer outro push; as migrações correm no arranque.
 3. **Da primeira vez,** o código de configuração aparece no log:
 
    ```bash
    kubectl logs -n grocy deploy/grocy | grep Código
    ```
+
+Para ver em que ponto está o deploy, há o `flux get images all -n grocy`. Para montar a imagem localmente, sem a enviar, há o `./gradlew :server:jibBuildTar`.
 
 **Acesso de fora de casa:** o `atlas` e o telemóvel estão no mesmo tailnet do Tailscale, e o DNS de `grocy.ruojide.dev` aponta para o IP do `atlas` no tailnet (`tailscale ip -4`, no `atlas`).
 
