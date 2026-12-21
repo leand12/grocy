@@ -22,6 +22,8 @@ import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.lastPrice
 import io.github.leand12.grocy.client.data.preferredBarcode
 import io.github.leand12.grocy.client.data.toBase
+import io.github.leand12.grocy.client.ui.familyName
+import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
@@ -48,6 +50,8 @@ data class ItemRow(
     val id: String,
     val listId: String,
     val name: String,
+    /** Numa variedade, o nome da família, que vai antes do dela ("Iogurte › Natural"). */
+    val family: String? = null,
     val productId: String?,
     val amount: Amount?,
     val note: String?,
@@ -80,7 +84,7 @@ data class Refreshed(val until: String, val created: Int, val updated: Int, val 
 /** Os itens de uma categoria; [category] null é "Sem categoria", que fica no fim. */
 data class ItemGroup(val category: String?, val items: List<ItemRow>)
 
-data class Suggestion(val productId: String, val name: String, val onList: String?)
+data class Suggestion(val productId: String, val name: String, val family: String?, val onList: String?)
 
 data class ListUi(
     val loaded: Boolean = false,
@@ -126,6 +130,7 @@ sealed interface ScanResult {
     data class Known(
         val productId: String,
         val name: String,
+        val family: String?,
         val barcodeId: String,
         val brand: String?,
         val pack: Amount?,
@@ -282,7 +287,7 @@ class ListViewModel(
         }
         val open = open(product.id, here = true) ?: open(product.parentId, here = true)
         if (open == null && live.any { it.listId == list.id && it.productId == product.id && it.inCart }) {
-            viewModelScope.launch { eventChannel.send(ListEvent.AlreadyInCart(product.name)) }
+            viewModelScope.launch { eventChannel.send(ListEvent.AlreadyInCart(spokenName(product.name, house.familyName(product)))) }
             return
         }
         val other = if (open == null) open(product.id, here = false) ?: open(product.parentId, here = false) else null
@@ -291,6 +296,7 @@ class ListViewModel(
         scanState.value = ScanResult.Known(
             productId = product.id,
             name = product.name,
+            family = house.familyName(product),
             barcodeId = barcode.id,
             brand = barcode.brand,
             pack = barcode.packQty?.let { house.amount(product, Quantity.parse(it)) },
@@ -419,13 +425,13 @@ class ListViewModel(
             .groupBy { row -> row.productId?.let { house.tree.rootOf(house.tree.categoryOf(it)) }?.let { categories[it] } }
             .entries
             .sortedWith(compareBy({ it.key == null }, { it.key?.sortOrder ?: 0 }, { it.key?.name?.lowercase() }))
-            .map { (category, items) -> ItemGroup(category?.name, items.sortedBy { it.name.lowercase() }) }
+            .map { (category, items) -> ItemGroup(category?.name, items.sortedBy { spokenName(it.name, it.family).lowercase() }) }
         return ListUi(
             loaded = true,
             tabs = tabs,
             selected = selected,
             groups = groups,
-            cart = rows.filter { it.inCart }.sortedBy { it.name.lowercase() },
+            cart = rows.filter { it.inCart }.sortedBy { spokenName(it.name, it.family).lowercase() },
             query = query,
             suggestions = suggestions(house, live, query),
             online = inputs.online,
@@ -450,6 +456,7 @@ class ListViewModel(
             id = item.id,
             listId = item.listId,
             name = product?.name ?: item.freeText.orEmpty(),
+            family = house.familyName(product),
             productId = product?.id,
             amount = product?.let { p -> item.qty?.let { house.amount(p, Quantity.parse(it)) } },
             note = item.note,
@@ -472,13 +479,16 @@ class ListViewModel(
     private fun suggestions(house: House, live: List<ShoppingListItemDto>, query: String): List<Suggestion> {
         val text = query.trim().lowercase()
         if (text.isEmpty()) return emptyList()
+        // Procura-se no nome com o da família, para "iogurte" mostrar também as variedades e "iogurte natural" a certa.
         return house.products.values
-            .filter { !it.archived && text in it.name.lowercase() }
-            .sortedWith(compareBy({ !it.name.lowercase().startsWith(text) }, { it.name.lowercase() }))
+            .filter { !it.archived }
+            .map { it to spokenName(it.name, house.familyName(it)).lowercase() }
+            .filter { (_, name) -> text in name }
+            .sortedWith(compareBy({ !it.second.startsWith(text) }, { it.second }))
             .take(5)
-            .map { product ->
+            .map { (product, _) ->
                 val onList = live.firstOrNull { it.productId == product.id }?.let { house.shoppingLists[it.listId]?.name }
-                Suggestion(product.id, product.name, onList)
+                Suggestion(product.id, product.name, house.familyName(product), onList)
             }
     }
 }

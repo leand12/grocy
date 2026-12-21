@@ -167,6 +167,7 @@ import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
@@ -174,6 +175,7 @@ import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
 import io.github.leand12.grocy.client.ui.rowAnimation
+import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.timeText
 import io.github.leand12.grocy.client.ui.today
@@ -330,7 +332,7 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
                 supportingContent = suggestion.onList?.let { { Text(stringResource(Res.string.list_already_on, it)) } },
                 leadingContent = { Icon(painterResource(Res.drawable.ic_add), null) },
                 modifier = Modifier.clickable { vm.addProduct(suggestion.productId) },
-            ) { Text(suggestion.name) }
+            ) { ProductName(suggestion.name, suggestion.family) }
         }
         if (state.query.isNotBlank()) {
             item(key = "text") {
@@ -414,15 +416,16 @@ private fun ItemLine(item: ItemRow, vm: ListViewModel, onEdit: (ItemRow) -> Unit
             }
         }
     }
-    val tickLabel = stringResource(if (item.inCart) Res.string.list_untick else Res.string.list_tick, item.name)
+    val tickLabel = stringResource(if (item.inCart) Res.string.list_untick else Res.string.list_tick, spokenName(item.name, item.family))
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(item.inCart, onCheckedChange = { vm.toggle(item) }, modifier = Modifier.semantics { contentDescription = tickLabel })
             if (item.productId == null) IconThumb(Res.drawable.ic_edit_note, Modifier.padding(start = 4.dp)) else ProductThumb(item.productId, item.name, Modifier.padding(start = 4.dp))
             // Os mesmos 16 dp entre a miniatura e o texto que as linhas da Despensa.
             Column(Modifier.weight(1f).clickable { onEdit(item) }.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
-                Text(
+                ProductName(
                     item.name,
+                    item.family,
                     style = MaterialTheme.typography.bodyLarge,
                     textDecoration = if (item.inCart) TextDecoration.LineThrough else null,
                     color = if (item.inCart) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
@@ -502,7 +505,7 @@ private fun PriceSheet(result: ScanResult.Known, state: ListUi, vm: ListViewMode
     val tick = { if (!vm.tickScanned(price)) invalid = true }
     ModalBottomSheet(onDismissRequest = vm::dismissScan) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(result.name, style = MaterialTheme.typography.headlineSmall)
+            ProductName(result.name, result.family, style = MaterialTheme.typography.headlineSmall)
             val subtitle = listOfNotNull(result.brand, result.pack?.text(), state.selected?.name).joinToString(" · ")
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             when {
@@ -580,7 +583,7 @@ private fun ItemSheet(item: ItemRow, state: ListUi, vm: ListViewModel, onDismiss
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(item.name, style = MaterialTheme.typography.headlineSmall)
+            ProductName(item.name, item.family, style = MaterialTheme.typography.headlineSmall)
             when {
                 item.productId == null -> {
                     Note(stringResource(Res.string.item_free_text_note))

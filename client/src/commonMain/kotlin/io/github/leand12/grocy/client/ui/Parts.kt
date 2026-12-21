@@ -40,6 +40,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -233,7 +234,8 @@ fun Tag(text: String, background: Color, content: Color, icon: DrawableResource?
             Icon(painterResource(icon), null, Modifier.size(14.dp), tint = content)
             Spacer(Modifier.size(4.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelSmall, color = content, fontWeight = FontWeight.Medium)
+        // Uma etiqueta não se parte: num sítio apertado, quem a mostra passa-a para baixo.
+        Text(text, style = MaterialTheme.typography.labelSmall, color = content, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 

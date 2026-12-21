@@ -59,6 +59,7 @@ import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
+import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.unitLabel
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
@@ -164,7 +165,7 @@ private fun ProductPick(onPick: (List<MealEntryInput>) -> Unit) {
                         unitId = option.displayUnitId
                         qty = ""
                     },
-                ) { Text(option.name) }
+                ) { ProductName(option, current) }
             }
         }
         return
@@ -174,7 +175,7 @@ private fun ProductPick(onPick: (List<MealEntryInput>) -> Unit) {
     ListRow(
         trailingContent = { TextButton({ chosen = null }) { Text(stringResource(Res.string.pick_other_product)) } },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) { Text(product.name) }
+    ) { ProductName(product, current) }
     OutlinedTextField(
         qty,
         { qty = it },

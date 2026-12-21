@@ -29,6 +29,8 @@ import io.github.leand12.grocy.client.stock.Choice
 import io.github.leand12.grocy.client.stock.StockActions
 import io.github.leand12.grocy.client.stock.StockEvent
 import io.github.leand12.grocy.client.stock.parse
+import io.github.leand12.grocy.client.ui.familyName
+import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
@@ -85,6 +87,8 @@ data class IngredientLine(
     val id: String,
     val productId: String,
     val name: String,
+    /** Numa variedade, o nome da família, que vai antes do dela ("Leite › Meio-gordo"). */
+    val family: String? = null,
     val amount: Amount?,
     val section: String?,
     val note: String?,
@@ -346,6 +350,7 @@ class RecipeViewModel(
                 id = ingredient.id,
                 productId = ingredient.productId,
                 name = product?.name.orEmpty(),
+                family = house.familyName(product),
                 amount = needed?.let { qty -> product?.let { p -> shown(house, p, qty, ingredient.unitId) } },
                 section = ingredient.section,
                 note = ingredient.note,
@@ -375,9 +380,9 @@ class RecipeViewModel(
             missing = current?.ingredients?.count { !it.enough },
             toBuy = shortfall?.add?.mapNotNull { item ->
                 val product = house.products[item.productId] ?: return@mapNotNull null
-                product.name to item.qty?.let { house.amount(product, it) }
+                spokenName(product.name, house.familyName(product)) to item.qty?.let { house.amount(product, it) }
             }.orEmpty(),
-            listed = shortfall?.listed?.map { (product, list) -> house.products[product]?.name.orEmpty() to house.shoppingLists[list]?.name.orEmpty() }.orEmpty(),
+            listed = shortfall?.listed?.map { (id, list) -> house.products[id]?.let { spokenName(it.name, house.familyName(it)) }.orEmpty() to house.shoppingLists[list]?.name.orEmpty() }.orEmpty(),
             instructions = recipe.instructions,
             imageId = recipe.imageId,
             lists = house.shoppingLists.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
@@ -385,7 +390,7 @@ class RecipeViewModel(
                 val product = house.products[missing.productId] ?: return@mapNotNull null
                 CookedMissing(
                     productId = product.id,
-                    name = product.name,
+                    name = spokenName(product.name, house.familyName(product)),
                     missing = house.amount(product, Quantity.parse(missing.missing)),
                     current = house.converter(product).fromBase(house.total(product.id), product.displayUnitId),
                     unit = house.units[product.displayUnitId],

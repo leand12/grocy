@@ -117,6 +117,7 @@ import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
@@ -125,6 +126,7 @@ import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.rowAnimation
+import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import org.jetbrains.compose.resources.DrawableResource
@@ -195,17 +197,17 @@ fun TodayScreen(
     }
 
     listing?.let { alert ->
-        PutOnListSheet(alert.name, state.lists, onDismiss = { listing = null }) {
+        PutOnListSheet(spokenName(alert.name, alert.family), state.lists, onDismiss = { listing = null }) {
             vm.putOnList(alert.productId, it)
             listing = null
         }
     }
     opening?.let { alert ->
-        OpenSheet(alert.name, alert.opens, alert.askUnit, onOpen = { opened, used -> vm.openWith(alert, opened, used) }, onDismiss = { opening = null })
+        OpenSheet(spokenName(alert.name, alert.family), alert.opens, alert.askUnit, onOpen = { opened, used -> vm.openWith(alert, opened, used) }, onDismiss = { opening = null })
     }
     consuming?.let { alert ->
         AmountSheet(
-            stringResource(Res.string.choose_consume_title, alert.name),
+            stringResource(Res.string.choose_consume_title, spokenName(alert.name, alert.family)),
             text = stringResource(Res.string.consume_amount_text),
             label = stringResource(Res.string.consume_amount_field),
             action = stringResource(Res.string.action_consume),
@@ -312,6 +314,7 @@ private fun <T> Group(rows: List<T>, row: @Composable (T) -> Unit) {
 private fun AlertRow(
     productId: String,
     name: String,
+    family: String?,
     details: List<Detail>,
     kind: String?,
     onProduct: () -> Unit,
@@ -327,7 +330,7 @@ private fun AlertRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(name, Modifier.clickable(onClick = onProduct).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
+                    ProductName(name, family, Modifier.clickable(onClick = onProduct).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
                     due?.invoke()
                 }
                 CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { Details(details) }
@@ -373,7 +376,7 @@ private fun lotDetails(alert: LotAlert): List<Detail> = listOfNotNull(
 private fun ExpiredRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayViewModel, onProduct: (String) -> Unit, onConsume: (LotAlert) -> Unit) {
     val kind = stringResource(if (alert.useBy) Res.string.today_use_by else Res.string.today_best_before, dateText(alert.dueDate))
     AlertRow(
-        alert.productId, alert.name, lotDetails(alert), kind, onProduct = { onProduct(alert.productId) },
+        alert.productId, alert.name, alert.family, lotDetails(alert), kind, onProduct = { onProduct(alert.productId) },
         due = { DueTag(alert.dueDate, DueTone.Past, state.today) },
     ) {
         val consume = consumeLabel(alert)
@@ -401,7 +404,7 @@ private fun SoonRow(
 ) {
     val kind = if (alert.useBy) stringResource(Res.string.today_use_by, dateText(alert.dueDate)) else null
     AlertRow(
-        alert.productId, alert.name, lotDetails(alert), kind, onProduct = { onProduct(alert.productId) },
+        alert.productId, alert.name, alert.family, lotDetails(alert), kind, onProduct = { onProduct(alert.productId) },
         due = { DueTag(alert.dueDate, DueTone.Soon, state.today) },
     ) {
         val consume = consumeLabel(alert)
@@ -420,7 +423,7 @@ private fun MissingRow(alert: MissingAlert, onProduct: (String) -> Unit, onList:
         alert.has != null && alert.minimum != null -> stringResource(Res.string.today_low, alert.has.text(), alert.minimum.text())
         else -> stringResource(Res.string.today_none_minimum, alert.minimum?.text().orEmpty())
     }
-    AlertRow(alert.productId, alert.name, listOf(Detail(details)), null, onProduct = { onProduct(alert.productId) }) {
+    AlertRow(alert.productId, alert.name, alert.family, listOf(Detail(details)), null, onProduct = { onProduct(alert.productId) }) {
         if (alert.onList != null) {
             Tag(
                 stringResource(Res.string.action_on_list, alert.onList),

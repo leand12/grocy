@@ -105,6 +105,7 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
 ### Produtos e códigos de barras
 
 - **`product`:** um produto genérico ("Leite meio-gordo").
+  - `description` é uma nota em markdown, como as instruções das receitas ("depois de aberto, no frigorífico"). Aparece no fim da ficha do produto.
   - `dimension` fixa a unidade base e não pode mudar depois de haver lotes, receitas ou listas (validado no serviço).
   - `stock_mode`:
     - `quantity`: conta-se quanto há;

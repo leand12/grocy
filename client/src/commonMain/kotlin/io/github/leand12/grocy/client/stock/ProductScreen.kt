@@ -24,8 +24,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -180,6 +178,7 @@ import io.github.leand12.grocy.client.resources.price_invalid
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_offline
 import io.github.leand12.grocy.client.resources.product_choose_variety
+import io.github.leand12.grocy.client.resources.product_description
 import io.github.leand12.grocy.client.resources.product_family_crumb
 import io.github.leand12.grocy.client.resources.product_family_total
 import io.github.leand12.grocy.client.resources.purchase_pack
@@ -199,6 +198,7 @@ import io.github.leand12.grocy.client.resources.stock_amount_of
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
 import io.github.leand12.grocy.client.resources.variety_unknown
+import io.github.leand12.grocy.client.ui.AppMenu
 import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.DueTag
@@ -207,7 +207,10 @@ import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.MarkdownText
+import io.github.leand12.grocy.client.ui.MenuOption
 import io.github.leand12.grocy.client.ui.PackLines
+import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
@@ -381,6 +384,12 @@ fun ProductScreen(
                         items(group.lots, key = { it.id }) { lot -> GroupLotRow(lot) { lotSheet = LotSheet.Actions(lot.id) } }
                     }
                 }
+            }
+            // A descrição fica no fim: é o que se lê de vez em quando ("depois de aberto, no frigorífico"), e no topo
+            // afastava as ações e os lotes, que se usam sempre (docs/fluxos.md, percurso 3).
+            state.description?.let { description ->
+                item(key = "description") { SectionHeader(stringResource(Res.string.product_description)) }
+                item { MarkdownText(description, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             }
         }
     }
@@ -579,8 +588,9 @@ private fun FamilyTitle(state: ProductUi, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Box {
+        // A margem por dentro é a de um botão: o fundo do toque não cola ao texto, e a seta fica afastada dele.
         Row(
-            Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = true }.padding(horizontal = 4.dp, vertical = 2.dp),
+            Modifier.clip(RoundedCornerShape(12.dp)).clickable { open = true }.padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (state.id != top.id) Text(stringResource(Res.string.product_family_crumb, family), Modifier.padding(end = 6.dp), color = muted, maxLines = 1)
@@ -588,21 +598,23 @@ private fun FamilyTitle(state: ProductUi, onSelect: (String) -> Unit) {
             Icon(
                 painterResource(if (open) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more),
                 stringResource(Res.string.product_choose_variety),
+                Modifier.padding(start = 8.dp),
                 tint = muted,
             )
         }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
+        // Cada uma com a imagem, como nas listas, e o total à direita; a aberta tem o fundo de escolhida.
+        AppMenu(open, onDismiss = { open = false }) {
             state.members.forEachIndexed { i, member ->
                 val current = member.id == state.id
-                // A aberta fica na cor de destaque.
-                val color = if (current) MaterialTheme.colorScheme.primary else Color.Unspecified
-                DropdownMenuItem(
-                    text = { Text(if (i == 0) stringResource(Res.string.product_all_varieties) else member.name, color = color) },
+                MenuOption(
+                    if (i == 0) stringResource(Res.string.product_all_varieties) else member.name,
                     onClick = {
                         open = false
                         if (!current) onSelect(member.id)
                     },
-                    trailingIcon = member.total?.let { { Text(it.text(), color = if (current) color else muted) } },
+                    leading = { ProductThumb(member.id, member.name, size = 32.dp) },
+                    trailing = member.total?.text(),
+                    selected = current,
                 )
             }
         }
@@ -718,43 +730,31 @@ private fun ActionRow(state: ProductUi, onAction: (ProductAction) -> Unit, onOth
                 Text(stringResource(Res.string.product_more))
                 Icon(painterResource(Res.drawable.ic_expand_more), null, Modifier.size(18.dp))
             }
-            DropdownMenu(open, onDismissRequest = { open = false }) {
+            AppMenu(open, onDismiss = { open = false }) {
                 val pick = { action: () -> Unit ->
                     open = false
                     action()
                 }
                 rest.forEach { button ->
                     val (icon, label) = actionContent(button, state)
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = { pick { onAction(button.action) } },
-                        leadingIcon = { Icon(painterResource(icon), null) },
-                        enabled = usable(button),
-                    )
+                    MenuOption(label, { pick { onAction(button.action) } }, icon, enabled = usable(button))
                 }
                 if (!state.presence) {
                     HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.action_other)) },
-                        onClick = { pick(onOther) },
+                    // Os ícones de gastar e de comprar, como nos botões.
+                    MenuOption(
+                        stringResource(Res.string.action_other),
+                        { pick(onOther) },
+                        Res.drawable.ic_remove,
                         enabled = state.online && state.inStock && !state.busy,
                     )
                     // Também sem stock: é assim que entram os legumes da horta.
-                    DropdownMenuItem(
-                        text = { Text(stringResource(Res.string.action_purchase_other)) },
-                        onClick = { pick(onPurchase) },
-                        enabled = state.online && !state.busy,
-                    )
+                    MenuOption(stringResource(Res.string.action_purchase_other), { pick(onPurchase) }, Res.drawable.ic_add, enabled = state.online && !state.busy)
                 }
                 spoil.forEach { button ->
                     val (icon, label) = actionContent(button, state)
                     HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(label, color = if (usable(button)) MaterialTheme.colorScheme.error else Color.Unspecified) },
-                        onClick = { pick { onAction(button.action) } },
-                        leadingIcon = { Icon(painterResource(icon), null, tint = if (usable(button)) MaterialTheme.colorScheme.error else LocalContentColor.current) },
-                        enabled = usable(button),
-                    )
+                    MenuOption(label, { pick { onAction(button.action) } }, icon, enabled = usable(button), color = MaterialTheme.colorScheme.error)
                 }
             }
         }

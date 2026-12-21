@@ -340,6 +340,7 @@ internal fun InheritedChoiceField(
  * ("de Tubérculos", "por omissão" ou "exceção"). Fechada, ocupa uma linha; tocar abre o [editor], com
  * "Herdar", "sem valor" e o valor próprio.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InheritedRow(label: String, value: String, own: Boolean, from: String?, forceOpen: Boolean, editor: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable(label) { mutableStateOf(false) }
@@ -352,7 +353,12 @@ private fun InheritedRow(label: String, value: String, own: Boolean, from: Strin
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, style = MaterialTheme.typography.bodyLarge)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Se a etiqueta não couber ao lado do valor, passa inteira para baixo dele: no Row, partia-se letra a letra.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     when {
                         own -> Tag(stringResource(Res.string.inherited_own), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)

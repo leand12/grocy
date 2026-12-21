@@ -36,6 +36,7 @@ import io.github.leand12.grocy.client.stock.Choice
 import io.github.leand12.grocy.client.stock.StockActions
 import io.github.leand12.grocy.client.stock.StockEvent
 import io.github.leand12.grocy.client.stock.parse
+import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.stock.ConsumeInput
 import io.github.leand12.grocy.stock.LotDto
@@ -59,6 +60,8 @@ data class LotAlert(
     val lotId: String,
     val productId: String,
     val name: String,
+    /** Numa variedade, o nome da família, que vai antes do dela ("Iogurte › Natural"). */
+    val family: String?,
     val amount: Amount?,
     val quick: Amount?,
     val opened: Boolean,
@@ -84,7 +87,7 @@ data class LotAlert(
 )
 
 /** Um produto que falta: abaixo do mínimo, ou de "manter sempre em casa" sem nenhum lote. */
-data class MissingAlert(val productId: String, val name: String, val presence: Boolean, val has: Amount?, val minimum: Amount?, val onList: String?)
+data class MissingAlert(val productId: String, val name: String, val family: String?, val presence: Boolean, val has: Amount?, val minimum: Amount?, val onList: String?)
 
 /** Uma refeição de hoje; sem entradas, foi saltada. [onlyToday]: uma alteração pontual, e não a rotação. */
 /** Uma refeição de hoje; [meal] é para abrir a receita ligada a ela, e [done] diz quem a fez. */
@@ -223,6 +226,7 @@ class TodayViewModel(
                 lotId = lot.id,
                 productId = product.id,
                 name = product.name,
+                family = house.familyName(product),
                 amount = lot.quantity?.let { house.amount(product, lot, it) },
                 quick = house.quickAmount(product, lot)?.let { house.amount(product, lot, it) },
                 opened = lot.isOpen,
@@ -256,6 +260,7 @@ class TodayViewModel(
                 MissingAlert(
                     productId = product.id,
                     name = product.name,
+                    family = house.familyName(product),
                     presence = product.byPresence,
                     has = if (product.byPresence || total == Quantity.ZERO) null else house.amount(product, total),
                     minimum = product.minStock?.let { house.amount(product, Quantity.parse(it)) },
