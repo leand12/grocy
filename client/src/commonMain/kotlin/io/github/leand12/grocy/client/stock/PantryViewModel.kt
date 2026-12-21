@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.stock
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.CategoryLine
@@ -62,7 +63,7 @@ data class PantryUi(
     /** A casa ainda não tem produtos. */
     val empty: Boolean = false,
     val query: String = "",
-    val locations: List<Choice> = emptyList(),
+    val locations: List<NamedItemDto> = emptyList(),
     val location: String? = null,
     /** As categorias, cada uma logo a seguir à de cima; escolher uma mostra também as de baixo. */
     val categories: List<CategoryLine> = emptyList(),
@@ -168,7 +169,7 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             loaded = true,
             empty = house.products.values.none { !it.archived },
             query = filters.query,
-            locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
+            locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })),
             location = filters.location,
             categories = house.categoryTree(),
             category = filters.category,

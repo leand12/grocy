@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -63,6 +62,7 @@ import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.ToggleChip
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
@@ -129,7 +129,7 @@ fun RecipesScreen(
                     is RecipesUi.Loaded -> if (current.recipes.isEmpty() && !current.archived) {
                         wide { EmptyState(Res.drawable.ic_menu_book, stringResource(Res.string.recipes_empty_title), stringResource(Res.string.recipes_empty_text)) }
                     } else {
-                        wide { Box { FilterChip(current.archived, { vm.showArchived(!current.archived) }, label = { Text(stringResource(Res.string.recipes_archived)) }) } }
+                        wide { Box { ToggleChip(current.archived, { vm.showArchived(!current.archived) }, stringResource(Res.string.recipes_archived)) } }
                         items(current.recipes, key = { it.id }) { recipe -> RecipeCard(recipe) { onRecipe(recipe.id) } }
                     }
                 }

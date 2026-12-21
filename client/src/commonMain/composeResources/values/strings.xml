@@ -334,9 +334,11 @@
 
     <!-- Despensa (docs/fluxos.md, percurso 4) -->
     <string name="pantry_search">Procurar na despensa</string>
-    <string name="pantry_all">Todas</string>
+    <string name="pantry_all_locations">Todas as localizações</string>
     <string name="pantry_also_empty">Também sem stock</string>
     <string name="pantry_all_categories">Todas as categorias</string>
+    <string name="pantry_filter_category">Categoria</string>
+    <string name="pantry_filter_location">Localização</string>
     <string name="pantry_show_varieties">Mostrar as variedades</string>
     <string name="pantry_hide_varieties">Esconder as variedades</string>
     <string name="pantry_nothing">Não encontrei nada.</string>
@@ -754,10 +756,6 @@
     <string name="catalog_own_due">Exceção na validade</string>
     <string name="catalog_own_place">Exceção na arrumação</string>
     <string name="catalog_own_both">Exceções na validade e na arrumação</string>
-    <plurals name="catalog_varieties">
-        <item quantity="one">%1$d variedade</item>
-        <item quantity="other">%1$d variedades</item>
-    </plurals>
     <string name="catalog_presence">só se há ou não</string>
     <string name="catalog_offline">Sem rede, o catálogo só se vê.</string>
     <string name="catalog_system_unit">do sistema</string>

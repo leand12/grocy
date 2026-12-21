@@ -69,7 +69,6 @@ import io.github.leand12.grocy.client.resources.catalog_stores
 import io.github.leand12.grocy.client.resources.catalog_system_unit
 import io.github.leand12.grocy.client.resources.catalog_unit_factor
 import io.github.leand12.grocy.client.resources.catalog_units
-import io.github.leand12.grocy.client.resources.catalog_varieties
 import io.github.leand12.grocy.client.resources.delete
 import io.github.leand12.grocy.client.resources.dimension_count
 import io.github.leand12.grocy.client.resources.dimension_mass
@@ -79,8 +78,6 @@ import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_arrow_downward
 import io.github.leand12.grocy.client.resources.ic_arrow_upward
 import io.github.leand12.grocy.client.resources.ic_cloud_off
-import io.github.leand12.grocy.client.resources.ic_expand_less
-import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_search
 import io.github.leand12.grocy.client.resources.list_no_category
 import io.github.leand12.grocy.client.resources.location_edit
@@ -95,8 +92,6 @@ import io.github.leand12.grocy.client.resources.named_new_location
 import io.github.leand12.grocy.client.resources.named_new_meal_slot
 import io.github.leand12.grocy.client.resources.named_new_store
 import io.github.leand12.grocy.client.resources.named_up
-import io.github.leand12.grocy.client.resources.pantry_hide_varieties
-import io.github.leand12.grocy.client.resources.pantry_show_varieties
 import io.github.leand12.grocy.client.resources.product_keep
 import io.github.leand12.grocy.client.resources.product_minimum
 import io.github.leand12.grocy.client.resources.product_new
@@ -113,23 +108,29 @@ import io.github.leand12.grocy.client.resources.unit_new
 import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.ChipChoices
+import io.github.leand12.grocy.client.ui.ExpandSlot
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.NEST
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.ToggleChip
+import io.github.leand12.grocy.client.ui.TreeNode
 import io.github.leand12.grocy.client.ui.displayUnitLabel
+import io.github.leand12.grocy.client.ui.familyTree
 import io.github.leand12.grocy.client.ui.placeIcon
+import io.github.leand12.grocy.client.ui.rememberTreeAnchor
 import io.github.leand12.grocy.client.ui.text
+import io.github.leand12.grocy.client.ui.treeThumb
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -301,24 +302,33 @@ private fun Products(state: CatalogUi, vm: CatalogViewModel, onProduct: (String?
         }
         item {
             Row(Modifier.padding(horizontal = 16.dp)) {
-                FilterChip(state.showArchived, onClick = vm::toggleArchived, label = { Text(stringResource(Res.string.catalog_archived)) })
+                ToggleChip(state.showArchived, vm::toggleArchived, stringResource(Res.string.catalog_archived))
             }
         }
         if (state.products.isEmpty()) item { Nothing() }
         // Por categoria, como a Despensa: a categoria já não se repete em cada linha.
         for (section in state.products) {
             item(key = "c-" + section.title) { SectionHeader(section.title ?: stringResource(Res.string.list_no_category)) }
-            items(section.products, key = { it.id }) { product -> ProductRow(product, vm, onProduct) }
+            itemsIndexed(section.products, key = { _, it -> it.id }) { i, product ->
+                // As variedades vêm logo a seguir ao pai: a última é a que não tem outra a seguir.
+                val node = when {
+                    product.variety -> if (section.products.getOrNull(i + 1)?.variety == true) TreeNode.Middle else TreeNode.Last
+                    product.expanded -> TreeNode.Parent
+                    else -> null
+                }
+                ProductRow(product, node, vm, onProduct)
+            }
         }
     }
 }
 
 /**
  * Uma linha de um produto: a unidade, o mínimo (ou "manter sempre em casa") e, por baixo, as exceções
- * que ele faz ao que herda. As variedades ficam por baixo do pai, recolhíveis.
+ * que ele faz ao que herda. As variedades ficam por baixo do pai, recolhíveis, ligadas pela árvore, como na
+ * Despensa; [tree] diz que parte dela a linha desenha.
  */
 @Composable
-private fun ProductRow(product: ProductLine, vm: CatalogViewModel, onProduct: (String?) -> Unit) {
+private fun ProductRow(product: ProductLine, tree: TreeNode?, vm: CatalogViewModel, onProduct: (String?) -> Unit) {
     val details = listOfNotNull(
         if (product.presence) stringResource(Res.string.catalog_presence) else product.unit?.let { displayUnitLabel(it) },
         product.minimum?.let { stringResource(Res.string.product_minimum, it.text()) },
@@ -330,8 +340,9 @@ private fun ProductRow(product: ProductLine, vm: CatalogViewModel, onProduct: (S
         product.ownPlace -> stringResource(Res.string.catalog_own_place)
         else -> null
     }
+    val anchor = rememberTreeAnchor()
     ListRow(
-        leadingContent = { ProductThumb(product.id, product.name) },
+        leadingContent = { ProductThumb(product.id, product.name, Modifier.treeThumb(anchor)) },
         supportingContent = {
             Column {
                 Text(details.joinToString(" · "))
@@ -339,25 +350,17 @@ private fun ProductRow(product: ProductLine, vm: CatalogViewModel, onProduct: (S
             }
         },
         trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (product.archived) {
                     Tag(stringResource(Res.string.catalog_archived_tag), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (product.varieties > 0) {
-                    Tag(
-                        pluralStringResource(Res.plurals.catalog_varieties, product.varieties, product.varieties),
-                        MaterialTheme.colorScheme.surfaceContainerHighest,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    IconAction(
-                        if (product.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more,
-                        if (product.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties,
-                        { vm.toggleExpanded(product.id) },
-                    )
-                }
+                // Como na Despensa, o lugar da seta fica guardado fora das variedades, mesmo sem ela.
+                if (!product.variety) ExpandSlot(product.expanded, { vm.toggleExpanded(product.id) }.takeIf { product.varieties > 0 })
             }
         },
-        modifier = Modifier.clickable { onProduct(product.id) }.then(if (product.variety) Modifier.padding(start = 32.dp) else Modifier),
+        modifier = Modifier.clickable { onProduct(product.id) }
+            .familyTree(tree, anchor)
+            .then(if (product.variety) Modifier.padding(start = NEST) else Modifier),
     ) { Text(product.name) }
 }
 

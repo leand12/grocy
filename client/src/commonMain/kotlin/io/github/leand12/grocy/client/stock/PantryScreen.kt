@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
@@ -39,65 +38,63 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.client.resources.Res
-import io.github.leand12.grocy.client.resources.ic_expand_less
-import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_kitchen
 import io.github.leand12.grocy.client.resources.ic_lock_open
 import io.github.leand12.grocy.client.resources.ic_search
 import io.github.leand12.grocy.client.resources.list_no_category
-import io.github.leand12.grocy.client.resources.pantry_all
 import io.github.leand12.grocy.client.resources.pantry_all_categories
+import io.github.leand12.grocy.client.resources.pantry_all_locations
 import io.github.leand12.grocy.client.resources.pantry_also_empty
 import io.github.leand12.grocy.client.resources.pantry_empty_text
 import io.github.leand12.grocy.client.resources.pantry_empty_title
-import io.github.leand12.grocy.client.resources.pantry_hide_varieties
+import io.github.leand12.grocy.client.resources.pantry_filter_category
+import io.github.leand12.grocy.client.resources.pantry_filter_location
 import io.github.leand12.grocy.client.resources.pantry_nothing
 import io.github.leand12.grocy.client.resources.pantry_pick_text
 import io.github.leand12.grocy.client.resources.pantry_pick_title
 import io.github.leand12.grocy.client.resources.pantry_search
-import io.github.leand12.grocy.client.resources.pantry_show_varieties
 import io.github.leand12.grocy.client.resources.stock_finished
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
 import io.github.leand12.grocy.client.resources.tab_pantry
 import io.github.leand12.grocy.client.resources.variety_unknown
+import io.github.leand12.grocy.client.ui.AppMenu
 import io.github.leand12.grocy.client.ui.CategoryMenu
 import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.EmptyState
+import io.github.leand12.grocy.client.ui.ExpandSlot
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
-import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalHasSidebar
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
+import io.github.leand12.grocy.client.ui.MenuOption
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.NEST
 import io.github.leand12.grocy.client.ui.PackLines
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.SelectChip
+import io.github.leand12.grocy.client.ui.ToggleChip
+import io.github.leand12.grocy.client.ui.TreeNode
+import io.github.leand12.grocy.client.ui.familyTree
+import io.github.leand12.grocy.client.ui.placeIcon
+import io.github.leand12.grocy.client.ui.rememberTreeAnchor
 import io.github.leand12.grocy.client.ui.text
+import io.github.leand12.grocy.client.ui.treeThumb
+import io.github.leand12.grocy.client.ui.varietyNode
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -107,15 +104,6 @@ private val TWO_PANES = 900.dp
 
 /** A largura da lista quando a ficha está ao lado. */
 private val LIST_PANE = 440.dp
-
-/**
- * O lugar da seta de um pai, à direita, guardado também nos produtos sem variedades, e a indentação das
- * variedades, à esquerda: as variedades têm a largura dos outros, só que deslocadas (docs/fluxos.md, percurso 4).
- */
-private val NEST = 48.dp
-
-/** O centro da imagem do pai, onde desce a árvore das variedades: a margem da linha (16) e metade da imagem (40). */
-private val TRUNK = 36.dp
 
 /** A largura mínima do total, para as embalagens ao lado começarem no mesmo sítio em quase todas as linhas. */
 private val TOTAL = 56.dp
@@ -194,13 +182,12 @@ private fun PantryList(
                 )
             }
             item {
+                // Três filtros independentes, cada um no seu chip: a categoria e a localização escolhem-se num menu, e
+                // "Também sem stock" liga-se e desliga-se.
                 val filters = @Composable {
                     if (state.categories.isNotEmpty()) CategoryFilter(state, vm)
-                    FilterChip(state.location == null, onClick = { vm.setLocation(null) }, label = { Text(stringResource(Res.string.pantry_all)) })
-                    state.locations.forEach { location ->
-                        FilterChip(state.location == location.id, onClick = { vm.setLocation(location.id) }, label = { Text(location.name) })
-                    }
-                    FilterChip(state.alsoEmpty, onClick = vm::toggleAlsoEmpty, label = { Text(stringResource(Res.string.pantry_also_empty)) })
+                    if (state.locations.isNotEmpty()) LocationFilter(state, vm)
+                    ToggleChip(state.alsoEmpty, vm::toggleAlsoEmpty, stringResource(Res.string.pantry_also_empty))
                 }
                 if (LocalHasSidebar.current) {
                     FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { filters() }
@@ -235,7 +222,7 @@ private fun PantryList(
                     }
                     if (row.expanded) {
                         itemsIndexed(row.varieties, key = { _, it -> it.key }) { i, variety ->
-                            val node = if (i == row.varieties.lastIndex) TreeNode.Last else TreeNode.Middle
+                            val node = varietyNode(i, row.varieties.size)
                             PantryLine(variety, variety.productId == selected && !variety.unknownVariety, onExpand = null, indent = true, tree = node) {
                                 onProduct(variety.productId)
                             }
@@ -246,12 +233,6 @@ private fun PantryList(
         }
     }
 }
-
-/**
- * Onde fica uma linha na árvore de uma família aberta (docs/fluxos.md, percurso 4): o pai, de onde a linha desce,
- * uma variedade a meio, por onde passa, ou a última, onde acaba.
- */
-private enum class TreeNode { Parent, Middle, Last }
 
 /**
  * Uma linha da Despensa. Um pai tem [onExpand], que abre as variedades; uma variedade fica [indent]ada. [selected] é a
@@ -273,12 +254,10 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
         }
         if (row.opened) add(Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open))
     }
-    // A árvore liga a imagem do pai às das variedades: as posições medem-se, para a linha bater na imagem.
-    val treeColor = MaterialTheme.colorScheme.outline
-    var rowOrigin by remember { mutableStateOf(Offset.Zero) }
-    var thumb by remember { mutableStateOf(Rect.Zero) }
+    // A árvore liga a imagem do pai às das variedades: as posições medem-se, para a linha passar ao lado da imagem.
+    val anchor = rememberTreeAnchor()
     ListRow(
-        leadingContent = { ProductThumb(row.productId, row.name, Modifier.onGloballyPositioned { thumb = it.boundsInRoot() }) },
+        leadingContent = { ProductThumb(row.productId, row.name, Modifier.treeThumb(anchor)) },
         supportingContent = {
             when {
                 packs == null -> Details(details)
@@ -295,26 +274,12 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 row.nextDue?.let { DueTag(it, row.tone) }
                 // Fora das variedades, o lugar da seta fica guardado, mesmo sem ela: a coluna da direita é a mesma em todos.
-                if (!indent) {
-                    Box(Modifier.width(NEST), contentAlignment = Alignment.Center) {
-                        if (onExpand != null) {
-                            IconAction(
-                                if (row.expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more,
-                                if (row.expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties,
-                                onExpand,
-                            )
-                        }
-                    }
-                }
+                if (!indent) ExpandSlot(row.expanded, onExpand)
             }
         },
         colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ListItemDefaults.colors(),
         modifier = Modifier.clickable(onClick = onClick)
-            .onGloballyPositioned { rowOrigin = it.positionInRoot() }
-            .drawWithContent {
-                drawContent()
-                if (tree != null && thumb != Rect.Zero) drawTree(tree, thumb.translate(-rowOrigin), treeColor)
-            }
+            .familyTree(tree, anchor)
             .then(if (indent) Modifier.padding(start = NEST) else Modifier),
     ) {
         if (row.unknownVariety) Text(stringResource(Res.string.variety_unknown), fontStyle = FontStyle.Italic) else Text(row.name)
@@ -322,45 +287,33 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
 }
 
 /**
- * Desenha a parte de [node] da árvore de uma família (docs/fluxos.md, percurso 4). [thumb] é a imagem da linha, nas
- * coordenadas dela. A linha desce pelo centro da imagem do pai ([TRUNK]) e vira, com o canto redondo, para a imagem de
- * cada variedade, como a seta da variedade (↳); na última, acaba aí.
- */
-private fun DrawScope.drawTree(node: TreeNode, thumb: Rect, color: Color) {
-    val x = TRUNK.toPx()
-    val width = 1.5.dp.toPx()
-    if (node == TreeNode.Parent) {
-        drawLine(color, Offset(x, thumb.bottom), Offset(x, size.height), width)
-        return
-    }
-    // Numa variedade a meio, a linha continua para a seguinte, e o ramo sai dela com o mesmo canto.
-    if (node == TreeNode.Middle) drawLine(color, Offset(x, 0f), Offset(x, size.height), width)
-    val y = thumb.center.y
-    val radius = 8.dp.toPx()
-    val branch = Path().apply {
-        moveTo(x, 0f)
-        lineTo(x, y - radius)
-        quadraticTo(x, y, x + radius, y)
-        lineTo(thumb.left, y)
-    }
-    drawPath(branch, color, style = Stroke(width))
-}
-
-/**
- * O filtro da categoria: um chip com a escolhida, que abre a árvore. Uma categoria de qualquer nível
- * ("Tubérculos") mostra tudo o que está por baixo dela. Uma fila de chips crescia com cada categoria.
+ * O filtro da categoria: um chip com o nome do filtro ("Categoria") ou a escolhida, que abre a árvore. Uma categoria de
+ * qualquer nível ("Tubérculos") mostra tudo o que está por baixo dela. Uma fila de chips crescia com cada categoria.
  */
 @Composable
 private fun CategoryFilter(state: PantryUi, vm: PantryViewModel) {
-    var open by remember { mutableStateOf(false) }
     val all = stringResource(Res.string.pantry_all_categories)
-    Box {
-        FilterChip(
-            state.category != null,
-            onClick = { open = true },
-            label = { Text(state.categories.firstOrNull { it.id == state.category }?.name ?: all) },
-            trailingIcon = { Icon(painterResource(if (open) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null, Modifier.size(18.dp)) },
-        )
-        CategoryMenu(open, onDismiss = { open = false }, state.categories, state.category, all, vm::setCategory)
+    val label = state.categories.firstOrNull { it.id == state.category }?.name ?: stringResource(Res.string.pantry_filter_category)
+    SelectChip(label, state.category != null) { open, close ->
+        CategoryMenu(open, close, state.categories, state.category, all, vm::setCategory)
+    }
+}
+
+/** O filtro da localização, como o da categoria: as localizações podem ser muitas, e numa fila não cabiam. */
+@Composable
+private fun LocationFilter(state: PantryUi, vm: PantryViewModel) {
+    val all = stringResource(Res.string.pantry_all_locations)
+    val label = state.locations.firstOrNull { it.id == state.location }?.name ?: stringResource(Res.string.pantry_filter_location)
+    SelectChip(label, state.location != null) { open, close ->
+        AppMenu(open, close) {
+            val pick = { id: String? ->
+                close()
+                vm.setLocation(id)
+            }
+            MenuOption(all, { pick(null) }, selected = state.location == null, italic = true)
+            state.locations.forEach { location ->
+                MenuOption(location.name, { pick(location.id) }, placeIcon(location.storage), selected = location.id == state.location)
+            }
+        }
     }
 }
