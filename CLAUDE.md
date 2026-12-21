@@ -18,16 +18,18 @@ A estrutura do repositório e a configuração do servidor estão no [README](RE
 
 ## Comandos
 
-O shell do Claude não corre dentro do `nix develop`, por isso cada comando tem de passar por ele:
+O shell do Claude já tem o ambiente do flake: um hook `SessionStart` (`.claude/settings.json`) corre o `direnv export` do `.envrc` no início de cada sessão. Por isso os comandos correm diretamente:
 
 ```bash
-nix develop -c ./gradlew build                                 # tudo: gera o jOOQ, compila, corre os testes e faz a app Android e a web
-nix develop -c ./gradlew :server:test --tests '*SchemaTest*'   # só uma classe de testes do servidor
-nix develop -c ./gradlew :shared:jvmTest                       # só os testes do módulo shared
-nix develop -c ./gradlew :client:wasmJsBrowserDistribution     # a app web, que o :server:run serve
-nix develop -c ./gradlew :androidApp:installDebug              # instala a app no telemóvel ligado pelo adb
+./gradlew build                                 # tudo: gera o jOOQ, compila, corre os testes e faz a app Android e a web
+./gradlew :server:test --tests '*SchemaTest*'   # só uma classe de testes do servidor
+./gradlew :shared:jvmTest                       # só os testes do módulo shared
+./gradlew :client:wasmJsBrowserDistribution     # a app web, que o :server:run serve
+./gradlew :androidApp:installDebug              # instala a app no telemóvel ligado pelo adb
 ```
 
+- **Sem o ambiente:** se o `java` não estiver no PATH (o hook falhou, ou o `.envrc` ainda não foi autorizado com `direnv allow`), prefixa-se com `nix develop -c`. O mesmo se o `flake.nix` mudar a meio da sessão: o ambiente só se atualiza na sessão seguinte.
+- **Servidores do `preview_start`:** as entradas do `.claude/launch.json` não passam pelo hook e continuam com `nix develop -c`.
 - **PostgreSQL:** o build arranca-o sozinho em `127.0.0.1:55433`, com os binários do PATH. Não há Docker.
 - **Ficheiros novos:** um flake num repositório git só vê os ficheiros que o git conhece. Se o `flake.nix` ou o `flake.lock` ainda não estiverem no git, usa-se `nix develop path:$PWD -c …`.
 - **`:server:run`** fica a correr até Ctrl+C, por isso corre em segundo plano.

@@ -25,6 +25,8 @@ Gestão de cozinha (despensa, receitas, plano de refeições, lista de compras),
 nix develop
 ```
 
+Com o [direnv](https://direnv.net/) (e o nix-direnv), o `.envrc` carrega o mesmo ambiente ao entrar na pasta, depois de um `direnv allow`.
+
 Dentro dessa shell:
 
 ```bash
