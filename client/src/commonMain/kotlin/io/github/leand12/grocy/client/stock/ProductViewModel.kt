@@ -287,6 +287,8 @@ data class ProductUi(
     /** O produto do separador aberto. */
     val id: String = "",
     val name: String = "",
+    /** A descrição do produto, em markdown, no fim da ficha. */
+    val description: String? = null,
     /**
      * Numa família, o nome do pai, que vai no título, e a lista do título: "Todas" (o pai) e as variedades, cada uma
      * com o total (docs/fluxos.md, percurso 3). Numa variedade, [familyTotal] é o da família toda.
@@ -873,6 +875,7 @@ class ProductViewModel(
             loaded = true,
             id = product.id,
             name = product.name,
+            description = product.description?.takeIf { it.isNotBlank() },
             familyName = top.name.takeIf { family.isNotEmpty() },
             members = members,
             familyTotal = familyTotal?.let { house.amount(top, it) },

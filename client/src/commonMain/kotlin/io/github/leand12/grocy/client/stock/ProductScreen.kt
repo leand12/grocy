@@ -178,6 +178,7 @@ import io.github.leand12.grocy.client.resources.price_invalid
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_offline
 import io.github.leand12.grocy.client.resources.product_choose_variety
+import io.github.leand12.grocy.client.resources.product_description
 import io.github.leand12.grocy.client.resources.product_family_crumb
 import io.github.leand12.grocy.client.resources.product_family_total
 import io.github.leand12.grocy.client.resources.purchase_pack
@@ -383,6 +384,12 @@ fun ProductScreen(
                         items(group.lots, key = { it.id }) { lot -> GroupLotRow(lot) { lotSheet = LotSheet.Actions(lot.id) } }
                     }
                 }
+            }
+            // A descrição fica no fim: é o que se lê de vez em quando ("depois de aberto, no frigorífico"), e no topo
+            // afastava as ações e os lotes, que se usam sempre (docs/fluxos.md, percurso 3).
+            state.description?.let { description ->
+                item(key = "description") { SectionHeader(stringResource(Res.string.product_description)) }
+                item { MarkdownText(description, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             }
         }
     }

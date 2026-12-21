@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -29,8 +30,8 @@ private val bulleted = Regex("""^[-*+]\s+(.*)""")
 private val heading = Regex("""^#{1,6}\s+(.*)""")
 
 /**
- * As instruções das receitas estão em markdown (docs/receitas.md). Só se mostra o que as receitas usam:
- * títulos, parágrafos, listas numeradas e com pontos, negrito e ligações (fica o texto).
+ * As instruções das receitas e a descrição de um produto estão em markdown (docs/receitas.md). Só se mostra o que
+ * elas usam: títulos, parágrafos, listas numeradas e com pontos, negrito, itálico e ligações (fica o texto).
  */
 @Composable
 fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
@@ -87,15 +88,21 @@ private fun blocks(markdown: String): List<Block> {
     return blocks
 }
 
-private val bold = Regex("""\*\*(.+?)\*\*|__(.+?)__""")
+/**
+ * O negrito (`**` ou `__`) e o itálico (`*`). O negrito vem primeiro, para `**` não se ler como dois itálicos; o itálico
+ * não começa nem acaba num espaço, como no markdown, para "3 * 4 * 5" ficar como está.
+ */
+private val emphasis = Regex("""\*\*(.+?)\*\*|__(.+?)__|\*(\S(?:.*?\S)?)\*""")
 private val link = Regex("""\[([^\]]+)]\([^)]*\)""")
 
 private fun inline(text: String): AnnotatedString = buildAnnotatedString {
     val plain = link.replace(text) { it.groupValues[1] }
     var at = 0
-    for (match in bold.findAll(plain)) {
+    for (match in emphasis.findAll(plain)) {
         append(plain.substring(at, match.range.first))
-        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(match.groupValues[1].ifEmpty { match.groupValues[2] }) }
+        val (strong, underscored, italic) = match.destructured
+        val style = if (italic.isNotEmpty()) SpanStyle(fontStyle = FontStyle.Italic) else SpanStyle(fontWeight = FontWeight.SemiBold)
+        withStyle(style) { append(strong.ifEmpty { underscored }.ifEmpty { italic }) }
         at = match.range.last + 1
     }
     append(plain.substring(at))
