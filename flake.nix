@@ -40,6 +40,9 @@
             JAVA_HOME = pkgs.jdk25.home;
           } // pkgs.lib.optionalAttrs withAndroid {
             ANDROID_HOME = sdk;
+            # A variável antiga, se vier de fora (os runners do GitHub trazem outro SDK), tem de apontar para o
+            # mesmo sítio: com caminhos diferentes, o AGP recusa-se a escolher.
+            ANDROID_SDK_ROOT = sdk;
             # O aapt2 que o AGP descarrega do Maven não corre no NixOS; usa-se o do SDK.
             GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${sdk}/build-tools/${buildTools}/aapt2";
           });
