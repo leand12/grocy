@@ -93,6 +93,7 @@ import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.ProductName
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -205,7 +206,7 @@ private fun Pick(state: IdentifyUi, vm: IdentifyViewModel) {
             leadingContent = { Icon(painterResource(Res.drawable.ic_link), null) },
             colors = SheetItemColors,
             modifier = Modifier.clickable(enabled = !state.busy) { vm.pick(product.id) },
-        ) { Text(product.name) }
+        ) { ProductName(product.name, product.family) }
     }
     if (state.query.isNotBlank()) {
         ListRow(

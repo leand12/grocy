@@ -31,6 +31,8 @@ import io.github.leand12.grocy.client.resources.meal_today
 import io.github.leand12.grocy.client.resources.someone
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
+import io.github.leand12.grocy.client.ui.familyName
+import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.timeText
 import io.github.leand12.grocy.client.ui.today
@@ -52,7 +54,7 @@ fun House.entryLines(entries: List<MealEntryDto>, recipes: Map<String, String>):
         kind = entry.kind,
         title = when (entry.kind) {
             "recipe" -> entry.recipeId?.let { recipes[it] }.orEmpty()
-            "product" -> product?.name.orEmpty()
+            "product" -> product?.let { spokenName(it.name, familyName(it)) }.orEmpty()
             else -> entry.note.orEmpty()
         },
         recipeId = entry.recipeId,

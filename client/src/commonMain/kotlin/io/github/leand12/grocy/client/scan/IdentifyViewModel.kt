@@ -19,6 +19,7 @@ import io.github.leand12.grocy.client.data.OffLookup
 import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.stock.Choice
+import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.off.OffSuggestionDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -257,6 +258,6 @@ class IdentifyViewModel(
             .mapNotNull { product -> words.count { it in product.name.lowercase() }.takeIf { it > 0 }?.let { product to it } }
             .sortedWith(compareByDescending<Pair<ProductDto, Int>> { it.second }.thenBy { it.first.name.lowercase() })
             .take(5)
-            .map { (product, _) -> Choice(product.id, product.name) }
+            .map { (product, _) -> Choice(product.id, product.name, store.house.value?.familyName(product)) }
     }
 }

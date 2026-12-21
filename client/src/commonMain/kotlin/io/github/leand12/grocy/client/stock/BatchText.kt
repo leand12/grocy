@@ -35,7 +35,9 @@ import io.github.leand12.grocy.client.resources.other_did_thaw
 import io.github.leand12.grocy.client.resources.other_did_transfer
 import io.github.leand12.grocy.client.resources.someone
 import io.github.leand12.grocy.client.resources.stock_amount_of
+import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.client.ui.label
+import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.units.Quantity
 import org.jetbrains.compose.resources.StringResource
@@ -54,8 +56,8 @@ suspend fun describe(batch: BatchDto, house: House, me: String?, recipes: Map<St
         return getPluralString(Res.plurals.did_put_away, summary.productIds.size, summary.productIds.size)
     }
     val product = summary.productId?.let { house.products[it] }
-    // O nome a meio da frase: "1 L de leite meio-gordo".
-    val name = product?.name?.replaceFirstChar { it.lowercase() }.orEmpty()
+    // O nome a meio da frase, com o da família numa variedade: "1 L de leite meio-gordo".
+    val name = product?.let { spokenName(it.name, house.familyName(it)) }?.replaceFirstChar { it.lowercase() }.orEmpty()
     // Tirado de um congelador (ou comprado para um), diz-se na unidade base, como esses lotes se mostram.
     val frozen = summary.lotIds.isNotEmpty() && summary.lotIds.all { id -> (batch.lots.firstOrNull { it.id == id } ?: house.lots[id])?.let { house.isFrozen(it) } == true }
     val amount = summary.amount?.let { change ->

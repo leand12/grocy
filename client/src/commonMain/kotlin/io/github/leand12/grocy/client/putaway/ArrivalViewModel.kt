@@ -13,6 +13,8 @@ import io.github.leand12.grocy.client.data.PutAwayResult
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.storageOf
+import io.github.leand12.grocy.client.ui.familyName
+import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
@@ -26,10 +28,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Um lote que entrou. [needsDate]: um produto por quantidade que ficou sem validade, e que aparece destacado. */
-data class ArrivalLot(val lot: LotDto, val name: String, val amount: Amount?, val location: String?, val needsDate: Boolean, val storage: String = Storage.AMBIENT)
+data class ArrivalLot(val lot: LotDto, val name: String, val family: String?, val amount: Amount?, val location: String?, val needsDate: Boolean, val storage: String = Storage.AMBIENT)
 
 /** Um item riscado à espera de arrumar: em texto livre (por associar) ou já com produto. */
-data class WaitingItem(val id: String, val name: String, val hasProduct: Boolean)
+data class WaitingItem(val id: String, val name: String, val family: String?, val hasProduct: Boolean)
 
 data class ArrivalUi(
     val lots: List<ArrivalLot> = emptyList(),
@@ -67,6 +69,7 @@ class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private 
             ArrivalLot(
                 lot = lot,
                 name = product?.name.orEmpty(),
+                family = house.familyName(product),
                 amount = product?.let { p -> lot.qty?.let { house.amount(p, lot, Quantity.parse(it)) } },
                 location = lot.locationId?.let { house.locations[it]?.name },
                 storage = house.storageOf(lot.locationId),
@@ -77,9 +80,9 @@ class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private 
             .filter { it.inCart && it.appliedBatchId == null }
             .map { item ->
                 val product = item.productId?.let { house.products[it] }
-                WaitingItem(item.id, product?.name ?: item.freeText.orEmpty(), product != null)
+                WaitingItem(item.id, product?.name ?: item.freeText.orEmpty(), house.familyName(product), product != null)
             }
-            .sortedBy { it.name.lowercase() }
+            .sortedBy { spokenName(it.name, it.family).lowercase() }
         ArrivalUi(lots, waiting, busy)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ArrivalUi())
 

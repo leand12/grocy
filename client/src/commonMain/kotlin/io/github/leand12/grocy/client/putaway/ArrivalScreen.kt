@@ -81,6 +81,7 @@ import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.placeIcon
@@ -163,7 +164,7 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
                         trailingContent = if (item.hasProduct) null else ({
                             TextButton({ associating = item }, enabled = !state.busy) { Text(stringResource(Res.string.arrival_associate)) }
                         }),
-                    ) { Text(item.name) }
+                    ) { ProductName(item.name, item.family) }
                 }
                 val ready = state.waiting.count { it.hasProduct }
                 if (ready > 0) {
@@ -223,7 +224,7 @@ private fun LotLine(item: ArrivalLot, onDate: () -> Unit) {
             ListItemDefaults.colors()
         },
         modifier = Modifier.clickable(onClick = onDate),
-    ) { Text(item.name) }
+    ) { ProductName(item.name, item.family) }
 }
 
 /** O calendário do Material 3. Trabalha em milissegundos UTC à meia-noite; a API, em datas ISO. */
@@ -286,7 +287,7 @@ private fun AssociateSheet(item: WaitingItem, onDismiss: () -> Unit, onPick: (St
                         onPick(product.id)
                         onDismiss()
                     },
-                ) { Text(product.name) }
+                ) { ProductName(product, house) }
             }
         }
     }

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.cancel
@@ -106,6 +107,7 @@ import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.rememberLeave
@@ -113,6 +115,7 @@ import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -366,6 +369,8 @@ internal fun ProductPickerSheet(
     onCreate: ((String) -> Unit)? = null,
     onPick: (String) -> Unit,
 ) {
+    // As variedades com o nome da família: procurar "natural" não diz de quê.
+    val house by koinInject<HouseStore>().house.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     val text = query.trim().lowercase()
     val found = products.filter { text in it.name.lowercase() }.ifEmpty {
@@ -380,7 +385,7 @@ internal fun ProductPickerSheet(
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).padding(bottom = 16.dp)) {
             items(found, key = { it.id }) { product ->
-                ListRow(Modifier.clickable { onPick(product.id) }.padding(horizontal = 8.dp)) { Text(product.name) }
+                ListRow(Modifier.clickable { onPick(product.id) }.padding(horizontal = 8.dp)) { ProductName(product, house) }
             }
             val name = query.trim()
             if (onCreate != null && name.isNotEmpty() && products.none { it.name.equals(name, ignoreCase = true) }) {

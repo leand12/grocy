@@ -114,6 +114,7 @@ import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.KeepScreenOn
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MarkdownText
+import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
@@ -341,7 +342,7 @@ private fun IngredientRow(ingredient: IngredientLine, onChoose: (String) -> Unit
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Column(Modifier.weight(1f)) {
-            Text(ingredient.name, style = MaterialTheme.typography.bodyLarge)
+            ProductName(ingredient.name, ingredient.family, style = MaterialTheme.typography.bodyLarge)
             val details = listOfNotNull(
                 when (ingredient.rule) {
                     RuleNote.Check -> stringResource(Res.string.rule_check)

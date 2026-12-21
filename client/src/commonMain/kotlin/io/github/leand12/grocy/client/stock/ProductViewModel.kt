@@ -255,7 +255,8 @@ data class LotSection(val locationId: String?, val name: String?, val storage: S
 /** Uma localização para onde mudar; [possible] é false se já estiver tudo lá. [storage] é o tipo de armazenamento. */
 data class Place(val id: String, val name: String, val possible: Boolean, val storage: String = Storage.AMBIENT)
 
-data class Choice(val id: String, val name: String)
+/** Uma opção com nome: uma lista, uma loja, um produto. Num produto que é uma variedade, [family] é o nome do pai. */
+data class Choice(val id: String, val name: String, val family: String? = null)
 
 /** Um produto da família na lista do título da ficha: o pai ("Todas", com o total da família) ou uma variedade. */
 data class FamilyMember(val id: String, val name: String, val total: Amount?)
