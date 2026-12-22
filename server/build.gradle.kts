@@ -134,11 +134,11 @@ tasks.named<JavaExec>("run") {
 
 // ─── Imagem de contentor (docs/arquitetura.md, Infraestrutura) ───
 
-// O Jib monta a imagem sem Docker: o servidor e, em /app/web, a app web. A etiqueta é o commit e a hora
-// dele (`<commit>-<segundos desde 1970>`): a hora ordena as etiquetas, e o Flux do cluster escolhe a mais
-// recente. `./gradlew :server:jibBuildTar` só a monta, em build/jib-image.tar.
+// O Jib monta a imagem sem Docker: o servidor e, em /app/web, a app web. Numa release, o CI dá a versão
+// (`-PappVersion=X.Y.Z`), que é a etiqueta, e o Flux do cluster faz deploy da mais alta (docs/arquitetura.md,
+// Releases). Fora dela, a etiqueta é o commit. `./gradlew :server:jibBuildTar` só a monta, em build/jib-image.tar.
 val commit = providers.exec { commandLine("git", "rev-parse", "--short", "HEAD") }.standardOutput.asText.map { it.trim() }
-val commitTime = providers.exec { commandLine("git", "log", "-1", "--format=%ct") }.standardOutput.asText.map { it.trim() }
+val appVersion = providers.gradleProperty("appVersion")
 val webDist = rootProject.layout.projectDirectory.dir("client/build/dist/wasmJs/productionExecutable")
 
 jib {
@@ -147,7 +147,7 @@ jib {
     }
     to {
         image = "ghcr.io/leand12/grocy"
-        tags = setOf("${commit.get()}-${commitTime.get()}")
+        tags = setOf(appVersion.getOrElse(commit.get()))
         // O token do GitHub (com write:packages) vem do ambiente; sem ele, o Jib tenta o login do Docker.
         auth {
             username = providers.environmentVariable("GHCR_USER").orNull
@@ -162,11 +162,12 @@ jib {
         environment = mapOf("WEB_DIR" to "/app/web", "IMAGES_DIR" to "/data/images")
         // A JVM usa até 3/4 do limite de memória do contentor.
         jvmFlags = listOf("-XX:MaxRAMPercentage=75")
-        labels = mapOf(
-            "org.opencontainers.image.source" to "https://github.com/leand12/grocy",
-            "org.opencontainers.image.licenses" to "MIT",
-            "org.opencontainers.image.revision" to commit.get(),
-        )
+        labels = buildMap {
+            put("org.opencontainers.image.source", "https://github.com/leand12/grocy")
+            put("org.opencontainers.image.licenses", "MIT")
+            put("org.opencontainers.image.revision", commit.get())
+            appVersion.orNull?.let { put("org.opencontainers.image.version", it) }
+        }
     }
     extraDirectories {
         paths {

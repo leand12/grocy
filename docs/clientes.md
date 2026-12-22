@@ -263,5 +263,6 @@ O flake traz o Android SDK (plataforma 37.1, build-tools 36.0.0 e o `adb`), o No
 - **JAXB:** o plugin do jOOQ só se declara no módulo do servidor. Traz o JAXB novo, e o AGP precisa do antigo para ler o SDK; no mesmo classpath, ganhava o novo.
 - **Memória:** o daemon do Gradle tem 4 GB (`org.gradle.jvmargs`), porque o AGP, o Compose e o Kotlin/Wasm não cabem nos 512 MB por omissão.
 - **No telemóvel:** com a depuração USB ligada nas opções de programador, `./gradlew :androidApp:installDebug` instala a app pelo `adb`.
+- **Uma release no telemóvel:** o APK da página da release (ver o [README](../README.md#releases)) instala-se por cima da release anterior. Não se instala por cima da versão de desenvolvimento, nem o contrário, porque esta é assinada com a chave de debug. Para trocar, sincroniza-se até a outbox ficar vazia e desinstala-se; a casa volta no pull. A release só fala HTTPS.
 - **O servidor local no telemóvel:** `adb reverse tcp:8080 tcp:8080` leva o `localhost:8080` do telemóvel ao computador, pelo cabo. Na app, o servidor é `http://localhost:8080`; só a versão de desenvolvimento aceita HTTP (`usesCleartextTraffic` no manifesto de debug).
 - **Outra base de desenvolvimento:** `./gradlew :server:run -PdevDatabase=casa_nova` usa outra base em vez da `dev`, por exemplo para experimentar uma casa nova sem perder a outra.

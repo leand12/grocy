@@ -1,0 +1,103 @@
+# Cada push num ramo release/X.Y faz a release vX.Y.Z (docs/arquitetura.md, Releases): o Z é o da última tag
+# vX.Y.* mais um, ou 0 na primeira. A release leva o APK assinado, e a imagem X.Y.Z vai para o GHCR, de onde
+# o Flux do cluster faz o deploy da versão mais alta.
+name: Release
+
+on:
+  push:
+    branches: ['release/**']
+
+# Dois pushes no mesmo ramo esperam um pelo outro, para não calcularem a mesma versão.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Com as tags, para calcular a versão.
+          fetch-depth: 0
+
+      - name: Versão
+        id: version
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^release/([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::O ramo tem de se chamar release/X.Y, e não $GITHUB_REF_NAME."
+            exit 1
+          fi
+          line="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          # Ao repetir o workflow, o commit já tem a sua tag.
+          tagged=$(git tag --points-at HEAD --list "v$line.*" | head -n1)
+          last=$(git tag --list "v$line.*" --sort=-v:refname | head -n1)
+          if [[ -n "$tagged" ]]; then
+            version=${tagged#v}
+          elif [[ -n "$last" ]]; then
+            version="$line.$(( ${last##*.} + 1 ))"
+          else
+            version="$line.0"
+          fi
+          # Em número, entre todas as tags: as notas vão desde a release anterior, que pode estar noutro ramo, e
+          # um patch de uma versão antiga não passa a ser a "Latest" do GitHub.
+          tags=$( { git tag --list 'v*'; echo "v$version"; } | sort -uV)
+          previous=$(grep -B1 -x "v$version" <<< "$tags" | grep -v -x "v$version" || true)
+          if [[ "$(tail -n1 <<< "$tags")" == "v$version" ]]; then latest=true; else latest=false; fi
+          {
+            echo "version=$version"
+            echo "previous=$previous"
+            echo "latest=$latest"
+          } >> "$GITHUB_OUTPUT"
+          echo "Versão $version (anterior: ${previous:-nenhuma}; latest: $latest)"
+
+      - name: Keystore
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE" ]]; then
+            echo "::error::Falta o secret ANDROID_KEYSTORE (README, Releases)."
+            exit 1
+          fi
+          base64 --decode <<< "$ANDROID_KEYSTORE" > "$RUNNER_TEMP/release.jks"
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+
+      # O ambiente é o do flake, como no computador de quem desenvolve.
+      - uses: cachix/install-nix-action@v31
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Build, testes e APK assinado
+        run: nix develop -c ./gradlew build -PappVersion="$VERSION"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Enviar a imagem
+        run: nix develop -c ./gradlew :server:jib -PappVersion="$VERSION"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # A tag só se cria aqui, quando tudo passou. Ao repetir o workflow, a release já existe e só se troca o APK.
+      - name: Release
+        run: |
+          apk="$RUNNER_TEMP/grocy-$VERSION.apk"
+          cp androidApp/build/outputs/apk/release/androidApp-release.apk "$apk"
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" "$apk" --clobber
+          else
+            gh release create "v$VERSION" "$apk" --target "$GITHUB_SHA" --title "v$VERSION" \
+              --generate-notes ${PREVIOUS:+--notes-start-tag "$PREVIOUS"} --latest="$LATEST"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+          LATEST: ${{ steps.version.outputs.latest }}
