@@ -1,0 +1,51 @@
+<resources>
+    <!-- Os produtos básicos sugeridos ao preparar a casa (SuggestedCategories.kt), pela ordem das categorias. -->
+    <string name="basic_tomato">Tomate</string>
+    <string name="basic_lemon">Limão</string>
+    <string name="basic_apple">Maçã</string>
+    <string name="basic_banana">Banana</string>
+    <string name="basic_orange">Laranja</string>
+    <string name="basic_mushrooms">Cogumelos</string>
+    <string name="basic_potato">Batata</string>
+    <string name="basic_onion">Cebola</string>
+    <string name="basic_garlic">Alho</string>
+    <string name="basic_carrot">Cenoura</string>
+    <string name="basic_lettuce">Alface</string>
+    <string name="basic_parsley">Salsa</string>
+    <string name="basic_coriander">Coentros</string>
+
+    <string name="basic_bread">Pão</string>
+    <string name="basic_sliced_bread">Pão de forma</string>
+
+    <string name="basic_minced_meat">Carne picada</string>
+
+    <string name="basic_salt_cod">Bacalhau</string>
+
+    <string name="basic_ham">Fiambre</string>
+
+    <string name="basic_eggs">Ovos</string>
+    <string name="basic_yogurt">Iogurte</string>
+    <string name="basic_butter">Manteiga</string>
+    <string name="basic_milk">Leite</string>
+    <string name="basic_cream">Natas</string>
+
+    <string name="basic_rice">Arroz</string>
+    <string name="basic_pasta">Massa</string>
+    <string name="basic_flour">Farinha</string>
+    <string name="basic_chickpeas">Grão-de-bico</string>
+    <string name="basic_beans">Feijão</string>
+
+    <string name="basic_olive_oil">Azeite</string>
+    <string name="basic_oil">Óleo</string>
+    <string name="basic_vinegar">Vinagre</string>
+
+    <string name="basic_salt">Sal</string>
+    <string name="basic_pepper">Pimenta</string>
+    <string name="basic_bay_leaf">Louro</string>
+    <string name="basic_paprika">Colorau</string>
+
+    <string name="basic_sugar">Açúcar</string>
+
+    <string name="basic_water">Água</string>
+    <string name="basic_coffee">Café</string>
+</resources>

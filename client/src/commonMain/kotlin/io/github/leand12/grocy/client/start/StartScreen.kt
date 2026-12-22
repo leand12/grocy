@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -92,9 +93,12 @@ import io.github.leand12.grocy.client.resources.meal_lunch
 import io.github.leand12.grocy.client.resources.meal_snack
 import io.github.leand12.grocy.client.resources.password
 import io.github.leand12.grocy.client.resources.prepare_action
+import io.github.leand12.grocy.client.resources.prepare_categories
+import io.github.leand12.grocy.client.resources.prepare_categories_store
 import io.github.leand12.grocy.client.resources.prepare_list
 import io.github.leand12.grocy.client.resources.prepare_list_default
 import io.github.leand12.grocy.client.resources.prepare_list_help
+import io.github.leand12.grocy.client.resources.prepare_products
 import io.github.leand12.grocy.client.resources.prepare_locations
 import io.github.leand12.grocy.client.resources.prepare_meals
 import io.github.leand12.grocy.client.resources.prepare_skip
@@ -214,6 +218,10 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
     val locations = storages.map { it.first }
     val chosenMeals = remember { mutableStateListOf(*meals.toTypedArray()) }
     val chosenLocations = remember { mutableStateListOf(*locations.toTypedArray()) }
+    val categories = suggestedCategories()
+    var chosenCategories by rememberSaveable { mutableStateOf(state.suggestCategories) }
+    // Sem as categorias, os produtos ficam desmarcados; ao voltar a marcá-las, voltam como estavam.
+    var chosenProducts by rememberSaveable { mutableStateOf(state.suggestCategories) }
     var stores by rememberSaveable { mutableStateOf("") }
     val defaultList = stringResource(Res.string.prepare_list_default)
     var list by rememberSaveable { mutableStateOf(defaultList) }
@@ -224,6 +232,8 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
                 locations = storages.filter { it.first in chosenLocations },
                 stores = stores.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                 firstList = list.trim().ifEmpty { null },
+                categories = if (chosenCategories) categories else emptyList(),
+                basicProducts = chosenCategories && chosenProducts,
             ),
         )
     }
@@ -233,6 +243,11 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
         Column { meals.forEach { Check(it, it in chosenMeals) { on -> if (on) chosenMeals += it else chosenMeals -= it } } }
         Group(Res.string.prepare_locations)
         Column { locations.forEach { Check(it, it in chosenLocations) { on -> if (on) chosenLocations += it else chosenLocations -= it } } }
+        if (state.suggestCategories) {
+            Group(Res.string.prepare_categories)
+            Check(stringResource(Res.string.prepare_categories_store), chosenCategories) { chosenCategories = it }
+            Check(stringResource(Res.string.prepare_products), chosenCategories && chosenProducts, enabled = chosenCategories) { chosenProducts = it }
+        }
         Group(Res.string.prepare_stores_and_list)
         Field(stores, { stores = it }, Res.string.prepare_stores, Res.string.prepare_stores_help)
         Field(list, { list = it }, Res.string.prepare_list, Res.string.prepare_list_help, imeAction = ImeAction.Done, onImeAction = submit)
@@ -371,13 +386,18 @@ private fun Group(title: StringResource) {
 }
 
 @Composable
-private fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun Check(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clickable { onChange(!checked) },
+        Modifier.fillMaxWidth().height(48.dp).clickable(enabled = enabled) { onChange(!checked) },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Checkbox(checked, onCheckedChange = onChange)
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Checkbox(checked, onCheckedChange = onChange, enabled = enabled)
+        // A transparência que o Material dá ao texto de um controlo desativado.
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        )
     }
 }

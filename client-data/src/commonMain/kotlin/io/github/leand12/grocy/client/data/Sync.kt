@@ -1,6 +1,14 @@
 package io.github.leand12.grocy.client.data
 
+import io.github.leand12.grocy.catalog.CategoryInput
+import io.github.leand12.grocy.catalog.DueRuleInput
+import io.github.leand12.grocy.catalog.LocationRuleInput
+import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.NamedItemInput
+import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.ProductUnitInput
+import io.github.leand12.grocy.catalog.Storage
+import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.sync.Hlc
 import io.github.leand12.grocy.sync.HlcClock
 import io.github.leand12.grocy.sync.PushInput
@@ -20,6 +28,41 @@ data class Preparation(
     val locations: List<Pair<String, String>>,
     val stores: List<String>,
     val firstList: String?,
+    /** A árvore das categorias, pela ordem em que se mostram (docs/fluxos.md, As categorias sugeridas). */
+    val categories: List<CategorySeed> = emptyList(),
+    /** Criar também os produtos das categorias (docs/fluxos.md, Os produtos básicos). */
+    val basicProducts: Boolean = false,
+)
+
+/**
+ * Uma categoria a criar ao preparar a casa, com os produtos básicos e as filhas. As localizações ainda
+ * não existem quando se escreve a sugestão, por isso cada regra de localização diz só o tipo de
+ * armazenamento do sítio, e [Sync.prepare] liga-a à primeira localização desse tipo.
+ */
+data class CategorySeed(
+    val name: String,
+    val dueRules: List<DueRuleInput> = emptyList(),
+    /** O evento ([LotEvent]) e o tipo de armazenamento ([Storage]); NULL é "sem localização" ao comprar e "fica onde está" ao abrir. */
+    val locationRules: List<Pair<String, String?>> = emptyList(),
+    val dueKind: String? = null,
+    /** O código de uma unidade do sistema ("kg"); a dimensão sugerida é a dela. */
+    val displayUnit: String? = null,
+    val stockMode: String? = null,
+    val products: List<ProductSeed> = emptyList(),
+    val children: List<CategorySeed> = emptyList(),
+)
+
+/** Um produto básico, na categoria onde está escrito. As regras são só as exceções à categoria, como em [CategorySeed]. */
+data class ProductSeed(
+    val name: String,
+    /** O código de uma unidade do sistema ("kg"); a dimensão do produto é a dela. */
+    val displayUnit: String,
+    val stockMode: String = "quantity",
+    val dueKind: String? = null,
+    val dueRules: List<DueRuleInput> = emptyList(),
+    val locationRules: List<Pair<String, String?>> = emptyList(),
+    /** Quanto vale uma unidade (un) na base do produto: "150" numa batata em gramas. */
+    val perPiece: String? = null,
 )
 
 /** O que o ecrã da lista mostra em baixo: "3 alterações por enviar" ou "Sincronizado às 18:42". */
@@ -63,9 +106,15 @@ class Sync(
     suspend fun prepare(preparation: Preparation): House {
         val api = account.api()
         preparation.mealSlots.forEachIndexed { i, name -> api.createNamed("/meal-slots", NamedItemInput(name, sortOrder = i)) }
-        preparation.locations.forEachIndexed { i, (name, storage) -> api.createNamed("/locations", NamedItemInput(name, sortOrder = i, storage = storage)) }
+        val locations = preparation.locations.mapIndexed { i, (name, storage) ->
+            api.createNamed("/locations", NamedItemInput(name, sortOrder = i, storage = storage))
+        }
         preparation.stores.forEachIndexed { i, name -> api.createNamed("/stores", NamedItemInput(name, sortOrder = i)) }
         preparation.firstList?.let { api.createShoppingList(it) }
+        // O primeiro sítio de cada tipo, como o "sítio de um tipo" (docs/modelo-de-dados.md, Armazenamento).
+        val places = locations.groupBy { it.storage }.mapValues { (_, same) -> same.first().id }
+        val units = store.load().units.values.filter { it.code != null }.associateBy { it.code }
+        Seeding(api, places, units, preparation.basicProducts).categories(preparation.categories, parentId = null)
         return pull()
     }
 
@@ -121,5 +170,62 @@ class Sync(
     private fun observe(clock: HlcClock, house: House) {
         val clocks = house.shoppingLists.values.flatMap { it.fieldClock.values } + house.shoppingListItems.values.flatMap { it.fieldClock.values }
         clocks.maxOrNull()?.let { clock.observe(Hlc.parse(it)) }
+    }
+}
+
+/** Cria as categorias e os produtos sugeridos (docs/fluxos.md, As categorias sugeridas) com as localizações e as unidades da casa. */
+private class Seeding(
+    private val api: Api,
+    /** O primeiro sítio de cada tipo de armazenamento. */
+    private val places: Map<String?, String>,
+    /** As unidades do sistema, pelo código. */
+    private val units: Map<String?, UnitDto>,
+    private val withProducts: Boolean,
+) {
+    /** Cada categoria antes dos seus produtos e das filhas, que precisam do id dela. */
+    suspend fun categories(seeds: List<CategorySeed>, parentId: String?) {
+        seeds.forEachIndexed { i, seed ->
+            val unit = seed.displayUnit?.let(units::getValue)
+            val input = CategoryInput(
+                name = seed.name,
+                sortOrder = i,
+                parentId = parentId,
+                dueKind = seed.dueKind,
+                dimension = unit?.dimension,
+                displayUnitId = unit?.id,
+                stockMode = seed.stockMode,
+                dueRules = seed.dueRules,
+                locationRules = locationRules(seed.locationRules),
+            )
+            val id = api.createCategory(input).category.id
+            if (withProducts) seed.products.forEach { product(it, id) }
+            categories(seed.children, id)
+        }
+    }
+
+    private suspend fun product(seed: ProductSeed, categoryId: String) {
+        val unit = units.getValue(seed.displayUnit)
+        val input = ProductInput(
+            name = seed.name,
+            categoryId = categoryId,
+            dimension = checkNotNull(unit.dimension),
+            stockMode = seed.stockMode,
+            displayUnitId = unit.id,
+            dueKind = seed.dueKind,
+            dueRules = seed.dueRules,
+            locationRules = locationRules(seed.locationRules),
+        )
+        val id = api.createProduct(input).product.id
+        // "1 un = 150 g": a conversão fica na unidade base das contagens (docs/catalogo.md, Conversões).
+        seed.perPiece?.let { api.putConversion(id, units.getValue(PIECE).id, ProductUnitInput(unitQty = "1", baseQty = it)) }
+    }
+
+    /** Sem nenhum sítio desse tipo, a regra fica de fora, e herda-se. */
+    private fun locationRules(rules: List<Pair<String, String?>>): List<LocationRuleInput> = rules.mapNotNull { (event, storage) ->
+        if (storage == null) LocationRuleInput(event, null) else places[storage]?.let { LocationRuleInput(event, it) }
+    }
+
+    private companion object {
+        const val PIECE = "pc"
     }
 }
