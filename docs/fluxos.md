@@ -231,6 +231,7 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
    - as refeições do dia (Pequeno-almoço, Almoço, Lanche, Jantar), que o servidor não cria (ver [Refeições do dia](plano.md#refeições-do-dia));
    - as localizações (Frigorífico, Congelador, Despensa), cada uma com o seu tipo de armazenamento;
    - as categorias: as secções da loja, com subcategorias e com as regras de validade e de localização (ver [As categorias sugeridas](#as-categorias-sugeridas));
+   - os produtos básicos, só com as categorias (ver [Os produtos básicos](#os-produtos-básicos));
    - as lojas e a primeira lista.
 
    Este passo pode saltar-se.
@@ -251,16 +252,34 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
 
 A lista completa, com os dias de cada uma, está em [`SuggestedCategories.kt`](../client/src/commonMain/kotlin/io/github/leand12/grocy/client/start/SuggestedCategories.kt).
 
-- **As raízes são as secções da loja,** pela ordem em que se percorre a loja, porque a Lista e a Despensa agrupam pela raiz: Fruta e legumes, Padaria e pastelaria, Talho, Peixaria, Charcutaria e queijos, Laticínios e ovos, Pronto a comer, Mercearia, Conservas, Molhos e temperos, Doces e snacks, Bebidas e Congelados. Os Congelados ficam no fim, porque são os últimos a entrar no carrinho.
+- **As raízes são as secções da loja,** pela ordem em que se percorre a loja, porque a Lista e a Despensa agrupam pela raiz: Fruta e legumes, Padaria e pastelaria, Talho, Peixaria, Charcutaria, Laticínios e ovos, Refeições e massas frescas, Cereais e leguminosas, Azeite, óleos e vinagre, Conservas, Molhos e temperos, Doces e snacks, Bebidas e Congelados. Os Congelados ficam no fim, porque são os últimos a entrar no carrinho.
+  - A fruta e os legumes são uma só raiz, porque na loja são uma só secção: com duas, a Lista mostrava dois cabeçalhos para o mesmo corredor.
+  - Não há "Mercearia": o nome não dizia o que lá estava. Os cereais e as leguminosas secas ficam juntos, porque têm as mesmas regras e costumam estar no mesmo corredor; o café e o chá ficam nas Bebidas, e o açúcar nos Doces.
 - **Congelados e Conservas são categorias,** apesar de dizerem como o alimento se conserva, e não o que é: na loja são secções, e as regras são as mesmas para tudo o que lá está. O que só às vezes vem congelado fica na sua secção, e o código diz que vai para o congelador (ver [Armazenamento](modelo-de-dados.md#armazenamento)).
-- **As subcategorias** servem para encontrar (o filtro da Despensa e a pesquisa aceitam qualquer nível) e para mudar as regras da raiz: os frutos vermelhos vão para o frigorífico, e o sal e as especiarias contam-se por presença e não têm validade.
+- **Uma subcategoria precisa de duas coisas:** juntar um só tipo de alimento, com um nome que diga o que lá está, e mudar alguma coisa em relação à raiz (uma regra, o tipo de validade ou a unidade sugerida) para vários produtos. As raízes de Fruta e legumes, por exemplo, vão para o frigorífico e duram semanas: "Raízes" junta a cenoura, a beterraba e o nabo.
+  - **Partilhar a validade não chega:** os cogumelos têm as regras das verduras, mas não são verduras, e os queijos ficam nos Laticínios, e não na Charcutaria.
+  - **Uma exceção de um só produto, ou de uma família, fica no produto:** a Água, os Ovos, o Bacalhau, o Iogurte, a Carne picada e os Cogumelos não são categorias.
+  - **Uma diferença pequena não conta:** as aves duram 9 meses no congelador e o resto da carne 6, mas o Talho não se divide por isso.
+  - **Filtrar e pesquisar não são razão:** a pesquisa encontra os produtos pelo nome, e uma subcategoria sem regras próprias só repetia o trabalho dos produtos.
 - **Com regras:** cada categoria traz a validade em cada tipo de armazenamento e depois de aberto, onde se guarda e para onde vai depois de aberto, o tipo de validade e as sugestões para um produto novo. É assim que as categorias poupam trabalho: um produto novo já sabe para onde vai e quanto dura.
   - Os dias servem para o que não traz data impressa. Ao comprar, a validade proposta pode sempre mudar-se.
   - As regras de localização apontam para o primeiro sítio de cada tipo criado no mesmo passo. Se não houver nenhum desse tipo, a regra não se cria, e a categoria herda.
-  - Uma subcategoria que contraria a raiz diz-o numa regra sua: as especiarias ficam onde estão ao abrir, em vez de irem para o frigorífico como os molhos.
-- **Leite e natas na despensa:** o UHT é o caso mais comum, e o leite fresco é uma exceção no produto.
+  - Uma subcategoria que contraria a raiz diz-o numa regra sua: o sal e as especiarias ficam onde estão ao abrir, em vez de irem para o frigorífico como os molhos.
+- **Leite e natas UHT:** vão para a despensa e duram meses. O leite pasteurizado e as natas frescas ficam na raiz dos Laticínios, que os manda para o frigorífico.
 - **Congelados com 2 dias no frigorífico:** o que se descongela fica com os dias do sítio para onde vai, e sem esta regra ficava com a validade do congelador.
 - **Só numa casa vazia,** como o resto deste passo. Numa casa que já existe, as categorias criam-se no catálogo.
+
+### Os produtos básicos
+
+Uma segunda escolha, que só se pode marcar com as categorias, cria 38 produtos genéricos que quase todas as casas têm (arroz, leite, ovos, azeite, sal, água…), cada um na sua categoria. A lista está no mesmo ficheiro.
+
+- **Porquê:** as exceções que não justificam uma categoria (os 28 dias dos ovos, a água que não tem validade depois de aberta) ficam logo num produto. E o primeiro código lido associa-se a um produto que já existe, em vez de criar outro.
+- **Genéricos e sem mais nada:** sem marca, sem variedades e sem stock mínimo. As marcas entram como códigos de barras, as variedades criam-se quando fizerem falta (o produto passa a pai), e o mínimo depende de cada casa. Um produto que a casa não usa apaga-se, porque ainda não tem lotes.
+- **Cada um diz a sua unidade e o seu modo,** em vez de usar as sugestões da categoria: o alho e os temperos contam-se por presença, a alface e o pão à unidade, e as natas em ml.
+- **As regras só onde o produto contraria a categoria:** os ovos ficam 28 dias no frigorífico, e a água, depois de aberta, não tem validade e fica onde está.
+- **Uma conversão para unidades na fruta e nos legumes que se contam:** "1 batata ≈ 150 g" deixa uma receita pedir "2 batatas" e a lista pedir em kg. São médias, como o exemplo da batata em [Unidades](modelo-de-dados.md#unidades).
+- **O grão e o feijão são os secos:** os cozidos são outros produtos, porque 100 g de seco não são 100 g de cozido.
+- **Nada em Congelados, Conservas, Refeições e massas frescas e quase nada em Doces e snacks:** aí os produtos dependem muito de cada casa.
 
 ## Fica para depois
 
