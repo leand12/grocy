@@ -45,7 +45,7 @@ data class StartState(
     val expired: Boolean = false,
     /** A descarga é a primeira depois de entrar: numa casa vazia, segue-se "Preparar a casa". */
     val firstRun: Boolean = false,
-    /** "Preparar a casa" só sugere as categorias se ainda não houver nenhuma, porque os nomes são únicos. */
+    /** "Preparar a casa" só sugere as categorias e os produtos básicos se ainda não houver categorias, porque os nomes são únicos. */
     val suggestCategories: Boolean = true,
     val busy: Boolean = false,
     val error: StartError? = null,

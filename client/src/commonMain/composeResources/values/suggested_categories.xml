@@ -1,93 +1,48 @@
 <resources>
     <!-- As categorias sugeridas ao preparar a casa (SuggestedCategories.kt), pela ordem da árvore. -->
     <string name="suggested_produce">Fruta e legumes</string>
-    <string name="suggested_fruit">Fruta</string>
     <string name="suggested_berries">Frutos vermelhos</string>
-    <string name="suggested_vegetables">Legumes</string>
-    <string name="suggested_potatoes_onions">Batata, cebola e alho</string>
-    <string name="suggested_leafy">Folhas e saladas</string>
-    <string name="suggested_mushrooms">Cogumelos</string>
+    <string name="suggested_bulbs_tubers">Bolbos e tubérculos</string>
+    <string name="suggested_roots">Raízes</string>
+    <string name="suggested_greens">Verduras</string>
     <string name="suggested_fresh_herbs">Ervas aromáticas</string>
 
     <string name="suggested_bakery">Padaria e pastelaria</string>
-    <string name="suggested_bread">Pão</string>
     <string name="suggested_packaged_bread">Pão embalado e tostas</string>
-    <string name="suggested_pastries">Bolos e pastelaria</string>
 
     <string name="suggested_butcher">Talho</string>
-    <string name="suggested_poultry">Aves</string>
-    <string name="suggested_beef">Bovino</string>
-    <string name="suggested_pork">Porco</string>
-    <string name="suggested_minced_meat">Carne picada</string>
-    <string name="suggested_other_meat">Outras carnes</string>
 
     <string name="suggested_fishmonger">Peixaria</string>
-    <string name="suggested_fish">Peixe</string>
-    <string name="suggested_seafood">Marisco</string>
-    <string name="suggested_salt_cod">Bacalhau</string>
-    <string name="suggested_smoked_fish">Peixe fumado</string>
 
-    <string name="suggested_deli">Charcutaria e queijos</string>
-    <string name="suggested_ham">Fiambre e presunto</string>
+    <string name="suggested_deli">Charcutaria</string>
     <string name="suggested_sausages">Enchidos</string>
-    <string name="suggested_bacon">Bacon e toucinho</string>
-    <string name="suggested_cheese">Queijo</string>
-    <string name="suggested_fresh_cheese">Queijo fresco e requeijão</string>
 
     <string name="suggested_dairy">Laticínios e ovos</string>
-    <string name="suggested_milk">Leite e natas</string>
-    <string name="suggested_plant_milk">Bebidas vegetais</string>
-    <string name="suggested_yogurt">Iogurtes</string>
-    <string name="suggested_butter">Manteiga e margarina</string>
-    <string name="suggested_dairy_desserts">Sobremesas lácteas</string>
-    <string name="suggested_eggs">Ovos</string>
+    <string name="suggested_uht_milk">Leite e natas UHT</string>
+    <string name="suggested_cured_cheese">Queijos curados</string>
+    <string name="suggested_fresh_cheese">Queijos frescos</string>
 
-    <string name="suggested_ready_to_eat">Pronto a comer</string>
-    <string name="suggested_ready_meals">Refeições prontas</string>
-    <string name="suggested_soups_salads">Sopas e saladas</string>
+    <string name="suggested_fresh_meals">Refeições e massas frescas</string>
     <string name="suggested_fresh_pasta">Massas frescas e pizzas</string>
-    <string name="suggested_tofu">Tofu e seitan</string>
 
-    <string name="suggested_grocery">Mercearia</string>
-    <string name="suggested_rice">Arroz</string>
-    <string name="suggested_pasta">Massas</string>
-    <string name="suggested_flour">Farinhas e fermentos</string>
-    <string name="suggested_dried_legumes">Leguminosas secas</string>
-    <string name="suggested_sugar">Açúcar, mel e adoçantes</string>
+    <string name="suggested_cereals">Cereais e leguminosas</string>
+
     <string name="suggested_oils">Azeite, óleos e vinagre</string>
-    <string name="suggested_cereals">Cereais e flocos</string>
-    <string name="suggested_nuts">Frutos secos e sementes</string>
-    <string name="suggested_coffee_tea">Café, chá e cacau</string>
 
     <string name="suggested_canned">Conservas</string>
-    <string name="suggested_canned_fish">Peixe em conserva</string>
-    <string name="suggested_tomato">Tomate e polpa</string>
-    <string name="suggested_canned_vegetables">Legumes e leguminosas em conserva</string>
-    <string name="suggested_canned_fruit">Fruta em calda</string>
     <string name="suggested_olives">Azeitonas e pickles</string>
 
     <string name="suggested_sauces">Molhos e temperos</string>
-    <string name="suggested_condiments">Molhos</string>
-    <string name="suggested_stock">Caldos e temperos</string>
     <string name="suggested_spices">Sal e especiarias</string>
 
     <string name="suggested_sweets">Doces e snacks</string>
-    <string name="suggested_biscuits">Bolachas</string>
-    <string name="suggested_chocolate">Chocolate e guloseimas</string>
-    <string name="suggested_jam">Compotas</string>
+    <string name="suggested_sugar">Açúcar, mel e adoçantes</string>
     <string name="suggested_salty_snacks">Snacks salgados</string>
 
     <string name="suggested_drinks">Bebidas</string>
-    <string name="suggested_water">Água</string>
-    <string name="suggested_juice">Sumos e refrigerantes</string>
+    <string name="suggested_coffee_tea">Café, chá e cacau</string>
     <string name="suggested_wine">Vinho</string>
-    <string name="suggested_beer">Cerveja e sidra</string>
     <string name="suggested_spirits">Bebidas espirituosas</string>
 
     <string name="suggested_frozen">Congelados</string>
-    <string name="suggested_frozen_vegetables">Legumes congelados</string>
-    <string name="suggested_frozen_fish">Peixe e marisco congelado</string>
-    <string name="suggested_frozen_meat">Carne congelada</string>
-    <string name="suggested_frozen_meals">Pizzas e refeições congeladas</string>
-    <string name="suggested_ice_cream">Gelados</string>
 </resources>

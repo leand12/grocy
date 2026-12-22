@@ -48,6 +48,7 @@
     <string name="prepare_locations">Onde guardas as coisas</string>
     <string name="prepare_categories">Categorias</string>
     <string name="prepare_categories_store">As secções da loja, com validades sugeridas</string>
+    <string name="prepare_products">Produtos básicos: arroz, leite, ovos…</string>
     <string name="prepare_stores_and_list">Lojas e primeira lista</string>
     <string name="prepare_stores">Lojas onde costumas ir</string>
     <string name="prepare_stores_help">Separadas por vírgulas.</string>
