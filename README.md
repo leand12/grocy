@@ -76,14 +76,52 @@ curl -X POST http://localhost:8080/api/v1/setup -H 'Content-Type: application/js
 
 Os detalhes estão em [docs/autenticacao.md](docs/autenticacao.md).
 
+## Releases
+
+Uma versão é um ramo `release/X.Y`, e cada push nele faz a release `vX.Y.Z`, com o APK assinado e a imagem. As regras estão em [docs/arquitetura.md](docs/arquitetura.md#infraestrutura).
+
+- **Versão nova:** a partir do `main`. O primeiro push faz a `vX.Y.0`.
+
+  ```bash
+  git switch -c release/0.2 origin/main
+  git push -u origin release/0.2
+  ```
+
+- **Correção:** depois do merge no `main`, os commits do PR passam para o ramo, e o push faz o patch seguinte.
+
+  ```bash
+  git switch release/0.2
+  git cherry-pick -x <commits do PR>
+  git push
+  ```
+
+O APK fica na página da release, no GitHub, e instala-se por cima da release anterior (ver [Ambiente](docs/clientes.md#ambiente)).
+
+**A keystore**, uma vez, fora do repositório:
+
+```bash
+keytool -genkeypair -keystore grocy-release.jks -alias grocy -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Vai para os secrets do GitHub (Settings → Secrets and variables → Actions):
+
+| Secret | Valor |
+|---|---|
+| `ANDROID_KEYSTORE` | a keystore em base64 (`base64 -w0 grocy-release.jks`) |
+| `ANDROID_KEYSTORE_PASSWORD` | a password da keystore |
+| `ANDROID_KEY_ALIAS` | `grocy` |
+| `ANDROID_KEY_PASSWORD` | a password da chave; numa keystore PKCS12, a de omissão do `keytool`, é a mesma da keystore |
+
+A keystore guarda-se com cópia: sem ela, a app instalada deixa de se atualizar.
+
 ## Deploy
 
 A app corre no `atlas` (k3s), em `https://grocy.ruojide.dev`. Os manifestos estão no repositório `leand12/ruojide`, em `apps/grocy`, e o Flux aplica-os. As decisões estão em [docs/arquitetura.md](docs/arquitetura.md#infraestrutura).
 
-Um merge no `main` chega sozinho ao cluster:
+Uma release chega sozinha ao cluster:
 
-1. **O CI** (`.github/workflows/ci.yml`) corre o build e envia a imagem `ghcr.io/leand12/grocy:<commit>-<hora do commit>`. Nos PRs só corre o build.
-2. **O Flux**, no `ruojide`, vê a etiqueta nova em menos de 5 minutos, escreve-a em `apps/grocy/deployment.yaml` e faz commit no `main` do `ruojide`. Depois aplica-a como qualquer outro push; as migrações correm no arranque.
+1. **O workflow da release** (`.github/workflows/release.yml`) corre o build e envia a imagem `ghcr.io/leand12/grocy:X.Y.Z`. Os PRs e o `main` só correm o build (`ci.yml`).
+2. **O Flux**, no `ruojide`, vê a versão nova em menos de 5 minutos e, se for a mais alta, escreve-a em `apps/grocy/deployment.yaml` e faz commit no `main` do `ruojide`. Depois aplica-a como qualquer outro push; as migrações correm no arranque.
 3. **Da primeira vez,** o código de configuração aparece no log:
 
    ```bash

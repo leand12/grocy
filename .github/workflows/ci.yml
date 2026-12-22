@@ -1,5 +1,5 @@
-# O build corre em cada PR e em cada push para o main; só o main envia a imagem para o GHCR.
-# O Flux do cluster vê a etiqueta nova e faz o deploy (docs/arquitetura.md, Infraestrutura).
+# O build corre em cada PR, incluindo os que vão para um ramo release/X.Y, e em cada push para o main.
+# Não envia imagens: só uma release o faz (release.yml, e docs/arquitetura.md, Releases).
 name: CI
 
 on:
@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
 
-# Um push novo para o mesmo PR cancela o build anterior; no main, cada commit tem a sua imagem.
+# Um push novo para o mesmo PR cancela o build anterior; no main, cada commit tem o seu build.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -17,7 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v5
 
@@ -28,10 +27,3 @@ jobs:
 
       - name: Build e testes
         run: nix develop -c ./gradlew build
-
-      - name: Enviar a imagem
-        if: github.event_name == 'push'
-        run: nix develop -c ./gradlew :server:jib
-        env:
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
