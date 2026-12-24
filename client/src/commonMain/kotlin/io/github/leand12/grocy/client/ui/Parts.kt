@@ -74,7 +74,6 @@ import io.github.leand12.grocy.client.resources.due_yesterday
 import io.github.leand12.grocy.client.resources.expander_closed
 import io.github.leand12.grocy.client.resources.expander_open
 import io.github.leand12.grocy.client.resources.ic_air
-import io.github.leand12.grocy.client.resources.ic_chevron_right
 import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_hourglass_empty
@@ -301,19 +300,16 @@ fun whenText(instant: String): String {
 fun Modifier.shapedClickable(shape: Shape, enabled: Boolean = true, onClick: () -> Unit): Modifier =
     clip(shape).clickable(interactionSource = null, indication = ripple(focusRingShape = shape), enabled = enabled, onClick = onClick)
 
-/**
- * O título de uma secção, a verde, com um texto opcional à direita. Com [onClick], o título é uma
- * ligação, com a seta, como a variedade de uma secção da ficha do pai, que abre a ficha dela.
- */
+/** O título de uma secção, a verde, com um texto opcional à direita. */
 @Composable
-fun SectionHeader(title: String, trailing: String? = null, onClick: (() -> Unit)? = null) {
+fun SectionHeader(title: String, trailing: String? = null) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f)) {
-            Row(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier, verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                if (onClick != null) Icon(painterResource(Res.drawable.ic_chevron_right), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-        }
+        Text(
+            title,
+            Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
         if (trailing != null) Text(trailing, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

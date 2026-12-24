@@ -1743,7 +1743,9 @@ internal fun DateDialog(initial: String?, title: String, clearLabel: String, onD
             }
         },
     ) {
-        DatePicker(picker, title = { Text(title, Modifier.padding(start = 24.dp, top = 16.dp)) })
+        // Desliza numa janela baixa, como um telemóvel deitado: o diálogo encolhe e o calendário não, e os dias da semana
+        // ficavam por cima da primeira semana.
+        DatePicker(picker, modifier = Modifier.verticalScroll(rememberScrollState()), title = { Text(title, Modifier.padding(start = 24.dp, top = 16.dp)) })
     }
 }
 
