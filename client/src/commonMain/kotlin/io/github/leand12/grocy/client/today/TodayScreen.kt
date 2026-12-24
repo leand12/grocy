@@ -1,6 +1,5 @@
 package io.github.leand12.grocy.client.today
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -130,6 +129,7 @@ import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.rowAnimation
+import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
@@ -325,8 +325,12 @@ private fun <T> Group(rows: List<T>, row: @Composable (T) -> Unit) {
 }
 
 /**
- * A miniatura e o nome (que abrem a ficha), o que é, o tipo de validade e, por baixo, as ações. As ações
+ * A miniatura, o nome, o que é e o tipo de validade, que abrem a ficha, e por baixo as ações. As ações
  * ocupam a largura toda do cartão, e não só a coluna do texto, para caberem numa linha no telemóvel.
+ *
+ * A parte de cima é um só alvo: a miniatura e o nome, cada um com o seu clique, eram duas paragens do Tab para
+ * o mesmo, e o anel do foco, desenhado por dentro, tapava a primeira letra do nome. As margens passam para
+ * dentro do alvo, para o anel ter espaço sem mudar onde fica o texto.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -340,16 +344,19 @@ private fun AlertRow(
     due: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ProductThumb(productId, name, Modifier.clickable(onClick = onProduct))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().shapedClickable(AlertTargetShape, onClick = onProduct).padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ProductThumb(productId, name)
             Column(Modifier.weight(1f)) {
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProductName(name, family, Modifier.clickable(onClick = onProduct).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
+                    ProductName(name, family, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
                     due?.invoke()
                 }
                 CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { Details(details) }
@@ -357,13 +364,15 @@ private fun AlertRow(
             }
         }
         FlowRow(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) { actions() }
     }
 }
+
+private val AlertTargetShape = RoundedCornerShape(12.dp)
 
 /** O espaço dentro dos botões de um alerta: o do Material (24 dp) não deixava caber três num telemóvel. */
 private val AlertButtonPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)

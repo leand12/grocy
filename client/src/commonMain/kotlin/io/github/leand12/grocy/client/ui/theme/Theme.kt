@@ -1,7 +1,11 @@
 package io.github.leand12.grocy.client.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -9,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import io.github.leand12.grocy.client.ui.focusVisible
 
 // Esquema Material 3 a partir de um verde-azeitona, o mesmo do protótipo. Não usa as cores
 // dinâmicas do Android 12: a app fica igual em todos os telemóveis e na web.
@@ -94,9 +99,24 @@ private val LocalExtraColors = staticCompositionLocalOf { LightExtra }
 val MaterialTheme.extraColors: ExtraColors
     @Composable @ReadOnlyComposable get() = LocalExtraColors.current
 
+// O anel com as cores do tema, e o mesmo transparente.
+private val VisibleFocusRing = RippleConfiguration(focus = null)
+private val HiddenFocusRing = RippleConfiguration(RippleConfiguration.Focus.InsetRing(Color.Transparent, Color.Transparent))
+
+/**
+ * O tema da app. O foco do teclado desenha o anel do Material (dois traços, secondary por fora e onSecondary por dentro),
+ * em vez do realce de 10%, que mal se via, sobretudo no tema escuro (WCAG 2.4.7). Depois de um clique, o anel fica
+ * transparente ([focusVisible]): na web, um clique também foca o botão, e o anel ficava em tudo o que se clicou. Trocar
+ * a cor, e não o tipo de foco, chega a tempo: o botão focado pelo primeiro Tab depois de um clique ficava com o realce,
+ * porque o tipo se lê quando o foco chega, e a cor só ao desenhar.
+ */
 @Composable
 fun GrocyTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalExtraColors provides if (darkTheme) DarkExtra else LightExtra) {
+    CompositionLocalProvider(
+        LocalExtraColors provides if (darkTheme) DarkExtra else LightExtra,
+        LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
+        LocalRippleConfiguration provides if (focusVisible()) VisibleFocusRing else HiddenFocusRing,
+    ) {
         MaterialTheme(colorScheme = if (darkTheme) DarkColors else LightColors, content = content)
     }
 }

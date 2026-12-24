@@ -22,6 +22,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -191,14 +192,19 @@ private fun ProfileOption(key: String, selected: String?, choose: (String?) -> U
     }
 }
 
+// O anel do foco segue a forma da opção: o retângulo por omissão perdia os cantos dentro dela.
+private val OptionShape = RoundedCornerShape(16.dp)
+
 @Composable
 private fun ProfileOption(title: String, selected: Boolean, choose: () -> Unit, details: @Composable ColumnScope.() -> Unit) {
     Surface(
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        shape = RoundedCornerShape(16.dp),
+        shape = OptionShape,
     ) {
         Row(
-            Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = choose).padding(12.dp),
+            Modifier.fillMaxWidth()
+                .selectable(selected, interactionSource = null, indication = ripple(focusRingShape = OptionShape), role = Role.RadioButton, onClick = choose)
+                .padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             RadioButton(selected, onClick = null)

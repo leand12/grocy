@@ -55,7 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
@@ -238,6 +237,7 @@ import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
 import io.github.leand12.grocy.client.ui.placeIcon
+import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import io.github.leand12.grocy.client.ui.today
@@ -586,6 +586,8 @@ private fun MinimumTag(minimum: Amount, below: Boolean) {
     else Tag(text, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+private val VarietyShape = RoundedCornerShape(12.dp)
+
 /**
  * O título da ficha (docs/fluxos.md, percurso 3). Fora de uma família, o nome do produto. Numa família, diz o
  * produto aberto, como o dono e o repositório no GitHub ("Leite ▾" em "Todas", "Leite › Meio-gordo ▾" numa
@@ -605,7 +607,7 @@ private fun FamilyTitle(state: ProductUi, onSelect: (String) -> Unit) {
     Box {
         // A margem por dentro é a de um botão: o fundo do toque não cola ao texto, e a seta fica afastada dele.
         Row(
-            Modifier.clip(RoundedCornerShape(12.dp)).clickable { open = true }.padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            Modifier.shapedClickable(VarietyShape) { open = true }.padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (state.id != top.id) Text(stringResource(Res.string.product_family_crumb, family), Modifier.padding(end = 6.dp), color = muted, maxLines = 1)
