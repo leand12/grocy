@@ -168,5 +168,8 @@ private fun DateDialog(initial: LocalDate, mondaysOnly: Boolean, after: LocalDat
             }) { Text(stringResource(Res.string.choose)) }
         },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) } },
-    ) { DatePicker(picker) }
+    ) {
+        // Desliza numa janela baixa, como no calendário do lote.
+        DatePicker(picker, modifier = Modifier.verticalScroll(rememberScrollState()))
+    }
 }

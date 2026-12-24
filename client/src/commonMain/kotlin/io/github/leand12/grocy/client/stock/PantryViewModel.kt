@@ -11,13 +11,14 @@ import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Packs
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.byPresence
-import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.packs
+import io.github.leand12.grocy.client.data.pantryCategories
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.ui.DueTone
-import io.github.leand12.grocy.client.ui.dueTone
+import io.github.leand12.grocy.stock.LotPreservation
+import kotlin.time.Clock
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.units.Quantity
@@ -46,6 +47,7 @@ data class PantryRow(
     val packs: Packs? = null,
     val opened: Boolean,
     val nextDue: String?,
+    val preservation: LotPreservation?,
     val tone: DueTone?,
     val varieties: List<PantryRow> = emptyList(),
     val expanded: Boolean = false,
@@ -87,7 +89,7 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
         Filters(query, location, category, alsoEmpty, expanded)
     }
 
-    val state: StateFlow<PantryUi> = combine(store.house, filters) { house, filters ->
+    val state: StateFlow<PantryUi> = combine(store.house, filters, stockClock()) { house, filters, _ ->
         if (house == null) PantryUi() else build(house, filters)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PantryUi())
 
@@ -121,7 +123,8 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
         val tree = house.tree
         val text = filters.query.trim().lowercase()
         val chains = house.products.keys.associateWith { tree.categoryChain(tree.categoryOf(it)) }
-        // A pesquisa encontra o nome do produto ou o de uma categoria dele: "tubérculos" mostra as batatas.
+        val category = filters.category?.takeIf { it in house.categories }
+        // A pesquisa encontra o nome do produto ou o de uma categoria dele: "legumes" mostra as batatas.
         fun matches(product: ProductDto) =
             text in product.name.lowercase() || chains.getValue(product.id).any { id -> house.categories[id]?.name?.lowercase()?.contains(text) == true }
 
@@ -129,7 +132,10 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             val lots = if (filters.location == null) all else all.filter { it.locationId == filters.location }
             // Sem stock só aparecem com "Também sem stock", e nunca filtrados por localização; a variedade desconhecida, nunca.
             if (lots.isEmpty() && (!filters.alsoEmpty || filters.location != null || unknownVariety)) return null
-            val next = all.mapNotNull { it.dueDate }.minOrNull()
+            val now = Clock.System.now()
+            val next = all.filter { it.dueDate != null || it.preservation?.issue != null }.minWithOrNull(
+                compareBy({ it.stockTone(today, house.settings.dueSoonDays, now)?.ordinal ?: Int.MAX_VALUE }, { it.dueDate }),
+            )
             val total = all.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
             return PantryRow(
                 productId = product.id,
@@ -139,8 +145,9 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
                 amount = if (product.byPresence || total == Quantity.ZERO) null else house.amount(product, total),
                 packs = if (product.byPresence) null else house.packs(product, all),
                 opened = all.any { it.isOpen },
-                nextDue = next,
-                tone = dueTone(next, today, house.settings.dueSoonDays),
+                nextDue = next?.dueDate,
+                preservation = next?.preservation,
+                tone = next?.stockTone(today, house.settings.dueSoonDays, now),
                 unknownVariety = unknownVariety,
             )
         }
@@ -148,7 +155,7 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
         // As linhas são os produtos sem pai; as variedades ficam dentro do pai.
         val rows = house.products.values
             .filter { !it.archived && it.parentId == null }
-            .filter { filters.category == null || filters.category in chains.getValue(it.id) }
+            .filter { category == null || category in chains.getValue(it.id) }
             .mapNotNull { top ->
                 val varieties = tree.varietiesOf(top.id).mapNotNull { house.products[it] }.filter { !it.archived }
                 val found = varieties.filter { text.isNotEmpty() && matches(it) }
@@ -171,8 +178,8 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             query = filters.query,
             locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })),
             location = filters.location,
-            categories = house.categoryTree(),
-            category = filters.category,
+            categories = house.pantryCategories(filters.location, filters.alsoEmpty, category),
+            category = category,
             alsoEmpty = filters.alsoEmpty,
             sections = sections,
         )

@@ -51,8 +51,8 @@ data class House(
      */
     val tree: CatalogTree by lazy {
         CatalogTree(
-            products.values.map { ProductNode(it.id, it.parentId, it.categoryId, it.dueKind) },
-            categories.values.map { CategoryNode(it.id, it.parentId, it.dueKind) },
+            products.values.map { ProductNode(it.id, it.parentId, it.categoryId, it.dueKind, it.profileKey, it.basicKey) },
+            categories.values.map { CategoryNode(it.id, it.parentId, it.dueKind, it.profileKey) },
             dueRules.values,
             locationRules.values,
         )

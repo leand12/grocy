@@ -85,6 +85,48 @@ class CatalogTreeTest {
     }
 
     @Test
+    fun `o perfil de uma categoria só é uma sugestão e uma seleção manual interrompe a procura`() {
+        val suggestions = listOf(
+            CategoryNode("raiz", null, null, Profiles.COUNTER),
+            CategoryNode("peixe", "raiz", null),
+            CategoryNode("conserva", "peixe", null, Profiles.AFTER_OPEN),
+            CategoryNode("outros", "conserva", null, Profiles.MANUAL),
+        )
+        val catalog = CatalogTree(listOf(ProductNode("atum", null, "peixe", null)), suggestions, emptyList(), emptyList())
+        assertEquals(Profiles.COUNTER, catalog.suggestedProfileKey("peixe"))
+        assertEquals(Profiles.AFTER_OPEN, catalog.suggestedProfileKey("conserva"))
+        assertEquals(Profiles.MANUAL, catalog.suggestedProfileKey("outros"))
+        assertNull(catalog.suggestedProfileKey(null))
+        assertNull(catalog.profileKey("atum"))
+    }
+
+    @Test
+    fun `só se herdam as exceções até ao primeiro perfil mesmo quando esse perfil não tem prazos`() {
+        val catalog = CatalogTree(
+            listOf(
+                ProductNode("batata", null, "tuberculos", null, Profiles.WHOLE),
+                ProductNode("roxa", "batata", null, null),
+                ProductNode("frita", "batata", null, null, Profiles.FROZEN),
+            ),
+            categories,
+            dueRules + due("tuberculos", category = true, event = LotEvent.OPEN, days = 2),
+            locationRules + location("tuberculos", category = true, event = LotEvent.OPEN, locationId = "frigorifico"),
+        )
+        assertEquals(Profiles.WHOLE, catalog.profileKey("roxa"))
+        assertEquals(days(45, Origin.Parent("batata")), catalog.dueDays("roxa", Storage.AMBIENT))
+        assertEquals(place("despensa", Origin.Parent("batata")), catalog.location("roxa", LotEvent.PURCHASE))
+        assertEquals(Profiles.FROZEN, catalog.profileKey("frita"))
+        assertNull(catalog.dueDays("frita", Storage.AMBIENT).value)
+        assertNull(catalog.location("frita", LotEvent.PURCHASE).value)
+        assertNull(catalog.inheritedLocation("batata", null, LotEvent.OPEN).value)
+        assertNull(catalog.inheritedDueDays("batata", null, LotEvent.OPEN).value)
+        assertEquals(Origin.System, catalog.inheritedDueKind("batata", null).origin)
+        assertEquals(Profiles.MANUAL, catalog.profileKey("roxa", Profiles.MANUAL))
+        assertNull(catalog.dueDays("roxa", Storage.AMBIENT, Profiles.MANUAL).value)
+        assertNull(catalog.location("roxa", LotEvent.PURCHASE, Profiles.FROZEN).value)
+    }
+
+    @Test
     fun `a família`() {
         assertEquals("batata", tree.topOf("batata-roxa"))
         assertEquals("batata", tree.topOf("batata"))

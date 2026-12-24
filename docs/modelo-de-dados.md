@@ -3,7 +3,7 @@
 Modelo do servidor (PostgreSQL 18). O esquema está em
 [`V1__esquema_inicial.sql`](../server/src/main/resources/db/migration/V1__esquema_inicial.sql) e as unidades do sistema em
 [`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`, e a [`V6__hierarquia_do_catalogo.sql`](../server/src/main/resources/db/migration/V6__hierarquia_do_catalogo.sql) a árvore das categorias, as variedades e as regras dos lotes, e a [`V7__armazenamento.sql`](../server/src/main/resources/db/migration/V7__armazenamento.sql) o [tipo de armazenamento](#armazenamento) das localizações e dos códigos, com a validade de cada um, e a [`V8__sem_codigo_favorito.sql`](../server/src/main/resources/db/migration/V8__sem_codigo_favorito.sql) tira o código favorito (ver [Produtos e códigos de barras](#produtos-e-códigos-de-barras)).
-As colunas estão nas migrações. Aqui ficam o porquê e as regras.
+A [V9](../server/src/main/resources/db/migration/V9__conservacao.sql) acrescenta os perfis de conservação no catálogo, os básicos e, no lote, o rótulo, os lembretes e os instantes. As colunas estão na migração. É só esquema: como ainda não há dados reais, os lotes que já existiam não se convertem, e uma base de desenvolvimento antiga recria-se.
 
 Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso não há `household_id`: tudo o que está numa base pertence a uma só casa.
 
@@ -13,7 +13,7 @@ Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso n�
 - **Quantidades:** `numeric(14,3)`, sempre na unidade base da dimensão do produto (`g`, `ml` ou `un`). As conversões servem só para mostrar e introduzir valores.
 - **Preços:** `numeric(10,2)` em euros. Um preço vem sempre com `price_per_qty`, a quantidade base a que se refere: 0,89 € por 1000 ml, ou 2,49 € por 1000 g na fruta a granel. Se `price_per_qty` for NULL, o preço é do lote ou da embalagem inteira. Num lote por quantidade, o serviço preenche-o sempre com a quantidade do lote, para o preço continuar certo quando o lote é dividido (ver [stock.md](stock.md#preços)).
 - **Em Kotlin:** `Quantity` guarda milésimas num `Long` e `Money` guarda cêntimos num `Long`, porque o Kotlin multiplataforma não tem `BigDecimal`. No JSON vão como texto decimal (`"1500.000"`).
-- **Datas:** `date` para validade, compra e abertura; `timestamptz` para eventos.
+- `date` guarda os dias civis da casa. `timestamptz` guarda os instantes dos eventos e do fim de instruções em horas.
 - **Apagar:** cada FK define o que acontece quando se apaga a linha referida.
   - `CASCADE` para partes de um todo: códigos de um produto, ingredientes de uma receita, tokens de um utilizador.
   - `RESTRICT` (o comportamento por omissão) para referências com histórico: lotes, receitas e plano.
@@ -111,12 +111,13 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
     - `quantity`: conta-se quanto há;
     - `presence`: só interessa se há. Serve para temperos, sal ou pimenta: o lote não tem quantidade e cozinhar não desconta.
   - `min_stock` só se aplica a `quantity`; `keep_in_stock` ("manter sempre em casa") só a `presence`.
-  - `due_kind`: `best_before` (consumir de preferência antes de) ou `use_by` (data limite). NULL herda (ver [Valores herdados](#valores-herdados)).
+  - `profile_key` guarda o perfil do alimento. O antigo `due_kind` continua disponível para o catálogo anterior. Só o rótulo do lote confirma o tipo de uma data.
+  - `basic_key` referencia [BasicFood](../shared/src/commonMain/kotlin/io/github/leand12/grocy/catalog/BasicFood.kt). A chave sobrevive a uma mudança de nome. As sugestões só se aplicam com o perfil original. Uma variedade que segue o pai beneficia das regras e dos valores originais dele. Ao apagar o pai, essa variedade guarda a referência juntamente com as regras.
   - `parent_id`: o produto de que este é uma variedade (ver [Variedades](#variedades)).
 - **`product_barcode`:** os vários códigos (marcas e embalagens) de um produto genérico.
   - Cada código é único na casa.
   - Tem a marca (`brand`), o conteúdo da embalagem em unidade base (`pack_qty`) e a imagem da embalagem.
-  - `storage`: como se arruma o que se compra com este código, como o saco de cebola picada, que vai para o congelador. NULL segue o produto (ver [Armazenamento](#armazenamento)).
+  - `profile_key` substitui o perfil inteiro. `storage` pode indicar o regime de entrada. `after_open_hours` e `after_thaw_hours` são instruções específicas. `opening_qty` permite abrir uma unidade de um conjunto.
 - **O código preferido** é o último comprado entre os códigos do produto: o do lote comprado mais recente, sem `source_lot_id`, como no último preço (ver [Lotes](#lotes-stock_lot)). Conta a data de compra e, no mesmo dia, o lote registado depois; um lote sem data vem depois dos outros. Se nenhum foi comprado, é o mais antigo. Um pai sem códigos seus usa os da família. Serve para:
   - a imagem do produto;
   - o arredondamento à embalagem;
@@ -133,7 +134,7 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
   - Não há ciclos: o CHECK impede que uma categoria seja pai de si própria, e o serviço recusa os ciclos maiores.
 - **Para que serve:**
   - **arrumar:** a lista de compras e a Despensa agrupam pela categoria raiz, que costuma ser a secção da loja. As que a app sugere numa casa nova são as secções da loja (ver [As categorias sugeridas](fluxos.md#as-categorias-sugeridas));
-  - **valores por omissão:** os produtos herdam dela a validade, a localização e o `due_kind` (ver [Valores herdados](#valores-herdados));
+  - a sugestão de perfil para novos produtos. Nos produtos antigos sem perfil continuam a aplicar-se as [regras anteriores](#valores-herdados).
   - **sugestões:** `dimension`, `display_unit_id` e `stock_mode` preenchem o formulário de um produto novo. Só se copiam ao criar, porque dão significado às quantidades guardadas. Valem as da categoria mais próxima que as tiver.
 - **Apagar:** as subcategorias e os produtos passam para a categoria de cima (numa raiz, ficam sem categoria), e as regras da categoria vão com ela. A FK de `parent_id` é `RESTRICT`, para o serviço ter de os mudar primeiro.
 
@@ -166,25 +167,25 @@ Um produto pode ser uma variedade de outro: Batata → Batata branca, Batata rox
 
 ### Valores herdados
 
-A validade, a localização e o `due_kind` herdam-se ao vivo: mudar a categoria muda todos os produtos que não têm um valor seu. Os lotes que já estão em casa mantêm a validade com que entraram; a herança só muda o que acontece daí para a frente.
+A categoria sugere um perfil na criação de um produto de raiz. A escolha copia-se uma vez. A variedade pode seguir o pai. Um perfil explícito no código substitui as sugestões do produto. Os perfis vivem em `shared` e o domínio `preservation_profile_key` valida as chaves.
 
-**Cadeia:** variedade → pai → categoria → categorias de cima → sistema. Vale o primeiro nível que define o valor.
+Nos produtos sem perfil continua a pesquisa por campo na variedade, pai, categoria e antepassados. Um perfil explícito termina essa pesquisa, mesmo quando não define dias. A entrada de stock guarda o resultado. Alterar o catálogo não muda os lotes, mesmo que só sejam abertos mais tarde.
 
 **Eventos:** cada regra é de um evento, e os dois tipos de regra têm eventos diferentes.
 
 - **`due_rule`:** `(product_id ou category_id, event, days)`, com `event` do tipo `due_event`: os dias de um lote fechado em cada [tipo de armazenamento](#armazenamento) (`ambient`, `fridge` e `freezer`) e os dias depois de aberto (`open`).
-  - Sem linha, herda.
-  - Uma linha com `days` NULL quer dizer "sem validade": o sal numa categoria com 365 dias.
-  - Como os dias dão a validade de um lote está em [Armazenamento](#armazenamento) (ao entrar em casa e ao mudar de tipo) e em [Lotes](#lotes-stock_lot) (ao abrir).
+  - Sem linha, usa a recomendação ativa do básico ou segue a cadeia acima. As cinco sugestões opcionais começam desligadas.
+  - Uma linha com `days` NULL desativa o lembrete. Zero indica o próprio dia.
+  - O ponto de partida depende do acontecimento. Ver [conservação](conservacao.md).
 - **`location_rule`:** `(product_id ou category_id, event, location_id)`, com `event` do tipo `lot_event`: `purchase` (onde se guarda, ao comprar, aplicar a lista ou acertar para cima) e `open` (para onde vai depois de aberto).
   - Sem linha, herda.
-  - Uma linha com `location_id` NULL quer dizer "sem localização" na compra, e "fica onde está" ao abrir.
+  - Uma linha com `location_id` NULL desativa a preferência herdada. O perfil ainda pode indicar o regime necessário.
   - A lata de atum: `purchase` → Despensa, `open` → Frigorífico.
-  - A cebola: `purchase` → Despensa, no pai, para todas as variedades, com 30 dias em `ambient` e 180 em `freezer`.
+  - No perfil de fresco inteiro, só a porção cortada da cebola a granel passa ao frigorífico.
   - Apagar uma localização apaga as regras que a usam (`CASCADE`), por isso esses produtos voltam a herdar.
 - **Em cada regra,** exatamente um dono (`num_nonnulls(product_id, category_id) = 1`) e no máximo uma linha por dono e evento. As regras vão com o dono quando ele é apagado.
 - **`due_kind`:** é uma coluna do produto e da categoria. NULL herda.
-- **O sistema:** sem validade em nenhum tipo de armazenamento, a validade fica como está ao abrir, sem localização ao comprar, fica onde está ao abrir, e `best_before`.
+- Sem regra, o catálogo antigo não sugere dias ou localização. O valor por omissão de `due_kind` no formulário antigo não classifica datas do lote.
 
 O cálculo está no módulo `shared`, e corre igual no servidor e nos clientes. Devolve o valor e de onde veio, para a app mostrar "herdado de Tubérculos" ao lado do campo. Porque tabelas de regras e não colunas: os três estados (herda, sem valor, um valor) ficam sem flags nem valores especiais, e um evento novo é só um valor novo no enum.
 - **`image`:** só os metadados. O ficheiro fica no volume em `images/{id}` e o código acede-lhe por uma interface, para mais tarde se poder mudar para S3. As rotas e as regras estão em [imagens.md](imagens.md).
@@ -202,8 +203,8 @@ As rotas e as regras das operações estão em [stock.md](stock.md).
 | `NULL` | "há", quantidade desconhecida (só `presence`) |
 
 - Os lotes **nunca são apagados**, exceto ao desfazer o batch que os criou. Um lote esgotado fica com `qty = 0` e serve de histórico, incluindo o de preços.
-- **A localização é opcional.** `opened_on` NULL quer dizer fechado. Congelado ou não, é o sítio que o diz (ver [Armazenamento](#armazenamento)).
-- **Abrir ou transferir cria sempre um lote novo** (`source_lot_id` aponta para a origem). O original perde a quantidade correspondente. Assim, os atributos de um lote nunca mudam em operações de stock, e desfazer não precisa de valores antigos. O lote aberto fica com `due_date = min(validade, hoje + dias)` e com a localização das [regras](#valores-herdados) `open` do produto; num congelador, abrir só marca a abertura.
+- A localização é opcional. `opened_on` guarda o dia de abertura. `opening_unknown` marca um lote encontrado aberto sem data. `opened_at` só existe quando se conhece o instante.
+- Abrir ou transferir cria um lote descendente ligado por `source_lot_id`. Só a quantidade afetada ganha os novos factos. Desfazer repõe o original sem voltar a ler as regras do catálogo.
 - **O produto de um lote** só muda dentro da família, ao [reclassificar](#variedades). Não é uma operação de stock, como as outras edições de um lote.
 - **Último preço** de um produto, código e loja: o lote mais recente com preço e sem `source_lot_id`, ou seja, uma compra e não o resultado de dividir um lote. O índice `stock_lot_last_price_idx` serve esta consulta. O telemóvel recebe os lotes, por isso também calcula o último preço offline.
 
@@ -211,22 +212,14 @@ As rotas e as regras das operações estão em [stock.md](stock.md).
 
 Cada localização tem um tipo de armazenamento (`location.storage`): `ambient` (a despensa, um armário), `fridge` (o frigorífico) ou `freezer` (o congelador). Por omissão, `ambient`.
 
-- **O estado de um lote é o sítio onde está.** Um lote num congelador está congelado, e tirá-lo de lá é descongelá-lo. Um lote sem localização conta como `ambient`. O lote não tem coluna de estado, por isso não pode haver um lote "congelado" na despensa.
-- **Porque não uma variedade:** a cebola que se congela em casa continua a ser "Cebola", e as receitas e o que falta contam-na. As variedades ficam para o que distingue o alimento (branca e roxa), e as regras ficam no pai, para todas.
-- **Porque não uma coluna no lote:** foi a primeira ideia, como `opened_on`, com congelar e descongelar como operações à parte. Mas o que se muda para o congelador congela, e o que sai descongela: com o estado separado do sítio, um lote ficava facilmente com o estado errado, e a validade com ele. O frigorífico também conta, porque a validade na despensa, no frigorífico e no congelador é diferente. O Grocy também marca uma localização como congelador.
-- **Independente de aberto:** um saco aberto pode estar no congelador.
-- **Os dias:** as regras de validade (`due_rule`) têm um evento por tipo de armazenamento (`ambient`, `fridge` e `freezer`). São dias fixos, como nas tabelas de segurança alimentar ("frigorífico: 7 dias", "congelador: 6 meses"), e não se para a contagem. Parar obrigava a guardar os dias que faltam.
-- **A validade de um lote** segue o tipo de armazenamento:
+O regime físico registado vem da localização. `required_storage` guarda o regime indicado. A casa escolhe um sítio compatível por preferência ou pela ordem dos sítios. Se faltar, fica por indicar e o lote exige revisão. Retirar ou redefinir a localização também exige revisão. Estas alterações ao catálogo não são movimentos.
 
-  | Quando | Validade |
-  |---|---|
-  | entra em casa (comprar, aplicar a lista, acertar para cima) | hoje + os dias do tipo do sítio onde fica |
-  | entra num congelador | hoje + os dias de congelador, mesmo que seja depois da que tinha: congelar alarga a validade |
-  | sai de um congelador | `min(validade, hoje + os dias do tipo para onde vai)`: descongelado dura o que dura o fresco nesse sítio |
-  | muda entre `ambient` e `fridge` | fica igual: é raro, e corrige-se no lote |
-
-  Sem regra para esse tipo, ou com ela a "sem validade", a validade fica como está (ao entrar em casa, sem validade). A validade proposta pode sempre mudar-se.
-- **O que já vem congelado:** é o código que diz como se arruma (`product_barcode.storage`, NULL segue o produto). Na "Cebola branca", a rede de 4 cebolas fica a NULL e vai para a despensa, e o saco de 400 g de cebola picada é `freezer`. Ao comprar, um código com tipo vai para o sítio da regra `purchase` do produto, se for desse tipo, ou senão para o sítio desse tipo. Se a casa não tiver nenhum, segue o produto.
+- `label_date`, `label_kind` e `label_precision` guardam a data impressa. Uma data enviada sem dizer de onde vem (um cliente antigo) fica em `legacy_on`, com a origem por confirmar. `date_skipped` diz que a pessoa dispensou a data, e com ela o lembrete.
+- `purchase_review_days`, `open_review_days` e `freeze_review_days` são os dias dos lembretes copiados do catálogo à entrada; `open_storage` e `open_location_id`, para onde vai a parte aberta.
+- `review_on` indica um lembrete. `instruction_until` indica o fim da instrução aplicável mais curta. `due_date` e `due_reason` projetam o próximo aviso. A [seleção automática](conservacao.md#operações-e-seleção-automática) verifica os limites independentemente da projeção.
+- `priority_open_review` indica se, passado o dia de revisão da abertura, é necessária uma escolha manual. A data dessa revisão é independente de um eventual aviso de compra anterior. Uma instrução de abertura em horas tem prioridade.
+- Comprar congelado conserva o rótulo ativo. Congelar em casa em condições confirmadas guarda `frozen_at` e desativa a data anterior sem a apagar. Transferir entre arcas mantém esse instante.
+- `thaw_started_at` indica a saída para descongelar e `thawed_at` a conclusão confirmada. O prazo do produto fresco não recomeça. `preservation_issue` assinala condições pendentes ou impeditivas.
 - **O sítio de um tipo:** o primeiro desse tipo pela ordem das localizações (`sort_order`, e depois o nome). É para onde vai o que um código manda para esse tipo.
 - **As unidades:** a dimensão é do produto e não do lote. Uma família com cebolas à unidade e sacos ao peso fica em g, com `1 un ≈ 150 g` no pai (ver [Unidades](#unidades)), e os códigos com `pack_qty` 600 e 400.
 - **Cozinhado não é um estado:** o cheesecake e as bolachas caseiras são produtos, cada um com as suas regras (ver [Fora da v1](#fora-da-v1)).
@@ -274,7 +267,7 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
   - `check` e os produtos `presence` contam como "precisa de haver";
   - `ignore` não conta.
   - Um ingrediente sem quantidade (q.b.) conta como `check`.
-- **Stock utilizável:** os lotes são distribuídos pelas refeições por ordem de validade, e um lote que expira antes da refeição não conta. Assim reserva-se o stock já destinado a outras refeições.
+- O stock utilizável é avaliado na data de cada refeição. Um aviso de qualidade ultrapassado pode continuar a contar. Ver [o que falta](lista-de-compras.md#o-que-falta).
 - **Famílias:** o que pede uma variedade é servido primeiro, só com os lotes dela; o que pede o pai fica com o que sobra da família.
 - **O que já está na lista conta como coberto.** Um item de uma variedade também cobre o que pede o pai.
 - **Arredondamento:** sobe para embalagens inteiras do código preferido.
@@ -284,7 +277,7 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
 1. O telemóvel envia a `outbox` e recebe as alterações.
 2. Envia os ids e versões dos itens riscados que está a mostrar, de todas as listas. Se algum mudou entretanto, o servidor responde 409.
 3. Numa transação, o servidor cria um `stock_batch` e, por cada item com produto:
-   - cria um lote com a validade e a localização das [regras](#valores-herdados) `purchase` do produto (podem não ter nenhuma), o preço, o código lido e a loja da lista do item;
+   - cria um lote como na compra direta, com a embalagem indicada e as [condições de conservação](conservacao.md) resolvidas,
    - grava um movimento `purchase` e preenche `applied_batch_id` no item.
 4. **Sem quantidade:** o item conta como 1 embalagem do código lido; se não houver, do preferido; se não houver, 1 unidade de visualização.
 5. **Texto livre:** os itens em texto livre ficam na lista, assinalados, até serem associados a um produto.
@@ -400,13 +393,11 @@ As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [s
 | `product_barcodes.last_price` (por código) | Último preço por produto, código e loja, calculado a partir dos lotes |
 | Ingrediente "só verificar se há" | `stock_rule = check`, ou `stock_mode = presence` no produto |
 | Produtos-pai de um nível; o stock mínimo das variedades soma-se só com `cumulate_min_stock_amount_of_sub_products` | Variedades de um nível; quem pede o pai conta sempre a família |
-| Grupos de produtos planos; a validade e a localização só no produto | Categorias em árvore, com a validade, a localização e o `due_kind` herdados ao vivo |
-| Uma localização pode ser congelador; a validade depois de congelar e de descongelar fica no produto | Tipo de armazenamento na localização (despensa, frigorífico, congelador), com a validade de cada um; o código diz como se arruma |
+| Grupos de produtos planos | Categorias em árvore e conservação definida por perfil, com compatibilidade para regras antigas |
+| Uma localização pode ser congelador | Tipo do sítio, condições indicadas e acontecimentos do lote separados |
 
 ## Fora da v1
 
 Sub-receitas, códigos de peso variável (prefixo 2, fruta e talho), tara, calorias, etiquetas, desfazer edições de lotes e rotações em paralelo.
 
-**A validade mais rica** entra com valores novos nos eventos, e as regras ficam como estão (o tipo de armazenamento já entrou assim, ver [Armazenamento](#armazenamento)):
-- **cozinhar** (camarão cru, 1–2 dias; cozido, 3–4): um lote novo a partir do cru, como ao abrir, com as regras `cook`;
-- **sobras:** uma receita que produz um produto ("Bolachas caseiras", "Refeições feitas"). As sobras são lotes desse produto, com as regras dele ou da categoria. As regras ficam no produto, e não na receita.
+A produção automática de lotes a partir das receitas fica para uma evolução futura. Por agora as sobras registam-se como produto próprio.

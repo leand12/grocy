@@ -1,11 +1,10 @@
 <resources>
     <!-- Os produtos básicos sugeridos ao preparar a casa (SuggestedCategories.kt), pela ordem das categorias. -->
-    <string name="basic_tomato">Tomate</string>
     <string name="basic_lemon">Limão</string>
     <string name="basic_apple">Maçã</string>
     <string name="basic_banana">Banana</string>
     <string name="basic_orange">Laranja</string>
-    <string name="basic_mushrooms">Cogumelos</string>
+    <string name="basic_tomato">Tomate</string>
     <string name="basic_potato">Batata</string>
     <string name="basic_onion">Cebola</string>
     <string name="basic_garlic">Alho</string>
@@ -13,6 +12,7 @@
     <string name="basic_lettuce">Alface</string>
     <string name="basic_parsley">Salsa</string>
     <string name="basic_coriander">Coentros</string>
+    <string name="basic_mushrooms">Cogumelos</string>
 
     <string name="basic_bread">Pão</string>
     <string name="basic_sliced_bread">Pão de forma</string>

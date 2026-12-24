@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -801,6 +802,9 @@ private fun RefreshSheet(listName: String, onDismiss: () -> Unit, onRefresh: (Lo
                 }) { Text(stringResource(Res.string.choose)) }
             },
             dismissButton = { TextButton({ choosing = false }) { Text(stringResource(Res.string.cancel)) } },
-        ) { DatePicker(picker) }
+        ) {
+            // Desliza numa janela baixa, como no calendário do lote.
+            DatePicker(picker, modifier = Modifier.verticalScroll(rememberScrollState()))
+        }
     }
 }

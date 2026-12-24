@@ -1,6 +1,5 @@
 package io.github.leand12.grocy.client.today
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -42,8 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.catalog.storageName
 import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.plan.DoneTag
 import io.github.leand12.grocy.client.plan.MealEntries
@@ -64,6 +66,7 @@ import io.github.leand12.grocy.client.resources.action_spoil_amount
 import io.github.leand12.grocy.client.resources.ic_add_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_check_circle
 import io.github.leand12.grocy.client.resources.ic_cloud_off
+import io.github.leand12.grocy.client.resources.ic_error
 import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_hourglass_empty
 import io.github.leand12.grocy.client.resources.ic_hourglass_bottom
@@ -71,22 +74,23 @@ import io.github.leand12.grocy.client.resources.ic_production_quantity_limits
 import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_today
 import io.github.leand12.grocy.client.resources.meal_only_today
-import io.github.leand12.grocy.client.resources.meal_servings
 import io.github.leand12.grocy.client.resources.meal_skipped
 import io.github.leand12.grocy.client.resources.meal_skipped_text
 import io.github.leand12.grocy.client.resources.ic_lock_open
+import io.github.leand12.grocy.client.resources.stock_check
+import io.github.leand12.grocy.client.resources.stock_check_lot
+import io.github.leand12.grocy.client.resources.stock_limit_passed
 import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
+import io.github.leand12.grocy.client.resources.stock_recheck_yes
 import io.github.leand12.grocy.client.resources.tab_today
 import io.github.leand12.grocy.client.resources.today_all_good
 import io.github.leand12.grocy.client.resources.today_attention
 import io.github.leand12.grocy.client.resources.today_attention_count
-import io.github.leand12.grocy.client.resources.today_best_before
 import io.github.leand12.grocy.client.resources.today_dates_good
 import io.github.leand12.grocy.client.resources.today_due_soon
 import io.github.leand12.grocy.client.resources.today_empty_text
 import io.github.leand12.grocy.client.resources.today_empty_title
-import io.github.leand12.grocy.client.resources.today_expired
 import io.github.leand12.grocy.client.resources.today_lots_count
 import io.github.leand12.grocy.client.resources.today_low
 import io.github.leand12.grocy.client.resources.today_meals
@@ -100,17 +104,17 @@ import io.github.leand12.grocy.client.resources.today_none_keep
 import io.github.leand12.grocy.client.resources.today_none_minimum
 import io.github.leand12.grocy.client.resources.today_offline
 import io.github.leand12.grocy.client.resources.today_still_good
-import io.github.leand12.grocy.client.resources.today_use_by
 import io.github.leand12.grocy.client.resources.today_yes_consume
 import io.github.leand12.grocy.client.resources.today_yes_consume_ask
 import io.github.leand12.grocy.client.stock.AmountSheet
 import io.github.leand12.grocy.client.stock.OpenSheet
 import io.github.leand12.grocy.client.stock.PutOnListSheet
+import io.github.leand12.grocy.client.stock.StockDueTag
 import io.github.leand12.grocy.client.stock.StockSnackbars
 import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.Details
-import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.DueTone
+import io.github.leand12.grocy.client.stock.attentionText
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.InfoNote
@@ -122,13 +126,14 @@ import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
-import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.rowAnimation
+import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
+import kotlinx.datetime.LocalDate
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -141,6 +146,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun TodayScreen(
     menu: MenuActions,
     onProduct: (String) -> Unit,
+    onLot: (productId: String, lotId: String) -> Unit,
     onRecipe: (String, String?, MealRef?) -> Unit,
     fab: @Composable () -> Unit,
     vm: TodayViewModel = koinViewModel(),
@@ -171,7 +177,7 @@ fun TodayScreen(
                 if (state.empty) {
                     item { EmptyState(Res.drawable.ic_today, stringResource(Res.string.today_empty_title), stringResource(Res.string.today_empty_text)) }
                 } else {
-                    attention(state, split, actionsOn, vm, onProduct, consume, open)
+                    attention(state, split, actionsOn, vm, onProduct, { onLot(it.productId, it.lotId) }, consume, open)
                 }
             }
             val meals: LazyListScope.() -> Unit = {
@@ -203,7 +209,11 @@ fun TodayScreen(
         }
     }
     opening?.let { alert ->
-        OpenSheet(spokenName(alert.name, alert.family), alert.opens, alert.askUnit, onOpen = { opened, used -> vm.openWith(alert, opened, used) }, onDismiss = { opening = null })
+        OpenSheet(
+            spokenName(alert.name, alert.family), alert.opens, alert.askUnit, alert.openingPreview,
+            onOpen = { opened, used, hours -> vm.openWith(alert, opened, used, hours) },
+            onDismiss = { opening = null },
+        )
     }
     consuming?.let { alert ->
         AmountSheet(
@@ -232,10 +242,11 @@ private fun LazyListScope.attention(
     actionsOn: Boolean,
     vm: TodayViewModel,
     onProduct: (String) -> Unit,
+    onLot: (LotAlert) -> Unit,
     onConsume: (LotAlert) -> Unit,
     onOpen: (LotAlert) -> Unit,
 ) {
-    val count = state.expired.size + state.dueSoon.size + if (split) 0 else state.missing.size
+    val count = state.expired.size + state.dueSoon.size + state.checks.size + if (split) 0 else state.missing.size
     item {
         val label = if (split) Res.plurals.today_lots_count else Res.plurals.today_attention_count
         SectionHeader(stringResource(Res.string.today_attention), if (count > 0) pluralStringResource(label, count, count) else null)
@@ -243,19 +254,23 @@ private fun LazyListScope.attention(
     if (count == 0) item {
         InfoNote(stringResource(if (state.missing.isEmpty()) Res.string.today_all_good else Res.string.today_dates_good), Res.drawable.ic_check_circle)
     }
-    if (!state.online && (state.expired.isNotEmpty() || state.dueSoon.isNotEmpty())) {
+    if (!state.online && (state.expired.isNotEmpty() || state.dueSoon.isNotEmpty() || state.checks.isNotEmpty())) {
         item { InfoNote(stringResource(Res.string.today_offline), Res.drawable.ic_cloud_off) }
     }
     if (state.expired.isNotEmpty()) {
-        item { GroupTitle(Res.drawable.ic_hourglass_empty, stringResource(Res.string.today_expired), MaterialTheme.colorScheme.error) }
-        alertGroup(state.expired, { it.lotId }) { ExpiredRow(it, state, actionsOn, vm, onProduct, onConsume) }
+        item { GroupTitle(Res.drawable.ic_hourglass_empty, stringResource(Res.string.stock_limit_passed), MaterialTheme.colorScheme.error) }
+        alertGroup(state.expired, { it.lotId }) { AttentionRow(it, state.today, actionsOn, vm, onProduct, onLot, onConsume, onOpen, expired = true) }
+    }
+    if (state.checks.isNotEmpty()) {
+        item { GroupTitle(Res.drawable.ic_error, stringResource(Res.string.stock_check), MaterialTheme.extraColors.onWarnContainer) }
+        alertGroup(state.checks, { it.lotId }) { AttentionRow(it, state.today, actionsOn, vm, onProduct, onLot, onConsume, onOpen, check = true) }
     }
     if (state.dueSoon.isNotEmpty()) {
         item {
             val title = pluralStringResource(Res.plurals.today_due_soon, state.dueSoonDays, state.dueSoonDays)
             GroupTitle(Res.drawable.ic_hourglass_bottom, title, MaterialTheme.extraColors.onWarnContainer)
         }
-        alertGroup(state.dueSoon, { it.lotId }) { SoonRow(it, state, actionsOn, vm, onProduct, onConsume, onOpen) }
+        alertGroup(state.dueSoon, { it.lotId }) { AttentionRow(it, state.today, actionsOn, vm, onProduct, onLot, onConsume, onOpen) }
     }
 }
 
@@ -285,7 +300,11 @@ private fun <T> LazyListScope.alertGroup(rows: List<T>, key: (T) -> String, row:
 
 @Composable
 private fun GroupTitle(icon: DrawableResource, title: String, tint: Color) {
-    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Um título, para um leitor de ecrã saltar de grupo em grupo.
+    Row(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Icon(painterResource(icon), null, Modifier.size(18.dp), tint = tint)
         Spacer(Modifier.size(8.dp))
         Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -306,8 +325,12 @@ private fun <T> Group(rows: List<T>, row: @Composable (T) -> Unit) {
 }
 
 /**
- * A miniatura e o nome (que abrem a ficha), o que é, o tipo de validade e, por baixo, as ações. As ações
+ * A miniatura, o nome, o que é e o tipo de validade, que abrem a ficha, e por baixo as ações. As ações
  * ocupam a largura toda do cartão, e não só a coluna do texto, para caberem numa linha no telemóvel.
+ *
+ * A parte de cima é um só alvo: a miniatura e o nome, cada um com o seu clique, eram duas paragens do Tab para
+ * o mesmo, e o anel do foco, desenhado por dentro, tapava a primeira letra do nome. As margens passam para
+ * dentro do alvo, para o anel ter espaço sem mudar onde fica o texto.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -321,16 +344,19 @@ private fun AlertRow(
     due: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ProductThumb(productId, name, Modifier.clickable(onClick = onProduct))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().shapedClickable(AlertTargetShape, onClick = onProduct).padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ProductThumb(productId, name)
             Column(Modifier.weight(1f)) {
                 FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ProductName(name, family, Modifier.clickable(onClick = onProduct).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
+                    ProductName(name, family, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium)
                     due?.invoke()
                 }
                 CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { Details(details) }
@@ -338,13 +364,15 @@ private fun AlertRow(
             }
         }
         FlowRow(
-            Modifier.fillMaxWidth().padding(top = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) { actions() }
     }
 }
+
+private val AlertTargetShape = RoundedCornerShape(12.dp)
 
 /** O espaço dentro dos botões de um alerta: o do Material (24 dp) não deixava caber três num telemóvel. */
 private val AlertButtonPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
@@ -365,54 +393,66 @@ private fun lotDetails(alert: LotAlert): List<Detail> = listOfNotNull(
     Detail(alert.amount?.text() ?: stringResource(Res.string.stock_present)),
     Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open).takeIf { alert.opened },
     // O congelado não se escreve: é o sítio que o diz, com o ícone dele (docs/fluxos.md, Os detalhes de uma linha).
-    alert.location?.let { Detail(it, placeIcon(alert.storage)) },
+    alert.location?.let { Detail(it, placeIcon(alert.storage), iconDescription = storageName(alert.storage)) },
 )
 
 /**
- * Passou a data (docs/fluxos.md, Os dois tipos de validade): depois da data limite, "Deitar fora" vem
- * em destaque; depois do "consumir de preferência", a app pergunta se ainda está bom.
+ * Um lote que pede atenção (docs/fluxos.md, percurso 4), com a validade numa etiqueta, como na Despensa. Depois de um
+ * limite, "Deitar fora" vem em destaque, mas gastar continua possível: quem tem o lote na mão é que decide. Num lote por
+ * verificar, a app pergunta se ainda está bom, e as duas respostas têm o mesmo peso: o "Sim" dispensa o lembrete ou
+ * confirma as condições ([LotAlert.recheck]) e, depois de uma data de preferência, gasta. O que só se resolve no lote
+ * (registar o rótulo, mudar de sítio, acabar de descongelar) leva ao painel dele.
  */
 @Composable
-private fun ExpiredRow(alert: LotAlert, state: TodayUi, on: Boolean, vm: TodayViewModel, onProduct: (String) -> Unit, onConsume: (LotAlert) -> Unit) {
-    val kind = stringResource(if (alert.useBy) Res.string.today_use_by else Res.string.today_best_before, dateText(alert.dueDate))
-    AlertRow(
-        alert.productId, alert.name, alert.family, lotDetails(alert), kind, onProduct = { onProduct(alert.productId) },
-        due = { DueTag(alert.dueDate, DueTone.Past, state.today) },
-    ) {
-        val consume = consumeLabel(alert)
-        if (alert.useBy) {
-            Button({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(spoilLabel(alert)) }
-            TextButton({ onConsume(alert) }, enabled = on) { Text(consume) }
-        } else {
-            Text(stringResource(Res.string.today_still_good), Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelLarge)
-            val yes = if (alert.presence) consume else alert.quick?.let { stringResource(Res.string.today_yes_consume, it.text()) } ?: stringResource(Res.string.today_yes_consume_ask)
-            Button({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(yes) }
-            FilledTonalButton({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(spoilLabel(alert, answer = true)) }
-        }
-    }
-}
-
-@Composable
-private fun SoonRow(
+private fun AttentionRow(
     alert: LotAlert,
-    state: TodayUi,
+    today: LocalDate?,
     on: Boolean,
     vm: TodayViewModel,
     onProduct: (String) -> Unit,
+    onLot: (LotAlert) -> Unit,
     onConsume: (LotAlert) -> Unit,
     onOpen: (LotAlert) -> Unit,
+    expired: Boolean = false,
+    check: Boolean = false,
 ) {
-    val kind = if (alert.useBy) stringResource(Res.string.today_use_by, dateText(alert.dueDate)) else null
-    AlertRow(
-        alert.productId, alert.name, alert.family, lotDetails(alert), kind, onProduct = { onProduct(alert.productId) },
-        due = { DueTag(alert.dueDate, DueTone.Soon, state.today) },
-    ) {
+    val kind = attentionText(alert.dueDate, alert.preservation, expired)
+    val issue = alert.preservation?.issue
+    // Em "Verificar", um lote com uma condição por confirmar não tem data: o título do grupo já diz o que é.
+    val due: (@Composable () -> Unit)? = if (check && issue != null) null else ({
+        StockDueTag(alert.dueDate, alert.preservation, if (expired) DueTone.Past else DueTone.Soon, today)
+    })
+    val passed = today != null && alert.dueDate?.let { LocalDate.parse(it) < today } == true
+    AlertRow(alert.productId, alert.name, alert.family, lotDetails(alert), kind, onProduct = { onProduct(alert.productId) }, due = due) {
         val consume = consumeLabel(alert)
-        FilledTonalButton({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(consume) }
-        if (alert.canOpen) OutlinedButton({ onOpen(alert) }, enabled = on, contentPadding = AlertButtonPadding) {
-            Text(alert.opens?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open))
+        when {
+            expired -> {
+                Button({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(spoilLabel(alert)) }
+                TextButton({ onConsume(alert) }, enabled = on) { Text(consume) }
+            }
+            check && (alert.recheck != null || (issue == null && passed)) -> {
+                Text(stringResource(Res.string.today_still_good), Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelLarge)
+                if (alert.recheck != null) {
+                    Button({ vm.recheck(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(stringResource(Res.string.stock_recheck_yes)) }
+                } else {
+                    val yes = if (alert.presence) consume else alert.quick?.let { stringResource(Res.string.today_yes_consume, it.text()) } ?: stringResource(Res.string.today_yes_consume_ask)
+                    Button({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(yes) }
+                }
+                FilledTonalButton({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(spoilLabel(alert, answer = true)) }
+            }
+            check && issue != null -> {
+                // Ver o lote não precisa de rede: as ações do painel é que ficam desligadas.
+                FilledTonalButton({ onLot(alert) }, contentPadding = AlertButtonPadding) { Text(stringResource(Res.string.stock_check_lot)) }
+                TextButton({ vm.spoil(alert) }, enabled = on) { Text(spoilLabel(alert)) }
+            }
+            else -> {
+                FilledTonalButton({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(consume) }
+                if (alert.canOpen) OutlinedButton({ onOpen(alert) }, enabled = on, contentPadding = AlertButtonPadding) {
+                    Text(alert.opens?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open))
+                }
+                TextButton({ vm.spoil(alert) }, enabled = on) { Text(spoilLabel(alert)) }
+            }
         }
-        TextButton({ vm.spoil(alert) }, enabled = on) { Text(spoilLabel(alert)) }
     }
 }
 

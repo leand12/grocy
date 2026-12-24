@@ -39,7 +39,12 @@ As regras do servidor estão nos outros docs, e este só as refere.
   - criar um produto é a exceção: fica no formulário, porque o passo seguinte é juntar os códigos e as conversões. O aviso diz "«Arroz» criado. Junta agora os códigos e as conversões.", e o ecrã desce até eles. Uma receita nova abre-se no lugar do formulário;
   - o que se grava à parte do "Guardar" (um código, uma conversão, uma imagem) fecha o painel e mostra o mesmo aviso.
 - **Criar onde se escolhe:** onde se escolhe um produto, uma categoria ou a loja de um lote, e o que se procura não existe, cria-se ali, já com o texto escrito, sem sair do que se estava a fazer. O que se criou fica escolhido. Precisa de rede, como tudo o que muda o catálogo.
-- **O sítio antes da validade:** onde se pedem os dois (comprar outra quantidade, um produto novo, as regras de onde se guarda e de depois de aberto), o sítio vem primeiro, porque a validade proposta é a do tipo de armazenamento dele. Escolher um sítio volta sempre a propor a validade dele, mesmo depois de uma escolhida à mão; o campo da validade diz se é a proposta ("de Frigorífico", como nos valores herdados) ou uma "exceção".
+- O sítio influencia o lembrete de frescura. A data impressa só muda ao corrigir o rótulo.
+- **A data do rótulo e o lembrete da casa nunca partilham a linha:** "Data do rótulo" mostra só o que vem impresso (ou uma data antiga por confirmar), e "Lembrete da casa" mostra o dia do lembrete, só para ler. A primeira versão escrevia "Rever em 22 jan (estimativa)" na linha do rótulo de umas maçãs, que não têm rótulo.
+- **O diálogo do rótulo** pergunta o que diz o rótulo, nas frases impressas ("Consumir até …", "Consumir de preferência antes de …", "Não sei qual é"), numa lista com um círculo cada, e a data, escrita ou no calendário. Três chips partiam-se em duas linhas num telemóvel.
+- **A hora de abertura escolhe-se:** no calendário e depois no relógio, sem passar de agora, e só quando há um prazo em horas para contar. Com um lembrete em dias depois de aberto, pede-se só o dia, e a linha diz para quê ("Para o lembrete da casa, 3 dias depois"); sem nenhum dos dois, nada. Escrever "DD/MM/AAAA HH:MM" pedia um formato que ninguém sabe de cor. A data do rótulo continua a escrever-se (com o calendário ao lado), porque pode vir só com o mês ou o ano.
+- **Um prazo do rótulo escreve-se em horas ou em dias:** um campo para o número, com a unidade como sufixo, e por baixo "horas" ou "dias", porque os rótulos dizem as duas coisas ("24 horas", "3 dias"). Ao lado do número, os chips apertavam o nome do prazo em duas linhas. Guarda-se sempre em horas; com dias, o campo diz quanto dá ("3 dias = 72 h"), para 24 escrito em dias não passar por 24 horas. Mostra-se em dias quando dá dias certos ("dura 3 dias").
+- **O prazo do rótulo não herda o lembrete da casa:** o lembrete é uma estimativa da casa ("Ainda está bom?"), e o prazo é o que a embalagem diz, um limite. Por isso o campo do lote fica vazio sem prazo, e por cima diz o que vale: "O que a embalagem diz. Sem prazo, vale o lembrete da casa: 3 dias depois de aberto." Com os 3 dias do fiambre na ficha e o campo vazio no lote, parecia que faltava herdar.
 - **O telemóvel sem rede:**
   - a lista de compras funciona toda (ver [Offline](arquitetura.md#offline));
   - o stock vê-se, porque os lotes estão guardados no telemóvel, mas as ações ficam desligadas;
@@ -49,11 +54,14 @@ As regras do servidor estão nos outros docs, e este só as refere.
   - **A validade** vai à direita, numa etiqueta, que muda de cor perto do fim do prazo.
   - **O resto** fica por baixo, separado pelo espaço e com o ícone do que é: o cadeado aberto, o sítio, a etiqueta da embalagem, a loja, o euro do preço e, numa família, a variedade, com a seta que desce e vira (↳), a mesma linha que liga o pai às variedades na Despensa. O que não cabe passa para a linha seguinte (`Details`). A variedade levava uma folha, que se confundia com a do ambiente.
   - **As datas:** uma validade é uma ampulheta que se vai esvaziando. Cheia em cima, a esvaziar e a amarelo quando está a acabar, e vazia e a vermelho quando passou, também nos títulos do "Hoje". Assim o ícone diz o mesmo que a cor. A data de compra leva o calendário com o dia marcado, porque não conta para trás.
+    - **A etiqueta tem só a data** (`StockDueTag`), seja do rótulo, de um lembrete da casa ou de uma instrução: o que ela quer dizer lê-se no lote. Só o vermelho é de um limite. Um lembrete ou uma preferência que passaram ficam a amarelo. Um rótulo ao mês ou ao ano mostra-se como vem ("abr 2027"), sem inventar o dia, e uma instrução em horas mostra a hora ("hoje, 18:00"). Um lote com uma condição por confirmar diz "Verificar", com o ícone do aviso em vez da ampulheta, porque não tem uma data que conte.
+    - **Porquê:** a conservação trouxe vários tipos de data, e a primeira versão escrevia-os por extenso no lugar da etiqueta ("De preferência · 04/2027", "Rever · 23 mar 2027"). Cada linha da Despensa ficava com uma largura diferente, e o nome do produto encolhia.
   - **O sítio diz o frio:** os tipos de armazenamento chamam-se Ambiente, Refrigerado e Congelado, porque são o estado do que lá está e não um sítio (a casa pode ter dois frigoríficos). Os três têm ícones do Material Symbols: a folha (`nest_eco_leaf`) para o ambiente, o ar frio (`air`) para o refrigerado e o floco de neve (`mode_cool`) para o congelado. Usam-se em todo o lado: nos sítios dos lotes, no "Hoje", no "O que entrou" e onde se escolhe o tipo. Um lote não diz "congelado", porque o estado é o sítio onde está (ver [Armazenamento](modelo-de-dados.md#armazenamento)), e o ícone do sítio já o mostra. O que há aberto num produto mostra-se com o cadeado ao lado da quantidade ("🔓 320 g"). O congelado não se mostra à parte, nem na Despensa nem no cabeçalho da ficha: soma-se ao total, e o frio vê-se nas secções por sítio da ficha (ver [Gastar no dia a dia](#4-gastar-no-dia-a-dia)).
   - **Porque esses ícones:** cada um diz o estado do que lá está: a folha, o que fica à temperatura da casa; o ar, o frio do frigorífico; o floco, o congelado. São do Material Symbols (Apache 2.0), como os outros ícones da app, e leem-se a 16 dp. Antes eram um disco cheio com o desenho recortado por dentro (duas linhas, o ar e o floco) e, antes disso, a casa, o termómetro e o floco. Ficam de fora o sol (lê-se como "calor" ou "tempo"), o termómetro (lê-se como "temperatura", e não como frio) e o frigorífico (é o ícone da Despensa).
   - **Uma família é uma ficha só:** escolhe-se o pai ("Todas") ou uma variedade no título da ficha (ver [Ler um código](#3-ler-um-código)).
   - **O nome de uma variedade leva o da família:** sozinha, "Natural" não diz de quê. Nas linhas, nos títulos e onde se escolhe um produto, o nome da família vem antes, a cinzento, como no título da ficha: "Iogurte › Natural" (`ProductName`). A meio de uma frase (o histórico, os avisos, o título de um painel), juntam-se: "1 un de iogurte natural". As listas ordenam-se pelo nome todo, e procurar "iogurte" na lista de compras mostra também as variedades. Ficam de fora a Despensa e o catálogo, onde a árvore já diz a família, e a ficha, que a tem no título. Uma variedade que já tem o nome do pai ("Leite meio-gordo" em "Leite") fica como está.
   - **O "·" fica para o que é uma coisa só:** a marca e a descrição de uma embalagem ("Congelados · picada"), ou o nome e o conteúdo ("Super Bock · 20 cl").
+  - **As palavras da conservação:** "lembrete" para o que a casa calcula (nunca "aviso" nem "revisão"); "prazo" para os limites, do rótulo ou em horas; "sítio" para onde está (nunca "local"), como em "Mudar de sítio"; "depois de", e não "após". As datas do rótulo dizem-se como vêm impressas: "Consumir até 21 dez", "Consumir de preferência antes de 25 dez" e, só com o mês ou o ano, "antes do fim de abr 2027". Os erros dizem o que fazer, na voz da app: "Não percebi a data. Escreve-a como DD/MM/AAAA."
   - **O nome de uma embalagem numa lista** só tem o que for preciso para a distinguir das outras: a marca e a descrição; se outra ficar com o mesmo nome, também o conteúdo ("Super Bock · 330 ml"); se ainda assim, o fim do código. Duas linhas da mesma embalagem em sítios diferentes distinguem-se pelo sítio.
 - **Quantidades:** aparecem na unidade de visualização do produto. Quando ela é a base da massa ou do volume, é automática: g ou ml até 1000, e kg ou L daí para cima, com duas casas decimais (uma a partir de 10), por isso 10 801 g lê-se "10,8 kg". Os lotes num congelador mostram-se na unidade base (g ou kg, ml ou L), porque o que se congela vai quase sempre ao peso. Fora do congelador, voltam à unidade de visualização. As ações rápidas contam unidades ou embalagens (ver [Gastar no dia a dia](#4-gastar-no-dia-a-dia)). Para uma quantidade exata, escreve-se o número e escolhe-se a unidade. Só aparecem as unidades que convertem para o produto.
 - **Em embalagens:** na Despensa, na ficha e nos grupos de "Gastar" e "Abrir", o stock de um produto na unidade automática conta-se em embalagens, uma linha por tamanho, as maiores primeiro:
@@ -72,7 +80,7 @@ As regras do servidor estão nos outros docs, e este só as refere.
 
 ## 1. Na loja, sem rede
 
-1. Abre-se a lista da loja onde se está. Os itens aparecem agrupados pela categoria raiz (Legumes e vegetais, e não Tubérculos), pela ordem das categorias.
+1. Abre-se a lista da loja onde se está. Os itens aparecem agrupados pela categoria raiz, pela ordem das categorias. Por exemplo, a maçã e a batata ficam juntas em «Fruta e legumes».
 2. Um toque risca o item, e ele desce para "No carrinho".
 3. Também se pode ler o código da embalagem. A app procura-o no telemóvel e risca o item desse produto, guardando a marca lida:
    - se o item estiver noutra lista, passa para esta, porque o lote fica com a loja da lista;
@@ -92,14 +100,14 @@ As regras do servidor estão nos outros docs, e este só as refere.
 
 1. Com rede e com itens riscados, a lista mostra o botão "Arrumar 12 itens".
 2. Um toque [aplica](stock.md#aplicar-a-lista) tudo, de todas as listas, com os valores por omissão. Aparece "12 itens arrumados · Desfazer".
-3. A seguir abre "O que entrou", com os lotes criados e a localização e a validade de cada um. Os que ficaram sem validade aparecem destacados, e a data corrige-se ali mesmo.
+3. Em «O que entrou», os lotes mostram o sítio e o motivo da próxima data. Destacam-se os que pedem rótulo, mesmo que já tenham um lembrete.
 4. Os itens em texto livre ficam em "Por associar". Escolhe-se o produto, ou lê-se o código (percurso 3), e arruma-se outra vez.
 5. Se a lista mudou entretanto (`409 list_changed`), a app sincroniza e tenta outra vez. Só pergunta alguma coisa se os itens riscados já não forem os mesmos.
 6. Sem rede, o botão fica desligado e diz "Arrumar precisa de rede".
 
 **Decisões:**
 - **Corrigir depois, em vez de rever antes:** a app aplica logo, e as correções fazem-se em "O que entrou". Um ecrã de revisão antes seria passado à frente quase sempre. As correções a um lote não ficam no histórico (ver [Editar um lote](stock.md#editar-um-lote)).
-- **A validade não é obrigatória:** o lote de um produto sem regra de validade na compra (nem herdada) fica sem data e aparece destacado. O sal não precisa de data, e exigi-la fazia de cada compra um formulário.
+- A data é opcional. «Sem data», junto ao «Cancelar» do diálogo do rótulo, dispensa também o lembrete da casa desse lote.
 
 ## 3. Ler um código
 
@@ -111,10 +119,11 @@ O botão para ler códigos aparece em todos os ecrãs do Android.
    - **Tocar num grupo** abre os lotes dele, por baixo, cada um com quanto tem, a data de compra e a loja, e a validade. Um grupo de um só lote é o próprio lote, e tocar nele abre o painel.
    - **Tocar num lote** abre o painel desse lote: as mesmas ações, só sobre ele, e "Editar" (validade, data de compra, loja ou origem, embalagem, nota e, numa família, o produto). Num lote fechado, só se pode escolher uma embalagem de que ele tenha embalagens inteiras: 6 L aceita a de 1 L, e a de 400 ml aparece desligada. Gastar primeiro o Pingo Doce, em vez do Continente que a ordem de uso escolheria, é tocar no lote dele.
    - **Comprar diz a embalagem.** Chegando à ficha a ler um código, ou num produto com um só código, compra logo essa embalagem, e o botão diz qual: "Comprar Mimosa 1 L". Com dois ou mais, abre a lista das embalagens (a marca, o conteúdo e a imagem), a última comprada primeiro, e um toque escolhe e compra. No fim fica "Outra quantidade". Um produto sem códigos compra 1 unidade de visualização, como a fruta.
-   - **Comprar outra quantidade** pede, por esta ordem, a embalagem, quanto, o sítio e a validade, porque cada um propõe o seguinte. A embalagem escolhe-se entre as do produto (num pai, as da família, com o nome da variedade) e "Sem embalagem"; começa na do código lido ou na última comprada, e num produto sem códigos não aparece. Com uma embalagem, conta-se em embalagens ("6 × 1 L"), e o lote fica com o código, no produto dele. Sem embalagem, é uma quantidade solta, numa unidade do produto, e num pai o lote fica no pai. O sítio começa no da regra, ou no do código, se ele disser como se arruma; a validade, na do tipo de armazenamento do sítio: comprar para o congelador é comprar congelado. Escolher a embalagem volta a propor o sítio e a validade, e escolher o sítio volta a propor a validade (ver [O sítio antes da validade](#regras-comuns)).
+   - **Comprar outra quantidade** permite escolher embalagem, quantidade, sítio e rótulo. Alterar o sítio preserva a data escrita ou a escolha de a omitir. A data do rótulo e o lembrete da casa têm linhas separadas: o lembrete só aparece sem data do rótulo, e num sítio de outro tipo do que o perfil recomenda a app avisa, a amarelo, que a compra fica sem ele.
    - **Acertar** diz quanto há, com a forma das linhas das embalagens da ficha: uma linha por embalagem do produto (num pai, as da família, com a variedade), com as fechadas, em embalagens inteiras, e o que há aberto, numa unidade do produto; e a linha "Sem embalagem", com o fechado e o aberto, numa unidade do produto. Num produto sem códigos, ou contado à unidade, há uma linha só, com o fechado e o aberto; contado à unidade, as fechadas são unidades inteiras. Cada campo começa no que há agora, e o aberto vazio é nada aberto. Só o que mudar se acerta, tudo num batch: o que desce sai pela ordem de uso, o fechado que sobe entra com o código, no produto dele, ou sem código, e o aberto que sobe entra já aberto, com a validade de aberto. Um lote, no painel dele, acerta-se da mesma forma: fechado com código, em embalagens inteiras; fechado contado à unidade, em unidades inteiras; aberto, ou sem código, numa unidade do produto.
    - **Gastar, deitar fora e abrir também dizem de onde.** Escolhe-se entre os lotes que se distinguem na mão: os de outra embalagem (outro código) ou de outro sítio (o congelador é um sítio), e, na ficha de um pai, os de outra variedade. Gastar e deitar fora acabam primeiro o que está aberto, por isso só contam os abertos, se houver; abrir conta os fechados. Se forem todos iguais na mão, a ação faz-se logo, pela ordem de uso, e o botão diz de onde: "Gastar Agros 1 L", "Abrir Mimosa 1 L". Se não, o botão diz só "Gastar" ou "Abrir" e abre a lista dos grupos, com o que expira primeiro em cima. Cada linha é como um lote da ficha: o título é quanto há, em embalagens, como na Despensa ("20 × 330 ml", "🔓 600 ml"); por baixo, cada detalhe com o seu ícone (na ficha de um pai, a variedade, e depois o sítio e a embalagem; "aberto" só fora das embalagens, que já têm o cadeado); a validade à direita. Um toque age no primeiro lote desse grupo, pela ordem de uso.
    - **Abrir pergunta o que se abriu e o que se gastou logo,** num painel com "Abri" e "Gastei", tudo num batch, porque quase sempre se abre para gastar: o copo de leite ao abrir o pacote, um terço da cebola. "Gastei" é opcional: vazio, só se abre; e não passa do que se abriu. O que se abre é fixo numa embalagem com código ("Abri 1 L"), num produto contado à unidade e num produto que se mostra numa unidade, como a cebola em "un" ("Abri 1 un"); num lote solto ao peso (as courgettes, um saco no congelador), diz-se quanto se abriu. Os dois campos estão na unidade em que o lote se mostra. O aviso diz as duas coisas: "Abriste 1 un de cebola e gastaste 75 g". Por presença, abre-se logo, sem painel.
+   - Na ficha e em Hoje, **Abrir** mostra o percurso da porção aberta, como «Despensa → Frigorífico». A previsão respeita o sítio escolhido na compra, a preferência para a abertura e os locais disponíveis. Quando falta o prazo de uma embalagem, «Prazo do rótulo depois de aberto» abre-se num campo opcional, em horas ou em dias. Um prazo já guardado aparece sem pedir nova confirmação.
    - **Gastar um lote fechado sem código, em massa ou volume, pergunta quanto,** porque pode ser um frasco ou muitas courgettes, e o botão diz só "Gastar": na cebola em unidades, o campo começa em 1, e nos outros está vazio. Gastar uma parte de uma unidade ("0,5 un" de cebola) abre-a, com o resto aberto, também em "Gastar outra quantidade", se se escrever em "un". Deitar fora não pergunta, e tira o lote inteiro.
    - **O cabeçalho da ficha** tem a imagem pequena, à esquerda, e, na primeira linha, o total, grande, o da família, numa variedade ("7,6 L de 10 L de leite"), e o mínimo, numa etiqueta, a amarelo quando há menos; por baixo, as embalagens, a cinzento (ver [Em embalagens](#regras-comuns)), e o "manter sempre em casa". O que não couber na primeira linha passa para baixo do total.
    - **Uma família é uma ficha só, com a variedade no título:** "Leite ▾" em "Todas", e "Leite › Meio-gordo ▾" numa variedade, como o dono e o repositório no GitHub. Tocar no título abre o menu: "Todas" e as variedades, cada uma com a imagem e o total, e a aberta com o fundo de escolhida. "Todas" é a ficha do pai: o stock da família e os lotes de todas as variedades, cada grupo com o nome da sua; os do próprio pai dizem "Variedade desconhecida", sem lugar próprio na lista. Uma variedade é a ficha dela: o cabeçalho (a imagem, o total, o mínimo), os lotes e as ações são só dela. As ações, os painéis e "Editar" (o lápis, ao lado do título) são sempre os do produto do título. Em "Todas", tiram da família, e comprar escolhe entre as embalagens da família toda, com o nome da variedade: o lote fica no produto do código e, sem código, no pai. Escolher outra na lista não é navegar, e "Voltar" sai da família. Uma variedade na Despensa, ou um código lido de uma variedade, abre a ficha já nela.
@@ -122,12 +131,12 @@ O botão para ler códigos aparece em todos os ecrãs do Android.
 3. **Código desconhecido** (precisa de rede):
    1. a app pede a sugestão ao [Open Food Facts](open-food-facts.md) e mostra o nome, a marca, a embalagem e a imagem;
    2. pergunta "Que produto é?". Pesquisa-se nos produtos genéricos, já com o nome sugerido, ou cria-se um novo;
-   3. um produto novo pede só o nome genérico (sem a marca), a categoria ou o pai, a dimensão, a localização e os dias de validade. A categoria e o pai preenchem os outros campos, e a localização e a validade mostram de onde vêm. Uma categoria que ainda não existe cria-se ali (ver [Criar onde se escolhe](#regras-comuns)). O resto completa-se depois, na web;
+   3. ao criar o produto, a categoria propõe o perfil de conservação e as unidades. Uma variedade pode seguir o pai.
    4. a app cria o código com a marca e a embalagem sugeridas, importa a imagem e volta ao passo 2, já com o produto.
 
 **Decisões:**
 - **Ler primeiro e escolher a ação depois,** com a última ação usada em destaque. O Grocy Android pede o modo (comprar, consumir) antes de ler. Aqui, arrumar cinco compras fora da lista é só ler, tocar, ler, tocar.
-- **Sem atalhos de congelar e descongelar:** eram "Mudar de sítio" para o congelador ou para o frigorífico da casa, cada um com o seu botão. Repetiam uma ação que já existe, e o "Mais" ficava mais comprido. Como o estado de um lote é o sítio onde está (ver [Armazenamento](modelo-de-dados.md#armazenamento)), mudar de sítio já chega, e o congelador tem o floco de neve na lista dos sítios.
+- **Mudar de sítio** permite confirmar uma congelação adequada. Ao sair da arca, o lote fica a descongelar. O fim confirma-se em Editar. Ver [operações](conservacao.md#operações-e-seleção-automática).
 - **Comprar escolhe a embalagem:** "Comprar 400 g" não dizia qual comprava, e comprava a do código preferido. Cada compra assim ficava registada com essa marca, por isso o preferido nunca mudava, mesmo depois de mudar de marca. Escolher custa um toque, mas só quando há mesmo escolha, e os lotes passam a dizer o que se comprou (ver [Produtos e códigos de barras](modelo-de-dados.md#produtos-e-códigos-de-barras)). Um engano corrige-se com "Desfazer", ou com a embalagem no "Editar" do lote.
 - **Gastar e abrir perguntam pelo que se vê na mão:** o total ficava certo, mas, se se agarrava a Agros e a app tirava da Mimosa, os lotes ficavam errados, com a validade e o aberto na embalagem errada. Só a embalagem e o sítio contam, porque é o que distingue dois lotes ao pegar neles. Entre dois pacotes iguais no mesmo sítio, a ordem de uso decide sozinha, que é para isso que serve: gastar primeiro o que expira primeiro. Com um aberto, não pergunta, porque acaba-se o que está aberto, mesmo havendo fechados de outra marca. O sítio conta, mesmo perguntando mais vezes, porque o leite que se gasta é o do frigorífico, e gastar do congelador nunca devia acontecer sem se ver.
 - **Os lotes da ficha em grupos, por sítio:** um a um, cada lote repetia a embalagem e o sítio ("Mimosa · 1 L · …0011" três vezes). Em grupos, a ficha diz o que há e onde, e cada lote fica a um toque. A Despensa já não mostra os sítios, por isso é aqui que se veem; mas são secções só quando há mais do que um, porque com um só repetiam-se em todas as linhas. A escolha da variedade no título substitui as secções por variedade, que deixaram de caber com as secções por sítio. Ficam de fora o código lido e a imagem grande no cabeçalho: a embalagem está nos grupos e no botão de comprar.
@@ -151,11 +160,17 @@ O botão para ler códigos aparece em todos os ecrãs do Android.
 
 A app abre no "Hoje", que tem duas partes:
 1. **O que pede atenção.** É calculado a partir dos lotes, por isso também funciona sem rede:
-   - **Passou a data:** lotes com a validade antes de hoje;
-   - **A acabar o prazo:** lotes que expiram nos próximos dias;
+   - **Passou o prazo** para datas-limite e instruções em horas terminadas,
+   - **Verificar** para lembretes, preferências ultrapassadas, datas antigas e condições pendentes,
+   - **A acabar o prazo** para datas do rótulo e instruções nos próximos dias,
    - **Falta em casa:** produtos abaixo do stock mínimo, e os de "manter sempre em casa" sem nenhum lote. Os arquivados não contam.
 
-   Nos dois primeiros grupos, a validade fica numa etiqueta à direita. Gastar, abrir e deitar fora dizem a quantidade quando é conhecida. Em particular, "Deitar fora 6 un" tira o lote todo, mesmo ao lado de "Gastar 1 un". Abrir abre o painel de "Abri" e "Gastei", como na ficha, e gastar um lote fechado sem código, em massa ou volume, pergunta quanto. No terceiro, tem "Pôr na lista".
+   Nos três primeiros grupos, a validade fica numa etiqueta à direita, como na Despensa, a contar de hoje ("passou há 3 dias", "termina amanhã"). Por baixo, diz o que a data é: o rótulo, um lembrete da casa ou uma instrução. Um lote com uma condição por confirmar não tem etiqueta, porque o grupo já diz "Verificar". Gastar, abrir e deitar fora dizem a quantidade quando é conhecida. Em particular, "Deitar fora 6 un" tira o lote todo, mesmo ao lado de "Gastar 1 un". Abrir abre o painel de "Abri" e "Gastei", como na ficha, e gastar um lote fechado sem código, em massa ou volume, pergunta quanto. Em «Falta em casa», tem "Pôr na lista". Tocar na parte de cima de uma linha (a miniatura, o nome e o que diz por baixo) abre a ficha: é um só alvo, uma paragem só do Tab.
+
+   Os botões de cada lote atuam sobre esse lote, por isso não dependem da escolha automática:
+   - **Passou o prazo:** "Deitar fora" vem em destaque, e gastar fica ao lado, mais discreto.
+   - **Verificar:** a app pergunta "Ainda está bom?", e as respostas têm o mesmo peso. Num lembrete da casa que chegou, ou numa condição por confirmar, "Sim, está bom" dispensa o lembrete ou confirma as condições, e o lote volta à escolha automática. Depois de uma data de preferência, de uma data antiga ou de um rótulo de tipo desconhecido, "Sim, gastar". O que só se resolve no lote (registar o rótulo, mudar de sítio, acabar de descongelar) tem "Ver lote", que abre a ficha com o painel desse lote.
+   - **A acabar o prazo:** gastar, abrir e deitar fora.
 2. **As refeições de hoje,** que vêm do plano e por isso precisam de rede. Tocar numa receita leva ao percurso 5.
 
 Quando há largura para duas colunas, os lotes ficam à esquerda e as refeições à direita, com "Falta em casa" por baixo delas. Assim, mesmo com muitos lotes a acabar o prazo, vê-se logo o que se vai cozinhar.
@@ -163,8 +178,8 @@ Quando há largura para duas colunas, os lotes ficam à esquerda e as refeiçõe
 A Despensa mostra os produtos com stock, com pesquisa e filtros por localização e por categoria. Com a barra lateral, os filtros da Despensa passam para a linha seguinte quando não cabem. Num ecrã estreito, deslizam na horizontal. Tocar num produto abre a mesma ficha do percurso 3. No catálogo, tocar num produto também abre a ficha, e "Editar" abre o formulário.
 - **Secções pela categoria raiz,** com o cabeçalho fixo ao deslizar: as mesmas da lista de compras.
 - **Três filtros, cada um no seu chip:** "Categoria ▾", "Localização ▾" e "Também sem stock". Os dois primeiros dizem o nome do filtro, ou o escolhido, e abrem um menu, que começa em "Todas as categorias" ou "Todas as localizações"; cada localização tem o ícone do frio dela. "Também sem stock" liga-se e desliga-se, e ligado tem o visto, como "Também arquivados" no catálogo e nas receitas (`ToggleChip`). Com uma localização escolhida, fica desligado e desmarcado: um produto sem stock não está em nenhum sítio, por isso não mudava nada. Ao voltar a "Todas as localizações", volta como estava.
-- **O filtro de categoria aceita qualquer nível:** "Tubérculos" mostra tudo o que está por baixo. O menu é a árvore das categorias.
-- **A pesquisa encontra também as categorias:** "tubérculos" mostra as batatas.
+- O **filtro de categoria** inclui as subcategorias. Mostra apenas os ramos com stock na localização escolhida. Com «Também sem stock», inclui os ramos com produtos ativos mesmo que estejam esgotados. A seleção continua disponível para se poder limpar depois de gastar o último lote.
+- A pesquisa encontra também as categorias. Por exemplo, «leguminosas» encontra o feijão e o grão-de-bico. Escrever na pesquisa mantém as opções do filtro.
 - **Cada linha** tem o nome e, por baixo, o total, com as embalagens à direita dele, a cinzento (ver [Em embalagens](#regras-comuns)); à direita da linha, a validade mais próxima. Os sítios e o frio não aparecem: estão nos lotes da ficha, e sem eles a linha lê-se melhor. O congelado soma-se ao total, e só o aberto tem ícone, o cadeado.
 - **Um pai** é uma linha com o stock da família, que se abre para mostrar as variedades com stock. A seta de abrir fica à direita, e os produtos sem variedades guardam o lugar dela, por isso a validade e o total ficam na mesma coluna em todos. As variedades ficam indentadas à esquerda pela mesma largura, e ocupam o lugar da seta à direita: têm a largura das outras linhas, só que deslocadas. Abertas, ligam-se ao pai por uma linha, como uma árvore: desce da imagem do pai e vira, com o canto redondo, para a imagem de cada variedade, e acaba na última. É o desenho da seta (↳) que marca a variedade nas outras listas. A linha é discreta, na cor dos contornos suaves, e para um pouco antes das imagens, sem lhes tocar. O catálogo mostra as famílias da mesma forma (`FamilyTree.kt`).
 
@@ -178,9 +193,12 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
 - **O catálogo abre a ficha, e não o formulário:** o que se faz mais vezes a um produto é ver quanto há e mexer no stock. Editar fica a um toque, no "Editar" da ficha.
 - **O "Hoje" como ecrã inicial:** abrir na Despensa mostrava uma lista com 200 produtos, que não diz o que fazer.
 - **Os dias de aviso** são uma definição da casa, com 5 por omissão, como no Grocy. São da casa e não de cada pessoa, porque a despensa é a mesma para todos.
+- A [origem da data](conservacao.md#o-que-a-data-significa) acompanha o lote. O tipo atual do catálogo não reclassifica compras antigas.
 - **Os dois tipos de validade:**
-  - se passou a data limite (`use_by`), a ação em destaque é "Deitar fora";
+  - se passou a data-limite (`use_by`), a ação em destaque é "Deitar fora";
   - se passou o "consumir de preferência antes de" (`best_before`), a app pergunta "Ainda está bom?" e mostra gastar e deitar fora com o mesmo peso.
+- **A escolha automática não tira o gastar à mão:** um lote por verificar sai da escolha automática (o botão rápido da ficha, as receitas, o que falta), mas quem toca nele está a escolhê-lo, e o servidor aceita o `lotId`. Antes, o painel desligava "Gastar" e "Abrir" sem dizer porquê, e a carne picada que ainda estava boa só se usava depois de a "dispensar" no "Editar".
+- **"Ainda está bom" responde-se onde se pergunta:** no "Hoje" e no painel do lote, com um toque. Por baixo, é a mesma correção do "Editar" (`skipReview` ou `verifyConditions`), com o resto do lote como está.
 - **O botão rápido gasta o que normalmente se acaba de uma vez:**
   - num produto contado à unidade, 1 unidade (1 ovo, 1 iogurte);
   - nos outros, 1 embalagem (o pacote de leite, o frasco): o `packQty` do código do lote (ver [Lotes abertos](stock.md#lotes-abertos)). Num aberto, o que resta dele, com ou sem código (a meia courgette);
@@ -230,7 +248,7 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
 5. Numa casa vazia, a app propõe "Preparar a casa", com sugestões que se podem desmarcar:
    - as refeições do dia (Pequeno-almoço, Almoço, Lanche, Jantar), que o servidor não cria (ver [Refeições do dia](plano.md#refeições-do-dia));
    - as localizações (Frigorífico, Congelador, Despensa), cada uma com o seu tipo de armazenamento;
-   - as categorias: as secções da loja, com subcategorias e com as regras de validade e de localização (ver [As categorias sugeridas](#as-categorias-sugeridas));
+   - categorias, com subcategorias e sugestões de conservação (ver [As categorias sugeridas](#as-categorias-sugeridas)),
    - os produtos básicos, só com as categorias (ver [Os produtos básicos](#os-produtos-básicos));
    - as lojas e a primeira lista.
 
@@ -250,36 +268,41 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por localizaçã
 
 ### As categorias sugeridas
 
-A lista completa, com os dias de cada uma, está em [`SuggestedCategories.kt`](../client/src/commonMain/kotlin/io/github/leand12/grocy/client/start/SuggestedCategories.kt).
+O [catálogo inicial](../client/src/commonMain/kotlin/io/github/leand12/grocy/client/start/SuggestedCategories.kt) tem 14 secções e 26 subcategorias. As secções seguem a ordem de compra e são os cabeçalhos da Lista e da Despensa. As subcategorias ajudam a procurar e a filtrar. Um produto pode ficar diretamente na secção, como o arroz em Cereais e leguminosas.
 
-- **As raízes são as secções da loja,** pela ordem em que se percorre a loja, porque a Lista e a Despensa agrupam pela raiz: Fruta e legumes, Padaria e pastelaria, Talho, Peixaria, Charcutaria, Laticínios e ovos, Refeições e massas frescas, Cereais e leguminosas, Azeite, óleos e vinagre, Conservas, Molhos e temperos, Doces e snacks, Bebidas e Congelados. Os Congelados ficam no fim, porque são os últimos a entrar no carrinho.
-  - A fruta e os legumes são uma só raiz, porque na loja são uma só secção: com duas, a Lista mostrava dois cabeçalhos para o mesmo corredor.
-  - Não há "Mercearia": o nome não dizia o que lá estava. Os cereais e as leguminosas secas ficam juntos, porque têm as mesmas regras e costumam estar no mesmo corredor; o café e o chá ficam nas Bebidas, e o açúcar nos Doces.
-- **Congelados e Conservas são categorias,** apesar de dizerem como o alimento se conserva, e não o que é: na loja são secções, e as regras são as mesmas para tudo o que lá está. O que só às vezes vem congelado fica na sua secção, e o código diz que vai para o congelador (ver [Armazenamento](modelo-de-dados.md#armazenamento)).
-- **Uma subcategoria precisa de duas coisas:** juntar um só tipo de alimento, com um nome que diga o que lá está, e mudar alguma coisa em relação à raiz (uma regra, o tipo de validade ou a unidade sugerida) para vários produtos. As raízes de Fruta e legumes, por exemplo, vão para o frigorífico e duram semanas: "Raízes" junta a cenoura, a beterraba e o nabo.
-  - **Partilhar a validade não chega:** os cogumelos têm as regras das verduras, mas não são verduras, e os queijos ficam nos Laticínios, e não na Charcutaria.
-  - **Uma exceção de um só produto, ou de uma família, fica no produto:** a Água, os Ovos, o Bacalhau, o Iogurte, a Carne picada e os Cogumelos não são categorias.
-  - **Uma diferença pequena não conta:** as aves duram 9 meses no congelador e o resto da carne 6, mas o Talho não se divide por isso.
-  - **Filtrar e pesquisar não são razão:** a pesquisa encontra os produtos pelo nome, e uma subcategoria sem regras próprias só repetia o trabalho dos produtos.
-- **Com regras:** cada categoria traz a validade em cada tipo de armazenamento e depois de aberto, onde se guarda e para onde vai depois de aberto, o tipo de validade e as sugestões para um produto novo. É assim que as categorias poupam trabalho: um produto novo já sabe para onde vai e quanto dura.
-  - Os dias servem para o que não traz data impressa. Ao comprar, a validade proposta pode sempre mudar-se.
-  - As regras de localização apontam para o primeiro sítio de cada tipo criado no mesmo passo. Se não houver nenhum desse tipo, a regra não se cria, e a categoria herda.
-  - Uma subcategoria que contraria a raiz diz-o numa regra sua: o sal e as especiarias ficam onde estão ao abrir, em vez de irem para o frigorífico como os molhos.
-- **Leite e natas UHT:** vão para a despensa e duram meses. O leite pasteurizado e as natas frescas ficam na raiz dos Laticínios, que os manda para o frigorífico.
-- **Congelados com 2 dias no frigorífico:** o que se descongela fica com os dias do sítio para onde vai, e sem esta regra ficava com a validade do congelador.
+| Secção | Subcategorias |
+|---|---|
+| Fruta e legumes | Fruta, Legumes, Ervas aromáticas, Cogumelos |
+| Padaria e pastelaria | Pão e tostas, Pastelaria |
+| Talho | Aves, Bovino, Suíno |
+| Peixaria | Peixe, Marisco |
+| Charcutaria | Enchidos |
+| Laticínios e ovos | Queijos, Leite e natas |
+| Refeições e preparados | Massas frescas, Refeições prontas |
+| Cereais e leguminosas | Leguminosas, Cereais de pequeno-almoço, Frutos secos e sementes |
+| Azeite, óleos e vinagre | — |
+| Conservas | Azeitonas e pickles |
+| Molhos e temperos | Sal e especiarias |
+| Doces e snacks | Bolachas, Snacks salgados, Açúcar, mel e adoçantes |
+| Bebidas | Café, chá e cacau, Bebidas alcoólicas |
+| Congelados | — |
+
+- Conservas e Congelados são secções da loja. Congelar peixe em casa mantém o produto na Peixaria. Os Congelados ficam no fim para serem os últimos a entrar no carrinho.
+- As categorias sugerem perfis na criação do produto. «Leite e natas» sugere «Embalado refrigerado» para os frescos. Os dois básicos são UHT e têm o perfil próprio «Refrigerado depois de abrir».
+- Os dias de revisão ficam no alimento que justifica o aviso. Ovos usam o rótulo e bacalhau pede que se especifique a apresentação. Ver [perfis e fontes](conservacao.md).
 - **Só numa casa vazia,** como o resto deste passo. Numa casa que já existe, as categorias criam-se no catálogo.
 
 ### Os produtos básicos
 
 Uma segunda escolha, que só se pode marcar com as categorias, cria 38 produtos genéricos que quase todas as casas têm (arroz, leite, ovos, azeite, sal, água…), cada um na sua categoria. A lista está no mesmo ficheiro.
 
-- **Porquê:** as exceções que não justificam uma categoria (os 28 dias dos ovos, a água que não tem validade depois de aberta) ficam logo num produto. E o primeiro código lido associa-se a um produto que já existe, em vez de criar outro.
+- A primeira leitura do código pode ser associada a um produto genérico já criado.
 - **Genéricos e sem mais nada:** sem marca, sem variedades e sem stock mínimo. As marcas entram como códigos de barras, as variedades criam-se quando fizerem falta (o produto passa a pai), e o mínimo depende de cada casa. Um produto que a casa não usa apaga-se, porque ainda não tem lotes.
 - **Cada um diz a sua unidade e o seu modo,** em vez de usar as sugestões da categoria: o alho e os temperos contam-se por presença, a alface e o pão à unidade, e as natas em ml.
-- **As regras só onde o produto contraria a categoria:** os ovos ficam 28 dias no frigorífico, e a água, depois de aberta, não tem validade e fica onde está.
+- Em **Conservação**, os [lembretes sugeridos](conservacao.md#de-onde-vêm-os-lembretes-dos-básicos) aparecem ligados e preenchidos. Podes mudar o número, desligar o interruptor ou repor a recomendação. Os cinco opcionais começam desligados e só contam depois de os ligares. Os prazos impressos registam-se no lote.
 - **Uma conversão para unidades na fruta e nos legumes que se contam:** "1 batata ≈ 150 g" deixa uma receita pedir "2 batatas" e a lista pedir em kg. São médias, como o exemplo da batata em [Unidades](modelo-de-dados.md#unidades).
 - **O grão e o feijão são os secos:** os cozidos são outros produtos, porque 100 g de seco não são 100 g de cozido.
-- **Nada em Congelados, Conservas, Refeições e massas frescas e quase nada em Doces e snacks:** aí os produtos dependem muito de cada casa.
+- Os básicos deixam Congelados, Conservas e Refeições e preparados vazios. Em Doces e snacks só incluem o açúcar. As escolhas nestas secções dependem muito de cada casa.
 
 ## Fica para depois
 

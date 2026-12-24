@@ -2,6 +2,7 @@ package io.github.leand12.grocy.catalog
 
 import io.github.leand12.grocy.ApiException
 import io.github.leand12.grocy.db.enums.StorageKind
+import io.github.leand12.grocy.db.tables.references.STOCK_LOT
 import io.github.leand12.grocy.io
 import io.github.leand12.grocy.notFound
 import io.github.leand12.grocy.parseLiteral
@@ -19,6 +20,7 @@ import org.jooq.DSLContext
 import org.jooq.Record
 import org.jooq.Table
 import org.jooq.TableField
+import org.jooq.impl.DSL
 import java.util.UUID
 
 /**
@@ -47,7 +49,16 @@ class NamedListService<R : Record>(
 
     suspend fun update(itemId: UUID, input: NamedItemInput): NamedItemDto {
         val values = values(input)
-        val updated = db.io { it.update(table).set(values).where(id.eq(itemId)).execute() }
+        val updated = db.io { ctx ->
+            ctx.transactionResult { cfg ->
+                val tx = DSL.using(cfg)
+                if (storage != null) {
+                    val old = tx.select(storage).from(table).where(id.eq(itemId)).forUpdate().fetchOne(storage)
+                    if (old != values[storage]) tx.markForReview(itemId)
+                }
+                tx.update(table).set(values).where(id.eq(itemId)).execute()
+            }
+        }
         if (updated == 0) throw notFound()
         return get(itemId)
     }
@@ -62,7 +73,21 @@ class NamedListService<R : Record>(
     private fun toDto(r: Record) = NamedItemDto(r[id]!!.toString(), r[name]!!, r[sortOrder]!!, storage?.let { r[it]?.literal })
 
     suspend fun delete(itemId: UUID) {
-        if (db.io { it.deleteFrom(table).where(id.eq(itemId)).execute() } == 0) throw notFound()
+        val deleted = db.io { ctx ->
+            ctx.transactionResult { cfg ->
+                val tx = DSL.using(cfg)
+                if (storage != null) tx.markForReview(itemId)
+                tx.deleteFrom(table).where(id.eq(itemId)).execute()
+            }
+        }
+        if (deleted == 0) throw notFound()
+    }
+
+    /** Mudar a definição do sítio não é uma transferência. Não inventar uma data de descongelação. */
+    private fun DSLContext.markForReview(itemId: UUID) {
+        update(STOCK_LOT).set(STOCK_LOT.PRESERVATION_ISSUE, "verify")
+            .where(STOCK_LOT.LOCATION_ID.eq(itemId), STOCK_LOT.PRESERVATION_ISSUE.isNull)
+            .execute()
     }
 
     private suspend fun get(itemId: UUID): NamedItemDto = db.io { it.select(fields).from(table).where(id.eq(itemId)).fetchOne(::toDto) } ?: throw notFound()

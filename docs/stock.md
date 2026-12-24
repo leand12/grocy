@@ -45,7 +45,7 @@ Todas exigem token e ficam em `/api/v1`.
 
 Consumir, abrir, transferir e acertar para baixo tiram dos lotes por esta ordem:
 1. os abertos primeiro;
-2. a validade mais próxima (sem validade, no fim);
+2. a próxima data de atenção, com os prazos em horas a desempatar (sem data, no fim),
 3. a compra mais antiga (sem data, no fim).
 
 É a ordem do Grocy, sem a localização de consumo por omissão, que aqui não existe.
@@ -55,10 +55,10 @@ Consumir, abrir, transferir e acertar para baixo tiram dos lotes por esta ordem:
 
 ## Lotes abertos
 
-Um lote está aberto quando tem `openedOn`, e só isso: a app não tem outro estado ("começado") nem faz contas para o adivinhar. O que a ficha mostra com o cadeado é o que está aberto na base.
+Um lote está aberto quando tem `openedOn` ou `preservation.openingUnknown`. Um acerto que regista uma unidade já aberta não inicia um prazo na hora do acerto.
 - **A unidade de abertura** é o que se abre de cada vez num lote:
-  - num produto contado à unidade, 1 un, mesmo com o código de um pack: abrir o pack de iogurtes não abre os iogurtes, e meio iogurte é um aberto;
-  - num lote com código, em massa ou volume, o `packQty` do código;
+  - num produto contado à unidade, 1 un, mesmo num conjunto de iogurtes,
+  - num lote com código, em massa ou volume, o `openingQty` ou, na sua ausência, o `packQty` do código captado à entrada,
   - num lote sem código, em massa ou volume, não há. Pode ser um frasco de molho ou 2,4 kg de courgettes, e o serviço não sabe qual.
 - **Um lote fechado tem sempre um número certo de unidades de abertura.** Uma operação que deixe um resto (consumir, deitar fora, cozinhar, transferir parte, acertar ou abrir uma quantidade que não seja inteira) abre esse resto, no mesmo batch, como em [Abrir](#abrir). Comprar e aplicar a lista com um código não deixam resto, porque arredondam para embalagens inteiras (ver [Comprar](#comprar)). Com a regra `open` efetiva, a validade e o sítio mudam; sem ela, o lote só fica marcado como aberto. Por exemplo:
   - num lote de 2 L com o código de um pacote de 1 L, consumir 250 ml abre 750 ml e deixa 1 L fechado;
@@ -80,11 +80,13 @@ Cada operação é um batch, e cada operação sobre um produto bloqueia a linha
 | Campo | Por omissão |
 |---|---|
 | `qty` | uma embalagem (ver [Quantidades](#quantidades)) |
-| `locationId` | se o código indicado tiver tipo de armazenamento, um sítio desse tipo (ver [Armazenamento](modelo-de-dados.md#armazenamento)); senão, a localização da regra `purchase` do produto, se houver |
-| `dueDate` | hoje + os dias do tipo de armazenamento do sítio onde o lote fica (sem sítio, `ambient`); sem validade, se a regra disser isso ou se não houver nenhuma |
+| `locationId` | preferência compatível ou primeiro sítio do regime indicado pelo código ou perfil. Sem sítio compatível, pedir verificação |
+| `dueDate` | com `dateMode = auto`, o lembrete aplicável conta de `purchasedOn`. `skip` dispensa-o. `label` indica uma data impressa |
 | `purchasedOn` | hoje |
 
-As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de-dados.md#valores-herdados)). São só uma proposta: a validade e a localização que vêm no pedido ganham à regra. Com uma localização no pedido, a validade é a do tipo dela: o peixe que já se compra congelado compra-se para o congelador, e entra com os dias de congelador. O `barcodeId` (a marca comprada) tem de ser do produto. A loja, o preço e a nota são opcionais. Comprar um pai cria o lote no pai: é a batata de variedade desconhecida. Com um código, a quantidade sobe para embalagens inteiras: não há meias embalagens, por isso 1,5 L com o código de 1 L são 2 L. Sem código, fica como veio; num produto contado à unidade, a parte que não chega a uma unidade fica aberta (meio melão).
+Em `label`, indicar `labelKind` (`use_by`, `best_before` ou `unknown`) e `labelPrecision` (`day`, ou `month` e `year` para preferência). Para mês e ano envia-se o último dia. Uma data vinda de um cliente antigo sem `dateMode` fica por confirmar. A resposta distingue rótulo, instruções e lembrete em `preservation`. Ver [conservação](conservacao.md).
+
+O código tem de pertencer ao produto comprado. Com código, arredonda-se para embalagens inteiras. Comprar 1,5 L com um código de 1 L regista 2 L. A loja, o preço e a nota são opcionais. Comprar o pai cria um lote no pai.
 
 ### Consumir e deitar fora
 
@@ -99,16 +101,18 @@ As regras são as efetivas, já com a herança (ver [Valores herdados](modelo-de
 - **Sem `qty`:** abre uma unidade de abertura do primeiro lote fechado (ver [Lotes abertos](#lotes-abertos)): 1 un num produto contado à unidade, uma embalagem num lote com código, e o lote inteiro num lote sem código, em massa ou volume. Se o lote for mais pequeno do que isso, abre o lote inteiro.
 - **Com `qty`:** abre essa quantidade. Num lote sem código, é a forma de abrir parte (meia courgette); num lote com código, uma quantidade que não seja de embalagens inteiras abre também o resto delas.
 - **Gastar logo do aberto:** com `usedQty`, gasta-se isso do que se abriu, no mesmo batch, com movimentos `consume`: cortar uma cebola e usar um terço é abrir 150 g e gastar 50 g. Não pode passar de `qty` (`400 invalid_quantity`). É o "Gastei" do painel de abrir da app (ver [fluxos.md](fluxos.md#3-ler-um-código)).
-- **Validade:** passa a `min(validade, hoje + dias)`, com os dias da regra `open` efetiva. Sem ela, ou com ela a "sem validade", fica igual.
-- **Localização:** passa à da regra `open` efetiva. Sem ela, ou com ela a NULL, fica onde estava. Se não for a certa (um segundo frigorífico), muda-se depois, ou desfaz-se.
+- O rótulo permanece no lote. `afterOpenHours` conta desde a primeira abertura da unidade. Na ausência de instrução, pode haver um lembrete de abertura, com os dias em `preservation.openReviewDays`, copiados à entrada.
+- Se `preservation.priorityOpenReviewOn` tiver uma data, o lote deixa de entrar na seleção automática a partir do dia seguinte. É um pedido de revisão, sem alterar a data-limite impressa. Aplica-se ao fiambre embalado dos básicos.
+- O pedido pode acrescentar `afterOpenHours` à porção aberta e ao eventual resto aberto da mesma embalagem. Exige `lotId` e horas inteiras positivas (`400 invalid_preservation`). Se o lote já tiver uma instrução diferente, a operação falha com `409 invalid_preservation`. Corrige-se a indicação em [Editar um lote](#editar-um-lote). Desfazer repõe o lote original.
+- A resposta do lote inclui em `preservation` os campos opcionais `openStorage` e `openLocationId`. O perfil e a preferência captados na compra indicam para onde vai a porção. Se faltar esse regime de armazenamento, o lote fica por verificar.
 - **Por presença:** abre o primeiro lote fechado, ou o indicado, inteiro.
 - **Já aberto:** um lote aberto não se abre outra vez (`409 lot_already_opened`).
-- **No congelador:** abrir um lote que está num congelador só marca a abertura. A validade e a localização ficam, porque o saco aberto continua no congelador.
+- Abrir no congelador mantém o sítio e o início da congelação.
 
 ### Transferir
 
 - **Lotes novos:** tira `qty` dos lotes que ainda não estão no destino, pela ordem de uso, e cria lotes novos em `toLocationId`. Ficam com os mesmos atributos, incluindo a abertura. Os dois movimentos são `transfer`.
-- **Validade:** muda só ao entrar num congelador ou ao sair de um, com os dias do tipo de armazenamento (ver [Armazenamento](modelo-de-dados.md#armazenamento)). Transferir para o congelador é congelar, e tirar de lá é descongelar: o serviço só vê uma transferência.
+- Para congelar em casa, `freezeConfirmed = true` confirma as condições. Sem essa confirmação ou com um limite já ultrapassado não se concede um novo prazo. A saída da arca inicia a descongelação. Ver [conservação](conservacao.md#operações-e-seleção-automática).
 - **Restringir:** com `lotId` e sem `qty`, transfere o lote inteiro; `fromLocationId` restringe a origem.
 - **Parte de uma embalagem:** levar parte de uma embalagem fechada abre-a, dos dois lados (ver [Lotes abertos](#lotes-abertos)).
 - **Por presença:** transfere os lotes inteiros: todos, os da origem ou o indicado.
@@ -135,7 +139,9 @@ Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`, e os de abr
 
 ### Editar um lote
 
-`PUT /stock/lots/{id}` substitui a validade, a data de compra, a loja, o código, o preço, a nota e o produto. Um campo em falta fica vazio; sem `productId`, o produto fica o mesmo.
+`PUT /stock/lots/{id}` substitui a data de compra, loja, código, preço e nota. Sem `productId`, o produto fica o mesmo. Para corrigir o rótulo, usar `dateMode`, `dueDate`, `labelKind` e `labelPrecision` como na compra. Sem uma alteração explícita, conserva-se o rótulo.
+- `skipReview` permite dispensar ou voltar a ativar um lembrete sem apagar a data impressa. `openedAt` permite completar a abertura com um instante ISO 8601, e `openedOn` só com o dia (`AAAA-MM-DD`), num lote sem prazo em horas: um prazo em horas recusa-o, porque conta da hora. Os dois recusam o futuro. `confirmThawed` confirma agora a descongelação completa. `verifyConditions` confirma uma revisão pendente com um sítio compatível.
+- `afterOpenHours` e `afterThawHours` corrigem as instruções só deste lote. Com `updateInstructions = true` substituem-se as duas e uma omitida é removida. A troca do código num lote ainda fechado e sem congelação doméstica ou descongelação volta a ler as instruções sem mudar de sítio.
 - **Preço:** guarda-se como ao comprar (ver [Preços](#preços)). Sem `pricePerQty`, é do lote como está agora; num lote esgotado, fica sem quantidade. Como um campo em falta fica vazio, quem só corrige outra coisa manda o preço e o `pricePerQty` como estavam, para o preço continuar a referir-se à mesma quantidade.
 - **Reclassificar:** `productId` muda o lote para outro produto da família: do pai para uma variedade ("afinal era roxa"), de uma variedade para outra, ou de volta ao pai. Fora da família, a resposta é `400 not_in_family`. O código tem de ser do produto novo (`400 invalid_reference`); por isso, ao reclassificar, a app envia o código a NULL, a não ser que se escolha outro.
 - **Código:** num lote fechado, o código novo tem de dar um número certo de embalagens: 6 L aceita o de 1 L, mas não o de 400 ml (`400 not_whole_packs`), porque o resto seria um aberto (ver [Lotes abertos](#lotes-abertos)). Num lote aberto, qualquer código do produto serve. É assim que um lote arrumado da lista sem ler o código ("Sem embalagem 6 L") passa a "6 × 1 L".
@@ -171,7 +177,7 @@ O fluxo está em [Aplicar ao stock](modelo-de-dados.md#aplicar-ao-stock); aqui f
 
 ## "Hoje"
 
-As validades, as datas de compra e as de abertura usam a data no fuso da casa: a variável `TIME_ZONE`, que por omissão é `Europe/Lisbon` (ver o [README](../README.md#configuração-do-servidor)). Nos testes, o relógio é fixo.
+As datas civis seguem o fuso da casa (`TIME_ZONE`, por omissão `Europe/Lisbon`). Os prazos em horas contam desde instantes e chegam ao cliente em UTC.
 
 ## Erros
 
@@ -188,6 +194,7 @@ As validades, as datas de compra e as de abertura usam a data no fuso da casa: a
 | `not_whole_packs` | 400 | trocar o código de um lote fechado por um de que ele não tenha embalagens inteiras |
 | `same_location` | 400 | transferir um lote para onde ele já está |
 | `invalid_quantity` | 400 | quantidade mal escrita, em falta ou num produto por presença, ou uma parte do acertar sem quantidades |
+| `invalid_preservation` | 400 | modo de data, precisão do rótulo, duração ou confirmação incompatível com o lote |
 | `invalid_price`, `invalid_date` | 400 | preço ou data mal escritos |
 | `lot_not_found`, `batch_not_found`, `product_not_found` | 404 | o lote, o batch ou o produto não existe |
 

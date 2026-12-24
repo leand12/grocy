@@ -43,6 +43,8 @@ Para N porções, cada quantidade passa a `qty × N ÷ porções da receita`, ar
 
 ## Disponibilidade
 
+A disponibilidade e o desconto ao cozinhar usam a mesma [seleção de lotes](conservacao.md#operações-e-seleção-automática) da lista. O inventário físico continua a incluir os lotes por verificar ou fora do limite.
+
 `GET /recipes/{id}/availability?servings=N` (por omissão, as porções da receita) devolve `allAvailable` e, por ingrediente, `needed` (escalado; NULL se for q.b.), `inStock` (NULL num produto por presença) e `enough`:
 
 | Ingrediente | Chega se |

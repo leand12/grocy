@@ -102,6 +102,7 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
             name = input.name,
             sortOrder = input.sortOrder,
             parentId = current?.parentId,
+            profileKey = current?.profileKey,
             dueKind = current?.dueKind,
             dimension = current?.dimension,
             displayUnitId = current?.displayUnitId,

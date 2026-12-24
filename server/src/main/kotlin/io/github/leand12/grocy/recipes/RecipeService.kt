@@ -20,6 +20,7 @@ import io.github.leand12.grocy.parsePositiveQuantity
 import io.github.leand12.grocy.parseServings
 import io.github.leand12.grocy.parseUuid
 import io.github.leand12.grocy.stock.inStock
+import io.github.leand12.grocy.stock.canUse
 import io.github.leand12.grocy.stock.useOrder
 import io.github.leand12.grocy.units.Quantity
 import io.ktor.http.HttpStatusCode
@@ -28,13 +29,14 @@ import org.jooq.Field
 import org.jooq.exception.DataAccessException
 import org.jooq.impl.DSL
 import org.jooq.impl.SQLDataType
+import java.time.Clock
 import java.util.UUID
 
 /**
  * Receitas e os seus ingredientes, só online. As regras estão em docs/receitas.md; cozinhar é uma
  * operação de stock (StockService.cook).
  */
-class RecipeService(private val db: DSLContext) {
+class RecipeService(private val db: DSLContext, private val clock: Clock) {
 
     /** Com quantos ingredientes não chegam para as porções de cada receita, para a lista o dizer sem abrir nenhuma. */
     suspend fun list(includeArchived: Boolean): List<RecipeSummaryDto> = db.io { ctx ->
@@ -47,7 +49,7 @@ class RecipeService(private val db: DSLContext) {
             .orderBy(RECIPE_INGREDIENT.SORT_ORDER, RECIPE_INGREDIENT.ID)
             .fetch()
             .groupBy { it.recipeId }
-        val stock = ctx.stockOf(ingredients.values.flatten().map { it.productId }.toSet())
+        val stock = ctx.stockOf(ingredients.values.flatten().map { it.productId }.toSet(), clock)
         recipes.map { recipe ->
             val base = recipe.servings!!.toQuantity()
             val lines = availability(ingredients[recipe.id].orEmpty(), base, base, stock)
@@ -121,7 +123,7 @@ class RecipeService(private val db: DSLContext) {
         val base = recipe.servings!!.toQuantity()
         val servings = servingsText?.let { parseServings("servings", it) } ?: base
         val ingredients = ctx.ingredientsOf(id)
-        val lines = availability(ingredients, base, servings, ctx.stockOf(ingredients.map { it.productId }.toSet()))
+        val lines = availability(ingredients, base, servings, ctx.stockOf(ingredients.map { it.productId }.toSet(), clock))
         RecipeAvailabilityDto(servings.toString(), lines.all { it.enough }, lines)
     }
 
@@ -158,7 +160,7 @@ private class StockView(
     }
 }
 
-private fun DSLContext.stockOf(productIds: Set<UUID>): StockView {
+private fun DSLContext.stockOf(productIds: Set<UUID>, clock: Clock): StockView {
     val modes = select(PRODUCT.ID, PRODUCT.STOCK_MODE).from(PRODUCT).where(PRODUCT.ID.`in`(productIds)).fetchMap(PRODUCT.ID, PRODUCT.STOCK_MODE)
     val varieties = select(PRODUCT.PARENT_ID, PRODUCT.ID).from(PRODUCT).where(PRODUCT.PARENT_ID.`in`(productIds))
         .fetch()
@@ -166,7 +168,7 @@ private fun DSLContext.stockOf(productIds: Set<UUID>): StockView {
     val lots = selectFrom(STOCK_LOT)
         .where(STOCK_LOT.PRODUCT_ID.`in`(productIds + varieties.values.flatten()), inStock)
         .orderBy(useOrder)
-        .fetch()
+        .fetch().filter { it.canUse(clock) }
     return StockView(modes, varieties, lots)
 }
 

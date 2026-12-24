@@ -120,6 +120,7 @@ import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
+import io.github.leand12.grocy.client.ui.shapedClickable
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
@@ -345,18 +346,20 @@ private fun DayHeader(day: PlanDay, weekday: String, modifier: Modifier) {
     }
 }
 
+private val MealCellShape = RoundedCornerShape(12.dp)
+
 /** Uma refeição num dia da grelha: o que tem, saltada, mudada só nesse dia, ou feita. */
 @Composable
 private fun MealCell(day: PlanDay, meal: DayMeal, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = MealCellShape
     if (meal.entries.isEmpty() && !meal.skipped) {
         val hover = remember { MutableInteractionSource() }
         val hovered by hover.collectIsHoveredAsState()
         val label = stringResource(Res.string.plan_add_meal, meal.slot, longDateText(day.date).replaceFirstChar { it.lowercase() })
         ActionTooltip(label, modifier) {
             Box(
-                Modifier.fillMaxSize().clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-                    .hoverable(hover).clickable(onClick = onClick).semantics { contentDescription = label },
+                Modifier.fillMaxSize().border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+                    .hoverable(hover).shapedClickable(shape, onClick = onClick).semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(Res.drawable.ic_add), null, tint = if (hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)

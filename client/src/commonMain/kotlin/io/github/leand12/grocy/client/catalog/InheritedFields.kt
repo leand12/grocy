@@ -258,6 +258,10 @@ internal val storageNames = mapOf(
     Storage.FREEZER to Res.string.storage_freezer,
 )
 
+/** O nome do tipo de um sítio, para o ícone dele dizer a um leitor de ecrã o que o nome do sítio não diz ("Arca"). */
+@Composable
+internal fun storageName(storage: String?): String? = storageNames[storage]?.let { stringResource(it) }
+
 /**
  * Uma linha que junta vários valores herdados: o resumo deles fechada, e os campos de cada um aberta. É
  * "exceção" se algum for próprio; senão, vem de onde vem o primeiro herdado.
@@ -340,7 +344,6 @@ internal fun InheritedChoiceField(
  * ("de Tubérculos", "por omissão" ou "exceção"). Fechada, ocupa uma linha; tocar abre o [editor], com
  * "Herdar", "sem valor" e o valor próprio.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InheritedRow(label: String, value: String, own: Boolean, from: String?, forceOpen: Boolean, editor: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable(label) { mutableStateOf(false) }
@@ -353,27 +356,7 @@ private fun InheritedRow(label: String, value: String, own: Boolean, from: Strin
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(label, style = MaterialTheme.typography.bodyLarge)
-                // Se a etiqueta não couber ao lado do valor, passa inteira para baixo dele: no Row, partia-se letra a letra.
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    when {
-                        own -> Tag(stringResource(Res.string.inherited_own), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-                        from != null -> Tag(
-                            stringResource(Res.string.inherited_origin_from, from),
-                            MaterialTheme.colorScheme.tertiaryContainer,
-                            MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        else -> Tag(
-                            stringResource(Res.string.inherited_origin_default),
-                            MaterialTheme.colorScheme.surfaceContainerHighest,
-                            MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                InheritedValue(value, own, from)
             }
             Icon(painterResource(if (shown) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -395,3 +378,38 @@ private fun inheritedText(value: String, from: String?): String =
 
 /** Um número de dias escrito que não serve (não é um número, ou é negativo). */
 internal fun Own<String>.invalidDays(): Boolean = this is Own.Value && value.trim().toIntOrNull()?.takeIf { it >= 0 } == null
+
+/**
+ * O que um valor herdado vale agora e de onde vem, numa etiqueta: "de Tubérculos", "por omissão" ou "exceção". Com
+ * [inherits] a false, o valor é só do próprio (o perfil de um produto, que a categoria só sugere ao criá-lo), sem etiqueta.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun InheritedValue(value: String, own: Boolean, from: String?, inherits: Boolean = true) {
+    // Se a etiqueta não couber ao lado do valor, passa inteira para baixo dele: no Row, partia-se letra a letra.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            !inherits -> Unit
+            own -> Tag(stringResource(Res.string.inherited_own), MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+            from != null -> Tag(
+                stringResource(Res.string.inherited_origin_from, from),
+                MaterialTheme.colorScheme.tertiaryContainer,
+                MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            else -> Tag(
+                stringResource(Res.string.inherited_origin_default),
+                MaterialTheme.colorScheme.surfaceContainerHighest,
+                MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** O nome da categoria mais próxima que sugere um perfil, para a etiqueta "de …"; null se nenhuma sugere. */
+internal fun House.profileSuggestedBy(categoryId: String?): String? =
+    tree.categoryChain(categoryId).firstNotNullOfOrNull { id -> categories[id]?.takeIf { it.profileKey != null }?.name }

@@ -1,5 +1,7 @@
 package io.github.leand12.grocy
 
+import io.github.leand12.grocy.catalog.BasicFood
+import io.github.leand12.grocy.catalog.Profiles
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -7,6 +9,12 @@ import org.junit.jupiter.api.Test
 /** Regras que a base de dados garante sozinha: FKs, CHECKs, unicidade e exclusão. */
 class SchemaTest {
     private val db = TestDatabase.fresh().apply { seedCatalog() }
+
+    @Test
+    fun `as chaves dos básicos são as do catálogo partilhado`() {
+        db.rejects("23514", "UPDATE product SET basic_key = 'outro' WHERE id = '$LEITE'")
+        db.transaction(*BasicFood.entries.map { "UPDATE product SET basic_key = '${it.key}' WHERE id = '$LEITE'" }.toTypedArray())
+    }
 
     @Test
     fun `apagar um código regista o apagamento`() {
@@ -311,6 +319,54 @@ class SchemaTest {
             "due_rule,location_rule",
             db.value("SELECT string_agg(DISTINCT entity, ',' ORDER BY entity) FROM sync_tombstone WHERE entity LIKE '%_rule'"),
         )
+    }
+
+    @Test
+    fun `as chaves de perfil da casa e as instruções das embalagens`() {
+        for (profile in Profiles.all) {
+            db.sql("UPDATE category SET profile_key = '${profile.key}' WHERE id = '$LATICINIOS'")
+        }
+        db.rejects("23514", "UPDATE category SET profile_key = 'outro' WHERE id = '$LATICINIOS'")
+        db.rejects("23514", "UPDATE product SET profile_key = '' WHERE id = '$LEITE'")
+        db.rejects("23514", "UPDATE product_barcode SET profile_key = '???' WHERE id = '$MIMOSA'")
+        db.rejects("23514", "UPDATE product_barcode SET after_open_hours = 0 WHERE id = '$MIMOSA'")
+        db.rejects("23514", "UPDATE product_barcode SET after_thaw_hours = -1 WHERE id = '$MIMOSA'")
+        db.rejects("23514", "UPDATE product_barcode SET opening_qty = 0 WHERE id = '$MIMOSA'")
+        db.rejects("23514", "UPDATE product_barcode SET opening_qty = -100 WHERE id = '$MIMOSA'")
+        db.rejects("23514", "UPDATE product_barcode SET opening_qty = 300 WHERE id = '$MIMOSA'")
+        db.rejects("23514", "UPDATE product_barcode SET pack_qty = NULL, opening_qty = 250 WHERE id = '$MIMOSA'")
+        db.sql("UPDATE product_barcode SET opening_qty = 250, after_open_hours = 24 WHERE id = '$MIMOSA'")
+    }
+
+    @Test
+    fun `o lote distingue a precisão da data e conserva instantes de abertura e descongelação coerentes`() {
+        db.sql("INSERT INTO stock_lot (id, product_id, stock_mode, qty) VALUES ('$LOTE', '$LEITE', 'quantity', 1000)")
+        fun reject(change: String) = db.rejects("23514", "UPDATE stock_lot SET $change WHERE id = '$LOTE'")
+
+        reject("label_kind = 'use_by'")
+        reject("label_date = current_date")
+        reject("label_date = current_date, label_precision = 'month', label_kind = 'use_by'")
+        reject("label_date = current_date, label_precision = 'year'")
+        reject("label_date = current_date, label_precision = 'week', label_kind = 'best_before'")
+        reject("opened_at = now()")
+        reject("opening_unknown = true, opened_on = current_date")
+        reject("thawed_at = now()")
+        reject("thaw_started_at = now(), thawed_at = now() - interval '1 minute'")
+        reject("preservation_issue = 'outro'")
+        reject("due_reason = 'outro'")
+        reject("profile_key = 'outro'")
+        for (field in listOf("after_open_hours", "after_thaw_hours", "opening_qty")) reject("$field = 0")
+        for (field in listOf("purchase_review_days", "open_review_days", "freeze_review_days")) reject("$field = -1")
+        db.sql(
+            """
+            UPDATE stock_lot SET label_date = DATE '2027-01-31', label_precision = 'month', label_kind = 'best_before',
+                opened_on = current_date, opened_at = now(), open_location_id = '$FRIGORIFICO',
+                thaw_started_at = now() - interval '1 minute', thawed_at = now(), open_review_days = 0
+            WHERE id = '$LOTE'
+            """,
+        )
+        db.sql("DELETE FROM location WHERE id = '$FRIGORIFICO'")
+        assertNull(db.value("SELECT open_location_id FROM stock_lot WHERE id = '$LOTE'"))
     }
 
     @Test

@@ -23,6 +23,8 @@ import io.github.leand12.grocy.parseDate
 import io.github.leand12.grocy.parseUuid
 import io.github.leand12.grocy.plan.resolvePlan
 import io.github.leand12.grocy.stock.inStock
+import io.github.leand12.grocy.stock.canUse
+import io.github.leand12.grocy.stock.useOrder
 import io.github.leand12.grocy.stock.onePack
 import io.github.leand12.grocy.stock.preferredBarcode
 import io.github.leand12.grocy.units.Quantity
@@ -57,7 +59,7 @@ class MissingService(private val db: DSLContext, private val clock: Clock) {
                 if (!tx.fetchExists(SHOPPING_LIST, SHOPPING_LIST.ID.eq(listId))) {
                     throw ApiException(HttpStatusCode.BadRequest, "invalid_reference", "A lista $listId não existe")
                 }
-                Refresh(tx, user, today, until, clock.millis()).run(listId)
+                Refresh(tx, user, today, until, Clock.fixed(clock.instant(), clock.zone)).run(listId)
             }
         }
     }
@@ -85,8 +87,10 @@ private class Refresh(
     private val user: UserPrincipal,
     private val today: LocalDate,
     private val until: LocalDate,
-    private val nowMillis: Long,
+    private val clock: Clock,
 ) {
+    private val nowMillis = clock.millis()
+    private fun StockLotRecord.isValidOn(date: LocalDate) = canUse(clock, date)
     /** O que ainda sobra de cada lote por quantidade, depois das refeições já servidas. */
     private val left = mutableMapOf<UUID, Quantity>()
 
@@ -105,7 +109,7 @@ private class Refresh(
             .groupBy({ it.value1()!! }, { it.value2()!! })
         val lots = tx.selectFrom(STOCK_LOT)
             .where(STOCK_LOT.PRODUCT_ID.`in`(products.map { it.id } + varieties.values.flatten()), inStock)
-            .orderBy(STOCK_LOT.DUE_DATE.asc().nullsLast(), STOCK_LOT.ID)
+            .orderBy(useOrder)
             .fetch()
         lots.forEach { lot -> lot.qty?.let { left[lot.id!!] = it.toQuantity() } }
         val items = tx.selectFrom(SHOPPING_LIST_ITEM)
@@ -271,9 +275,6 @@ private class Refresh(
 
     private fun barcode(item: ShoppingListItemRecord) = item.barcodeId?.let { tx.fetchOne(PRODUCT_BARCODE, PRODUCT_BARCODE.ID.eq(it)) }
 }
-
-/** Um lote serve numa data se a validade for nesse dia ou depois, ou se não tiver validade. */
-private fun StockLotRecord.isValidOn(date: LocalDate) = dueDate.let { it == null || !it.isBefore(date) }
 
 /** Sobe para embalagens inteiras de [pack]; sem embalagem conhecida, fica igual. */
 private fun roundUp(qty: Quantity, pack: Quantity?): Quantity {

@@ -58,8 +58,13 @@ import io.github.leand12.grocy.client.resources.new_product_dimension
 import io.github.leand12.grocy.client.resources.product_display_unit
 import io.github.leand12.grocy.client.resources.product_mode
 import io.github.leand12.grocy.client.resources.product_none
+import io.github.leand12.grocy.client.resources.profile_legacy_category
+import io.github.leand12.grocy.client.resources.profile_no_suggestion
+import io.github.leand12.grocy.client.resources.profile_no_suggestion_help
+import io.github.leand12.grocy.client.resources.profile_field
 import io.github.leand12.grocy.client.resources.rule_due_kind
 import io.github.leand12.grocy.client.ui.CategoryField
+import io.github.leand12.grocy.client.ui.Expander
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
@@ -106,7 +111,11 @@ class CategoryOptions(private val house: House) {
 
     /** O que uma categoria dentro de [parentId] herdaria. */
     fun hints(parentId: String?): CategoryHints {
-        return CategoryHints(dueKind = house.hint(house.tree.inheritedDueKind(null, parentId)), rules = house.ruleHints(null, parentId))
+        return CategoryHints(
+            dueKind = house.hint(house.tree.inheritedDueKind(null, parentId)),
+            rules = house.ruleHints(null, parentId),
+            profile = Hint(house.tree.suggestedProfileKey(parentId), house.profileSuggestedBy(parentId)),
+        )
     }
 
     /** As categorias que podem ficar por cima de [id]: todas menos ela e as que estão dentro dela. */
@@ -121,6 +130,8 @@ class CategoryOptions(private val house: House) {
             name = form.name.trim(),
             sortOrder = order,
             parentId = form.parentId,
+            profileKey = form.profileKey,
+            updatePreservation = true,
             dueKind = (form.dueKind as? Own.Value)?.value,
             dimension = form.dimension,
             displayUnitId = form.displayUnitId.takeIf { form.dimension != null },
@@ -168,18 +179,28 @@ internal fun CategorySheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            InheritedChoiceField(
-                stringResource(Res.string.rule_due_kind),
-                form.dueKind,
-                dueKindOptions(),
-                null,
-                Hint(dueKindName(hints.dueKind.value), hints.dueKind.from),
-            ) { form = form.copy(dueKind = it) }
-            RuleFields(form.rules, hints.rules, places, onChange = { form = form.copy(rules = it) })
+            if (initial.rules != OwnRules() || initial.dueKind != Own.Inherit) {
+                Expander(stringResource(Res.string.profile_legacy_category), forceOpen = form.rules.invalid) {
+                    InheritedChoiceField(
+                        stringResource(Res.string.rule_due_kind),
+                        form.dueKind,
+                        dueKindOptions(),
+                        null,
+                        Hint(dueKindName(hints.dueKind.value), hints.dueKind.from),
+                    ) { form = form.copy(dueKind = it) }
+                    RuleFields(form.rules, hints.rules, places, onChange = { form = form.copy(rules = it) })
+                }
+            }
 
-            // Só se copiam para um produto novo, porque dão significado às quantidades guardadas.
             Text(stringResource(Res.string.category_suggestions), style = MaterialTheme.typography.titleSmall)
             Text(stringResource(Res.string.category_suggestions_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ProfileField(
+                stringResource(Res.string.profile_field),
+                form.profileKey,
+                hints.profile,
+                noneName = Res.string.profile_no_suggestion,
+                noneHelp = Res.string.profile_no_suggestion_help,
+            ) { form = form.copy(profileKey = it) }
             Text(stringResource(Res.string.new_product_dimension), style = MaterialTheme.typography.labelLarge)
             val dimensions = listOf(
                 null to stringResource(Res.string.product_none),

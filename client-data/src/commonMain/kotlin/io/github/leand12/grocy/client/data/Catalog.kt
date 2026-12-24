@@ -6,6 +6,7 @@ import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.off.OffSuggestionDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
@@ -33,8 +34,7 @@ sealed interface OffLookup {
 
 /**
  * Um produto novo, com o mínimo que se pede ao ler um código (docs/fluxos.md, percurso 3); o resto
- * completa-se na web. A categoria ou o pai dão o resto por herança; o sítio e os dias, se vierem, são
- * exceções e ficam como regras de compra do produto.
+ * completa-se na web. A categoria sugere um perfil. Uma variedade pode seguir o pai.
  */
 data class NewProduct(
     val name: String,
@@ -44,6 +44,7 @@ data class NewProduct(
     val categoryId: String? = null,
     val parentId: String? = null,
     val stockMode: String = "quantity",
+    val profileKey: String? = null,
 )
 
 /**
@@ -115,17 +116,20 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
             else -> "pc"
         }
         val unit = house.units.values.firstOrNull { it.code == unitCode } ?: error("Falta a unidade do sistema '$unitCode'")
-        val place = product.locationId ?: house.tree.inheritedLocation(product.parentId, product.categoryId, LotEvent.PURCHASE).value
+        val profile = product.profileKey ?: house.tree.suggestedProfileKey(product.categoryId)
+        val place = product.locationId ?: if (profile == null) house.tree.inheritedLocation(product.parentId, product.categoryId, LotEvent.PURCHASE).value else null
+        val storage = place?.let(house::storageOf) ?: Profiles.get(profile ?: product.parentId?.let { house.tree.profileKey(it) })?.defaultStorage
         return account.api().createProduct(
             ProductInput(
                 name = product.name.trim(),
+                profileKey = product.profileKey,
                 categoryId = product.categoryId.takeIf { product.parentId == null },
                 parentId = product.parentId,
                 stockMode = product.stockMode,
                 dimension = product.dimension,
                 displayUnitId = unit.id,
-                // Os dias são os do tipo de armazenamento do sítio onde se guarda: o escolhido ou o herdado (sem sítio, ambient).
-                dueRules = listOfNotNull(product.dueDays?.let { DueRuleInput(house.storageOf(place), it) }),
+                // Sem localização configurada, um lembrete para o frio continua a exigir frio.
+                dueRules = listOfNotNull(product.dueDays?.let { DueRuleInput(storage ?: house.storageOf(null), it) }),
                 locationRules = listOfNotNull(product.locationId?.let { LocationRuleInput(LotEvent.PURCHASE, it) }),
             ),
         ).product

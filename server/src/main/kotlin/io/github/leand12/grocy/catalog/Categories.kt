@@ -123,16 +123,19 @@ private class CategoryValues(
     val displayUnitId: UUID?,
     val stockMode: StockMode?,
     val rules: Rules,
+    val profileKey: String?,
+    val updatePreservation: Boolean,
 ) {
-    fun columns(): Map<Field<*>, Any?> = mapOf(
-        CATEGORY.NAME to name,
-        CATEGORY.SORT_ORDER to sortOrder,
-        CATEGORY.PARENT_ID to parentId,
-        CATEGORY.DUE_KIND to dueKind,
-        CATEGORY.DIMENSION to dimension,
-        CATEGORY.DISPLAY_UNIT_ID to displayUnitId,
-        CATEGORY.STOCK_MODE to stockMode,
-    )
+    fun columns(): Map<Field<*>, Any?> = buildMap {
+        put(CATEGORY.NAME, name)
+        put(CATEGORY.SORT_ORDER, sortOrder)
+        put(CATEGORY.PARENT_ID, parentId)
+        put(CATEGORY.DUE_KIND, dueKind)
+        put(CATEGORY.DIMENSION, dimension)
+        put(CATEGORY.DISPLAY_UNIT_ID, displayUnitId)
+        put(CATEGORY.STOCK_MODE, stockMode)
+        if (updatePreservation || profileKey != null) put(CATEGORY.PROFILE_KEY, profileKey)
+    }
 }
 
 private fun CategoryInput.toValues() = CategoryValues(
@@ -144,6 +147,8 @@ private fun CategoryInput.toValues() = CategoryValues(
     displayUnitId = displayUnitId?.let { parseUuid("displayUnitId", it) },
     stockMode = stockMode?.let { parseLiteral<StockMode>("stockMode", it) },
     rules = parseRules(dueRules, locationRules),
+    profileKey = validatedProfile(profileKey),
+    updatePreservation = updatePreservation,
 )
 
 internal fun CategoryRecord.toDto() = CategoryDto(
@@ -155,6 +160,7 @@ internal fun CategoryRecord.toDto() = CategoryDto(
     dimension = dimension?.literal,
     displayUnitId = displayUnitId?.toString(),
     stockMode = stockMode?.literal,
+    profileKey = profileKey,
 )
 
 private fun DSLContext.detail(category: CategoryRecord): CategoryDetailDto {

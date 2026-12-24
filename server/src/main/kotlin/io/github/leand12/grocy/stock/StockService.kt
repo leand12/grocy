@@ -1,7 +1,6 @@
 package io.github.leand12.grocy.stock
 
 import io.github.leand12.grocy.ApiException
-import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.toBigDecimal
 import io.github.leand12.grocy.catalog.toMoney
 import io.github.leand12.grocy.catalog.toProductBase
@@ -57,7 +56,7 @@ import org.jooq.impl.DSL
  * docs/stock.md; em resumo:
  * - cada operação é um batch, que se desfaz de uma vez;
  * - abrir e transferir criam sempre um lote novo, e os outros atributos de um lote não mudam em operações;
- * - congelado é estar num congelador, e a validade muda ao entrar num ou ao sair (docs/modelo-de-dados.md, Armazenamento);
+ * - o lote guarda o rótulo, os lembretes e as condições de conservação (docs/conservacao.md);
  * - cada operação bloqueia a linha do produto, por isso as operações sobre um produto ficam em fila.
  */
 class StockService(private val db: DSLContext, private val clock: Clock) {
@@ -71,7 +70,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 StockSummaryDto(
                     productId = productId.toString(),
                     qty = if (byQuantity) lots.total().toString() else null,
-                    openedQty = if (byQuantity) lots.filter { it.openedOn != null }.total().toString() else null,
+                    openedQty = if (byQuantity) lots.filter { it.isOpen }.total().toString() else null,
                     frozenQty = if (byQuantity) lots.filter { it.locationId in freezers }.total().toString() else null,
                     nextDueDate = lots.mapNotNull { it.dueDate }.minByOrNull { it.toEpochDay() }?.toString(),
                 )
@@ -118,26 +117,34 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 }
                 val barcode = barcodeId?.let { tx.barcodeOf(target, it) }
                 // Um lote fechado tem embalagens inteiras do código (docs/stock.md, Lotes abertos): trocá-lo não pode deixar um resto.
-                if (barcode != null && barcode.id != lot.barcodeId && lot.openedOn == null && lot.qty != null) {
+                if (barcode != null && barcode.id != lot.barcodeId && !lot.isOpen && lot.qty != null) {
                     val dimension = tx.fetchSingle(PRODUCT, PRODUCT.ID.eq(target)).dimension
-                    val unit = tx.openingUnit(barcode.id, dimension)
+                    val unit = openingUnit(dimension, barcode.openingQty ?: barcode.packQty)
                     if (unit != null && lot.quantity % unit > Quantity.ZERO) {
                         throw ApiException(HttpStatusCode.BadRequest, "not_whole_packs", "O lote não é um número certo de embalagens desse código")
                     }
                 }
                 // Um lote esgotado não tem quantidade a que o preço se refira, por isso fica como veio.
                 val per = pricePerQty ?: lot.qty?.takeIf { price != null && it.signum() > 0 }?.toQuantity()
-                tx.update(STOCK_LOT)
-                    .set(STOCK_LOT.PRODUCT_ID, target)
-                    .set(STOCK_LOT.DUE_DATE, dueDate)
-                    .set(STOCK_LOT.PURCHASED_ON, purchasedOn)
-                    .set(STOCK_LOT.STORE_ID, storeId)
-                    .set(STOCK_LOT.BARCODE_ID, barcodeId)
-                    .set(STOCK_LOT.NOTE, input.note?.trim()?.ifEmpty { null })
-                    .set(STOCK_LOT.PRICE, price?.toBigDecimal())
-                    .set(STOCK_LOT.PRICE_PER_QTY, per?.toBigDecimal())
-                    .where(STOCK_LOT.ID.eq(id))
-                    .execute()
+                val reclassified = lot.productId != target || lot.barcodeId != barcodeId
+                lot.productId = target
+                lot.purchasedOn = purchasedOn
+                lot.storeId = storeId
+                lot.barcodeId = barcodeId
+                lot.note = input.note?.trim()?.ifEmpty { null }
+                lot.price = price?.toBigDecimal()
+                lot.pricePerQty = per?.toBigDecimal()
+                val plan = StoragePlan(tx)
+                if (reclassified && !lot.isOpen && lot.frozenAt == null && lot.thawStartedAt == null) {
+                    // Corrigir a identidade antes da primeira abertura muda as instruções, nunca o sítio físico.
+                    if (lot.preservationIssue == "storage") lot.preservationIssue = null
+                    plan.capture(lot, barcode, choosePlace = false)
+                }
+                if (input.verifyConditions && lot.requiredStorage != null && lot.requiredStorage != plan.storageOf(lot.locationId)) {
+                    throw ApiException(HttpStatusCode.BadRequest, "invalid_preservation", "O local não respeita a conservação indicada")
+                }
+                lot.correct(input, dueDate, clock)
+                lot.update()
                 tx.fetchSingle(STOCK_LOT, STOCK_LOT.ID.eq(id)).toDto()
             }
         }
@@ -147,6 +154,9 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         val productId = parseUuid("productId", input.productId)
         val values = NewLot(
             dueDate = input.dueDate?.let { parseDate("dueDate", it) },
+            dateMode = input.dateMode,
+            labelKind = input.labelKind,
+            labelPrecision = input.labelPrecision,
             locationId = input.locationId?.let { parseUuid("locationId", it) },
             purchasedOn = input.purchasedOn?.let { parseDate("purchasedOn", it) },
             storeId = input.storeId?.let { parseUuid("storeId", it) },
@@ -163,7 +173,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 inputQty != null -> wholePacks(tx.toBase(product, inputQty, input.unitId), barcode)
                 else -> tx.onePack(product, barcode)
             }
-            val lot = create(newLot(product, qty, values.copy(purchasedOn = values.purchasedOn ?: today, storage = barcode?.storage)), MovementKind.purchase)
+            val lot = create(newLot(product, qty, values.copy(purchasedOn = values.purchasedOn ?: today, barcode = barcode)), MovementKind.purchase)
             openRest(lot, product.dimension)
         }
     }
@@ -175,6 +185,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         val kind = if (input.spoiled) MovementKind.spoil else MovementKind.consume
         return operate(userId, productId) { product ->
             val lots = tx.lotsInUse(tx.servedBy(product), lotId, locationId)
+                .filter { input.spoiled || lotId != null || it.canUse(clock) }
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
                 if (lots.isEmpty()) throw notEnoughStock(null)
@@ -192,26 +203,36 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
         val locationId = input.locationId?.let { parseUuid("locationId", it) }
         return operate(userId, productId) { product ->
             val lots = tx.lotsInUse(tx.servedBy(product), lotId, locationId)
-            if (lotId != null && lots.singleOrNull()?.openedOn != null) {
+            if (lotId != null && lots.singleOrNull()?.isOpen == true) {
                 throw ApiException(HttpStatusCode.Conflict, "lot_already_opened", "O lote já está aberto")
             }
-            val closed = lots.filter { it.openedOn == null }
+            val closed = lots.filter { !it.isOpen && (lotId != null || it.canUse(clock)) }
+            val hours = input.afterOpenHours
+            if (hours != null) {
+                if (lotId == null || hours <= 0) {
+                    throw ApiException(HttpStatusCode.BadRequest, "invalid_preservation", "Indica o lote e um número positivo de horas")
+                }
+                val saved = closed.singleOrNull()?.afterOpenHours
+                if (saved != null && saved != hours) {
+                    throw ApiException(HttpStatusCode.Conflict, "invalid_preservation", "Confirma a instrução já guardada no lote")
+                }
+            }
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
                 noQuantity(input.usedQty)
-                open(closed.firstOrNull() ?: throw notEnoughStock(null), null)
+                open(closed.firstOrNull() ?: throw notEnoughStock(null), null, hours = hours)
                 return@operate
             }
             // Sem quantidade, abre uma unidade de abertura do primeiro lote fechado; um lote sem código, inteiro.
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId) }
-                ?: closed.firstOrNull()?.let { lot -> minOf(tx.openingUnit(lot.barcodeId, product.dimension) ?: lot.quantity, lot.quantity) }
+                ?: closed.firstOrNull()?.let { lot -> minOf(openingUnit(product.dimension, lot.openingQty) ?: lot.quantity, lot.quantity) }
                 ?: throw notEnoughStock(Quantity.ZERO)
             val used = input.usedQty?.let { tx.toBase(product, it, input.unitId, allowZero = true) }
             if (used != null && used > qty) {
                 throw ApiException(HttpStatusCode.BadRequest, "invalid_quantity", "'usedQty' não pode passar do que se abre")
             }
             val opened = portions(closed, qty).map { (lot, part) ->
-                open(lot, part).also { openRest(lot, product.dimension) }
+                open(lot, part, hours = hours).also { openRest(lot, product.dimension, hours = hours) }
             }
             // O que se gastou logo do que se abriu (a cebola cortada, de que se usou um terço).
             if (used != null && used > Quantity.ZERO) consumeFrom(product, opened, used, MovementKind.consume)
@@ -232,13 +253,13 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             if (product.stockMode == StockMode.presence) {
                 noQuantity(input.qty)
                 if (movable.isEmpty()) throw notEnoughStock(null)
-                movable.forEach { lot -> transfer(lot, null, to) }
+                movable.forEach { lot -> transfer(lot, null, to, input.freezeConfirmed) }
                 return@operate
             }
             val qty = input.qty?.let { tx.toBase(product, it, input.unitId) } ?: wholeLot(lotId, movable)
             // Levar parte de uma embalagem fechada abre-a, dos dois lados.
             for ((lot, part) in portions(movable, qty)) {
-                val moved = transfer(lot, part, to)
+                val moved = transfer(lot, part, to, input.freezeConfirmed)
                 openRest(lot, product.dimension)
                 openRest(moved, product.dimension)
             }
@@ -315,17 +336,17 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 val lot = tx.lotOf(served, lotId)
                 if (lot.quantity == qty) throw noChange()
                 change(lot, qty, kind)
-                openRest(lot, product.dimension)
+                openRest(lot, product.dimension, known = false)
                 return@operate
             }
             // O total: o que sobe é um lote sem código, no produto, onde estão os outros; o que desce sai pela ordem de uso.
             val lots = tx.lotsInUse(served, null, null)
             val total = lots.total()
             when {
-                qty > total -> openRest(create(newLot(product, qty - total, values.copy(nearLocationId = lots.firstOrNull()?.locationId)), kind), product.dimension)
+                qty > total -> openRest(create(newLot(product, qty - total, values.copy(nearLocationId = lots.firstOrNull()?.locationId)), kind), product.dimension, known = false)
                 qty < total -> for ((lot, part) in portions(lots, total - qty)) {
                     change(lot, lot.quantity - part, kind)
-                    openRest(lot, product.dimension)
+                    openRest(lot, product.dimension, known = false)
                 }
                 else -> throw noChange()
             }
@@ -387,7 +408,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                         if (product.stockMode != StockMode.quantity || needed == Quantity.ZERO) continue
                         val source = sources.getValue(productId)
                         val available = source.fold(Quantity.ZERO) { sum, id ->
-                            sum + totals.getOrPut(id) { tx.lotsInUse(listOf(id), null, null).total() } - (taken[id] ?: Quantity.ZERO)
+                            sum + totals.getOrPut(id) { tx.lotsInUse(listOf(id), null, null).filter { it.canUse(clock) }.total() } - (taken[id] ?: Quantity.ZERO)
                         }
                         if (available < needed) missing += MissingDto(productId.toString(), needed.toString(), (needed - available).toString())
                         val take = minOf(needed, available)
@@ -399,11 +420,11 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                     val batchId = if (takes.isEmpty() && meal == null) {
                         null
                     } else {
-                        Ledger.start(tx, userId, today(), recipeId, meal).run {
+                        Ledger.start(tx, userId, clock, recipeId, meal).run {
                             // Os lotes leem-se outra vez antes de cada desconto: gastar parte de uma embalagem
                             // abre-a num lote novo, que o desconto seguinte da família tem de ver.
                             for ((product, qty) in takes) {
-                                consumeFrom(product, tx.lotsInUse(sources.getValue(product.id!!), null, null), qty, MovementKind.consume)
+                                consumeFrom(product, tx.lotsInUse(sources.getValue(product.id!!), null, null).filter { it.canUse(clock) }, qty, MovementKind.consume)
                             }
                             batchId
                         }
@@ -550,7 +571,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                     .where(SHOPPING_LIST.ID.`in`(items.map { it.listId }))
                     .fetchMap(SHOPPING_LIST.ID, SHOPPING_LIST.STORE_ID)
                 // run: chama o bloco com o Ledger como `this` e devolve o resultado do bloco.
-                val batchId = Ledger.start(tx, userId, today()).run {
+                val batchId = Ledger.start(tx, userId, clock).run {
                     for (item in items) {
                         val product = products.getValue(item.productId!!)
                         val barcode = item.barcodeId?.let { tx.barcodeOf(product.id!!, it) }
@@ -564,7 +585,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                             barcodeId = item.barcodeId,
                             price = item.price?.toMoney(),
                             pricePerQty = item.pricePerQty?.toQuantity(),
-                            storage = barcode?.storage,
+                            barcode = barcode,
                         )
                         openRest(create(newLot(product, qty, values), MovementKind.purchase), product.dimension)
                     }
@@ -586,7 +607,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             ctx.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
                 val product = tx.lockFamilies(listOf(productId))[productId] ?: throw notFound("product_not_found", "Produto não encontrado")
-                Ledger.start(tx, userId, today()).apply { block(product) }.batchId
+                Ledger.start(tx, userId, clock).apply { block(product) }.batchId
             }
         }
         return batch(batchId)
@@ -594,7 +615,6 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
 
     private suspend fun batch(id: UUID): BatchDto = db.io { it.batchDtos(STOCK_BATCH.ID.eq(id), limit = 1).single() }
 
-    private fun today(): LocalDate = LocalDate.now(clock)
 }
 
 /** Com quantidade, ou "há" (NULL). */
@@ -602,8 +622,9 @@ internal val inStock: Condition = STOCK_LOT.QTY.isNull.or(STOCK_LOT.QTY.gt(BigDe
 
 /** A ordem de uso: os abertos primeiro, depois a validade mais próxima e a compra mais antiga. */
 internal val useOrder = listOf(
-    DSL.field(STOCK_LOT.OPENED_ON.isNull).asc(),
+    DSL.field(STOCK_LOT.OPENED_ON.isNull.and(STOCK_LOT.OPENING_UNKNOWN.isFalse)).asc(),
     STOCK_LOT.DUE_DATE.asc().nullsLast(),
+    STOCK_LOT.INSTRUCTION_UNTIL.asc().nullsLast(),
     STOCK_LOT.PURCHASED_ON.asc().nullsLast(),
     STOCK_LOT.ID.asc(),
 )
@@ -648,10 +669,10 @@ private fun DSLContext.restoreItems(batchId: UUID) {
  */
 private fun Ledger.consumeFrom(product: ProductRecord, lots: List<StockLotRecord>, qty: Quantity, kind: MovementKind, cutUnit: Quantity? = null) {
     for ((lot, part) in portions(lots, qty)) {
-        val closed = lot.openedOn == null
+        val closed = !lot.isOpen
         change(lot, lot.quantity - part, kind)
         openRest(lot, product.dimension)
-        if (cutUnit != null && closed && lot.barcodeId == null && storageOf(lot.locationId) != StorageKind.freezer) {
+        if (cutUnit != null && closed && lot.barcodeId == null && storage.storageOf(lot.locationId) != StorageKind.freezer) {
             // 0,5 un de 450 g de cebolas: tiram-se 75 g, e os outros 75 g dessa cebola ficam abertos.
             val rest = minOf((cutUnit - part % cutUnit) % cutUnit, lot.quantity)
             if (rest > Quantity.ZERO) open(lot, rest)
@@ -687,7 +708,7 @@ private fun Ledger.adjustPart(product: ProductRecord, served: List<UUID>, part: 
     val openedTarget = part.openedQty?.let { tx.toBase(product, it, unitId, allowZero = true) }
     // Lidos outra vez para o aberto: acertar o fechado pode ter aberto um resto.
     fun lots(opened: Boolean) = tx.lotsInUse(served, null, null).filter { lot ->
-        (lot.openedOn != null) == opened && when {
+        (lot.isOpen) == opened && when {
             barcode != null -> lot.barcodeId == barcode.id
             part.withoutBarcode -> lot.barcodeId == null
             else -> true
@@ -697,17 +718,17 @@ private fun Ledger.adjustPart(product: ProductRecord, served: List<UUID>, part: 
     // Sem regra, o que sobe vai para onde estão os lotes da parte e, sem eles, os do produto.
     val all = tx.lotsInUse(served, null, null)
     val near = (lots(opened = false) + lots(opened = true)).firstOrNull()?.locationId ?: all.firstOrNull()?.locationId
-    val fresh = values.copy(barcodeId = barcode?.id, storage = barcode?.storage, nearLocationId = near)
+    val fresh = values.copy(barcodeId = barcode?.id, barcode = barcode, nearLocationId = near)
     val kind = MovementKind.adjust
     var changed = false
     closedTarget?.let { target ->
         val closed = lots(opened = false)
         val now = closed.total()
-        if (target > now) openRest(create(newLot(owner, target - now, fresh), kind), product.dimension)
+        if (target > now) openRest(create(newLot(owner, target - now, fresh), kind), product.dimension, known = false)
         if (target < now) {
             for ((lot, taken) in portions(closed, now - target)) {
                 change(lot, lot.quantity - taken, kind)
-                openRest(lot, product.dimension)
+                openRest(lot, product.dimension, known = false)
             }
         }
         changed = changed || target != now
@@ -725,6 +746,9 @@ private fun Ledger.adjustPart(product: ProductRecord, served: List<UUID>, part: 
 /** Os atributos de um lote novo que o pedido pode trazer. */
 private data class NewLot(
     val dueDate: LocalDate? = null,
+    val dateMode: String? = null,
+    val labelKind: String? = null,
+    val labelPrecision: String? = null,
     val locationId: UUID? = null,
     val purchasedOn: LocalDate? = null,
     val storeId: UUID? = null,
@@ -732,38 +756,35 @@ private data class NewLot(
     val price: Money? = null,
     val pricePerQty: Quantity? = null,
     val note: String? = null,
-    /** O tipo de armazenamento do código comprado: manda o lote para um sítio desse tipo. */
-    val storage: StorageKind? = null,
+    val barcode: ProductBarcodeRecord? = null,
     /** Ao acertar, sem sítio pedido nem regra: o sítio dos outros lotes, onde o que se contou está. */
     val nearLocationId: UUID? = null,
 )
 
 /**
  * Um lote novo de [product] (docs/stock.md, Comprar). Sem localização, vai para um sítio do tipo do código, se
- * ele tiver tipo, ou para o da regra `purchase` efetiva; sem validade, leva os dias do tipo de armazenamento
- * do sítio onde fica. Num lote por quantidade, um preço sem pricePerQty é do lote inteiro e fica guardado por
+ * ele tiver tipo, ou segue o perfil. A data impressa fica separada do lembrete. Num lote por
+ * quantidade, um preço sem pricePerQty é do lote inteiro e fica guardado por
  * essa quantidade, para continuar certo quando o lote for dividido ao abrir ou transferir.
  */
 private fun Ledger.newLot(product: ProductRecord, qty: Quantity?, values: NewLot): StockLotRecord {
     if (values.pricePerQty != null && values.price == null) {
         throw ApiException(HttpStatusCode.BadRequest, "invalid_price", "'pricePerQty' só vem com 'price'")
     }
-    val rule = tree.location(product.id!!.toString(), LotEvent.PURCHASE).value?.let(UUID::fromString)
-    // O código manda para o sítio da regra, se for do tipo dele; senão, para o sítio desse tipo; sem nenhum, segue o produto,
-    // e, ao acertar, sem regra, os outros lotes.
-    val place = values.locationId ?: values.storage?.let { kind -> rule?.takeIf { storageOf(it) == kind } ?: placeOf(kind) } ?: rule ?: values.nearLocationId
     return tx.newRecord(STOCK_LOT).apply {
         productId = product.id!!
         stockMode = product.stockMode!!
         this.qty = qty?.toBigDecimal()
-        dueDate = values.dueDate ?: storageDays(product.id!!, storageOf(place))?.let { today.plusDays(it.toLong()) }
-        locationId = place
+        setDate(values.dateMode, values.dueDate, values.labelKind, values.labelPrecision)
+        locationId = values.locationId
         purchasedOn = values.purchasedOn
         storeId = values.storeId
         barcodeId = values.barcodeId
         price = values.price?.toBigDecimal()
         pricePerQty = (values.pricePerQty ?: qty?.takeIf { values.price != null })?.toBigDecimal()
         note = values.note?.trim()?.ifEmpty { null }
+        storage.capture(this, values.barcode, values.nearLocationId)
+        project(clock.zone)
     }
 }
 
@@ -887,22 +908,18 @@ private fun DSLContext.lastBought(products: Collection<UUID>): ProductBarcodeRec
  * código de um pack, porque abrir o pack não abre os iogurtes; com código, o conteúdo dele. Um lote sem código, em
  * massa ou volume, não tem: pode ser um frasco ou muitas courgettes, por isso nunca abre sozinho.
  */
-private fun DSLContext.openingUnit(barcodeId: UUID?, dimension: UnitDimension): Quantity? =
-    if (dimension == UnitDimension.count) {
-        Quantity.ONE
-    } else {
-        barcodeId?.let { fetchOne(PRODUCT_BARCODE, PRODUCT_BARCODE.ID.eq(it))?.packQty?.toQuantity() }?.takeIf { it > Quantity.ZERO }
-    }
+private fun openingUnit(dimension: UnitDimension, captured: BigDecimal?): Quantity? =
+    if (dimension == UnitDimension.count) Quantity.ONE else captured?.toQuantity()
 
 /**
  * Um lote fechado tem sempre um número certo de unidades de abertura (docs/stock.md, Lotes abertos): se uma operação
  * deixou um resto, abre-o, com as regras de abrir. Sem regra de abertura, só fica marcado como aberto.
  */
-private fun Ledger.openRest(lot: StockLotRecord, dimension: UnitDimension) {
-    if (lot.openedOn != null || lot.qty == null) return
-    val unit = tx.openingUnit(lot.barcodeId, dimension) ?: return
+private fun Ledger.openRest(lot: StockLotRecord, dimension: UnitDimension, known: Boolean = true, hours: Int? = null) {
+    if (lot.isOpen || lot.qty == null) return
+    val unit = openingUnit(dimension, lot.openingQty) ?: return
     val rest = lot.quantity % unit
-    if (rest > Quantity.ZERO) open(lot, rest)
+    if (rest > Quantity.ZERO) open(lot, rest, known = known, hours = hours)
 }
 
 private fun DSLContext.barcodeOf(productId: UUID, barcodeId: UUID): ProductBarcodeRecord =

@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.BasicFood
 import io.github.leand12.grocy.catalog.CatalogTree
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.UnitDto
@@ -69,6 +71,7 @@ data class ProductForm(
     val keepInStock: Boolean = false,
     val dueKind: Own<String> = Own.Inherit,
     val rules: OwnRules = OwnRules(),
+    val profileKey: String? = null,
 )
 
 /**
@@ -100,6 +103,12 @@ data class ProductEditUi(
     /** O que cada campo herdaria, e de onde, com o pai e a categoria do formulário. */
     val dueKindHint: Hint<String> = Hint(CatalogTree.DEFAULT_DUE_KIND, null),
     val ruleHints: RuleHints = RuleHints(),
+    val basicFood: BasicFood? = null,
+    /** Sugestão só na criação. Uma variedade sem perfil próprio segue o pai. */
+    val defaultProfileKey: String? = null,
+    /** De onde vem [defaultProfileKey]: o pai, ou a categoria que o sugere; null por omissão. */
+    val defaultProfileFrom: String? = null,
+    val savedProfileKey: String? = null,
     /** As unidades em que o produto se pode mostrar: as que convertem para ele. */
     val displayUnits: List<UnitDto> = emptyList(),
     val displayUnit: UnitDto? = null,
@@ -143,6 +152,15 @@ class ProductEditViewModel(
 
     fun update(change: (ProductForm) -> ProductForm) = form.update(change)
 
+    /** Uma escolha explícita delimita todas as regras. Só limpar as exceções depois de confirmar. */
+    fun setProfile(key: String?) = form.update { it.copy(profileKey = key, dueKind = Own.Inherit, rules = OwnRules()) }
+
+    private fun House.defaultProfile(form: ProductForm): String? = when {
+        form.parentId != null -> tree.profileKey(form.parentId)
+        route.id == null -> tree.suggestedProfileKey(form.categoryId) ?: Profiles.MANUAL
+        else -> null
+    }
+
     /** Num produto novo, mudar a dimensão passa a unidade de visualização para a base da dimensão nova. */
     fun setDimension(dimension: String) = form.update { current ->
         val base = store.house.value?.units?.values?.firstOrNull { it.isBase && it.dimension == dimension }
@@ -156,7 +174,11 @@ class ProductEditViewModel(
     fun setCategory(categoryId: String?) {
         val house = store.house.value ?: return
         form.update { current ->
-            val chosen = current.copy(categoryId = categoryId)
+            // Uma exceção acabada de escrever pertence à sugestão atual, mesmo mudando a categoria.
+            val chosen = current.copy(
+                categoryId = categoryId,
+                profileKey = current.profileKey ?: house.defaultProfile(current).takeIf { current.rules != OwnRules() },
+            )
             if (route.id != null || categoryId == null) return@update chosen
             val chain = house.tree.categoryChain(categoryId).mapNotNull { house.categories[it] }
             val dimension = chain.firstOrNull { it.dimension != null }
@@ -176,7 +198,11 @@ class ProductEditViewModel(
         form.update { current ->
             val parent = parentId?.let { house.products[it] }
             if (parent == null) {
-                current.copy(parentId = null, categoryId = current.categoryId ?: current.parentId?.let { house.products[it]?.categoryId })
+                current.copy(
+                    parentId = null,
+                    categoryId = current.categoryId ?: current.parentId?.let { house.products[it]?.categoryId },
+                    profileKey = current.profileKey ?: current.parentId?.let { house.tree.profileKey(it) },
+                )
             } else {
                 val unit = current.displayUnitId.takeIf { current.dimension == parent.dimension } ?: parent.displayUnitId
                 current.copy(parentId = parent.id, categoryId = null, dimension = parent.dimension, stockMode = parent.stockMode, displayUnitId = unit)
@@ -198,6 +224,8 @@ class ProductEditViewModel(
             description = current.description.trim().ifEmpty { null },
             categoryId = current.categoryId.takeIf { current.parentId == null },
             parentId = current.parentId,
+            profileKey = current.profileKey ?: house.defaultProfile(current).takeIf { current.parentId == null },
+            updatePreservation = true,
             dimension = current.dimension,
             stockMode = current.stockMode,
             displayUnitId = display,
@@ -249,19 +277,8 @@ class ProductEditViewModel(
         }
     }
 
-    /**
-     * O conteúdo da embalagem escreve-se na unidade de visualização ou, numa que vai para o congelador
-     * ([storage]), na base; vazio, não se sabe. [storage] NULL segue o produto.
-     */
-    fun saveBarcode(barcodeId: String?, code: String, brand: String, label: String, pack: String, storage: String?) {
-        val frozen = storage == Storage.FREEZER
+    fun saveBarcode(barcodeId: String?, input: BarcodeInput) {
         val id = route.id ?: return
-        val house = store.house.value ?: return
-        val product = house.products[id] ?: return
-        val packQty = pack.takeIf { it.isNotBlank() }?.let { text ->
-            parse(text)?.let { if (frozen) it else house.converter(product).toBase(it, product.displayUnitId) } ?: return message(Res.string.err_invalid_quantity)
-        }
-        val input = BarcodeInput(code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString(), storage)
         act {
             editor.saveBarcode(id, barcodeId, input)
             ProductEditEvent.Message(Res.string.catalog_saved)
@@ -354,6 +371,7 @@ class ProductEditViewModel(
             description = product.description.orEmpty(),
             categoryId = product.categoryId,
             parentId = product.parentId,
+            profileKey = product.profileKey,
             dimension = product.dimension,
             stockMode = product.stockMode,
             displayUnitId = product.displayUnitId,
@@ -383,14 +401,18 @@ class ProductEditViewModel(
             parentCategory = parent?.categoryId?.let { house.categoryTree().firstOrNull { line -> line.id == it }?.path },
             locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })),
             dueKindHint = house.hint(tree.inheritedDueKind(form.parentId, form.categoryId)),
-            ruleHints = house.ruleHints(form.parentId, form.categoryId),
+            defaultProfileKey = house.defaultProfile(form),
+            defaultProfileFrom = if (parent != null) parent.name else house.profileSuggestedBy(form.categoryId).takeIf { route.id == null },
+            savedProfileKey = product?.let { tree.profileKey(it.id) },
+            basicFood = BasicFood.find(product?.basicKey)?.takeIf { it.profileKey == form.profileKey },
+            ruleHints = if (form.profileKey != null || (form.parentId == null && route.id == null)) RuleHints() else house.ruleHints(form.parentId, form.categoryId),
             displayUnits = units.filter { converter.isConvertible(it.id) },
             displayUnit = form.displayUnitId?.let { house.units[it] },
             baseUnit = units.firstOrNull { it.isBase && it.dimension == form.dimension },
             barcodes = product?.let { p ->
                 house.barcodes.values.filter { it.productId == p.id }.sortedBy { it.id }.map { barcode ->
                     val pack = barcode.packQty?.let(Quantity::parse)
-                    if (barcode.storage == Storage.FREEZER) {
+                    if ((barcode.storage ?: Profiles.get(tree.profileKey(p.id, barcode.profileKey))?.defaultStorage) == Storage.FREEZER) {
                         BarcodeLine(barcode, pack?.let { house.baseAmount(p, it) }, pack)
                     } else {
                         BarcodeLine(barcode, pack?.let { house.amount(p, it) }, pack?.let { house.converter(p).fromBase(it, p.displayUnitId) })

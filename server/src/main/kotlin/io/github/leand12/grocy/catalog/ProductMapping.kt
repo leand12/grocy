@@ -30,8 +30,9 @@ internal class ProductValues(
     val keepInStock: Boolean,
     val dueKind: DueKind?,
     val rules: Rules,
+    val profileKey: String?,
 ) {
-    fun columns(): Map<Field<*>, Any?> = mapOf(
+    fun columns(effectiveProfileKey: String?): Map<Field<*>, Any?> = mapOf(
         PRODUCT.NAME to name,
         PRODUCT.DESCRIPTION to description,
         PRODUCT.CATEGORY_ID to categoryId,
@@ -42,6 +43,7 @@ internal class ProductValues(
         PRODUCT.MIN_STOCK to minStock?.toBigDecimal(),
         PRODUCT.KEEP_IN_STOCK to keepInStock,
         PRODUCT.DUE_KIND to dueKind,
+        PRODUCT.PROFILE_KEY to effectiveProfileKey,
     )
 }
 
@@ -71,17 +73,43 @@ internal fun ProductInput.toValues(): ProductValues {
         keepInStock = keepInStock,
         dueKind = dueKind?.let { parseLiteral<DueKind>("dueKind", it) },
         rules = parseRules(dueRules, locationRules),
+        profileKey = validatedProfile(profileKey),
     )
 }
 
-internal class BarcodeValues(val code: String, val brand: String?, val label: String?, val packQty: Quantity?, val storage: StorageKind?) {
-    fun columns(): Map<Field<*>, Any?> = mapOf(
-        PRODUCT_BARCODE.CODE to code,
-        PRODUCT_BARCODE.BRAND to brand,
-        PRODUCT_BARCODE.LABEL to label,
-        PRODUCT_BARCODE.PACK_QTY to packQty?.toBigDecimal(),
-        PRODUCT_BARCODE.STORAGE to storage,
-    )
+internal class BarcodeValues(
+    val code: String,
+    val brand: String?,
+    val label: String?,
+    val packQty: Quantity?,
+    val storage: StorageKind?,
+    val profileKey: String?,
+    val afterOpenHours: Int?,
+    val afterThawHours: Int?,
+    val openingQty: Quantity?,
+    val updatePreservation: Boolean,
+) {
+    init {
+        if (afterOpenHours != null && afterOpenHours <= 0 || afterThawHours != null && afterThawHours <= 0) {
+            throw ApiException(HttpStatusCode.BadRequest, "invalid_rule", "Os prazos em horas têm de ser positivos")
+        }
+        if (openingQty != null && (packQty == null || packQty % openingQty != Quantity.ZERO)) {
+            throw ApiException(HttpStatusCode.BadRequest, "invalid_quantity", "A embalagem tem de conter um número inteiro de unidades de abertura")
+        }
+    }
+
+    fun columns(): Map<Field<*>, Any?> = buildMap {
+        put(PRODUCT_BARCODE.CODE, code)
+        put(PRODUCT_BARCODE.BRAND, brand)
+        put(PRODUCT_BARCODE.LABEL, label)
+        put(PRODUCT_BARCODE.PACK_QTY, packQty?.toBigDecimal())
+        put(PRODUCT_BARCODE.STORAGE, storage)
+        // Um cliente anterior aos perfis não conhece estes campos. Só os limpa a pedido expresso.
+        if (updatePreservation || profileKey != null) put(PRODUCT_BARCODE.PROFILE_KEY, profileKey)
+        if (updatePreservation || afterOpenHours != null) put(PRODUCT_BARCODE.AFTER_OPEN_HOURS, afterOpenHours)
+        if (updatePreservation || afterThawHours != null) put(PRODUCT_BARCODE.AFTER_THAW_HOURS, afterThawHours)
+        if (updatePreservation || openingQty != null) put(PRODUCT_BARCODE.OPENING_QTY, openingQty?.toBigDecimal())
+    }
 }
 
 private val barcodePattern = Regex("""^\S{1,64}$""")
@@ -98,6 +126,11 @@ internal fun BarcodeInput.toValues() = BarcodeValues(
     label = label?.trim()?.ifEmpty { null },
     packQty = packQty?.let { parsePositiveQuantity("packQty", it) },
     storage = storage?.let { parseLiteral<StorageKind>("storage", it) },
+    profileKey = validatedProfile(profileKey),
+    afterOpenHours = afterOpenHours,
+    afterThawHours = afterThawHours,
+    openingQty = openingQty?.let { parsePositiveQuantity("openingQty", it) },
+    updatePreservation = updatePreservation,
 )
 
 // O jOOQ marca como anuláveis as colunas NOT NULL com valor por omissão; lidas da base vêm sempre preenchidas.
@@ -115,6 +148,8 @@ internal fun ProductRecord.toDto() = ProductDto(
     dueKind = dueKind?.literal,
     imageId = imageId?.toString(),
     archived = archivedAt != null,
+    profileKey = profileKey,
+    basicKey = basicKey,
 )
 
 internal fun ProductBarcodeRecord.toDto() = BarcodeDto(
@@ -126,6 +161,10 @@ internal fun ProductBarcodeRecord.toDto() = BarcodeDto(
     packQty = packQty?.toQuantity()?.toString(),
     imageId = imageId?.toString(),
     storage = storage?.literal,
+    profileKey = profileKey,
+    afterOpenHours = afterOpenHours,
+    afterThawHours = afterThawHours,
+    openingQty = openingQty?.toQuantity()?.toString(),
 )
 
 internal fun ProductUnitRecord.toDto() = ProductUnitDto(unitId.toString(), unitQty.toQuantity().toString(), baseQty.toQuantity().toString())

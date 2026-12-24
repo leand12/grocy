@@ -19,6 +19,10 @@ val appVersionCode = appVersion?.let { version ->
 // assinatura, e o build local não precisa dela.
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_FILE").orNull
 
+// Com `-PsideBySide`, a versão de debug instala-se ao lado da app da casa, com outro id e outro nome ("Grocy dev"):
+// testa-se com o servidor de desenvolvimento (docs/clientes.md, Ambiente) sem tocar na casa nem na outbox da instalada.
+val sideBySide = providers.gradleProperty("sideBySide").isPresent
+
 // Só o arranque no Android (Activity, manifesto e ícone); a app está no módulo client.
 android {
     namespace = "io.github.leand12.grocy.android"
@@ -35,6 +39,7 @@ android {
         targetSdk = libs.versions.android.compileSdk.get().toInt()
         versionCode = appVersionCode
         versionName = appVersion ?: "0.0.0-dev"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     signingConfigs {
@@ -49,6 +54,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (sideBySide) {
+                applicationIdSuffix = ".dev"
+                manifestPlaceholders["appLabel"] = "Grocy dev"
+            }
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
         }

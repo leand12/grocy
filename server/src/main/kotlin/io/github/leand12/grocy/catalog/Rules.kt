@@ -43,6 +43,13 @@ internal fun parseRules(due: List<DueRuleInput>, location: List<LocationRuleInpu
 
 private fun invalidRule(message: String) = ApiException(HttpStatusCode.BadRequest, "invalid_rule", message)
 
+internal fun validatedProfile(key: String?): String? {
+    if (key != null && Profiles.get(key) == null) {
+        throw ApiException(HttpStatusCode.BadRequest, "invalid_profile", "Perfil de conservação desconhecido")
+    }
+    return key
+}
+
 /** O dono das regras: um produto ou uma categoria. */
 internal sealed class RuleOwner(val id: UUID) {
     class Product(id: UUID) : RuleOwner(id)
@@ -111,12 +118,19 @@ internal fun LocationRuleRecord.toDto() =
  * tem poucos produtos e categorias, por isso lê-se tudo de uma vez.
  */
 fun DSLContext.catalogTree(): CatalogTree = CatalogTree(
-    products = select(PRODUCT.ID, PRODUCT.PARENT_ID, PRODUCT.CATEGORY_ID, PRODUCT.DUE_KIND).from(PRODUCT).fetch {
-        ProductNode(it.value1()!!.toString(), it.value2()?.toString(), it.value3()?.toString(), it.value4()?.literal)
+    products = select(PRODUCT.ID, PRODUCT.PARENT_ID, PRODUCT.CATEGORY_ID, PRODUCT.DUE_KIND, PRODUCT.PROFILE_KEY, PRODUCT.BASIC_KEY).from(PRODUCT).fetch {
+        ProductNode(it.value1()!!.toString(), it.value2()?.toString(), it.value3()?.toString(), it.value4()?.literal, it.value5(), it.value6())
     },
-    categories = select(CATEGORY.ID, CATEGORY.PARENT_ID, CATEGORY.DUE_KIND).from(CATEGORY).fetch {
-        CategoryNode(it.value1()!!.toString(), it.value2()?.toString(), it.value3()?.literal)
-    },
+    categories = categoryNodes(),
     dueRules = selectFrom(DUE_RULE).fetch { it.toDto() },
     locationRules = selectFrom(LOCATION_RULE).fetch { it.toDto() },
 )
+
+private fun DSLContext.categoryNodes() =
+    select(CATEGORY.ID, CATEGORY.PARENT_ID, CATEGORY.DUE_KIND, CATEGORY.PROFILE_KEY).from(CATEGORY).fetch {
+        CategoryNode(it.value1()!!.toString(), it.value2()?.toString(), it.value3()?.literal, it.value4())
+    }
+
+/** Para sugerir um perfil ao criar o produto basta ler as categorias. */
+internal fun DSLContext.suggestedProfileKey(categoryId: UUID): String? =
+    CatalogTree(emptyList(), categoryNodes(), emptyList(), emptyList()).suggestedProfileKey(categoryId.toString())
