@@ -211,25 +211,28 @@ private fun DownloadStep(state: StartState, vm: StartViewModel) {
 
 @Composable
 private fun PrepareStep(state: StartState, vm: StartViewModel) {
-    val meals = listOf(Res.string.meal_breakfast, Res.string.meal_lunch, Res.string.meal_snack, Res.string.meal_dinner).map { stringResource(it) }
+    val meals = listOf(Res.string.meal_breakfast, Res.string.meal_lunch, Res.string.meal_snack, Res.string.meal_dinner).map { it to stringResource(it) }
     // Cada localização leva o seu tipo de armazenamento (docs/modelo-de-dados.md, Armazenamento).
     val storages = listOf(Res.string.location_fridge to Storage.FRIDGE, Res.string.location_freezer to Storage.FREEZER, Res.string.location_pantry to Storage.AMBIENT)
         .map { (name, storage) -> stringResource(name) to storage }
-    val locations = storages.map { it.first }
-    val chosenMeals = remember { mutableStateListOf(*meals.toTypedArray()) }
-    val chosenLocations = remember { mutableStateListOf(*locations.toTypedArray()) }
+    // Guardam-se os desmarcados, pela chave e não pelo nome: na web, os nomes chegam depois do primeiro desenho, e uma
+    // lista dos marcados feita com eles ficava com nomes vazios, e tudo aparecia desmarcado.
+    val skippedMeals = remember { mutableStateListOf<StringResource>() }
+    val skippedStorages = remember { mutableStateListOf<String>() }
     val categories = suggestedCategories()
     var chosenCategories by rememberSaveable { mutableStateOf(state.suggestCategories) }
     // Sem as categorias, os produtos ficam desmarcados; ao voltar a marcá-las, voltam como estavam.
     var chosenProducts by rememberSaveable { mutableStateOf(state.suggestCategories) }
     var stores by rememberSaveable { mutableStateOf("") }
+    // Null enquanto não se escreve: o nome sugerido também chega depois, na web.
     val defaultList = stringResource(Res.string.prepare_list_default)
-    var list by rememberSaveable { mutableStateOf(defaultList) }
+    var typedList by rememberSaveable { mutableStateOf<String?>(null) }
+    val list = typedList ?: defaultList
     val submit = {
         vm.prepare(
             Preparation(
-                mealSlots = meals.filter { it in chosenMeals },
-                locations = storages.filter { it.first in chosenLocations },
+                mealSlots = meals.filter { it.first !in skippedMeals }.map { it.second },
+                locations = storages.filter { it.second !in skippedStorages },
                 stores = stores.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                 firstList = list.trim().ifEmpty { null },
                 categories = if (chosenCategories) categories else emptyList(),
@@ -240,9 +243,9 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
     Page(null, Res.string.prepare_title, state.error) {
         Paragraph(Res.string.prepare_text)
         Group(Res.string.prepare_meals)
-        Column { meals.forEach { Check(it, it in chosenMeals) { on -> if (on) chosenMeals += it else chosenMeals -= it } } }
+        Column { meals.forEach { (key, name) -> Check(name, key !in skippedMeals) { on -> if (on) skippedMeals -= key else skippedMeals += key } } }
         Group(Res.string.prepare_locations)
-        Column { locations.forEach { Check(it, it in chosenLocations) { on -> if (on) chosenLocations += it else chosenLocations -= it } } }
+        Column { storages.forEach { (name, storage) -> Check(name, storage !in skippedStorages) { on -> if (on) skippedStorages -= storage else skippedStorages += storage } } }
         if (state.suggestCategories) {
             Group(Res.string.prepare_categories)
             Check(stringResource(Res.string.profile_prepare), chosenCategories) { chosenCategories = it }
@@ -250,7 +253,7 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
         }
         Group(Res.string.prepare_stores_and_list)
         Field(stores, { stores = it }, Res.string.prepare_stores, Res.string.prepare_stores_help)
-        Field(list, { list = it }, Res.string.prepare_list, Res.string.prepare_list_help, imeAction = ImeAction.Done, onImeAction = submit)
+        Field(list, { typedList = it }, Res.string.prepare_list, Res.string.prepare_list_help, imeAction = ImeAction.Done, onImeAction = submit)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(vm::skipPrepare, enabled = !state.busy) { Text(stringResource(Res.string.prepare_skip)) }
             Button(submit, enabled = !state.busy) { Text(stringResource(Res.string.prepare_action)) }
