@@ -10,6 +10,7 @@ import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.MemorySessionStorage
 import io.github.leand12.grocy.client.data.PutAway
+import io.github.leand12.grocy.client.data.LabelDate
 import io.github.leand12.grocy.client.data.PutAwayResult
 import io.github.leand12.grocy.client.data.RoomRowStore
 import io.github.leand12.grocy.client.data.ShoppingLists
@@ -207,7 +208,10 @@ class ClientListsTest {
         putAway.apply()
         val lot = phone.house.lots.values.single()
 
-        putAway.setDueDate(lot, "2027-01-15")
-        assertEquals(lot.copy(dueDate = "2027-01-15"), phone.house.lots.values.single())
+        putAway.setDueDate(lot, LabelDate("2027-01-15", "use_by", "day"))
+        val updated = phone.house.lots.values.single()
+        assertEquals("use_by", updated.preservation?.labelKind)
+        assertEquals("2027-01-15", updated.preservation?.labelDate)
+        assertEquals(lot.copy(dueDate = "2027-01-15", preservation = updated.preservation), updated)
     }
 }

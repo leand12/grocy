@@ -16,6 +16,7 @@ import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitDto
 import io.github.leand12.grocy.catalog.ProductUnitInput
+import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.catalog.UnitInput
 import io.ktor.client.call.body
@@ -112,6 +113,75 @@ class CatalogTest {
         val fewer = put("/categories/${tubers.id}", full.copy(dueRules = listOf(DueRuleInput("ambient", 45)), locationRules = emptyList()))
         assertEquals(listOf(DueRuleInput("ambient", 45)) to emptyList<LocationRuleInput>(), fewer.body<CategoryDetailDto>().let { it.dueRules to it.locationRules })
         assertEquals(listOf("Tubérculos", "Legumes e vegetais"), get("/categories").body<List<CategoryDetailDto>>().map { it.category.name })
+    }
+
+    @Test
+    fun `a sugestão copia-se só ao criar a raiz e sobrevive à edição num cliente antigo`() = catalogTest {
+        val dairy = category(CategoryInput("Laticínios", profileKey = Profiles.CHILLED))
+        val milkCategory = category(CategoryInput("Leite", parentId = dairy.id))
+        val input = milk().copy(categoryId = milkCategory.id)
+        val product = createProduct(input).product
+        assertEquals(Profiles.CHILLED, product.profileKey)
+        val path = "/categories/${dairy.id}"
+        val oldInput = CategoryInput("Laticínios e ovos")
+        assertEquals(Profiles.CHILLED, put(path, oldInput).body<CategoryDetailDto>().category.profileKey)
+        put(path, oldInput.copy(profileKey = Profiles.AFTER_OPEN))
+        val newProduct = createProduct(input.copy(name = "Leite magro")).product
+        assertEquals(Profiles.AFTER_OPEN, newProduct.profileKey)
+        assertEquals(Profiles.MANUAL, createProduct(input.copy(name = "Leite em pó", profileKey = Profiles.MANUAL)).product.profileKey)
+        val food = "/products/${product.id}"
+        assertEquals(Profiles.CHILLED, get(food).body<ProductDetailDto>().product.profileKey)
+        assertEquals(Profiles.CHILLED, put(food, input.copy(categoryId = null)).body<ProductDetailDto>().product.profileKey)
+        assertNull(put(food, input.copy(updatePreservation = true)).body<ProductDetailDto>().product.profileKey)
+        assertNull(put(path, oldInput.copy(updatePreservation = true)).body<CategoryDetailDto>().category.profileKey)
+        assertError(HttpStatusCode.BadRequest, "invalid_profile", put(path, oldInput.copy(profileKey = "outro")))
+        assertError(HttpStatusCode.BadRequest, "invalid_profile", post("/products", cream().copy(profileKey = "outro")))
+    }
+
+    @Test
+    fun `ao apagar o pai só seguem as regras de conservação que se herdavam`() = catalogTest {
+        val parent = createProduct(milk().copy(profileKey = Profiles.AFTER_OPEN, dueKind = "best_before")).product
+        val child = cream().copy(parentId = parent.id)
+        val inherited = createProduct(child).product
+        val own = createProduct(child.copy(name = "Natas frescas", profileKey = Profiles.CHILLED)).product
+        assertNull(inherited.profileKey)
+        assertEquals(HttpStatusCode.NoContent, delete("/products/${parent.id}").status)
+        val released = get("/products/${inherited.id}").body<ProductDetailDto>()
+        assertEquals(Profiles.AFTER_OPEN, released.product.profileKey)
+        assertEquals(listOf(DueRuleInput("ambient", 90)), released.dueRules)
+        val separate = get("/products/${own.id}").body<ProductDetailDto>()
+        assertEquals(Profiles.CHILLED, separate.product.profileKey)
+        assertNull(separate.product.dueKind)
+        assertTrue(separate.dueRules.isEmpty())
+    }
+
+    @Test
+    fun `as instruções e a unidade de abertura pertencem ao código e chegam ao telemóvel`() = catalogTest {
+        val dairy = category(CategoryInput("Laticínios", profileKey = Profiles.CHILLED))
+        val product = createProduct(milk().copy(categoryId = dairy.id)).product
+        val path = "/products/${product.id}/barcodes"
+        val oldInput = BarcodeInput("123", packQty = "4000")
+        val input = oldInput.copy(profileKey = Profiles.AFTER_OPEN, afterOpenHours = 24, afterThawHours = 12, openingQty = "1000")
+        val code = post(path, input).body<BarcodeDto>()
+        assertEquals(Profiles.AFTER_OPEN, code.profileKey)
+        assertEquals(24, code.afterOpenHours)
+        assertEquals(12, code.afterThawHours)
+        assertEquals("1000", code.openingQty)
+        val full = pull(0)
+        assertEquals(listOf(dairy), full.categories)
+        assertEquals(listOf(product), full.products)
+        assertEquals(listOf(code), full.barcodes)
+        assertEquals(code, put("$path/${code.id}", oldInput).body<BarcodeDto>())
+        val cleared = put("$path/${code.id}", oldInput.copy(updatePreservation = true)).body<BarcodeDto>()
+        assertEquals(code.copy(profileKey = null, afterOpenHours = null, afterThawHours = null, openingQty = null), cleared)
+        assertEquals(listOf(cleared), pull(full.head).barcodes)
+        assertError(HttpStatusCode.BadRequest, "invalid_profile", post(path, input.copy(profileKey = "outro")))
+        assertError(HttpStatusCode.BadRequest, "invalid_rule", post(path, input.copy(afterOpenHours = 0)))
+        assertError(HttpStatusCode.BadRequest, "invalid_rule", post(path, input.copy(afterThawHours = -1)))
+        assertError(HttpStatusCode.BadRequest, "invalid_quantity", post(path, input.copy(openingQty = "300")))
+        assertError(HttpStatusCode.BadRequest, "invalid_quantity", post(path, input.copy(packQty = null)))
+        val eggs = createProduct(ProductInput("Ovos", dimension = "count", displayUnitId = unitId("pc"))).product
+        assertError(HttpStatusCode.BadRequest, "invalid_quantity", post("/products/${eggs.id}/barcodes", input.copy(code = "124")))
     }
 
     @Test

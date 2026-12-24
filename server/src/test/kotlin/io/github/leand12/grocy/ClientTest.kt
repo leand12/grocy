@@ -666,14 +666,16 @@ class ClientTest {
                 categories = listOf(
                     CategorySeed(
                         "Fruta e legumes",
+                        profileKey = "whole",
                         locationRules = listOf(LotEvent.PURCHASE to Storage.AMBIENT),
                         displayUnit = "kg",
                         products = listOf(
-                            ProductSeed("Batata", displayUnit = "kg", perPiece = "150"),
+                            ProductSeed("Batata", displayUnit = "kg", perPiece = "150", basicKey = "potato"),
                             ProductSeed(
                                 "Cogumelos",
                                 displayUnit = "g",
-                                dueRules = listOf(DueRuleInput(Storage.FRIDGE, 5)),
+                                profileKey = "produce",
+                                dueRules = listOf(DueRuleInput(Storage.FRIDGE, 1)),
                                 locationRules = listOf(LotEvent.PURCHASE to Storage.FRIDGE),
                             ),
                         ),
@@ -692,6 +694,11 @@ class ClientTest {
         )
         // Cada produto diz a sua unidade, e a dimensão vem dela
         val potato = products.getValue("Batata")
+        assertEquals("potato", potato.basicKey)
+        assertEquals(14, house.tree.dueDays(potato.id, Storage.AMBIENT).value)
+        assertEquals("whole", house.tree.profileKey(potato.id))
+        assertEquals("produce", house.tree.profileKey(products.getValue("Cogumelos").id))
+        assertEquals("whole", house.tree.suggestedProfileKey(potato.categoryId))
         assertEquals("mass", potato.dimension)
         assertEquals("kg", house.units.getValue(potato.displayUnitId).code)
         assertEquals("g", house.units.getValue(products.getValue("Cogumelos").displayUnitId).code)
@@ -701,7 +708,7 @@ class ClientTest {
         assertEquals(Triple("pc", "1", "150"), Triple(house.units.getValue(conversion.unitId).code, conversion.unitQty, conversion.baseQty))
         // As exceções ficam no produto, com o sítio pelo tipo; o resto herda da categoria
         val mushrooms = products.getValue("Cogumelos").id
-        assertEquals(mapOf<String, Int?>(Storage.FRIDGE to 5), house.dueRules.values.filter { it.productId == mushrooms }.associate { it.event to it.days })
+        assertEquals(mapOf<String, Int?>(Storage.FRIDGE to 1), house.dueRules.values.filter { it.productId == mushrooms }.associate { it.event to it.days })
         assertEquals(
             mapOf(LotEvent.PURCHASE to house.locations.values.single { it.name == "Frigorífico" }.id),
             house.locationRules.values.filter { it.productId == mushrooms }.associate { it.event to it.locationId },

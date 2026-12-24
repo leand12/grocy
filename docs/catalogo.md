@@ -39,16 +39,16 @@ Todas exigem token e ficam em `/api/v1`.
   - `Factor`: o `to_base` das unidades, com 6 casas decimais;
   - `UnitConverter`: as regras de conversão do modelo de dados.
 
-  O mesmo código vai correr nos clientes; por agora o módulo só compila para a JVM.
+  O servidor e os clientes usam o mesmo código.
 - **No JSON:** são texto decimal, sem zeros à direita (`"1.5"`, `"2000"`).
   - Não se aceitam vírgulas, notação científica nem mais casas decimais do que a escala; nesses casos a resposta é `400 invalid_quantity`.
-  - As quantidades do catálogo têm de ser positivas: `minStock`, `packQty`, `unitQty` e `baseQty`.
+  - As quantidades `minStock`, `packQty`, `openingQty`, `unitQty` e `baseQty` têm de ser positivas.
 - **Unidade base:** todas as quantidades de um produto estão na unidade base da sua dimensão (g, ml ou un). `minStock: "2000"` num leite quer dizer 2000 ml.
 - **Arredondamento:** cada passo de conversão arredonda às milésimas, com as metades a arredondar para longe do zero. Por exemplo, 1 kg de ovos com 60 g por ovo dá 16,667 ovos.
 
 ## Produtos
 
-- **Editar (`PUT`):** envia-se o produto completo. Um campo que falte volta ao valor por omissão. Não há controlo de concorrência: se duas pessoas gravarem ao mesmo tempo, fica a última. Com 3–4 pessoas a editar na web, chega.
+- **Editar (`PUT`)** envia o produto completo. Um campo em falta volta ao valor por omissão, com a exceção dos [campos de conservação](#conservação). Se duas pessoas gravarem ao mesmo tempo, fica a última edição.
 - **`displayUnitId`:** tem de converter para a base do produto, pelas [regras de conversão](modelo-de-dados.md#unidades). Num produto novo, isso só acontece com unidades da mesma dimensão; as outras precisam primeiro de uma conversão.
 - **`dimension`:** fica bloqueada (`409 dimension_locked`) quando já há quantidades guardadas na unidade base atual, porque mudariam de significado. Contam:
   - lotes, mesmo esgotados;
@@ -60,10 +60,11 @@ Todas exigem token e ficam em `/api/v1`.
 - **`stockMode`:** só muda sem stock em casa e sem variedades (`409 stock_mode_locked`). Um lote esgotado (`qty = 0`) serve nos dois modos.
 - **`parentId`:** torna o produto uma [variedade](#variedades).
 - **`categoryId`:** numa variedade tem de vir a NULL, porque usa a do pai (`400 invalid_category`).
-- **`dueKind`, `dueRules` e `locationRules`:** os [valores herdados](#valores-herdados). `dueKind` a NULL herda.
+- **`profileKey`** identifica o [perfil de conservação](#conservação). Os [valores herdados](#valores-herdados) continuam disponíveis em `dueKind`, `dueRules` e `locationRules`.
+- **`basicKey`** identifica um dos [38 básicos](conservacao.md#de-onde-vêm-os-lembretes-dos-básicos). O assistente envia a chave no `POST` do produto de raiz com o perfil correspondente. O `PUT` conserva a chave. O detalhe e a sincronização devolvem-na mesmo quando o perfil mudou.
 - **`minStock` e `keepInStock`:** `minStock` só existe em `quantity`, e `keepInStock` só em `presence` (`400 invalid_min_stock` e `400 invalid_keep_in_stock`).
 - **Arquivar:** esconde o produto da lista e da pesquisa, sem perder o histórico. Arquivar duas vezes mantém a data da primeira.
-- **Apagar:** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`); nesses casos, arquiva-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades de um pai apagado passam a produtos simples, e guardam como seu o que herdavam dele: a categoria, as conversões, as regras e o tipo de validade.
+- **Apagar** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`). Se estiver em uso, pode arquivar-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades passam a produtos simples e guardam a categoria e as conversões que herdavam. Só as variedades sem perfil próprio recebem também o perfil, as regras e o tipo de validade que herdavam do pai.
 
 ## Variedades
 
@@ -75,19 +76,37 @@ O que são, e o que muda no stock, nas receitas e na lista, está no [modelo de 
 - **Arquivar um pai** não arquiva as variedades.
 - **No JSON:** o produto traz `parentId`. O pai não diz quais são as variedades; os clientes veem-nas pelos produtos que lhe apontam.
 
+## Conservação
+
+O [perfil de conservação](conservacao.md) sugere o tipo de armazenamento à entrada e depois de abrir, e indica se vale a pena pedir a data do rótulo. Os perfis estão no módulo `shared`. A API recusa uma chave desconhecida com `400 invalid_profile`.
+
+| Onde se grava `profileKey` | Quando se aplica |
+|---|---|
+| Categoria | Ao criar um produto sem pai nem perfil explícito, o servidor copia a sugestão da categoria mais próxima, subindo até à raiz. Mudar a categoria ou a sugestão depois disso mantém o perfil do produto. |
+| Produto ou variedade | O perfil do próprio produto prevalece. Uma variedade com `null` segue o pai. |
+| Código de barras | Um perfil explícito substitui o do produto e dispensa todos os seus lembretes e preferências de localização. Com `null`, o código segue o produto. |
+
+`"manual"` significa «Definir no lote» e interrompe a procura, mesmo numa categoria. Um produto sem perfil, nem no pai, continua a usar as regras anteriores. A migração mantém estes produtos e os dados dos lotes. As alterações à conservação no catálogo aplicam-se às próximas entradas.
+
+No `PUT` de uma categoria, de um produto ou de um código, **`updatePreservation: true`** permite limpar `profileKey` e, no código, `afterOpenHours`, `afterThawHours` e `openingQty`. Com essa opção, os campos deste conjunto ausentes ou a `null` ficam vazios. Sem ela, só se atualizam os que tiverem valor, para que um cliente antigo possa editar o nome sem perder as instruções.
+
 ## Valores herdados
 
-As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herdados). Num produto e numa categoria escrevem-se da mesma maneira, e vêm no `PUT` completo, como o resto:
+Os lembretes da casa e as localizações preferidas resolvem-se por evento. Vale a primeira regra encontrada no produto, no pai e nas categorias, da mais próxima até à raiz. A procura inclui as regras próprias do primeiro produto com perfil e termina aí. Uma sugestão de perfil na categoria não interrompe a procura das regras antigas. O [modelo de dados](modelo-de-dados.md#valores-herdados) descreve a cadeia.
+
+Nos básicos com o perfil original, cada regra própria tem prioridade sobre o valor de origem do mesmo evento. Por exemplo, a maçã sem regra própria sugere 30 dias no frigorífico. Enviar `{"event":"fridge","days":12}` em `dueRules` personaliza o aviso. Enviar `days: null` desliga-o. Para repor os 30 dias, omitir essa regra no `PUT` e manter as restantes. No café, repor retira o aviso opcional. O cliente calcula estas sugestões a partir da chave, sem criar regras na base para os valores de origem.
+
+Exemplo de campos do `PUT` completo de um produto ou categoria
 
 ```json
 "dueKind": null,
-"dueRules": [{"event": "ambient", "days": 365}, {"event": "fridge", "days": 30}, {"event": "open", "days": null}],
+"dueRules": [{"event": "fridge", "days": 0}, {"event": "open", "days": null}],
 "locationRules": [{"event": "open", "locationId": "…"}]
 ```
 
-- **Eventos:** nas regras de validade, `ambient`, `fridge`, `freezer` (os dias em cada tipo de armazenamento) e `open`; nas de localização, `purchase` e `open` (ver [Valores herdados](modelo-de-dados.md#valores-herdados)).
-- **Um evento que não vem herda.** `"days": null` quer dizer "sem validade", e `"locationId": null` quer dizer "sem localização" (na compra) ou "fica onde está" (ao abrir).
-- **Substituir:** as regras que vêm substituem as que havia. Um evento que deixa de vir passa a herdar.
+- **Lembretes** em dias para `ambient`, `fridge`, `freezer` e `open`. Zero indica o próprio dia. `"days": null` desliga o lembrete herdado. A data impressa e o tipo de data pertencem ao lote. O campo antigo `dueKind` não identifica o que está no rótulo.
+- **Localizações** preferidas para `purchase` e `open`. `"locationId": null` dispensa a preferência herdada. Se o perfil ou a embalagem pedir frio, a app continua a procurar uma localização compatível.
+- **Substituição** das listas completas em cada `PUT`. Um evento omitido perde a regra própria e pode voltar a herdar.
 - **Validar:** um evento repetido ou desconhecido, ou dias negativos, dão `400 invalid_rule`. Uma localização que não existe dá `400 invalid_reference`.
 - **No pull,** as regras vêm à parte (`dueRules`, `locationRules`), com `id`, `productId` ou `categoryId`, e versão, como as conversões. Os clientes calculam com elas o valor efetivo e a origem, com o código do `shared`.
 
@@ -95,8 +114,10 @@ As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herd
 
 - **Formato:** de 1 a 64 caracteres, sem espaços; os espaços à volta são retirados (`400 invalid_barcode`).
 - **Únicos:** cada código pertence a um só produto da casa. O erro `409 barcode_taken` diz a que produto pertence.
-- **Editar substitui todos os campos:** o código, a marca, a descrição, `packQty` (o conteúdo da embalagem, em unidade base) e `storage`.
-- **`storage`:** como se arruma o que se compra com este código (`ambient`, `fridge` ou `freezer`): o saco de cebola picada congelada vai para o congelador (ver [Comprar](stock.md#comprar)). NULL, por omissão, segue o produto.
+- **Editar** substitui o código, a marca, a descrição, `packQty` e `storage`. Para os campos novos aplica-se [`updatePreservation`](#conservação).
+- **`storage`** indica como se arruma esta embalagem na compra (`ambient`, `fridge` ou `freezer`). Se tiver valor, prevalece sobre o tipo de armazenamento do perfil. Quando todo o comportamento muda, como no saco de cebola picada congelada, escolhe-se `"profileKey": "frozen"`.
+- **`afterOpenHours` e `afterThawHours`** guardam as instruções do rótulo após abrir e após descongelar por completo, em horas inteiras positivas (`400 invalid_rule`). Ficam a `null` se a embalagem não indicar um prazo.
+- **`packQty`** é o conteúdo comprado e **`openingQty`** o de cada unidade que se abre separadamente. Num conjunto de quatro pacotes de 1 L, enviam-se `"packQty": "4000"` e `"openingQty": "1000"`. A quantidade de abertura é opcional, só se indica em g ou ml e tem de dividir o conteúdo total sem resto (`400 invalid_quantity`). Sem ela abre-se a embalagem toda. Num produto contado à unidade abre-se sempre uma unidade.
 - **Mudar de produto:** um código não muda de produto; apaga-se e cria-se no outro.
 - **Num pai:** também pode ter códigos, para as embalagens que não dizem a variedade ("Batata 3 kg").
 - **`GET /barcodes/{code}`:** é o que a app usa quando está online. Sem rede, procura o código nos dados guardados no telemóvel. Para um código desconhecido, há a sugestão do [Open Food Facts](open-food-facts.md).
@@ -133,7 +154,7 @@ As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herd
   - o nome (até 100 caracteres, único sem distinguir maiúsculas na casa toda) e `sortOrder`, que ordena os irmãos;
   - `parentId`, NULL numa raiz;
   - os [valores herdados](#valores-herdados): `dueKind`, `dueRules` e `locationRules`;
-  - as sugestões para um produto novo: `dimension`, `displayUnitId` e `stockMode`, todas opcionais.
+  - as sugestões opcionais de `dimension`, `displayUnitId`, `stockMode` e [`profileKey`](#conservação) para um produto novo.
 - **Ciclos:** o pai de uma categoria não pode ser ela própria nem uma subcategoria dela (`400 category_cycle`).
 - **Sugestões:** `displayUnitId` precisa de `dimension` e tem de ser uma unidade dessa dimensão (`400 invalid_value`).
 - **Apagar:** as subcategorias e os produtos passam para a categoria de cima, ou ficam sem categoria se ela for uma raiz. As regras dela são apagadas com ela.
@@ -142,8 +163,8 @@ As regras e a cadeia estão no [modelo de dados](modelo-de-dados.md#valores-herd
 ## Localizações e lojas
 
 - **Campos:** o nome (até 100 caracteres, único sem distinguir maiúsculas) e `sortOrder`; a localização tem também `storage` (`ambient`, por omissão, `fridge` ou `freezer`), o [tipo de armazenamento](modelo-de-dados.md#armazenamento).
-- **Mudar o tipo de uma localização** não mexe na validade dos lotes que lá estão: muda só o que acontece daí para a frente.
-- **Apagar:** deixa NULL onde a localização ou a loja era usada (lotes, listas). As [regras de localização](#valores-herdados) que usavam a localização são apagadas, e esses produtos voltam a herdar.
+- **Mudar o tipo de uma localização ou apagá-la** põe os lotes que lá estão em «Verificar», mantendo os avisos que já existiam. A alteração da ficha do sítio deixa intactas as datas de congelação e descongelação dos lotes.
+- **Apagar** deixa NULL onde a localização ou a loja era usada (lotes, listas). As [regras de localização](#valores-herdados) que usavam a localização são apagadas, e esses produtos podem voltar a herdar.
 
 ## Erros
 

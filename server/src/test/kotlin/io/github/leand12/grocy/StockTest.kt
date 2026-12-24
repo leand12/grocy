@@ -116,7 +116,11 @@ class StockTest {
         // Uma exceção no produto: sem validade depois de aberto, e fica onde está
         put("/products/$tuna", tunaInput.copy(dueRules = listOf(DueRuleInput("open", null)), locationRules = listOf(LocationRuleInput("open", null))))
         val again = post("/stock/open", OpenInput(tuna)).batch().lots.single { it.openedOn != null }
-        assertEquals(TODAY.plusDays(365).toString() to pantry, again.dueDate to again.locationId)
+        // A alteração aplica-se às próximas compras. As outras latas conservam as regras originais.
+        assertEquals(TODAY.plusDays(2).toString() to fridge, again.dueDate to again.locationId)
+        val newCan = purchase(PurchaseInput(tuna, qty = "1")).lots.single()
+        val latest = post("/stock/open", OpenInput(tuna, lotId = newCan.id)).batch().lots.single { it.openedOn != null }
+        assertEquals(TODAY.plusDays(365).toString() to pantry, latest.dueDate to latest.locationId)
 
         // Só com a regra de localização, gastar parte de um frasco abre o resto, que vai para o frigorífico
         val sauces = category(CategoryInput("Molhos", locationRules = listOf(LocationRuleInput("open", fridge))))
@@ -304,7 +308,7 @@ class StockTest {
     }
 
     @Test
-    fun `entrar no congelador alarga a validade, e sair dele encurta-a`() = loggedInTest {
+    fun `congelar cria um aviso de qualidade e descongelar não repõe os dias do fresco`() = loggedInTest {
         val pantry = named("/locations", "Despensa")
         val freezer = named("/locations", "Congelador", "freezer")
         val fridge = named("/locations", "Frigorífico", "fridge")
@@ -323,8 +327,8 @@ class StockTest {
         val fresh = purchase(PurchaseInput(white, qty = "600")).lots.single()
         assertEquals(TODAY.plusDays(30).toString() to pantry, fresh.dueDate to fresh.locationId)
 
-        // Para o congelador: os dias de congelador, mesmo que seja depois da validade que tinha
-        val moving = post("/stock/transfer", TransferInput(white, freezer, qty = "300")).batch()
+        // A congelação confirmada começa o prazo de qualidade
+        val moving = post("/stock/transfer", TransferInput(white, freezer, qty = "300", freezeConfirmed = true)).batch()
         assertEquals(listOf("transfer", "transfer"), moving.movements.map { it.kind })
         val frozen = moving.lots.single { it.id != fresh.id }
         assertEquals(listOf(TODAY.plusDays(180).toString(), freezer, fresh.id), listOf(frozen.dueDate, frozen.locationId, frozen.sourceLotId))
@@ -334,9 +338,10 @@ class StockTest {
         val opened = post("/stock/open", OpenInput(white, qty = "100", lotId = frozen.id)).batch().lots.single { it.openedOn != null }
         assertEquals(listOf(TODAY.toString(), TODAY.plusDays(180).toString(), freezer), listOf(opened.openedOn, opened.dueDate, opened.locationId))
 
-        // Sair do congelador encurta a validade para a do sítio para onde vai
+        // Só se conhece o início, não o fim da descongelação
         val thawed = post("/stock/transfer", TransferInput(white, fridge, qty = "100", lotId = frozen.id)).batch().lots.single { it.locationId == fridge }
-        assertEquals(TODAY.plusDays(10).toString(), thawed.dueDate)
+        assertNull(thawed.dueDate)
+        assertEquals("thawing", thawed.preservation?.issue)
 
         // Entre a despensa e o frigorífico, a validade fica
         val cooled = post("/stock/transfer", TransferInput(white, fridge, lotId = fresh.id)).batch().lots.single { it.locationId == fridge }
@@ -347,7 +352,7 @@ class StockTest {
             ProductInput("Pão", dimension = "count", stockMode = "presence", displayUnitId = unitId("pc"), dueRules = listOf(DueRuleInput("freezer", 90))),
         ).product.id
         purchase(PurchaseInput(bread, locationId = pantry))
-        assertEquals(TODAY.plusDays(90).toString(), post("/stock/transfer", TransferInput(bread, freezer)).batch().lots.single { it.qty == null }.dueDate)
+        assertEquals(TODAY.plusDays(90).toString(), post("/stock/transfer", TransferInput(bread, freezer, freezeConfirmed = true)).batch().lots.single { it.qty == null }.dueDate)
     }
 
     @Test
@@ -426,7 +431,7 @@ class StockTest {
 
         // A mais: um lote novo com a diferença, sem data de compra
         val up = adjust(AdjustInput(milk, qty = "2", unitId = unitId("l"))).lots.single()
-        assertEquals(Triple("500", TODAY.plusDays(90).toString(), null), Triple(up.qty, up.dueDate, up.purchasedOn))
+        assertEquals(Triple("500", null, null), Triple(up.qty, up.dueDate, up.purchasedOn))
 
         // A menos: tira a diferença pela ordem de uso
         val down = adjust(AdjustInput(milk, qty = "700"))
@@ -462,13 +467,14 @@ class StockTest {
         // Há 4 pacotes fechados da Mimosa: o que sobe fica com o código, fechado, e os outros lotes não mudam
         val up = adjust(parts(AdjustPart(barcodeId = mimosa, closedQty = "4000"))).lots.single()
         assertEquals(Triple("2000", mimosa, null), Triple(up.qty, up.barcodeId, up.openedOn))
-        // E um aberto com 300 ml: um lote novo, já aberto, com a validade de aberto
+        // E um aberto com 300 ml, sem fingir que foi aberto hoje
         val opened = adjust(parts(AdjustPart(barcodeId = mimosa, openedQty = "300"))).lots.single()
-        assertEquals(listOf("300", mimosa, TODAY.toString(), TODAY.plusDays(3).toString()), listOf(opened.qty, opened.barcodeId, opened.openedOn, opened.dueDate))
+        assertEquals("unknown_open", opened.preservation?.issue)
+        assertEquals(listOf("300", mimosa, null, null), listOf(opened.qty, opened.barcodeId, opened.openedOn, opened.dueDate))
         // Num batch só, 1 fechado e o aberto com 100 ml: tira só dos da Mimosa, pela ordem de uso
         val down = adjust(parts(AdjustPart(barcodeId = mimosa, closedQty = "1000", openedQty = "100")))
         assertEquals(setOf(mimosa), down.lots.map { it.barcodeId }.toSet())
-        assertEquals("100", lots(milk).single { it.openedOn != null }.qty)
+        assertEquals("100", lots(milk).single { it.preservation?.openingUnknown == true }.qty)
         assertEquals("2600", summary().single().qty)
         assertError(HttpStatusCode.BadRequest, "no_change", post("/stock/adjust", parts(AdjustPart(barcodeId = mimosa, closedQty = "1000", openedQty = "100"))))
 
@@ -479,7 +485,7 @@ class StockTest {
         assertEquals("1000", lots(milk).single { it.id == agrosLot }.qty)
 
         // Fechadas que não são embalagens inteiras: o resto abre
-        assertEquals("500", adjust(parts(AdjustPart(barcodeId = agros, closedQty = "1500"))).lots.single { it.openedOn != null }.qty)
+        assertEquals("500", adjust(parts(AdjustPart(barcodeId = agros, closedQty = "1500"))).lots.single { it.preservation?.openingUnknown == true }.qty)
 
         // As partes não se repetem nem vêm com 'qty'; uma parte diz o que acerta; um código de outro produto não serve
         val bad = listOf(
@@ -505,7 +511,7 @@ class StockTest {
         val yogurt = createProduct(ProductInput("Iogurte", dimension = "count", displayUnitId = unitId("pc"))).product.id
         purchase(PurchaseInput(yogurt, barcodeId = barcode(yogurt, "5601234000040", packQty = "4")))
         adjust(AdjustInput(yogurt, parts = listOf(AdjustPart(closedQty = "3", openedQty = "0.5"))))
-        assertEquals(listOf("0.5" to true, "3" to false), lots(yogurt).map { it.qty to (it.openedOn != null) })
+        assertEquals(listOf("0.5" to true, "3" to false), lots(yogurt).map { it.qty to it.preservation?.openingUnknown })
     }
 
     @Test
@@ -543,7 +549,8 @@ class StockTest {
         val lot = purchase(PurchaseInput(milk, qty = "1000", note = "da promoção")).lots.single()
 
         val edited = put("/stock/lots/${lot.id}", LotInput(dueDate = "2027-02-01", storeId = store)).body<LotDto>()
-        assertEquals(lot.copy(dueDate = "2027-02-01", storeId = store, purchasedOn = null, note = null), edited)
+        val unconfirmed = lot.preservation!!.copy(legacyOn = "2027-02-01", reviewOn = null, dueReason = "legacy")
+        assertEquals(lot.copy(dueDate = "2027-02-01", storeId = store, purchasedOn = null, note = null, preservation = unconfirmed), edited)
         assertEquals(1, history(milk).size)
         assertError(HttpStatusCode.NotFound, "lot_not_found", put("/stock/lots/${UUID.randomUUID()}", LotInput()))
 

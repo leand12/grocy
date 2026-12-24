@@ -60,8 +60,13 @@ class PutAway(private val account: Account, private val store: HouseStore, priva
     }
 
     /** Corrige a validade de um lote; o resto do lote, o preço incluído, fica como está. A correção não fica no histórico. */
-    suspend fun setDueDate(lot: LotDto, dueDate: String?) {
-        account.api().updateLot(lot.id, LotInput(dueDate, lot.purchasedOn, lot.storeId, lot.barcodeId, lot.note, price = lot.price, pricePerQty = lot.pricePerQty))
+    suspend fun setDueDate(lot: LotDto, label: LabelDate) {
+        val input = LotInput(
+            label.date, lot.purchasedOn, lot.storeId, lot.barcodeId, lot.note,
+            price = lot.price, pricePerQty = lot.pricePerQty,
+            dateMode = label.mode, labelKind = label.kind, labelPrecision = label.precision,
+        )
+        account.api().updateLot(lot.id, input)
         sync.pull()
     }
 

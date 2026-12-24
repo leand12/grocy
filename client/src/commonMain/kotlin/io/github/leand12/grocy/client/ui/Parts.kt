@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,11 +13,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
@@ -28,11 +32,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -56,6 +65,8 @@ import io.github.leand12.grocy.client.resources.due_until
 import io.github.leand12.grocy.client.resources.due_yesterday
 import io.github.leand12.grocy.client.resources.ic_air
 import io.github.leand12.grocy.client.resources.ic_chevron_right
+import io.github.leand12.grocy.client.resources.ic_expand_less
+import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.ic_hourglass_empty
 import io.github.leand12.grocy.client.resources.ic_hourglass_bottom
 import io.github.leand12.grocy.client.resources.ic_hourglass_top
@@ -115,16 +126,18 @@ fun dueText(due: String?, today: LocalDate): String {
     }
 }
 
-/** A data de uma validade, a vermelho se passou e a amarelo se está a acabar. */
+/**
+ * Uma validade numa etiqueta, a vermelho se passou e a amarelo se está a acabar. O [label] é curto ("23 mar",
+ * "termina amanhã"): o que a data quer dizer lê-se no lote.
+ */
 @Composable
-fun DueTag(due: String, tone: DueTone?, relativeTo: LocalDate? = null) {
+fun DueTag(label: String, tone: DueTone?, icon: DrawableResource = dueIcon(tone)) {
     val (background, content) = when (tone) {
         DueTone.Past -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
         DueTone.Soon -> MaterialTheme.extraColors.warnContainer to MaterialTheme.extraColors.onWarnContainer
         null -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val label = relativeTo?.let { dueText(due, it) } ?: dateText(due)
-    Tag(label, background, content, dueIcon(tone))
+    Tag(label, background, content, icon)
 }
 
 /**
@@ -345,5 +358,37 @@ fun EmptyState(icon: DrawableResource, title: String, text: String? = null, acti
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         action()
+    }
+}
+
+/**
+ * Opções que ficam escondidas até se pedirem (docs/clientes.md, Formulários): o [title] a verde, com a seta, e por baixo
+ * o [content]. É a única forma de esconder campos, nos formulários e nos painéis. Com [forceOpen] (um campo com erro lá
+ * dentro), não se fecha.
+ */
+@Composable
+fun Expander(title: String, forceOpen: Boolean = false, initiallyOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable(title) { mutableStateOf(initiallyOpen) }
+    val shown = expanded || forceOpen
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { expanded = !shown },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Icon(painterResource(if (shown) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null)
+    }
+    if (shown) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+}
+
+/** Um sim ou não numa linha: a caixa e o texto, e o toque conta em toda a linha. Um chip lia-se como um filtro. */
+@Composable
+fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }

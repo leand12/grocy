@@ -104,7 +104,7 @@ class Services(
     val units = UnitService(db)
     val products = ProductService(db)
     val stock = StockService(db, clock)
-    val recipes = RecipeService(db)
+    val recipes = RecipeService(db, clock)
     val plan = PlanService(db)
     val shopping = ShoppingService(db, clock)
     val missing = MissingService(db, clock)

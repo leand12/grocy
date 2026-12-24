@@ -1,31 +1,39 @@
 <resources>
     <!-- As categorias sugeridas ao preparar a casa (SuggestedCategories.kt), pela ordem da árvore. -->
     <string name="suggested_produce">Fruta e legumes</string>
-    <string name="suggested_berries">Frutos vermelhos</string>
-    <string name="suggested_bulbs_tubers">Bolbos e tubérculos</string>
-    <string name="suggested_roots">Raízes</string>
-    <string name="suggested_greens">Verduras</string>
+    <string name="suggested_fruit">Fruta</string>
+    <string name="suggested_vegetables">Legumes</string>
     <string name="suggested_fresh_herbs">Ervas aromáticas</string>
+    <string name="suggested_mushrooms">Cogumelos</string>
 
     <string name="suggested_bakery">Padaria e pastelaria</string>
-    <string name="suggested_packaged_bread">Pão embalado e tostas</string>
+    <string name="suggested_bread">Pão e tostas</string>
+    <string name="suggested_pastry">Pastelaria</string>
 
     <string name="suggested_butcher">Talho</string>
+    <string name="suggested_poultry">Aves</string>
+    <string name="suggested_beef">Bovino</string>
+    <string name="suggested_pork">Suíno</string>
 
     <string name="suggested_fishmonger">Peixaria</string>
+    <string name="suggested_fish">Peixe</string>
+    <string name="suggested_seafood">Marisco</string>
 
     <string name="suggested_deli">Charcutaria</string>
     <string name="suggested_sausages">Enchidos</string>
 
     <string name="suggested_dairy">Laticínios e ovos</string>
-    <string name="suggested_uht_milk">Leite e natas UHT</string>
-    <string name="suggested_cured_cheese">Queijos curados</string>
-    <string name="suggested_fresh_cheese">Queijos frescos</string>
+    <string name="suggested_cheese">Queijos</string>
+    <string name="suggested_milk_cream">Leite e natas</string>
 
-    <string name="suggested_fresh_meals">Refeições e massas frescas</string>
-    <string name="suggested_fresh_pasta">Massas frescas e pizzas</string>
+    <string name="suggested_meals">Refeições e preparados</string>
+    <string name="suggested_fresh_pasta">Massas frescas</string>
+    <string name="suggested_ready_meals">Refeições prontas</string>
 
     <string name="suggested_cereals">Cereais e leguminosas</string>
+    <string name="suggested_pulses">Leguminosas</string>
+    <string name="suggested_breakfast_cereals">Cereais de pequeno-almoço</string>
+    <string name="suggested_nuts_seeds">Frutos secos e sementes</string>
 
     <string name="suggested_oils">Azeite, óleos e vinagre</string>
 
@@ -36,13 +44,13 @@
     <string name="suggested_spices">Sal e especiarias</string>
 
     <string name="suggested_sweets">Doces e snacks</string>
-    <string name="suggested_sugar">Açúcar, mel e adoçantes</string>
+    <string name="suggested_biscuits">Bolachas</string>
     <string name="suggested_salty_snacks">Snacks salgados</string>
+    <string name="suggested_sugar">Açúcar, mel e adoçantes</string>
 
     <string name="suggested_drinks">Bebidas</string>
     <string name="suggested_coffee_tea">Café, chá e cacau</string>
-    <string name="suggested_wine">Vinho</string>
-    <string name="suggested_spirits">Bebidas espirituosas</string>
+    <string name="suggested_alcohol">Bebidas alcoólicas</string>
 
     <string name="suggested_frozen">Congelados</string>
 </resources>

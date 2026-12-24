@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -50,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.BarcodeInput
+import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.recipes.ProductPickerSheet
@@ -79,6 +80,7 @@ import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_info
 import io.github.leand12.grocy.client.resources.item_quantity
+import io.github.leand12.grocy.client.resources.item_quantity_invalid
 import io.github.leand12.grocy.client.resources.mode_presence
 import io.github.leand12.grocy.client.resources.mode_quantity
 import io.github.leand12.grocy.client.resources.new_product_dimension
@@ -110,19 +112,29 @@ import io.github.leand12.grocy.client.resources.product_no_parent
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_parent
 import io.github.leand12.grocy.client.resources.product_parent_fixed
-import io.github.leand12.grocy.client.resources.product_rules_help
 import io.github.leand12.grocy.client.resources.product_saved
 import io.github.leand12.grocy.client.resources.product_section_main
 import io.github.leand12.grocy.client.resources.product_section_rules
 import io.github.leand12.grocy.client.resources.product_section_stock
 import io.github.leand12.grocy.client.resources.product_unarchive
-import io.github.leand12.grocy.client.resources.rule_due_kind
+import io.github.leand12.grocy.client.resources.profile_field
+import io.github.leand12.grocy.client.resources.profile_hours
+import io.github.leand12.grocy.client.resources.profile_hours_error
+import io.github.leand12.grocy.client.resources.profile_label_help
+import io.github.leand12.grocy.client.resources.profile_label_rules
+import io.github.leand12.grocy.client.resources.profile_opening_error
+import io.github.leand12.grocy.client.resources.profile_opening_help
+import io.github.leand12.grocy.client.resources.profile_opening_qty
+import io.github.leand12.grocy.client.resources.profile_review_open
+import io.github.leand12.grocy.client.resources.profile_thaw
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
+import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ChipChoices
+import io.github.leand12.grocy.client.ui.Expander
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
@@ -307,20 +319,8 @@ fun ProductEditScreen(
                     }
                 }
                 val rules = @Composable {
-                    // Os valores herdados do pai e da categoria: cada um numa linha com o que vale e de onde vem; tocar abre-o.
                     FormSection(stringResource(Res.string.product_section_rules), Arrangement.spacedBy(0.dp)) {
-                        Text(stringResource(Res.string.product_rules_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val locations = state.locations.map { it.id to it.name }
-                        InheritedChoiceField(
-                            stringResource(Res.string.rule_due_kind),
-                            form.dueKind,
-                            dueKindOptions(),
-                            null,
-                            Hint(dueKindName(state.dueKindHint.value), state.dueKindHint.from),
-                        ) { own -> vm.update { it.copy(dueKind = own) } }
-                        val divider = @Composable { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
-                        divider()
-                        RuleFields(form.rules, state.ruleHints, locations, onChange = { rules -> vm.update { it.copy(rules = rules) } }, separator = divider)
+                        ProductPreservation(state, vm)
                     }
                 }
                 val packs = @Composable {
@@ -398,6 +398,8 @@ fun ProductEditScreen(
             line,
             state.displayUnit,
             state.baseUnit,
+            state.savedProfileKey,
+            state.form.name.trim(),
             vm::repack,
             // A imagem muda com o pull, depois de enviada: lê-se do estado, e não da linha aberta.
             imageId = line?.let { open -> state.barcodes.firstOrNull { it.barcode.id == open.barcode.id }?.barcode?.imageId },
@@ -408,10 +410,10 @@ fun ProductEditScreen(
                 barcode = null
                 newBarcode = false
             },
-            onSave = { code, brand, label, pack, storage ->
+            onSave = { input ->
                 barcode = null
                 newBarcode = false
-                vm.saveBarcode(line?.barcode?.id, code, brand, label, pack, storage)
+                vm.saveBarcode(line?.barcode?.id, input)
             },
             onDelete = line?.let {
                 {
@@ -471,6 +473,10 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
             line.barcode.label,
             line.pack?.text(),
             line.barcode.storage?.let { stringResource(storageNames.getValue(it)).lowercase() },
+            line.barcode.profileKey?.let { profileName(it) },
+            if (line.barcode.afterOpenHours != null || line.barcode.afterThawHours != null || line.barcode.openingQty != null) {
+                stringResource(Res.string.profile_label_rules)
+            } else null,
         ).joinToString(" · ")
         ListRow(
             supportingContent = if (details.isEmpty()) null else ({ Text(details) }),
@@ -506,13 +512,15 @@ private fun BarcodeSheet(
     line: BarcodeLine?,
     displayUnit: UnitDto?,
     baseUnit: UnitDto?,
+    productProfileKey: String?,
+    productName: String,
     repack: (String, Boolean) -> Quantity?,
     imageId: String?,
     imageEnabled: Boolean,
     onImage: (ByteArray?) -> Unit,
     onImageFailed: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String, String?) -> Unit,
+    onSave: (BarcodeInput) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     var code by rememberSaveable { mutableStateOf(line?.barcode?.code.orEmpty()) }
@@ -520,10 +528,39 @@ private fun BarcodeSheet(
     var label by rememberSaveable { mutableStateOf(line?.barcode?.label.orEmpty()) }
     var pack by rememberSaveable { mutableStateOf(line?.packInDisplay?.display().orEmpty()) }
     var storage by rememberSaveable { mutableStateOf(line?.barcode?.storage) }
-    val frozen = storage == Storage.FREEZER
+    var profileKey by rememberSaveable { mutableStateOf(line?.barcode?.profileKey) }
+    var afterOpen by rememberSaveable { mutableStateOf(line?.barcode?.afterOpenHours?.toString().orEmpty()) }
+    var afterThaw by rememberSaveable { mutableStateOf(line?.barcode?.afterThawHours?.toString().orEmpty()) }
+    var opening by rememberSaveable { mutableStateOf(line?.barcode?.openingQty?.replace('.', ',').orEmpty()) }
+    fun isFrozen(storage: String?, profile: String?) = (storage ?: Profiles.get(profile ?: productProfileKey)?.defaultStorage) == Storage.FREEZER
+    val frozen = isFrozen(storage, profileKey)
     // O conteúdo como estava antes de entrar ou sair do congelador: voltar atrás repõe-no, em vez de converter
     // outra vez o que já foi arredondado (400 g → 2,667 un → 400,05 g). Escrever no campo esquece-o.
     var before by rememberSaveable { mutableStateOf<String?>(null) }
+    fun setPreservation(place: String?, key: String?) {
+        val nextFrozen = isFrozen(place, key)
+        if (nextFrozen != frozen) {
+            val converted = before ?: repack(pack, nextFrozen)?.display()
+            before = pack
+            if (converted != null) pack = converted
+        }
+        storage = place
+        profileKey = key
+    }
+
+    // Uma conversão de visualização pode arredondar. Guardar a marca ou as instruções não deve alterar o conteúdo.
+    val packQty = when {
+        pack.isBlank() -> null
+        line != null && pack == line.packInDisplay?.display() && frozen == isFrozen(line.barcode.storage, line.barcode.profileKey) ->
+            line.barcode.packQty?.let(Quantity::parse)
+        frozen -> parse(pack)
+        else -> repack(pack, true)
+    }
+    val invalidPack = pack.isNotBlank() && (packQty == null || packQty <= Quantity.ZERO)
+    val openingQty = parse(opening)
+    val invalidOpening = opening.isNotBlank() &&
+        (openingQty == null || openingQty <= Quantity.ZERO || packQty == null || packQty % openingQty != Quantity.ZERO)
+    val invalidLabel = invalidOpening || invalidHours(afterOpen) || invalidHours(afterThaw)
     // Com a imagem, o painel fica alto: abre inteiro e desliza.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -539,24 +576,20 @@ private fun BarcodeSheet(
                     placeholder = { Text(stringResource(Res.string.barcode_label_hint)) },
                     singleLine = true,
                 )
-                // Uma embalagem que vai para o congelador conta-se na unidade base: entrar ou sair dele passa o
-                // conteúdo escrito para a outra unidade.
-                Column {
-                    Text(stringResource(Res.string.barcode_storage), style = MaterialTheme.typography.labelLarge)
-                    Text(stringResource(Res.string.barcode_storage_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOf<String?>(null) + Storage.all).forEach { option ->
-                        val name = option?.let { stringResource(storageNames.getValue(it)) } ?: stringResource(Res.string.barcode_storage_product)
-                        FilterChip(option == storage, {
-                            val freezer = option == Storage.FREEZER
-                            if (freezer != frozen) {
-                                val converted = before ?: repack(pack, freezer)?.display()
-                                before = pack
-                                if (converted != null) pack = converted
-                            }
-                            storage = option
-                        }, label = { Text(name) }, leadingIcon = option?.let { { Icon(painterResource(placeIcon(it)), null, Modifier.size(18.dp)) } })
+                // Um código segue o produto, como os valores herdados: "de Leite".
+                ProfileField(stringResource(Res.string.profile_field), profileKey, Hint(productProfileKey, productName)) { key -> setPreservation(null, key) }
+                // Mantém a opção de armazenamento das embalagens anteriores até se escolher um perfil.
+                if (storage != null || (profileKey == null && productProfileKey == null)) {
+                    Column {
+                        Text(stringResource(Res.string.barcode_storage), style = MaterialTheme.typography.labelLarge)
+                        Text(stringResource(Res.string.barcode_storage_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (listOf<String?>(null) + Storage.all).forEach { option ->
+                            val name = option?.let { stringResource(storageNames.getValue(it)) } ?: stringResource(Res.string.barcode_storage_product)
+                            FilterChip(option == storage, { setPreservation(option, profileKey) }, label = { Text(name) },
+                                leadingIcon = option?.let { { Icon(painterResource(placeIcon(it)), null, Modifier.size(18.dp)) } })
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -568,18 +601,67 @@ private fun BarcodeSheet(
                     Modifier.fillMaxWidth(),
                     label = { Text(stringResource(Res.string.barcode_pack)) },
                     suffix = (if (frozen) baseUnit else displayUnit)?.let { { Text(unitLabel(it)) } },
+                    isError = invalidPack,
+                    supportingText = if (invalidPack) ({ Text(stringResource(Res.string.item_quantity_invalid)) }) else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
+                Expander(stringResource(Res.string.profile_label_rules), forceOpen = invalidLabel) {
+                    Text(stringResource(Res.string.profile_label_help), style = MaterialTheme.typography.bodySmall)
+                    LabelHours(Res.string.profile_review_open, afterOpen) { afterOpen = it }
+                    LabelHours(Res.string.profile_thaw, afterThaw) { afterThaw = it }
+                    if (baseUnit?.dimension == "mass" || baseUnit?.dimension == "volume") {
+                        OutlinedTextField(
+                            opening,
+                            { opening = it },
+                            Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(Res.string.profile_opening_qty)) },
+                            suffix = { Text(unitLabel(baseUnit)) },
+                            supportingText = { Text(stringResource(if (invalidOpening) Res.string.profile_opening_error else Res.string.profile_opening_help)) },
+                            isError = invalidOpening,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        )
+                    }
+                }
                 // Só num código que já existe: a imagem grava-se logo, à parte do "Guardar".
                 if (line != null) {
                     Label(Res.string.barcode_image)
                     ImageField(imageId, imageEnabled, onPicked = onImage, onRemove = { onImage(null) }, onFailed = onImageFailed)
                 }
-                SheetButtons(onDismiss, { onSave(code, brand, label, pack, storage) }, code.isNotBlank(), onDelete, Res.string.barcode_delete)
+                SheetButtons(onDismiss, {
+                    onSave(
+                        BarcodeInput(
+                            code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString(), storage,
+                            profileKey = profileKey,
+                            afterOpenHours = afterOpen.toIntOrNull(),
+                            afterThawHours = afterThaw.toIntOrNull(),
+                            openingQty = openingQty?.toString(),
+                            updatePreservation = true,
+                        ),
+                    )
+                }, code.isNotBlank() && !invalidPack && !invalidLabel, onDelete, Res.string.barcode_delete)
             }
         }
     }
+}
+
+private fun invalidHours(value: String) = value.isNotBlank() && (value.toIntOrNull() ?: 0) <= 0
+
+@Composable
+private fun LabelHours(label: StringResource, value: String, onChange: (String) -> Unit) {
+    val invalid = invalidHours(value)
+    OutlinedTextField(
+        value,
+        onChange,
+        Modifier.fillMaxWidth(),
+        label = { Text(stringResource(label)) },
+        suffix = { Text(stringResource(Res.string.profile_hours)) },
+        supportingText = if (invalid) ({ Text(stringResource(Res.string.profile_hours_error)) }) else null,
+        isError = invalid,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    )
 }
 
 /** Uma conversão: quanto vale [unitQty] da unidade escolhida, na unidade base do produto. */

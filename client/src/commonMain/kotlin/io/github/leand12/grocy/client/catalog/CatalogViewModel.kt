@@ -76,6 +76,7 @@ data class ProductLine(
     val keepInStock: Boolean = false,
     val ownDue: Boolean = false,
     val ownPlace: Boolean = false,
+    val profileKey: String? = null,
     val varieties: Int = 0,
     val expanded: Boolean = false,
     val variety: Boolean = false,
@@ -95,10 +96,11 @@ data class CategoryForm(
     val dimension: String? = null,
     val displayUnitId: String? = null,
     val stockMode: String? = null,
+    val profileKey: String? = null,
 )
 
 /** O que uma categoria herdaria das de cima, e de onde. */
-data class CategoryHints(val dueKind: Hint<String>, val rules: RuleHints)
+data class CategoryHints(val dueKind: Hint<String>, val rules: RuleHints, val profile: Hint<String?>)
 
 data class CatalogUi(
     val loaded: Boolean = false,
@@ -227,6 +229,7 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             id = category.id,
             name = category.name,
             parentId = category.parentId,
+            profileKey = category.profileKey,
             dueKind = category.dueKind?.let { Own.Value(it) } ?: Own.Inherit,
             rules = house.categoryRules(category.id),
             dimension = category.dimension,
@@ -311,6 +314,7 @@ private fun productSections(house: House, text: String, showArchived: Boolean, e
         keepInStock = product.keepInStock,
         ownDue = product.id in ownDue,
         ownPlace = product.id in ownPlace,
+        profileKey = house.tree.profileKey(product.id),
         varieties = varieties,
         expanded = open,
         variety = variety,

@@ -50,6 +50,8 @@ data class CategorySeed(
     val stockMode: String? = null,
     val products: List<ProductSeed> = emptyList(),
     val children: List<CategorySeed> = emptyList(),
+    /** Sugestão copiada para o produto ao criá-lo, mesmo se ainda não houver uma localização desse tipo. */
+    val profileKey: String? = null,
 )
 
 /** Um produto básico, na categoria onde está escrito. As regras são só as exceções à categoria, como em [CategorySeed]. */
@@ -63,6 +65,9 @@ data class ProductSeed(
     val locationRules: List<Pair<String, String?>> = emptyList(),
     /** Quanto vale uma unidade (un) na base do produto: "150" numa batata em gramas. */
     val perPiece: String? = null,
+    /** Se estiver vazio, o servidor copia a sugestão de conservação da categoria mais próxima. */
+    val profileKey: String? = null,
+    val basicKey: String? = null,
 )
 
 /** O que o ecrã da lista mostra em baixo: "3 alterações por enviar" ou "Sincronizado às 18:42". */
@@ -190,6 +195,7 @@ private class Seeding(
                 name = seed.name,
                 sortOrder = i,
                 parentId = parentId,
+                profileKey = seed.profileKey,
                 dueKind = seed.dueKind,
                 dimension = unit?.dimension,
                 displayUnitId = unit?.id,
@@ -208,6 +214,8 @@ private class Seeding(
         val input = ProductInput(
             name = seed.name,
             categoryId = categoryId,
+            profileKey = seed.profileKey,
+            basicKey = seed.basicKey,
             dimension = checkNotNull(unit.dimension),
             stockMode = seed.stockMode,
             displayUnitId = unit.id,

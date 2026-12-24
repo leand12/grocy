@@ -1,13 +1,18 @@
 package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.CategoryDto
+import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.settings.SettingsDto
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.stock.LotPreservation
 import io.github.leand12.grocy.stock.MovementDto
+import io.github.leand12.grocy.stock.canUseAutomatically
 import io.github.leand12.grocy.sync.SyncProductUnitDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.LocalDate
@@ -16,6 +21,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class PantryTest {
 
@@ -52,6 +58,55 @@ class PantryTest {
         barcodes = barcodes.associateBy { it.id },
         settings = SettingsDto(dueSoonDays),
     )
+
+    @Test
+    fun `a abertura antecipa o destino guardado no lote e avisa quando falta o frigorífico`() {
+        val milk = product("leite").copy(profileKey = Profiles.CHILLED)
+        val home = house(listOf(milk)).copy(locations = listOf(
+            NamedItemDto("p", "Despensa", 0, Storage.AMBIENT),
+            NamedItemDto("f", "Frigorífico", 1, Storage.FRIDGE),
+            NamedItemDto("f2", "Cozinha", 2, Storage.FRIDGE),
+            NamedItemDto("a", "Arca", 3, Storage.FREEZER),
+        ).associateBy { it.id })
+        val saved = LotPreservation(profileKey = Profiles.AFTER_OPEN, openStorage = Storage.FRIDGE, openLocationId = "f2", openingQty = "1000")
+        val pack = lot("pacote", location = "p", barcode = "1").copy(preservation = saved)
+        assertEquals(OpeningPreview("Despensa", "Cozinha", null, null, true), home.openingPreview(pack))
+        assertEquals(24, home.openInput(milk, pack, null, null, 24)?.afterOpenHours)
+        assertNull(home.openInput(milk, pack, null, null, 0))
+        val single = home.copy(locations = home.locations - "f2")
+        assertEquals("Frigorífico", single.openingPreview(pack).to)
+        assertEquals(Storage.FRIDGE, single.copy(locations = single.locations - "f").openingPreview(pack).missingStorage)
+        assertEquals("Arca", home.openingPreview(pack.copy(locationId = "a")).to)
+        val whole = pack.copy(preservation = saved.copy(profileKey = Profiles.WHOLE, afterOpenHours = 12))
+        assertEquals(OpeningPreview("Despensa", "Despensa", null, 12, false), home.openingPreview(whole))
+        assertEquals("Cozinha", home.openingPreview(whole.copy(barcodeId = null)).to)
+    }
+
+    @Test
+    fun `o filtro da despensa mostra só os ramos úteis e mantém a seleção até a limpar`() {
+        fun category(id: String, parent: String? = null) = CategoryDto(id, id, 0, parent, null, null, null, null)
+        val home = house(
+            listOf(
+                product("leite").copy(categoryId = "frescos"),
+                product("magro").copy(parentId = "leite"),
+                product("água").copy(categoryId = "bebidas"),
+                product("óleo", archived = true).copy(categoryId = "óleos"),
+            ),
+            listOf(lot("pacote", "magro", location = "frio"), lot("garrafa", "água", qty = "0"), lot("antigo", "óleo")),
+        ).copy(categories = listOf(
+            category("bebidas"), category("laticínios"), category("leites", "laticínios"),
+            category("frescos", "leites"), category("queijos", "laticínios"), category("óleos"),
+        ).associateBy { it.id })
+        fun options(place: String? = null, empty: Boolean = false, selected: String? = null) =
+            home.pantryCategories(place, empty, selected).map { it.id }
+        val milk = listOf("laticínios", "leites", "frescos")
+        assertEquals(milk, options())
+        assertEquals(milk, options("frio", empty = true))
+        assertEquals(listOf("bebidas") + milk, options(empty = true))
+        assertTrue(options("armário").isEmpty())
+        assertEquals(milk, options("armário", selected = "frescos"))
+        assertEquals(6, home.categoryTree().size)
+    }
 
     @Test
     fun `num pai, os lotes, o total, a embalagem e o que falta são os da família`() {
@@ -254,13 +309,109 @@ class PantryTest {
         )
 
         val attention = house.attention(today)
-        assertEquals(listOf("passou"), attention.expired.map { it.id })
-        assertEquals(listOf("farinha", "fim-do-aviso"), attention.dueSoon.map { it.id })
+        assertTrue(attention.expired.isEmpty())
+        assertTrue(attention.dueSoon.isEmpty())
+        assertEquals(listOf("passou", "farinha", "fim-do-aviso"), attention.checks.map { it.id })
         // O leite tem 2,6 L, acima do mínimo de 2 L; o tomilho "há". Só falta o sal.
         assertEquals(listOf("sal"), attention.missing.map { it.id })
 
         val fewer = house.copy(lots = house.lots - "depois-do-aviso" - "fim-do-aviso")
         assertEquals(listOf("leite", "sal"), fewer.attention(today).missing.map { it.id })
+    }
+
+    @Test
+    fun `o rótulo mantém a precisão e apenas a preferência admite mês ou ano`() {
+        assertEquals(LabelDate("2028-02-29", "best_before", "month"), parseLabelDate("02/2028", "best_before"))
+        assertEquals("02/2028", parseLabelDate("02/2028", "best_before")?.text())
+        assertEquals("2027-12-31", parseLabelDate("2027", "best_before")?.date)
+        assertNull(parseLabelDate("2027", "use_by"))
+        assertNull(parseLabelDate("12/2027", "unknown"))
+        assertNull(parseLabelDate("29/02/2027", "use_by"))
+        assertEquals("2027-01-03", parseLabelDate("3/1/2027", "use_by")?.date)
+        assertEquals("skip", LabelDate().mode)
+    }
+
+    @Test
+    fun `ainda está bom dispensa o lembrete que chegou ou confirma as condições, e o resto do lote vai como está`() {
+        val today = LocalDate(2026, 11, 30)
+        val home = house(listOf(product("carne", dimension = "mass", unit = "g"))).copy(locations = listOf(
+            NamedItemDto("f", "Frigorífico", 0, Storage.FRIDGE),
+            NamedItemDto("a", "Arca", 1, Storage.FREEZER),
+        ).associateBy { it.id })
+        fun with(p: LotPreservation, location: String = "f") = lot("carne", "carne", purchased = "2026-11-28", barcode = "b", location = location).copy(
+            storeId = "talho", note = "para o arroz", price = "3.20", pricePerQty = "500", preservation = p,
+        )
+        fun recheck(p: LotPreservation, location: String = "f") = home.recheck(with(p, location), today)
+        val passed = with(LotPreservation(profileKey = Profiles.COUNTER, reviewOn = "2026-11-29", dueReason = "review"))
+        assertEquals(Recheck.Review, home.recheck(passed, today))
+        assertEquals(Recheck.Review, recheck(LotPreservation(reviewOn = "2026-11-30")))
+        assertNull(recheck(LotPreservation(reviewOn = "2026-12-01")))
+        assertEquals(Recheck.Conditions, recheck(LotPreservation(issue = "verify")))
+        assertEquals(Recheck.Conditions, recheck(LotPreservation(issue = "verify", requiredStorage = Storage.FRIDGE)))
+        // Levado para a arca sem confirmar: ainda pede frio, e o servidor recusava confirmar as condições ali.
+        assertNull(recheck(LotPreservation(issue = "verify", requiredStorage = Storage.FRIDGE), location = "a"))
+        // Mudar de sítio, acabar de descongelar ou registar o rótulo fazem-se no lote.
+        assertNull(recheck(LotPreservation(issue = "storage", reviewOn = "2026-11-29")))
+        assertNull(recheck(LotPreservation(issue = "thawing")))
+        assertNull(recheck(LotPreservation(labelDate = "2026-11-29", labelKind = "unknown")))
+
+        val input = home.recheckInput(passed, today)!!
+        assertEquals(true, input.skipReview)
+        assertFalse(input.verifyConditions)
+        assertEquals(listOf("2026-11-28", "talho", "b", "para o arroz", "3.20", "500"), listOf(input.purchasedOn, input.storeId, input.barcodeId, input.note, input.price, input.pricePerQty))
+        // Sem data nem modo, o servidor não mexe no rótulo; sem produto, o lote fica no mesmo.
+        assertNull(input.dueDate)
+        assertNull(input.dateMode)
+        assertNull(input.productId)
+        assertEquals(true, home.recheckInput(with(LotPreservation(issue = "verify")), today)?.verifyConditions)
+    }
+
+    @Test
+    fun `o Hoje separa limites, instruções e revisões, incluindo lotes sem data`() {
+        val today = LocalDate(2026, 11, 30)
+        val now = Instant.parse("2026-11-30T12:00:00Z")
+        fun dated(id: String, date: String, reason: String) = lot(id, due = date)
+            .copy(preservation = LotPreservation(labelKind = reason, labelDate = date, dueReason = reason))
+        val house = house(listOf(product("leite")), listOf(
+            dated("ontem", "2026-11-29", "use_by"),
+            dated("hoje", "2026-11-30", "use_by"),
+            dated("preferência", "2026-11-29", "best_before"),
+            dated("amanhã", "2026-12-01", "review"),
+            lot("horas", due = "2026-11-30").copy(preservation = LotPreservation(instructionUntil = now.toString(), dueReason = "open")),
+            lot("lugar").copy(preservation = LotPreservation(issue = "storage")),
+            lot("dispensado").copy(preservation = LotPreservation(dateSkipped = true)),
+        ))
+        val attention = house.attention(today, now)
+        assertEquals(listOf("ontem", "horas"), attention.expired.map { it.id })
+        assertEquals(listOf("hoje"), attention.dueSoon.map { it.id })
+        assertEquals(setOf("lugar", "preferência"), attention.checks.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `o lote fora de prazo continua disponível para deitar fora mas não cobre o mínimo`() {
+        val today = LocalDate(2026, 11, 30)
+        val now = Instant.parse("2026-11-30T12:00:00Z")
+        val expired = lot("antigo", opened = "2026-11-29", barcode = "A")
+            .copy(preservation = LotPreservation(instructionUntil = now.toString()))
+        val good = lot("novo", barcode = "B")
+        val milk = product("leite", minStock = "1500")
+        val house = house(listOf(milk), listOf(expired, good))
+        assertEquals(Quantity.parse("2000"), house.total("leite"))
+        assertEquals(listOf(milk), house.attention(today, now).missing)
+        assertEquals(listOf(expired), house.consumeGroups("leite").flatten())
+        assertEquals(listOf(good), house.consumeGroups("leite") { it.canUseAutomatically(today.toString(), now) }.flatten())
+    }
+
+    @Test
+    fun `o lote conserva a unidade interior e uma abertura sem hora conta como aberto`() {
+        val milk = product("leite")
+        val code = barcode("pack", pack = "6000").copy(openingQty = "1000")
+        val old = lot("antigo", barcode = code.id).copy(preservation = LotPreservation(openingQty = "500", openingUnknown = true))
+        val house = house(listOf(milk), listOf(old), listOf(code))
+        assertTrue(old.isOpen)
+        assertEquals(Quantity.parse("500"), house.quickAmount(milk, old))
+        assertEquals(Quantity.parse("1000"), house.openingUnit(milk, lot("novo", barcode = code.id)))
+        assertTrue(house.openGroups(milk.id).isEmpty())
     }
 
     @Test

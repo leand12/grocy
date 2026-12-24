@@ -94,7 +94,7 @@ import io.github.leand12.grocy.client.resources.meal_snack
 import io.github.leand12.grocy.client.resources.password
 import io.github.leand12.grocy.client.resources.prepare_action
 import io.github.leand12.grocy.client.resources.prepare_categories
-import io.github.leand12.grocy.client.resources.prepare_categories_store
+import io.github.leand12.grocy.client.resources.profile_prepare
 import io.github.leand12.grocy.client.resources.prepare_list
 import io.github.leand12.grocy.client.resources.prepare_list_default
 import io.github.leand12.grocy.client.resources.prepare_list_help
@@ -245,7 +245,7 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
         Column { locations.forEach { Check(it, it in chosenLocations) { on -> if (on) chosenLocations += it else chosenLocations -= it } } }
         if (state.suggestCategories) {
             Group(Res.string.prepare_categories)
-            Check(stringResource(Res.string.prepare_categories_store), chosenCategories) { chosenCategories = it }
+            Check(stringResource(Res.string.profile_prepare), chosenCategories) { chosenCategories = it }
             Check(stringResource(Res.string.prepare_products), chosenCategories && chosenProducts, enabled = chosenCategories) { chosenProducts = it }
         }
         Group(Res.string.prepare_stores_and_list)

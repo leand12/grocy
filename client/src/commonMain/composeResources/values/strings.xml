@@ -47,7 +47,6 @@
     <string name="prepare_meals">Refeições do dia</string>
     <string name="prepare_locations">Onde guardas as coisas</string>
     <string name="prepare_categories">Categorias</string>
-    <string name="prepare_categories_store">As secções da loja, com validades sugeridas</string>
     <string name="prepare_products">Produtos básicos: arroz, leite, ovos…</string>
     <string name="prepare_stores_and_list">Lojas e primeira lista</string>
     <string name="prepare_stores">Lojas onde costumas ir</string>
@@ -221,13 +220,6 @@
         <item quantity="one">%1$d lote novo</item>
         <item quantity="other">%1$d lotes novos</item>
     </plurals>
-    <plurals name="arrival_no_due">
-        <item quantity="one">%1$d lote ficou sem validade. Põe a data se o produto a tiver; o sal, por exemplo, não precisa.</item>
-        <item quantity="other">%1$d lotes ficaram sem validade. Põe a data se o produto a tiver; o sal, por exemplo, não precisa.</item>
-    </plurals>
-    <string name="arrival_no_due_tag">sem validade</string>
-    <string name="arrival_due">até %1$s</string>
-    <string name="arrival_set_due">Validade</string>
     <string name="arrival_pending">Por associar</string>
     <string name="arrival_pending_text">Texto livre não entra no stock. Escolhe o produto e arruma outra vez.</string>
     <string name="arrival_associate">Associar</string>
@@ -239,7 +231,7 @@
     <string name="associate_none">Nenhum produto com esse nome. Os produtos novos criam-se ao ler o código, ou na web.</string>
     <string name="choose">Escolher</string>
     <string name="cancel">Cancelar</string>
-    <string name="clear_date">Sem validade</string>
+    <string name="clear_date">Limpar data</string>
     <string-array name="months_short">
         <item>jan</item>
         <item>fev</item>
@@ -307,10 +299,6 @@
     <string name="dimension_mass">Massa</string>
     <string name="dimension_volume">Volume</string>
     <string name="dimension_count">Unidades</string>
-    <string name="new_product_location">Onde se guarda</string>
-    <string name="new_product_due">Dias de validade</string>
-    <string name="new_product_due_help">Opcional. Contam a partir do dia da compra.</string>
-    <string name="new_product_due_invalid">Escreve um número de dias, ou deixa vazio.</string>
     <string name="days">dias</string>
     <string name="new_product_create">Criar e continuar</string>
 
@@ -390,7 +378,7 @@
     <string name="adjust_closed">Fechado</string>
     <string name="adjust_opened">Aberto</string>
     <string name="adjust_rows_invalid">Escreve quanto há. As embalagens fechadas e as unidades fechadas são inteiras.</string>
-    <string name="open_text">Diz o que gastaste logo do que abriste; vazio, só abres.</string>
+    <string name="open_text">Se só abriste, deixa «Gastei» em branco.</string>
     <string name="open_opened">Abri</string>
     <string name="open_used">Gastei</string>
     <string name="open_invalid">Escreve quanto abriste e, se gastaste logo, quanto, sem passar do que abriste.</string>
@@ -409,8 +397,6 @@
     <string name="choose_lot_text">Qual delas? A primeira é a que expira primeiro.</string>
     <string name="purchase_title">Comprar: %1$s</string>
     <string name="purchase_text">Também para o que não tem código, como os legumes da horta.</string>
-    <string name="purchase_due">Validade</string>
-    <string name="purchase_no_due">Sem validade</string>
     <string name="purchase_location">Onde fica</string>
     <string name="purchase_pack">Embalagem</string>
     <string name="purchase_packs_count">Embalagens</string>
@@ -495,14 +481,12 @@
     </plurals>
     <string name="today_all_good">Nada passou da data nem está a acabar, e o stock mínimo chega.</string>
     <string name="today_offline">Sem rede, as ações do stock ficam desligadas. Pôr na lista funciona.</string>
-    <string name="today_expired">Passou a data</string>
     <plurals name="today_due_soon">
         <item quantity="one">A acabar o prazo · %1$d dia</item>
         <item quantity="other">A acabar o prazo · %1$d dias</item>
     </plurals>
     <string name="today_missing">Falta em casa</string>
     <string name="today_use_by">Consumir até %1$s</string>
-    <string name="today_best_before">Consumir de preferência antes de %1$s</string>
     <string name="today_still_good">Ainda está bom?</string>
     <string name="today_yes_consume">Sim, gastar %1$s</string>
     <string name="today_yes_consume_ask">Sim, gastar</string>
@@ -817,7 +801,7 @@
     <string name="product_new">Novo produto</string>
     <string name="product_section_main">O produto</string>
     <string name="product_section_stock">Stock</string>
-    <string name="product_section_rules">Validade e arrumação</string>
+    <string name="product_section_rules">Conservação</string>
     <string name="product_rules_help">Sem exceções, cada valor vem do pai ou da categoria. Toca numa linha para o mudar só neste produto.</string>
     <string name="product_edit">Editar produto</string>
     <string name="product_name">Nome</string>

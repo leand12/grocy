@@ -75,7 +75,16 @@ class ProductService(private val db: DSLContext) {
                 values.parentId?.let { tx.requireParent(it, values) }
                 // Uma variedade nova já converte pelas conversões do pai.
                 tx.requireConvertible(values.dimension, values.parentId?.let { tx.ownConversionsOf(it) }.orEmpty(), listOf(values.displayUnitId))
-                val id = tx.insertInto(PRODUCT).set(values.columns()).returningResult(PRODUCT.ID).fetchSingle().value1()!!
+                // A sugestão da categoria copia-se uma vez. Uma variedade segue o pai enquanto não escolher outro perfil.
+                val profile = values.profileKey ?: values.categoryId?.let { tx.suggestedProfileKey(it) }
+                if (input.basicKey != null) {
+                    val basic = BasicFood.find(input.basicKey)
+                    if (basic == null || values.parentId != null || profile != basic.profileKey) {
+                        throw ApiException(HttpStatusCode.BadRequest, "invalid_basic", "Produto básico ou perfil incompatível")
+                    }
+                }
+                val id = tx.insertInto(PRODUCT).set(values.columns(profile)).set(PRODUCT.BASIC_KEY, input.basicKey)
+                    .returningResult(PRODUCT.ID).fetchSingle().value1()!!
                 tx.replaceRules(RuleOwner.Product(id), values.rules)
                 id
             }
@@ -110,7 +119,8 @@ class ProductService(private val db: DSLContext) {
                 val conversions = inheritConversions(tx.ownConversionsOf(id), values.parentId?.let { tx.ownConversionsOf(it) }.orEmpty())
                 if (values.parentId != current.parentId) tx.requireUnitsStillConvert(id, values.dimension, conversions)
                 tx.requireConvertible(values.dimension, conversions, listOf(values.displayUnitId))
-                tx.update(PRODUCT).set(values.columns()).where(PRODUCT.ID.eq(id)).execute()
+                val profile = if (input.updatePreservation) values.profileKey else values.profileKey ?: current.profileKey
+                tx.update(PRODUCT).set(values.columns(profile)).where(PRODUCT.ID.eq(id)).execute()
                 tx.replaceRules(RuleOwner.Product(id), values.rules)
             }
         }
@@ -136,7 +146,7 @@ class ProductService(private val db: DSLContext) {
     /**
      * Só se apaga um produto sem lotes, receitas nem refeições; os códigos, as conversões, as regras e os
      * itens de listas vão com ele. As variedades de um pai passam a produtos simples, e guardam como seu o
-     * que herdavam dele: a categoria, as conversões, as regras e o tipo de validade.
+     * que herdavam dele, incluindo o perfil e as regras de conservação.
      */
     suspend fun delete(id: UUID) {
         val deleted = try {
@@ -163,13 +173,16 @@ class ProductService(private val db: DSLContext) {
         val values = input.toValues()
         val id = rejectingTakenCode(values.code) {
             db.io { ctx ->
-                if (!ctx.fetchExists(PRODUCT, PRODUCT.ID.eq(productId))) throw productNotFound()
-                ctx.insertInto(PRODUCT_BARCODE)
-                    .set(PRODUCT_BARCODE.PRODUCT_ID, productId)
-                    .set(values.columns())
-                    .returningResult(PRODUCT_BARCODE.ID)
-                    .fetchSingle()
-                    .value1()!!
+                ctx.transactionResult { cfg ->
+                    val tx = DSL.using(cfg)
+                    tx.requireBarcodeProduct(productId, values)
+                    tx.insertInto(PRODUCT_BARCODE)
+                        .set(PRODUCT_BARCODE.PRODUCT_ID, productId)
+                        .set(values.columns())
+                        .returningResult(PRODUCT_BARCODE.ID)
+                        .fetchSingle()
+                        .value1()!!
+                }
             }
         }
         return barcode(id)
@@ -178,18 +191,30 @@ class ProductService(private val db: DSLContext) {
     suspend fun updateBarcode(productId: UUID, barcodeId: UUID, input: BarcodeInput): BarcodeDto {
         val values = input.toValues()
         val updated = rejectingTakenCode(values.code) {
-            db.io {
-                it.update(PRODUCT_BARCODE)
-                    .set(values.columns())
-                    .where(PRODUCT_BARCODE.ID.eq(barcodeId), PRODUCT_BARCODE.PRODUCT_ID.eq(productId))
-                    .execute()
+            db.io { ctx ->
+                ctx.transactionResult { cfg ->
+                    val tx = DSL.using(cfg)
+                    tx.requireBarcodeProduct(productId, values)
+                    tx.update(PRODUCT_BARCODE)
+                        .set(values.columns())
+                        .where(PRODUCT_BARCODE.ID.eq(barcodeId), PRODUCT_BARCODE.PRODUCT_ID.eq(productId))
+                        .execute()
+                }
             }
         }
         if (updated == 0) throw barcodeNotFound()
         return barcode(barcodeId)
     }
 
-    /** Se era o favorito, o produto fica sem favorito (ON DELETE SET NULL). */
+    /** A dimensão fica estável entre a validação e a escrita da embalagem. */
+    private fun DSLContext.requireBarcodeProduct(productId: UUID, values: BarcodeValues) {
+        val dimension = select(PRODUCT.DIMENSION).from(PRODUCT).where(PRODUCT.ID.eq(productId)).forShare().fetchOne()?.value1()
+            ?: throw productNotFound()
+        if (dimension == UnitDimension.count && values.openingQty != null) {
+            throw ApiException(HttpStatusCode.BadRequest, "invalid_quantity", "Num produto contado à unidade abre-se uma unidade de cada vez")
+        }
+    }
+
     suspend fun deleteBarcode(productId: UUID, barcodeId: UUID) {
         val deleted = db.io {
             it.deleteFrom(PRODUCT_BARCODE).where(PRODUCT_BARCODE.ID.eq(barcodeId), PRODUCT_BARCODE.PRODUCT_ID.eq(productId)).execute()
@@ -270,19 +295,22 @@ class ProductService(private val db: DSLContext) {
 
     /** Solta as variedades de [parent], que guardam como seu o que herdavam dele. */
     private fun DSLContext.releaseVarieties(parent: ProductRecord) {
-        val varieties = select(PRODUCT.ID).from(PRODUCT).where(PRODUCT.PARENT_ID.eq(parent.id)).fetch { it.value1()!! }
+        val varieties = select(PRODUCT.ID, PRODUCT.PROFILE_KEY).from(PRODUCT).where(PRODUCT.PARENT_ID.eq(parent.id)).forUpdate()
+            .fetch().associate { it.value1()!! to it.value2() }
         if (varieties.isEmpty()) return
         update(PRODUCT)
             .setNull(PRODUCT.PARENT_ID)
             .set(PRODUCT.CATEGORY_ID, parent.categoryId)
-            .set(PRODUCT.DUE_KIND, DSL.coalesce(PRODUCT.DUE_KIND, DSL.`val`(parent.dueKind)))
-            .where(PRODUCT.ID.`in`(varieties))
+            .set(PRODUCT.BASIC_KEY, DSL.`when`(PRODUCT.PROFILE_KEY.isNull, DSL.`val`(parent.basicKey)).otherwise(PRODUCT.BASIC_KEY))
+            .set(PRODUCT.PROFILE_KEY, DSL.coalesce(PRODUCT.PROFILE_KEY, DSL.`val`(parent.profileKey)))
+            .set(PRODUCT.DUE_KIND, DSL.`when`(PRODUCT.PROFILE_KEY.isNull, DSL.coalesce(PRODUCT.DUE_KIND, DSL.`val`(parent.dueKind))).otherwise(PRODUCT.DUE_KIND))
+            .where(PRODUCT.ID.`in`(varieties.keys))
             .execute()
         val conversions = selectFrom(PRODUCT_UNIT).where(PRODUCT_UNIT.PRODUCT_ID.eq(parent.id)).fetch()
         val dueRules = selectFrom(DUE_RULE).where(DUE_RULE.PRODUCT_ID.eq(parent.id)).fetch()
         val locationRules = selectFrom(LOCATION_RULE).where(LOCATION_RULE.PRODUCT_ID.eq(parent.id)).fetch()
         // As da variedade ganham: só se copia o que ela não tem.
-        for (variety in varieties) {
+        for ((variety, profile) in varieties) {
             conversions.forEach {
                 insertInto(PRODUCT_UNIT)
                     .set(PRODUCT_UNIT.PRODUCT_ID, variety)
@@ -292,6 +320,8 @@ class ProductService(private val db: DSLContext) {
                     .onConflictDoNothing()
                     .execute()
             }
+            // Uma variedade com perfil próprio já dispensava todas as regras de conservação do pai.
+            if (profile != null) continue
             dueRules.forEach {
                 insertInto(DUE_RULE).set(DUE_RULE.PRODUCT_ID, variety).set(DUE_RULE.EVENT, it.event).set(DUE_RULE.DAYS, it.days)
                     .onConflictDoNothing()
@@ -350,6 +380,10 @@ class ProductService(private val db: DSLContext) {
     private suspend fun <T> rejectingTakenCode(code: String, block: suspend () -> T): T = try {
         block()
     } catch (e: DataAccessException) {
+        // Mudar o conteúdo sem mexer na unidade de abertura guardada; as outras regras falham como erro do servidor.
+        if (e.sqlState() == "23514" && e.message?.contains("barcode_whole_opening_units") == true) {
+            throw ApiException(HttpStatusCode.BadRequest, "invalid_quantity", "O conteúdo tem de ser um múltiplo da unidade de abertura")
+        }
         if (e.sqlState() != "23505") throw e
         val owner = db.io {
             it.select(PRODUCT.NAME).from(PRODUCT).join(PRODUCT_BARCODE).on(PRODUCT_BARCODE.PRODUCT_ID.eq(PRODUCT.ID))

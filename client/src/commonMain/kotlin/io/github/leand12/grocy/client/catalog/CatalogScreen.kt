@@ -335,6 +335,7 @@ private fun ProductRow(product: ProductLine, tree: TreeNode?, vm: CatalogViewMod
         stringResource(Res.string.product_keep).takeIf { product.presence && product.keepInStock },
     )
     val exceptions = when {
+        product.profileKey != null -> profileName(product.profileKey)
         product.ownDue && product.ownPlace -> stringResource(Res.string.catalog_own_both)
         product.ownDue -> stringResource(Res.string.catalog_own_due)
         product.ownPlace -> stringResource(Res.string.catalog_own_place)

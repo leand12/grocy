@@ -2,12 +2,11 @@ package io.github.leand12.grocy.client.scan
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.leand12.grocy.catalog.LotEvent
+import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.client.catalog.CategoryForm
 import io.github.leand12.grocy.client.catalog.CategoryOptions
-import io.github.leand12.grocy.client.catalog.Hint
-import io.github.leand12.grocy.client.catalog.hint
+import io.github.leand12.grocy.client.catalog.profileSuggestedBy
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.Catalog
 import io.github.leand12.grocy.client.data.CatalogEditor
@@ -17,7 +16,6 @@ import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.NewProduct
 import io.github.leand12.grocy.client.data.OffLookup
 import io.github.leand12.grocy.client.data.categoryTree
-import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.stock.Choice
 import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.off.OffSuggestionDto
@@ -57,14 +55,10 @@ data class IdentifyUi(
     val parents: List<ProductDto> = emptyList(),
     val parentId: String? = null,
     val parentName: String? = null,
-    val locations: List<Choice> = emptyList(),
-    /** NULL herda; uma localização é uma exceção. */
-    val locationId: String? = null,
-    /** Vazio herda; um número de dias é uma exceção. */
-    val dueDays: String = "",
-    val locationHint: Hint<String?> = Hint(null, null),
-    val dueHint: Hint<Int?> = Hint(null, null),
-    val dueInvalid: Boolean = false,
+    val profileKey: String? = null,
+    val defaultProfileKey: String? = Profiles.MANUAL,
+    /** De onde vem [defaultProfileKey]: o pai, ou a categoria que o sugere; null por omissão. */
+    val defaultProfileFrom: String? = null,
     val importImage: Boolean = true,
     val busy: Boolean = false,
 )
@@ -79,8 +73,8 @@ sealed interface IdentifyEvent {
 
 /**
  * Um código desconhecido (docs/fluxos.md, percurso 3): mostra a sugestão do Open Food Facts e pergunta
- * "Que produto é?". Escolhe-se um produto genérico, ou cria-se um novo só com o nome, a dimensão, a
- * localização e os dias de validade. Sem código, começa logo no produto novo.
+ * "Que produto é?". Escolhe-se um produto genérico, ou cria-se um novo só com o nome, a dimensão e a
+ * conservação. Sem código, começa logo no produto novo.
  */
 class IdentifyViewModel(
     request: IdentifyRequest,
@@ -95,13 +89,11 @@ class IdentifyViewModel(
 
     init {
         val house = store.house.value
-        val locations = house?.locations?.values.orEmpty().sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
         ui.update {
             it.copy(
-                locations = locations.map { l -> Choice(l.id, l.name) },
                 categories = house?.categoryTree().orEmpty(),
                 parents = house?.products?.values.orEmpty().filter { p -> p.parentId == null && !p.archived }.sortedBy { p -> p.name.lowercase() },
-            ).withHints()
+            ).withProfile()
         }
         val code = request.code
         if (code == null) {
@@ -147,8 +139,7 @@ class IdentifyViewModel(
 
     fun setDimension(dimension: String) = ui.update { it.copy(dimension = dimension) }
 
-    /** NULL volta a herdar. */
-    fun setLocation(id: String?) = ui.update { it.copy(locationId = id).withHints() }
+    fun setProfile(key: String?) = ui.update { it.copy(profileKey = key) }
 
     /**
      * A categoria. Sem embalagem sugerida, a dimensão vem da categoria mais próxima que a sugira
@@ -158,27 +149,27 @@ class IdentifyViewModel(
         val house = store.house.value
         val suggested = id?.let { house?.tree?.categoryChain(it)?.firstNotNullOfOrNull { c -> house.categories[c]?.dimension } }
         val dimension = current.suggestion?.dimension ?: suggested ?: current.dimension
-        current.copy(categoryId = id, parentId = null, parentName = null, dimension = dimension).withHints()
+        current.copy(categoryId = id, parentId = null, parentName = null, dimension = dimension).withProfile()
     }
 
     /** O pai: a variedade fica com a dimensão dele, e sem categoria (usa a do pai). */
     fun setParent(id: String?) = ui.update { current ->
         val parent = id?.let { store.house.value?.products?.get(it) }
-        current.copy(parentId = parent?.id, parentName = parent?.name, categoryId = null, dimension = parent?.dimension ?: current.dimension).withHints()
+        current.copy(parentId = parent?.id, parentName = parent?.name, categoryId = null, dimension = parent?.dimension ?: current.dimension).withProfile()
     }
-
-    fun setDueDays(text: String) = ui.update { it.copy(dueDays = text.filter(Char::isDigit), dueInvalid = false) }
 
     fun toggleImage() = ui.update { it.copy(importImage = !it.importImage) }
 
     fun create() {
         val current = ui.value
-        val days = current.dueDays.takeIf { it.isNotBlank() }?.let { it.toIntOrNull()?.takeIf { d -> d > 0 } ?: return ui.update { u -> u.copy(dueInvalid = true) } }
         if (current.name.isBlank()) return
         val stockMode = current.parentId?.let { store.house.value?.products?.get(it)?.stockMode }
             ?: current.categoryId?.let { id -> store.house.value?.let { h -> h.tree.categoryChain(id).firstNotNullOfOrNull { c -> h.categories[c]?.stockMode } } }
             ?: "quantity"
-        val product = NewProduct(current.name, current.dimension, current.locationId, days, current.categoryId, current.parentId, stockMode)
+        val product = NewProduct(
+            current.name, current.dimension, null, null, current.categoryId, current.parentId, stockMode,
+            profileKey = current.profileKey ?: current.defaultProfileKey.takeIf { current.parentId == null },
+        )
         save {
             val code = it.code
             if (code == null) {
@@ -212,16 +203,10 @@ class IdentifyViewModel(
         }
     }
 
-    /** O que o produto novo herdaria com a categoria ou o pai escolhidos, para o formulário mostrar. */
-    private fun IdentifyUi.withHints(): IdentifyUi {
+    private fun IdentifyUi.withProfile(): IdentifyUi {
         val house = store.house.value ?: return this
-        val location = house.hint(house.tree.inheritedLocation(parentId, categoryId, LotEvent.PURCHASE))
-        // Os dias são os do tipo de armazenamento do sítio onde se guarda: o escolhido, ou o herdado.
-        val storage = house.storageOf(locationId ?: location.value)
-        return copy(
-            locationHint = Hint(location.value?.let { house.locations[it]?.name }, location.from),
-            dueHint = house.hint(house.tree.inheritedDueDays(parentId, categoryId, storage)),
-        )
+        val suggested = if (parentId != null) house.tree.profileKey(parentId) else house.tree.suggestedProfileKey(categoryId) ?: Profiles.MANUAL
+        return copy(defaultProfileKey = suggested, defaultProfileFrom = if (parentId != null) parentName else house.profileSuggestedBy(categoryId))
     }
 
     private fun save(block: suspend (IdentifyUi) -> IdentifyEvent) {

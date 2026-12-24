@@ -9,6 +9,8 @@ import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.catalog.catalogError
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.OpeningPreview
+import io.github.leand12.grocy.client.data.openingPreview
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
@@ -37,19 +39,28 @@ import io.github.leand12.grocy.client.data.pricePer
 import io.github.leand12.grocy.client.data.preferredBarcode
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
+import io.github.leand12.grocy.client.data.Recheck
+import io.github.leand12.grocy.client.data.recheck
+import io.github.leand12.grocy.client.data.recheckInput
 import io.github.leand12.grocy.client.data.shownImageId
 import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.lot_saved
 import io.github.leand12.grocy.client.resources.stock_failed
+import io.github.leand12.grocy.client.resources.stock_rechecked
 import io.github.leand12.grocy.client.ui.DueTone
-import io.github.leand12.grocy.client.ui.dueTone
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.AdjustPart
 import io.github.leand12.grocy.stock.ConsumeInput
 import io.github.leand12.grocy.stock.LotDto
+import io.github.leand12.grocy.stock.LotPreservation
+import io.github.leand12.grocy.stock.canUseAutomatically
+import io.github.leand12.grocy.catalog.Profiles
+import io.github.leand12.grocy.client.data.LabelDate
+import io.github.leand12.grocy.client.data.baseAmount
+import kotlin.time.Clock
 import io.github.leand12.grocy.stock.LotInput
 import io.github.leand12.grocy.stock.OpenInput
 import io.github.leand12.grocy.stock.PurchaseInput
@@ -68,9 +79,12 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import kotlinx.serialization.Serializable
 
-/** A ficha de um produto; [barcodeId] é o código lido, quando se chegou cá a ler a embalagem. */
+/**
+ * A ficha de um produto; [barcodeId] é o código lido, quando se chegou cá a ler a embalagem, e [lotId] o lote que abre
+ * logo o painel, como o "Ver lote" do "Hoje".
+ */
 @Serializable
-data class ProductRoute(val id: String, val barcodeId: String? = null)
+data class ProductRoute(val id: String, val barcodeId: String? = null, val lotId: String? = null)
 
 /** As ações da ficha (docs/fluxos.md, percurso 3). */
 enum class ProductAction { Consume, Open, Purchase, Spoil, Move, Adjust, PutOnList }
@@ -109,6 +123,11 @@ data class LotLine(
     val location: String?,
     val dueDate: String?,
     val tone: DueTone?,
+    val preservation: LotPreservation? = null,
+    val canUse: Boolean = true,
+    /** O que "Ainda está bom" faz neste lote; null se ele não estiver por verificar, ou se a resposta for outra. */
+    val recheck: Recheck? = null,
+    val openingAmount: Amount? = null,
     val quick: Amount? = null,
     val pack: Amount? = null,
     val inDisplay: Quantity? = null,
@@ -144,6 +163,7 @@ data class LotLine(
     val cutsInUnits: Boolean = false,
     /** O que "Abrir" abre, fixo (uma embalagem, 1 un); null num lote solto ao peso, em que se diz quanto (House.opens). */
     val opens: Amount? = null,
+    val openingPreview: OpeningPreview,
 ) {
     val frozen: Boolean get() = storage == Storage.FREEZER
 
@@ -156,7 +176,7 @@ data class LotLine(
  * marcas com várias embalagens (a Super Bock mini e a de 33 cl), por isso o nome sozinho não chega.
  * [packQty] é o conteúdo na unidade base, a que se refere o preço da embalagem.
  */
-data class BrandChoice(val id: String, val name: String, val pack: Amount?, val code: String, val packQty: Quantity? = null)
+data class BrandChoice(val id: String, val name: String, val pack: Amount?, val code: String, val packQty: Quantity? = null, val openingQty: Quantity? = null)
 
 /**
  * O nome de uma embalagem numa lista: a marca e a descrição, e o conteúdo e o código, que só se juntam ao nome
@@ -181,6 +201,8 @@ data class PackChoice(
     val packQty: Quantity? = null,
     val locationId: String? = null,
     val dueByStorage: Map<String, LocalDate?> = emptyMap(),
+    val profileKey: String? = null,
+    val requiredStorage: String? = null,
 ) {
     val label: PackLabel get() = PackLabel(name, barcodeId, code, pack)
 }
@@ -213,6 +235,7 @@ data class LotChoice(
     val location: String?,
     val dueDate: String?,
     val tone: DueTone?,
+    val preservation: LotPreservation? = null,
     /** Abrir pergunta quanto: um lote sem código, em massa ou volume, pode ser um frasco ou muitas courgettes. */
     val asksAmount: Boolean = false,
 ) {
@@ -220,7 +243,8 @@ data class LotChoice(
 }
 
 /** As ações de um toque no painel de um lote; mudar de sítio, acertar e editar abrem outro painel. */
-enum class LotAction { Consume, Open, Spoil }
+/** O que o painel de um lote faz com ele. [Recheck] é o "Ainda está bom" de um lote por verificar. */
+enum class LotAction { Consume, Open, Spoil, Recheck }
 
 /**
  * Os campos de um lote que se corrigem (docs/stock.md, Editar um lote). O preço vai como a API o
@@ -228,13 +252,20 @@ enum class LotAction { Consume, Open, Spoil }
  */
 data class LotEdit(
     val productId: String,
-    val dueDate: LocalDate?,
+    val label: LabelDate?,
     val purchasedOn: LocalDate?,
     val storeId: String?,
     val barcodeId: String?,
     val note: String,
     val price: String? = null,
     val pricePerQty: String? = null,
+    val openedAt: String? = null,
+    val confirmThawed: Boolean = false,
+    val verifyConditions: Boolean = false,
+    val skipReview: Boolean? = null,
+    val updateInstructions: Boolean = false,
+    val afterOpenHours: Int? = null,
+    val afterThawHours: Int? = null,
 )
 
 /**
@@ -329,6 +360,7 @@ data class ProductUi(
      * uso. Com um só, o botão age logo e diz a embalagem; com mais, pergunta.
      */
     val consumeChoices: List<LotChoice> = emptyList(),
+    val spoilChoices: List<LotChoice> = emptyList(),
     val openChoices: List<LotChoice> = emptyList(),
     /** A lista em que o produto já está, se estiver. */
     val onList: String? = null,
@@ -362,6 +394,8 @@ data class ProductUi(
      */
     val defaultLocationId: String? = null,
     val dueByStorage: Map<String, LocalDate?> = emptyMap(),
+    val profileKey: String? = null,
+    val requiredStorage: String? = null,
     val online: Boolean = true,
     val busy: Boolean = false,
 ) {
@@ -398,8 +432,8 @@ class ProductViewModel(
     private val selected = MutableStateFlow(route.id)
 
     val state: StateFlow<ProductUi> = combine(store.house, connectivity.online, actions.busy, last.value, selected) { house, online, busy, last, id ->
-        build(ProductInputs(house, online, busy, last, id))
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProductUi())
+        ProductInputs(house, online, busy, last, id)
+    }.combine(stockClock()) { inputs, _ -> build(inputs) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProductUi())
 
     /** As ações de um toque; mudar de sítio, acertar e pôr na lista abrem um painel. */
     fun act(action: ProductAction) {
@@ -409,21 +443,22 @@ class ProductViewModel(
             // Por presença, acaba tudo. Por quantidade, com mais de um grupo de lotes, o ecrã pergunta de onde (actFrom).
             ProductAction.Consume, ProductAction.Spoil -> {
                 if (!product.byPresence) {
-                    house.consumeGroups(product.id).singleOrNull()?.let { actFrom(action, it.first().id) }
+                    val choices = if (action == ProductAction.Spoil) state.value.spoilChoices else state.value.consumeChoices
+                    choices.singleOrNull()?.let { actFrom(action, it.lotId) }
                     return
                 }
-                if (lots.isEmpty()) return
+                if (lots.isEmpty() || (action == ProductAction.Consume && lots.any { !it.canUseAutomatically(today().toString(), Clock.System.now()) })) return
                 actions.run { consume(ConsumeInput(product.id, spoiled = action == ProductAction.Spoil)) }
             }
             ProductAction.Open -> {
-                house.openGroups(product.id).singleOrNull()?.let { actFrom(action, it.first().id) }
+                state.value.openChoices.singleOrNull()?.let { actFrom(action, it.lotId) }
                 return
             }
             // Com embalagens e sem uma certa, o ecrã abre a escolha (purchasePack); sem nenhuma, 1 unidade de visualização.
             ProductAction.Purchase -> {
                 val pack = directPack(house, product)
                 if (pack == null && house.packsToBuy(product).isNotEmpty()) return
-                actions.run { purchase(PurchaseInput(pack?.productId ?: product.id, barcodeId = pack?.id)) }
+                actions.run { purchase(PurchaseInput(pack?.productId ?: product.id, barcodeId = pack?.id, dateMode = "auto")) }
             }
             ProductAction.Move, ProductAction.Adjust, ProductAction.PutOnList -> return
         }
@@ -451,7 +486,7 @@ class ProductViewModel(
     }
 
     /** Muda o que o botão rápido mexe (1 embalagem) para [locationId]; por presença, muda tudo. */
-    fun moveTo(locationId: String) {
+    fun moveTo(locationId: String, freezeConfirmed: Boolean) {
         val (house, product) = current() ?: return
         val input = if (product.byPresence) {
             TransferInput(product.id, locationId)
@@ -459,7 +494,7 @@ class ProductViewModel(
             val lot = house.lotsInUse(product.id).firstOrNull { it.locationId != locationId } ?: return
             TransferInput(product.id, locationId, qty = house.packOf(product, lot)?.toString(), lotId = lot.id)
         }
-        actions.run { transfer(input) }
+        actions.run { transfer(input.copy(freezeConfirmed = freezeConfirmed)) }
         last.value.value = ProductAction.Move
     }
 
@@ -494,12 +529,12 @@ class ProductViewModel(
      * [opened] só conta num lote solto ao peso; nos outros, abre-se uma embalagem ou 1 un. [used] vazio é só abrir.
      * Devolve false se não for uma quantidade, ou se se gastar mais do que se abre.
      */
-    fun openWith(lotId: String, opened: String, used: String): Boolean {
+    fun openWith(lotId: String, opened: String, used: String, hours: Int?): Boolean {
         val (house, product) = current() ?: return true
         val lot = house.lots[lotId] ?: return true
         val openedValue = opened.ifBlank { null }?.let { parse(it) ?: return false }
         val usedValue = used.ifBlank { null }?.let { parse(it)?.takeIf { value -> value >= Quantity.ZERO } ?: return false }
-        val input = house.openInput(product, lot, openedValue, usedValue) ?: return false
+        val input = house.openInput(product, lot, openedValue, usedValue, hours) ?: return false
         actions.run { open(input) }
         last.value.value = ProductAction.Open
         return true
@@ -530,7 +565,10 @@ class ProductViewModel(
         val (house, product) = current() ?: return OtherCheck.Ok
         val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return OtherCheck.Invalid
         val base = house.converter(product).toBase(value, unitId)?.takeIf { it > Quantity.ZERO } ?: return OtherCheck.Invalid
-        val total = house.total(product.id)
+        val today = today().toString()
+        val now = Clock.System.now()
+        val total = house.lotsInUse(product.id).filter { spoiled || it.canUseAutomatically(today, now) }
+            .fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
         if (base > total) return OtherCheck.TooMuch(house.amount(product, total))
         actions.run { consume(ConsumeInput(product.id, qty = value.toString(), unitId = unitId, spoiled = spoiled)) }
         return OtherCheck.Ok
@@ -542,30 +580,32 @@ class ProductViewModel(
      */
     fun purchasePack(barcodeId: String) {
         val barcode = store.house.value?.barcodes?.get(barcodeId) ?: return
-        actions.run { purchase(PurchaseInput(barcode.productId, barcodeId = barcode.id)) }
+        actions.run { purchase(PurchaseInput(barcode.productId, barcodeId = barcode.id, dateMode = "auto")) }
         last.value.value = ProductAction.Purchase
     }
 
     /**
      * Compra [text] em [unitId], com a validade e o sítio escolhidos: serve também para o que não tem
      * código, como os legumes da horta, e para o que já vem congelado, comprado para o congelador. Sem
-     * [dueDate], o servidor usa a do tipo de armazenamento do sítio, se tiver. Com [barcodeId], [text] é
+     * [label], o servidor pode sugerir uma revisão. Com [barcodeId], [text] é
      * quantas embalagens desse código, e o lote fica com ele, no produto dele (docs/fluxos.md, percurso 3).
      */
-    fun purchaseOther(text: String, unitId: String, dueDate: LocalDate?, locationId: String?, barcodeId: String? = null): Boolean {
+    fun purchaseOther(text: String, unitId: String, label: LabelDate?, locationId: String?, barcodeId: String? = null): Boolean {
         val (house, product) = current() ?: return true
         val barcode = barcodeId?.let { house.barcodes[it] }
         val input = if (barcode != null) {
             val owner = house.products[barcode.productId] ?: product
             val qty = packsQty(barcode, text) ?: return false
             val base = house.units.values.firstOrNull { it.isBase && it.dimension == owner.dimension } ?: return false
-            PurchaseInput(owner.id, qty = qty.toString(), unitId = base.id, barcodeId = barcode.id, dueDate = dueDate?.toString(), locationId = locationId)
+            PurchaseInput(owner.id, qty = qty.toString(), unitId = base.id, barcodeId = barcode.id, locationId = locationId)
         } else {
             val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
             house.converter(product).toBase(value, unitId)?.takeIf { it > Quantity.ZERO } ?: return false
-            PurchaseInput(product.id, qty = value.toString(), unitId = unitId, dueDate = dueDate?.toString(), locationId = locationId)
+            PurchaseInput(product.id, qty = value.toString(), unitId = unitId, locationId = locationId)
         }
-        actions.run { purchase(input) }
+        actions.run {
+            purchase(input.copy(dueDate = label?.date, dateMode = label?.mode ?: "auto", labelKind = label?.kind, labelPrecision = label?.precision))
+        }
         return true
     }
 
@@ -574,7 +614,7 @@ class ProductViewModel(
         val house = store.house.value ?: return null
         val barcode = house.barcodes[barcodeId] ?: return null
         val owner = house.products[barcode.productId] ?: return null
-        return packsQty(barcode, text)?.let { house.amount(owner, it) }
+        return packsQty(barcode, text)?.let { purchaseAmount(house, owner, barcode, it) }
     }
 
     /** [text] embalagens de [barcode], na unidade base: só um número inteiro de embalagens, e mais de 0. */
@@ -599,13 +639,17 @@ class ProductViewModel(
             }
             LotAction.Open -> actions.run { open(OpenInput(product.id, lotId = lot.id)) }
             LotAction.Spoil -> actions.run { consume(ConsumeInput(product.id, lotId = lot.id, spoiled = true)) }
+            LotAction.Recheck -> {
+                val input = house.recheckInput(lot, today()) ?: return
+                actions.save(Res.string.stock_rechecked) { editLot(lot.id, input) }
+            }
         }
     }
 
     /** Muda o lote inteiro para [locationId]. */
-    fun moveLot(lotId: String, locationId: String) {
+    fun moveLot(lotId: String, locationId: String, freezeConfirmed: Boolean) {
         val (_, product) = current() ?: return
-        actions.run { transfer(TransferInput(product.id, locationId, lotId = lotId)) }
+        actions.run { transfer(TransferInput(product.id, locationId, lotId = lotId, freezeConfirmed = freezeConfirmed)) }
     }
 
     /**
@@ -641,7 +685,17 @@ class ProductViewModel(
     /** Corrige o lote. A quantidade, o sítio e a abertura mudam só pelas operações. */
     fun editLot(lotId: String, edit: LotEdit) {
         val input = LotInput(
-            dueDate = edit.dueDate?.toString(),
+            dueDate = edit.label?.date,
+            dateMode = edit.label?.mode,
+            labelKind = edit.label?.kind,
+            labelPrecision = edit.label?.precision,
+            openedAt = edit.openedAt,
+            confirmThawed = edit.confirmThawed,
+            verifyConditions = edit.verifyConditions,
+            skipReview = edit.skipReview,
+            updateInstructions = edit.updateInstructions,
+            afterOpenHours = edit.afterOpenHours,
+            afterThawHours = edit.afterThawHours,
             purchasedOn = edit.purchasedOn?.toString(),
             storeId = edit.storeId,
             barcodeId = edit.barcodeId,
@@ -692,10 +746,16 @@ class ProductViewModel(
      * arruma (o da regra do produto, se for desse tipo, ou senão o sítio desse tipo); senão, o da regra.
      */
     private fun purchasePlace(house: House, product: ProductDto, barcode: BarcodeDto?): String? {
-        val rule = house.tree.location(product.id, LotEvent.PURCHASE).value
-        val storage = barcode?.storage ?: return rule
-        return rule?.takeIf { house.storageOf(it) == storage } ?: house.placeOf(storage)?.id ?: rule
+        val rule = house.tree.location(product.id, LotEvent.PURCHASE, barcode?.profileKey).value
+        val storage = purchaseStorage(house, product, barcode) ?: return rule
+        return rule?.takeIf { house.storageOf(it) == storage } ?: house.placeOf(storage)?.id
     }
+
+    private fun purchaseStorage(house: House, product: ProductDto, barcode: BarcodeDto?) =
+        barcode?.storage ?: Profiles.get(house.tree.profileKey(product.id, barcode?.profileKey))?.defaultStorage
+
+    private fun purchaseAmount(house: House, product: ProductDto, barcode: BarcodeDto?, qty: Quantity) =
+        if (purchaseStorage(house, product, barcode) == Storage.FREEZER) house.baseAmount(product, qty) else house.amount(product, qty)
 
     /**
      * O código lido, se for do separador aberto: o do produto ou, em "Todas", o de qualquer produto da família.
@@ -735,7 +795,8 @@ class ProductViewModel(
             storage = house.storageOf(first.locationId),
             location = first.locationId?.let { house.locations[it]?.name },
             dueDate = first.dueDate,
-            tone = dueTone(first.dueDate, today, house.settings.dueSoonDays),
+            tone = first.stockTone(today, house.settings.dueSoonDays),
+            preservation = first.preservation,
             asksAmount = !first.isOpen && house.openingUnit(product, first) == null,
         )
     }
@@ -755,6 +816,8 @@ class ProductViewModel(
         val product = house.products[inputs.selected] ?: return ProductUi(loaded = true)
         val lots = house.lotsInUse(product.id)
         val today = today()
+        val now = Clock.System.now()
+        fun usable(lot: LotDto) = lot.canUseAutomatically(today.toString(), now)
         val presence = product.byPresence
         val stocked = lots.isNotEmpty()
         val first = lots.firstOrNull()
@@ -765,27 +828,29 @@ class ProductViewModel(
         // O que "Comprar" compra: com várias embalagens e nenhuma certa, o botão diz só "Comprar" e abre a escolha.
         val toBuy = house.packsToBuy(product)
         val direct = directPack(house, product)
-        val buyAmount = if (direct == null && toBuy.isNotEmpty()) null else house.onePack(product, direct?.id)?.let { house.amount(product, it) }
+        val buyAmount = if (direct == null && toBuy.isNotEmpty()) null else house.onePack(product, direct?.id)?.let { purchaseAmount(house, product, direct, it) }
         val buyBrand = direct?.let { it.brand ?: it.label }
         // De onde gastar e o que abrir: um grupo só faz-se logo, com a embalagem no botão; mais, pergunta-se.
         fun choices(groups: List<List<LotDto>>, moves: (LotDto) -> Amount?) =
             if (presence) emptyList() else groups.map { lotChoice(house, product, it, moves(it.first()), today) }
-        val consumeChoices = choices(house.consumeGroups(product.id)) { quickOf(it) }
+        val consumeChoices = choices(house.consumeGroups(product.id, ::usable)) { quickOf(it) }
+        val spoilChoices = choices(house.consumeGroups(product.id)) { quickOf(it) }
+        val spoilOne = spoilChoices.singleOrNull()
         // O que "Abrir" abre: uma embalagem ou 1 un; num lote solto ao peso, diz-se quanto, e o botão não diz.
-        val openChoices = choices(house.openGroups(product.id)) { lot ->
+        val openChoices = choices(house.openGroups(product.id, ::usable)) { lot ->
             house.opens(product, lot)?.let { house.amount(product, lot, it) }
         }
         val consumeOne = consumeChoices.singleOrNull()
         val openOne = openChoices.singleOrNull()
         val buttons = buildList {
             if (presence) {
-                add(ActionButton(ProductAction.Consume, null, !offline && stocked))
+                add(ActionButton(ProductAction.Consume, null, !offline && stocked && lots.all(::usable)))
                 add(ActionButton(ProductAction.Purchase, null, !offline, buyBrand))
             } else {
                 add(ActionButton(ProductAction.Consume, consumeOne?.moves, !offline && consumeChoices.isNotEmpty(), consumeOne?.brand))
                 add(ActionButton(ProductAction.Open, openOne?.moves, !offline && openChoices.isNotEmpty(), openOne?.brand))
                 add(ActionButton(ProductAction.Purchase, buyAmount, !offline, buyBrand))
-                add(ActionButton(ProductAction.Spoil, consumeOne?.spoil, !offline && consumeChoices.isNotEmpty(), consumeOne?.brand))
+                add(ActionButton(ProductAction.Spoil, spoilOne?.spoil, !offline && spoilChoices.isNotEmpty(), spoilOne?.brand))
                 add(ActionButton(ProductAction.Move, null, !offline && stocked))
             }
             add(ActionButton(ProductAction.Adjust, null, !offline))
@@ -818,7 +883,11 @@ class ProductViewModel(
                 storage = house.storageOf(lot.locationId),
                 location = lot.locationId?.let { house.locations[it]?.name },
                 dueDate = lot.dueDate,
-                tone = dueTone(lot.dueDate, today, house.settings.dueSoonDays),
+                tone = lot.stockTone(today, house.settings.dueSoonDays, now),
+                preservation = lot.preservation,
+                canUse = usable(lot),
+                recheck = house.recheck(lot, today),
+                openingAmount = house.openingUnit(product, lot)?.let { house.amount(product, lot, it) },
                 quick = quickOf(lot),
                 pack = house.packOf(product, lot)?.let { house.amount(product, lot, it) },
                 inDisplay = lot.quantity?.let { if (house.isFrozen(lot)) it else converter.fromBase(it, product.displayUnitId) },
@@ -841,6 +910,7 @@ class ProductViewModel(
                 adjustPack = if (presence) null else adjustPackOf(house, product, lot).first,
                 wholeUnits = !presence && adjustPackOf(house, product, lot).second,
                 cutsInUnits = !presence && house.cutsInUnits(product, lot),
+                openingPreview = house.openingPreview(lot),
                 opens = if (presence) null else house.opens(product, lot)?.let { house.amount(product, lot, it) },
             )
         }
@@ -900,18 +970,21 @@ class ProductViewModel(
                 PackChoice(
                     barcodeId = barcode.id,
                     name = brandText(barcode),
-                    pack = barcode.packQty?.let { house.amount(owner, Quantity.parse(it)) },
+                    pack = barcode.packQty?.let { purchaseAmount(house, owner, barcode, Quantity.parse(it)) },
                     imageId = barcode.imageId,
                     variety = owner.name.takeIf { owner.id != product.id },
                     code = barcode.code,
                     productId = owner.id,
                     packQty = barcode.packQty?.let(Quantity::parse),
                     locationId = purchasePlace(house, owner, barcode),
-                    dueByStorage = dueByStorage(house, owner, today),
+                    dueByStorage = dueByStorage(house, owner, today, barcode.profileKey),
+                    profileKey = house.tree.profileKey(owner.id, barcode.profileKey),
+                    requiredStorage = purchaseStorage(house, owner, barcode),
                 )
             },
             buysPack = direct != null,
             consumeChoices = consumeChoices,
+            spoilChoices = spoilChoices,
             openChoices = openChoices,
             lots = lotLines,
             lotSections = sections(lotLines),
@@ -927,7 +1000,7 @@ class ProductViewModel(
                 house.barcodes.values.filter { it.productId == id }.sortedBy { brandText(it).lowercase() }.map { barcode ->
                     val owner = house.products[barcode.productId]
                     val packQty = barcode.packQty?.let(Quantity::parse)
-                    BrandChoice(barcode.id, brandText(barcode), packQty?.let { qty -> owner?.let { house.amount(it, qty) } }, barcode.code, packQty)
+                    BrandChoice(barcode.id, brandText(barcode), packQty?.let { qty -> owner?.let { house.amount(it, qty) } }, barcode.code, packQty, barcode.openingQty?.let(Quantity::parse))
                 }
             },
             units = house.units.values.filter { converter.isConvertible(it.id) }.sortedWith(compareBy({ it.sortOrder }, { it.name })),
@@ -936,6 +1009,8 @@ class ProductViewModel(
             adjustRows = if (presence) emptyList() else adjustRows(house, product, lots, toBuy),
             defaultLocationId = purchasePlace(house, product, null),
             dueByStorage = dueByStorage(house, product, today),
+            profileKey = house.tree.profileKey(product.id),
+            requiredStorage = purchaseStorage(house, product, null),
             online = inputs.online,
             busy = inputs.busy,
         )
@@ -955,7 +1030,7 @@ private fun adjustRows(house: House, product: ProductDto, lots: List<LotDto>, co
         // partition: os que cumprem a condição e os outros, num par.
         val (opened, closed) = of.partition { it.isOpen }
         val owner = barcode?.let { house.products[it.productId] } ?: product
-        val pack = barcode?.packQty?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO }
+        val pack = (barcode?.openingQty ?: barcode?.packQty)?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO }
         return AdjustRow(
             barcodeId = barcode?.id,
             loose = loose,
@@ -973,8 +1048,11 @@ private fun adjustRows(house: House, product: ProductDto, lots: List<LotDto>, co
 }
 
 /** A validade que se propõe a [product] em cada tipo de armazenamento, já com a herança (docs/modelo-de-dados.md, Armazenamento). */
-private fun dueByStorage(house: House, product: ProductDto, today: LocalDate): Map<String, LocalDate?> =
-    Storage.all.associateWith { storage -> house.tree.dueDays(product.id, storage).value?.let { today.plus(DatePeriod(days = it)) } }
+private fun dueByStorage(house: House, product: ProductDto, today: LocalDate, barcodeProfile: String? = null): Map<String, LocalDate?> =
+    Storage.all.associateWith { storage ->
+        if (storage == Storage.FREEZER && house.tree.profileKey(product.id, barcodeProfile) != null) null
+        else house.tree.dueDays(product.id, storage, barcodeProfile).value?.let { today.plus(DatePeriod(days = it)) }
+    }
 
 /** Como uma embalagem aparece num lote: a marca e a descrição ("Mimosa · 1 L"), ou o código, se não tiver nenhuma. */
 private fun brandText(barcode: BarcodeDto): String = listOfNotNull(barcode.brand, barcode.label).joinToString(" · ").ifEmpty { barcode.code }

@@ -1,6 +1,8 @@
 package io.github.leand12.grocy.client.putaway
 
 import androidx.lifecycle.ViewModel
+import io.github.leand12.grocy.catalog.Profiles
+import io.github.leand12.grocy.client.data.LabelDate
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.data.Amount
@@ -27,7 +29,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-/** Um lote que entrou. [needsDate]: um produto por quantidade que ficou sem validade, e que aparece destacado. */
+/** Um lote que entrou. [needsDate] destaca apenas um rótulo que ainda faça falta. */
 data class ArrivalLot(val lot: LotDto, val name: String, val family: String?, val amount: Amount?, val location: String?, val needsDate: Boolean, val storage: String = Storage.AMBIENT)
 
 /** Um item riscado à espera de arrumar: em texto livre (por associar) ou já com produto. */
@@ -73,7 +75,10 @@ class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private 
                 amount = product?.let { p -> lot.qty?.let { house.amount(p, lot, Quantity.parse(it)) } },
                 location = lot.locationId?.let { house.locations[it]?.name },
                 storage = house.storageOf(lot.locationId),
-                needsDate = lot.dueDate == null && product?.stockMode == "quantity",
+                needsDate = lot.preservation?.let { p ->
+                    !p.dateSkipped && p.labelDate == null && (Profiles.get(p.profileKey)?.askForLabel
+                        ?: (lot.dueDate == null && product?.stockMode == "quantity"))
+                } ?: (lot.dueDate == null && product?.stockMode == "quantity"),
             )
         }
         val waiting = house.shoppingListItems.values
@@ -93,7 +98,7 @@ class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private 
         }
     }
 
-    fun setDueDate(lot: LotDto, date: String?) = act { putAway.setDueDate(lot, date) }
+    fun setDueDate(lot: LotDto, date: LabelDate) = act { putAway.setDueDate(lot, date) }
 
     fun associate(itemId: String, productId: String) = act { lists.setProduct(itemId, productId) }
 

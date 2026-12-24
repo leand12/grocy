@@ -212,7 +212,9 @@ private fun Screens(navController: NavHostController, fab: @Composable () -> Uni
     val product = { id: String -> navController.navigate(ProductRoute(id)) }
     val recipe = { id: String, servings: String?, meal: MealRef? -> navController.navigate(RecipeRoute(id, servings, meal?.date, meal?.slotId)) }
     NavHost(navController, startDestination = TodayRoute, modifier = modifier) {
-        composable<TodayRoute> { TodayScreen(menu, onProduct = product, onRecipe = recipe, fab = fab) }
+        composable<TodayRoute> {
+            TodayScreen(menu, onProduct = product, onLot = { id, lot -> navController.navigate(ProductRoute(id, lotId = lot)) }, onRecipe = recipe, fab = fab)
+        }
         composable<PantryRoute> { PantryScreen(menu, onProduct = product, onEdit = { navController.navigate(ProductEditRoute(it)) }, fab = fab) }
         composable<ListRoute> { ListScreen(menu, onArrived = { navController.navigate(ArrivalRoute) }) }
         composable<ArrivalRoute> { ArrivalScreen(onBack = back) }

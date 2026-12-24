@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,7 +70,6 @@ import io.github.leand12.grocy.client.ui.AppMenu
 import io.github.leand12.grocy.client.ui.CategoryMenu
 import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.Details
-import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.ExpandSlot
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
@@ -275,7 +273,7 @@ private fun PantryLine(row: PantryRow, selected: Boolean, onExpand: (() -> Unit)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                row.nextDue?.let { DueTag(it, row.tone) }
+                StockDueTag(row.nextDue, row.preservation, row.tone)
                 // Fora das variedades, o lugar da seta fica guardado, mesmo sem ela: a coluna da direita é a mesma em todos.
                 if (!indent) ExpandSlot(row.expanded, onExpand)
             }

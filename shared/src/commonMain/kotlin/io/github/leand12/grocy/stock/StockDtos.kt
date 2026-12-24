@@ -21,6 +21,7 @@ data class LotDto(
     val pricePerQty: String?,
     val sourceLotId: String?,
     val note: String?,
+    val preservation: LotPreservation? = null,
 )
 
 /** Uma variação num lote. `qtyBefore` e `qtyAfter` NULL querem dizer "há". */
@@ -66,6 +67,10 @@ data class PurchaseInput(
     val price: String? = null,
     val pricePerQty: String? = null,
     val note: String? = null,
+    /** auto usa a sugestão, skip dispensa-a, label indica que dueDate veio do rótulo. */
+    val dateMode: String? = null,
+    val labelKind: String? = null,
+    val labelPrecision: String? = null,
 )
 
 @Serializable
@@ -90,6 +95,8 @@ data class OpenInput(
     val lotId: String? = null,
     val locationId: String? = null,
     val usedQty: String? = null,
+    /** Instrução do rótulo em falta, só para a parte aberta deste lote. */
+    val afterOpenHours: Int? = null,
 )
 
 @Serializable
@@ -100,6 +107,7 @@ data class TransferInput(
     val unitId: String? = null,
     val lotId: String? = null,
     val fromLocationId: String? = null,
+    val freezeConfirmed: Boolean = false,
 )
 
 /**
@@ -147,6 +155,16 @@ data class LotInput(
     val productId: String? = null,
     val price: String? = null,
     val pricePerQty: String? = null,
+    val dateMode: String? = null,
+    val labelKind: String? = null,
+    val labelPrecision: String? = null,
+    val confirmThawed: Boolean = false,
+    val openedAt: String? = null,
+    val afterOpenHours: Int? = null,
+    val afterThawHours: Int? = null,
+    val verifyConditions: Boolean = false,
+    val skipReview: Boolean? = null,
+    val updateInstructions: Boolean = false,
 )
 
 @Serializable
