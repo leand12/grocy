@@ -218,6 +218,7 @@ A Despensa, a ficha do produto e o histórico (docs/fluxos.md, percursos 3 e 4).
 - **Já decididas na [arquitetura](arquitetura.md#clientes):** Room KMP, Koin, Coil 3, CameraX com ML Kit, e o WorkManager para o push.
 - **Strings:** nos resources do Compose, com pt-PT por omissão. Os códigos de erro da API (`code`) traduzem-se aqui.
 - **Tema:** um esquema fixo a partir do verde-azeitona do protótipo. Não usa as cores dinâmicas do Android 12, para a app ser igual em todos os telemóveis e na web.
+- **Língua:** a app é só em pt-PT, e o Material também: o calendário, o relógio e os nomes dos meses seguiam a língua do browser ou do telemóvel, e apareciam em inglês ("Selected date", "Hour"). Na web, o `main` fixa `navigator.languages` em pt-PT antes de o Compose a ler; no Android, a `MainActivity` usa uma configuração em pt-PT. As strings da app estão só em `values`, por isso não mudam.
 
 ## Segurança no Android
 
