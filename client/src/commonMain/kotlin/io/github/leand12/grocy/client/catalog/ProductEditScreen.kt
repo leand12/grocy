@@ -115,7 +115,7 @@ import io.github.leand12.grocy.client.resources.product_section_stock
 import io.github.leand12.grocy.client.resources.product_unarchive
 import io.github.leand12.grocy.client.resources.profile_field
 import io.github.leand12.grocy.client.resources.profile_hours
-import io.github.leand12.grocy.client.resources.profile_hours_error
+import io.github.leand12.grocy.client.resources.stock_hours_invalid
 import io.github.leand12.grocy.client.resources.profile_label_help
 import io.github.leand12.grocy.client.resources.profile_label_rules
 import io.github.leand12.grocy.client.resources.profile_opening_error
@@ -643,7 +643,7 @@ private fun LabelHours(label: StringResource, value: String, onChange: (String) 
         Modifier.fillMaxWidth(),
         label = { Text(stringResource(label)) },
         suffix = { Text(stringResource(Res.string.profile_hours)) },
-        supportingText = if (invalid) ({ Text(stringResource(Res.string.profile_hours_error)) }) else null,
+        supportingText = if (invalid) ({ Text(stringResource(Res.string.stock_hours_invalid)) }) else null,
         isError = invalid,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

@@ -59,6 +59,7 @@ As regras do servidor estão nos outros docs, e este só as refere.
   - **Uma família é uma ficha só:** escolhe-se o pai ("Todas") ou uma variedade no título da ficha (ver [Ler um código](#3-ler-um-código)).
   - **O nome de uma variedade leva o da família:** sozinha, "Natural" não diz de quê. Nas linhas, nos títulos e onde se escolhe um produto, o nome da família vem antes, a cinzento, como no título da ficha: "Iogurte › Natural" (`ProductName`). A meio de uma frase (o histórico, os avisos, o título de um painel), juntam-se: "1 un de iogurte natural". As listas ordenam-se pelo nome todo, e procurar "iogurte" na lista de compras mostra também as variedades. Ficam de fora a Despensa e o catálogo, onde a árvore já diz a família, e a ficha, que a tem no título. Uma variedade que já tem o nome do pai ("Leite meio-gordo" em "Leite") fica como está.
   - **O "·" fica para o que é uma coisa só:** a marca e a descrição de uma embalagem ("Congelados · picada"), ou o nome e o conteúdo ("Super Bock · 20 cl").
+  - **As palavras da conservação:** "lembrete" para o que a casa calcula (nunca "aviso" nem "revisão"); "prazo" para os limites, do rótulo ou em horas; "sítio" para onde está (nunca "local"), como em "Mudar de sítio"; "depois de", e não "após". As datas do rótulo dizem-se como vêm impressas: "Consumir até 21 dez", "Consumir de preferência antes de 25 dez" e, só com o mês ou o ano, "antes do fim de abr 2027". Os erros dizem o que fazer, na voz da app: "Não percebi a data. Escreve-a como DD/MM/AAAA."
   - **O nome de uma embalagem numa lista** só tem o que for preciso para a distinguir das outras: a marca e a descrição; se outra ficar com o mesmo nome, também o conteúdo ("Super Bock · 330 ml"); se ainda assim, o fim do código. Duas linhas da mesma embalagem em sítios diferentes distinguem-se pelo sítio.
 - **Quantidades:** aparecem na unidade de visualização do produto. Quando ela é a base da massa ou do volume, é automática: g ou ml até 1000, e kg ou L daí para cima, com duas casas decimais (uma a partir de 10), por isso 10 801 g lê-se "10,8 kg". Os lotes num congelador mostram-se na unidade base (g ou kg, ml ou L), porque o que se congela vai quase sempre ao peso. Fora do congelador, voltam à unidade de visualização. As ações rápidas contam unidades ou embalagens (ver [Gastar no dia a dia](#4-gastar-no-dia-a-dia)). Para uma quantidade exata, escreve-se o número e escolhe-se a unidade. Só aparecem as unidades que convertem para o produto.
 - **Em embalagens:** na Despensa, na ficha e nos grupos de "Gastar" e "Abrir", o stock de um produto na unidade automática conta-se em embalagens, uma linha por tamanho, as maiores primeiro:
@@ -157,7 +158,7 @@ O botão para ler códigos aparece em todos os ecrãs do Android.
 
 A app abre no "Hoje", que tem duas partes:
 1. **O que pede atenção.** É calculado a partir dos lotes, por isso também funciona sem rede:
-   - **Limite ultrapassado** para datas-limite e instruções em horas terminadas,
+   - **Passou o prazo** para datas-limite e instruções em horas terminadas,
    - **Verificar** para lembretes, preferências ultrapassadas, datas antigas e condições pendentes,
    - **A acabar o prazo** para datas do rótulo e instruções nos próximos dias,
    - **Falta em casa:** produtos abaixo do stock mínimo, e os de "manter sempre em casa" sem nenhum lote. Os arquivados não contam.
@@ -165,7 +166,7 @@ A app abre no "Hoje", que tem duas partes:
    Nos três primeiros grupos, a validade fica numa etiqueta à direita, como na Despensa, a contar de hoje ("passou há 3 dias", "termina amanhã"). Por baixo, diz o que a data é: o rótulo, um lembrete da casa ou uma instrução. Um lote com uma condição por confirmar não tem etiqueta, porque o grupo já diz "Verificar". Gastar, abrir e deitar fora dizem a quantidade quando é conhecida. Em particular, "Deitar fora 6 un" tira o lote todo, mesmo ao lado de "Gastar 1 un". Abrir abre o painel de "Abri" e "Gastei", como na ficha, e gastar um lote fechado sem código, em massa ou volume, pergunta quanto. Em «Falta em casa», tem "Pôr na lista". Tocar no produto abre a ficha.
 
    Os botões de cada lote atuam sobre esse lote, por isso não dependem da escolha automática:
-   - **Limite ultrapassado:** "Deitar fora" vem em destaque, e gastar fica ao lado, mais discreto.
+   - **Passou o prazo:** "Deitar fora" vem em destaque, e gastar fica ao lado, mais discreto.
    - **Verificar:** a app pergunta "Ainda está bom?", e as respostas têm o mesmo peso. Num lembrete da casa que chegou, ou numa condição por confirmar, "Sim, está bom" dispensa o lembrete ou confirma as condições, e o lote volta à escolha automática. Depois de uma data de preferência, de uma data antiga ou de um rótulo de tipo desconhecido, "Sim, gastar". O que só se resolve no lote (registar o rótulo, mudar de sítio, acabar de descongelar) tem "Ver lote", que abre a ficha com o painel desse lote.
    - **A acabar o prazo:** gastar, abrir e deitar fora.
 2. **As refeições de hoje,** que vêm do plano e por isso precisam de rede. Tocar numa receita leva ao percurso 5.

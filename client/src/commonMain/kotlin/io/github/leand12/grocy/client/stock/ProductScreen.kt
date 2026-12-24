@@ -1107,7 +1107,7 @@ private fun OpeningRoute(preview: OpeningPreview) {
     val from = preview.from
     val to = preview.to
     val route = when {
-        missing != null -> stringResource(Res.string.stock_open_missing, stringResource(storageNames.getValue(missing)))
+        missing != null -> stringResource(Res.string.stock_open_missing, stringResource(storageNames.getValue(missing)).lowercase())
         to == null -> return
         from == null -> stringResource(Res.string.stock_open_destination, to)
         from == to -> stringResource(Res.string.stock_open_stay, to)

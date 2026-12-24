@@ -20,20 +20,20 @@ O perfil sugere um percurso. A categoria sugere um perfil quando se cria um prod
 | Fresco refrigerado | Limão, laranja, maçã, cogumelos, cenoura, alface, ervas | Refrigerado, com lembrete de frescura quando definido |
 | Embalado refrigerado | Ovos, iogurte, manteiga, fiambre embalado | Refrigerado e rótulo. Num conjunto contado à unidade abre-se uma unidade |
 | Refrigerado depois de abrir | Leite e natas UHT | Ambiente até à abertura, refrigerado depois. Também serve para conservas com essa indicação |
-| Fresco de balcão | Carne picada do talho | Refrigerado e indicação do vendedor. Rever o lote antes de voltar a contar com ele se passar o dia do aviso |
+| Fresco de balcão | Carne picada do talho | Refrigerado e indicação do vendedor. Rever o lote antes de voltar a contar com ele se passar o dia do lembrete |
 | Comprado congelado | Uma embalagem de bacalhau ultracongelado | Congelado e instruções de origem |
 | Preparado em casa | Sobras registadas como produto próprio | Refrigerado e confirmação das condições de preparação. Sem duração genérica |
 | Definir no lote | Bacalhau sem apresentação especificada | Escolha manual. Sem herdar uma duração da peixaria |
 
-## Personalizar os avisos
+## Personalizar os lembretes
 
-Em **Catálogo → Editar → Conservação**, procura **Lembretes de revisão**. Cada lembrete tem um interruptor na linha do nome e, ligado, os dias por baixo, com "Repor" ao lado quando os mudaste. Dos 38 básicos, 25 já têm avisos ativos, cinco têm sugestões opcionais e oito ficam sem estimativa. As alterações só afetam as próximas entradas, mesmo quando ainda tens embalagens fechadas em casa.
+Em **Catálogo → Editar → Conservação**, procura **Lembretes da casa**. Cada lembrete tem um interruptor na linha do nome e, ligado, os dias por baixo, com "Repor" ao lado quando os mudaste. Dos 38 básicos, 25 já têm lembretes ligados, cinco têm sugestões opcionais e oito ficam sem estimativa. As alterações só afetam as próximas entradas, mesmo quando ainda tens embalagens fechadas em casa.
 
-- Para rever as maçãs aos 12 dias, troca 30 por 12 e guarda. **Repor** recupera os 30 dias. Desligar o interruptor deixa as próximas compras sem esse aviso.
-- Para o café moído, liga o interruptor. Ficam os 21 dias sugeridos, ou escreve outro número. **Repor** volta aos 21, e desligar o interruptor volta a deixá-lo sem aviso.
-- Para criar um aviso que o produto não traz, abre **Mais opções de conservação**, liga o interruptor desse acontecimento e escreve os dias, ou 0 para o próprio dia. Um aviso que vem do pai ou da categoria aparece ligado, com "Herda 30 dias, de Fruta"; desligá-lo grava a exceção.
+- Para rever as maçãs aos 12 dias, troca 30 por 12 e guarda. **Repor** recupera os 30 dias. Desligar o interruptor deixa as próximas compras sem esse lembrete.
+- Para o café moído, liga o interruptor. Ficam os 21 dias sugeridos, ou escreve outro número. **Repor** volta aos 21, e desligar o interruptor volta a deixá-lo sem lembrete.
+- Para criar um lembrete que o produto não traz, abre **Mais opções de conservação**, liga o interruptor desse acontecimento e escreve os dias, ou 0 para o próprio dia. Um lembrete que vem do pai ou da categoria aparece ligado, com "Herda 30 dias, de Fruta"; desligá-lo grava a exceção.
 
-Cada aviso é independente. Se mudares o aviso de compra do pão, o aviso de congelação mantém-se. O nome do produto pode mudar. Se escolheres outro perfil, as recomendações de origem ficam suspensas até voltares ao perfil original.
+Cada lembrete é independente. Se mudares o lembrete de compra do pão, o de congelação mantém-se. O nome do produto pode mudar. Se escolheres outro perfil, as recomendações de origem ficam suspensas até voltares ao perfil original.
 
 ## O que a data significa
 
@@ -43,13 +43,13 @@ Cada aviso é independente. Se mudares o aviso de compra do pão, o aviso de con
 - **Rever** é um lembrete da casa. Quando chega, o "Hoje" pergunta «Ainda está bom?», e o painel do lote tem o mesmo botão. Responder que sim dispensa-o, sem apagar o rótulo. O dia da compra é o dia zero. Sem data de compra, um acerto de inventário não inicia uma contagem.
 - **Instruções após abrir ou descongelar** contam horas completas a partir de um instante conhecido. Uma instrução de 24 horas às 18h termina 24 horas depois, mesmo numa mudança de hora. Se houver também uma data-limite aplicável, vale o primeiro limite a terminar.
 
-A ausência de aviso não garante segurança. O registo de um frigorífico não mede a sua temperatura. Seguir sempre as condições da embalagem. Ver [EFSA sobre as datas](https://www.efsa.europa.eu/pt/safe2eat/food-date-labelling) e [Regulamento (UE) n.º 1169/2011, artigos 24.º e 25.º e anexo X](https://eur-lex.europa.eu/eli/reg/2011/1169/oj?locale=pt).
+A ausência de lembrete não garante segurança. O registo de um frigorífico não mede a sua temperatura. Seguir sempre as condições da embalagem. Ver [EFSA sobre as datas](https://www.efsa.europa.eu/pt/safe2eat/food-date-labelling) e [Regulamento (UE) n.º 1169/2011, artigos 24.º e 25.º e anexo X](https://eur-lex.europa.eu/eli/reg/2011/1169/oj?locale=pt).
 
 ## De onde vêm os lembretes dos básicos
 
 Os [valores de origem](../shared/src/commonMain/kotlin/io/github/leand12/grocy/catalog/BasicFood.kt) são escolhas de planeamento. As referências orientam as estimativas. Os dias concretos incluem arredondamentos e opções conservadoras para alimentos genéricos. Não há datas-limite de segurança pré-preenchidas.
 
-Cada coluna conta dias a partir do acontecimento indicado. Na compra, só se usa o aviso se faltar a data do rótulo. Após abrir, uma instrução em horas substitui o aviso de abertura. A congelação doméstica conta desde a transferência confirmada. Um travessão significa que a app não sugere um número para esse caso.
+Cada coluna conta dias a partir do acontecimento indicado. Na compra, só se usa o lembrete se faltar a data do rótulo. Depois de abrir, uma instrução em horas substitui o lembrete de abertura. A congelação doméstica conta desde a transferência confirmada. Um travessão significa que a app não sugere um número para esse caso.
 
 | Produto | Compra | Abertura | Congelação | Critério e fontes |
 |---|---|---|---|---|
@@ -75,7 +75,7 @@ Cada coluna conta dias a partir do acontecimento indicado. Na compra, só se usa
 | Massa, grão-de-bico e feijão | 365 à temperatura ambiente | — | — | Produtos secos. [Clemson][pantry] |
 | Azeite e óleo | 180 à temperatura ambiente | 90 | — | Qualidade e oxidação. [Nebraska][unl] |
 | Vinagre | Rótulo | 365 opcionais | — | Revisão de qualidade. [Clemson](https://hgic.clemson.edu/factsheet/food-selection-storage/) |
-| Sal e açúcar | — | — | — | Sem aviso automático. [Regulamento (UE) 1169/2011, anexo X](https://eur-lex.europa.eu/eli/reg/2011/1169/oj?locale=pt) |
+| Sal e açúcar | — | — | — | Sem lembrete automático. [Regulamento (UE) 1169/2011, anexo X](https://eur-lex.europa.eu/eli/reg/2011/1169/oj?locale=pt) |
 | Pimenta, louro e colorau | Rótulo | 365 opcionais | — | Aroma das ervas e especiarias secas. [Universidade da Florida](https://gardeningsolutions.ifas.ufl.edu/plants/edibles/vegetables/preserving-herbs-and-spices/) |
 | Água | Rótulo | Rótulo | — | Seguir as condições da embalagem. [EFSA][efsa] |
 | Café | Rótulo | 21 opcionais | — | Aroma do café moído. [Tufts](https://www.nutritionletter.tufts.edu/general-nutrition/think-before-you-throw-out-healthy-food/) |
@@ -86,7 +86,7 @@ Cada coluna conta dias a partir do acontecimento indicado. Na compra, só se usa
 [fsa]: https://www.gov.uk/government/publications/how-to-chill-freeze-and-defrost-food-safely/how-to-chill-freeze-and-defrost-food-safely
 [efsa]: https://www.efsa.europa.eu/en/news/efsa-advises-food-suppliers-information-consumers
 
-Passado o dia de revisão de um fresco de balcão ou da abertura do fiambre, a aplicação deixa de selecionar esse lote automaticamente até ser revisto. Continua no inventário, e gastá-lo à mão, a partir do painel dele, continua possível. Revê-se com «Ainda está bom», no "Hoje" ou no painel do lote. Um aviso de aroma do café não impede a seleção.
+Passado o dia de revisão de um fresco de balcão ou da abertura do fiambre, a aplicação deixa de selecionar esse lote automaticamente até ser revisto. Continua no inventário, e gastá-lo à mão, a partir do painel dele, continua possível. Revê-se com «Ainda está bom», no "Hoje" ou no painel do lote. Um lembrete de aroma do café não impede a seleção.
 
 ## Operações e seleção automática
 

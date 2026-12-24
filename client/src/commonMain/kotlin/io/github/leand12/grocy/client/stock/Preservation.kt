@@ -36,8 +36,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.catalog.profileName
-import io.github.leand12.grocy.client.catalog.storageNames
 import io.github.leand12.grocy.client.data.LabelDate
 import io.github.leand12.grocy.client.data.parseLabelDate
 import io.github.leand12.grocy.client.resources.Res
@@ -67,6 +67,7 @@ import io.github.leand12.grocy.client.resources.stock_label_open
 import io.github.leand12.grocy.client.resources.stock_label_original
 import io.github.leand12.grocy.client.resources.stock_label_precision
 import io.github.leand12.grocy.client.resources.stock_label_quality
+import io.github.leand12.grocy.client.resources.stock_label_quality_end
 import io.github.leand12.grocy.client.resources.stock_label_review
 import io.github.leand12.grocy.client.resources.stock_label_skip
 import io.github.leand12.grocy.client.resources.stock_label_skip_hint
@@ -83,7 +84,9 @@ import io.github.leand12.grocy.client.resources.stock_open_time_invalid
 import io.github.leand12.grocy.client.resources.stock_open_time_pick
 import io.github.leand12.grocy.client.resources.stock_reminder
 import io.github.leand12.grocy.client.resources.stock_refreeze
-import io.github.leand12.grocy.client.resources.stock_storage_hint
+import io.github.leand12.grocy.client.resources.stock_storage_ambient
+import io.github.leand12.grocy.client.resources.stock_storage_freezer
+import io.github.leand12.grocy.client.resources.stock_storage_fridge
 import io.github.leand12.grocy.client.resources.stock_thaw_start
 import io.github.leand12.grocy.client.resources.stock_thawed_at
 import io.github.leand12.grocy.client.resources.stock_thawing
@@ -134,17 +137,22 @@ internal fun LotDto.stockTone(day: LocalDate, days: Int, now: Instant = Clock.Sy
 }
 
 @Composable
-internal fun storageHint(storage: String?): String? = storageNames[storage]?.let {
-    stringResource(Res.string.stock_storage_hint, stringResource(it))
-}
+internal fun storageHint(storage: String?): String? = when (storage) {
+    Storage.FRIDGE -> Res.string.stock_storage_fridge
+    Storage.FREEZER -> Res.string.stock_storage_freezer
+    Storage.AMBIENT -> Res.string.stock_storage_ambient
+    else -> null
+}?.let { stringResource(it) }
 
 @Composable
 private fun LabelDate.description(): String {
     val day = date ?: return stringResource(Res.string.stock_label_none)
-    val formatted = if (precision == "month" || precision == "year") shortText() else dateText(day)
+    val wholePeriod = precision == "month" || precision == "year"
+    val formatted = if (wholePeriod) shortText() else dateText(day)
     return stringResource(when (kind) {
         "use_by" -> Res.string.today_use_by
-        "best_before" -> Res.string.stock_label_quality
+        // Como vem impresso: "antes de 25 dez", mas "antes do fim de abr 2027".
+        "best_before" -> if (wholePeriod) Res.string.stock_label_quality_end else Res.string.stock_label_quality
         else -> Res.string.stock_label_unverified
     }, formatted)
 }
