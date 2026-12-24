@@ -868,9 +868,6 @@
     <string name="barcode_label">Descrição</string>
     <string name="barcode_label_hint">Ex.: pacote de 6</string>
     <string name="barcode_pack">Conteúdo da embalagem</string>
-    <string name="barcode_storage">Arruma-se</string>
-    <string name="barcode_storage_product">Como o produto</string>
-    <string name="barcode_storage_help">Para onde vai o que se compra com este código, como o saco de legumes congelados.</string>
     <string name="barcode_delete">Apagar o código</string>
     <string name="barcode_image">Imagem da embalagem</string>
     <string name="conversion_new">Nova conversão</string>

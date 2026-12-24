@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -64,9 +63,6 @@ import io.github.leand12.grocy.client.resources.barcode_image
 import io.github.leand12.grocy.client.resources.barcode_label
 import io.github.leand12.grocy.client.resources.barcode_label_hint
 import io.github.leand12.grocy.client.resources.barcode_pack
-import io.github.leand12.grocy.client.resources.barcode_storage
-import io.github.leand12.grocy.client.resources.barcode_storage_help
-import io.github.leand12.grocy.client.resources.barcode_storage_product
 import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.catalog_offline
 import io.github.leand12.grocy.client.resources.conversion_delete
@@ -134,6 +130,8 @@ import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ChipChoices
+import io.github.leand12.grocy.client.ui.Detail
+import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.Expander
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ImageField
@@ -468,18 +466,19 @@ private fun FormSection(title: String, arrangement: Arrangement.Vertical = Arran
 @Composable
 private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (BarcodeLine) -> Unit, onAdd: () -> Unit) {
     state.barcodes.forEach { line ->
+        // O "·" só junta o que é uma coisa só, o nome da embalagem (docs/fluxos.md, Os detalhes de uma linha); a conservação
+        // e as instruções são outros detalhes, ao lado, como nas linhas dos lotes.
+        val name = listOfNotNull(line.barcode.brand, line.barcode.label, line.pack?.text()).joinToString(" · ")
         val details = listOfNotNull(
-            line.barcode.brand,
-            line.barcode.label,
-            line.pack?.text(),
-            line.barcode.storage?.let { stringResource(storageNames.getValue(it)).lowercase() },
-            line.barcode.profileKey?.let { profileName(it) },
-            if (line.barcode.afterOpenHours != null || line.barcode.afterThawHours != null || line.barcode.openingQty != null) {
-                stringResource(Res.string.profile_label_rules)
-            } else null,
-        ).joinToString(" · ")
+            name.ifEmpty { null }?.let { Detail(it) },
+            line.barcode.storage?.let { Detail(stringResource(storageNames.getValue(it)), placeIcon(it)) },
+            line.barcode.profileKey?.let { Detail(profileName(it)) },
+            Detail(stringResource(Res.string.profile_label_rules)).takeIf {
+                line.barcode.afterOpenHours != null || line.barcode.afterThawHours != null || line.barcode.openingQty != null
+            },
+        )
         ListRow(
-            supportingContent = if (details.isEmpty()) null else ({ Text(details) }),
+            supportingContent = if (details.isEmpty()) null else ({ Details(details) }),
             leadingContent = { Thumb(line.barcode.imageId, line.barcode.brand ?: line.barcode.code) },
             colors = SheetItemColors,
             modifier = Modifier.clickable(enabled = editable) { onEdit(line) },
@@ -537,14 +536,15 @@ private fun BarcodeSheet(
     // O conteúdo como estava antes de entrar ou sair do congelador: voltar atrás repõe-no, em vez de converter
     // outra vez o que já foi arredondado (400 g → 2,667 un → 400,05 g). Escrever no campo esquece-o.
     var before by rememberSaveable { mutableStateOf<String?>(null) }
-    fun setPreservation(place: String?, key: String?) {
-        val nextFrozen = isFrozen(place, key)
+    // Escolher um perfil limpa o tipo de armazenamento que um código antigo tivesse: o perfil já o diz.
+    fun setProfile(key: String?) {
+        val nextFrozen = isFrozen(null, key)
         if (nextFrozen != frozen) {
             val converted = before ?: repack(pack, nextFrozen)?.display()
             before = pack
             if (converted != null) pack = converted
         }
-        storage = place
+        storage = null
         profileKey = key
     }
 
@@ -577,21 +577,7 @@ private fun BarcodeSheet(
                     singleLine = true,
                 )
                 // Um código segue o produto, como os valores herdados: "de Leite".
-                ProfileField(stringResource(Res.string.profile_field), profileKey, Hint(productProfileKey, productName)) { key -> setPreservation(null, key) }
-                // Mantém a opção de armazenamento das embalagens anteriores até se escolher um perfil.
-                if (storage != null || (profileKey == null && productProfileKey == null)) {
-                    Column {
-                        Text(stringResource(Res.string.barcode_storage), style = MaterialTheme.typography.labelLarge)
-                        Text(stringResource(Res.string.barcode_storage_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (listOf<String?>(null) + Storage.all).forEach { option ->
-                            val name = option?.let { stringResource(storageNames.getValue(it)) } ?: stringResource(Res.string.barcode_storage_product)
-                            FilterChip(option == storage, { setPreservation(option, profileKey) }, label = { Text(name) },
-                                leadingIcon = option?.let { { Icon(painterResource(placeIcon(it)), null, Modifier.size(18.dp)) } })
-                        }
-                    }
-                }
+                ProfileField(stringResource(Res.string.profile_field), profileKey, Hint(productProfileKey, productName)) { key -> setProfile(key) }
                 OutlinedTextField(
                     pack,
                     {
