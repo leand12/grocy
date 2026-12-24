@@ -60,6 +60,7 @@ import io.github.leand12.grocy.client.resources.stock_label_calendar
 import io.github.leand12.grocy.client.resources.stock_label_date
 import io.github.leand12.grocy.client.resources.stock_label_day
 import io.github.leand12.grocy.client.resources.stock_label_field
+import io.github.leand12.grocy.client.resources.stock_label_format
 import io.github.leand12.grocy.client.resources.stock_label_frozen
 import io.github.leand12.grocy.client.resources.stock_label_invalid
 import io.github.leand12.grocy.client.resources.stock_label_none
@@ -217,7 +218,7 @@ internal fun attentionText(due: String?, p: LotPreservation?, expired: Boolean):
 @Composable
 internal fun StockDueTag(due: String?, p: LotPreservation?, tone: DueTone?, relativeTo: LocalDate? = null) {
     if (p?.issue != null && tone != DueTone.Past) {
-        DueTag(stringResource(Res.string.stock_check), DueTone.Soon, Res.drawable.ic_error)
+        DueTag(stringResource(Res.string.stock_check), DueTone.Soon, Res.drawable.ic_error, describeTone = false)
         return
     }
     val instruction = p?.instructionUntil?.takeIf { p.dueReason == "open" || p.dueReason == "thaw" }
@@ -349,10 +350,13 @@ internal fun LabelDialog(initial: LabelDate?, onDismiss: () -> Unit, onPick: (La
                     text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
                     label = { Text(stringResource(Res.string.stock_label_field)) },
                     placeholder = { Text(stringResource(Res.string.stock_label_day)) },
-                    supportingText = when {
-                        error -> ({ Text(stringResource(Res.string.stock_label_invalid)) })
-                        kind == "best_before" -> ({ Text(stringResource(Res.string.stock_label_precision)) })
-                        else -> null
+                    // O formato fica sempre à vista: o exemplo dentro do campo desaparece ao escrever.
+                    supportingText = {
+                        Text(stringResource(when {
+                            error -> Res.string.stock_label_invalid
+                            kind == "best_before" -> Res.string.stock_label_precision
+                            else -> Res.string.stock_label_format
+                        }))
                     },
                     singleLine = true,
                     isError = error,

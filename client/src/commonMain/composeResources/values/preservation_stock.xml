@@ -9,7 +9,8 @@
     <string name="stock_label_skip_hint">«Sem data» também dispensa o lembrete da casa.</string>
     <string name="stock_label_day">DD/MM/AAAA</string>
     <string name="stock_label_field">Data</string>
-    <string name="stock_label_precision">Também podes escrever MM/AAAA ou AAAA, como no rótulo.</string>
+    <string name="stock_label_format">Como no rótulo: DD/MM/AAAA</string>
+    <string name="stock_label_precision">Como no rótulo: DD/MM/AAAA, MM/AAAA ou AAAA</string>
     <string name="stock_label_calendar">Escolher no calendário</string>
     <string name="stock_label_invalid">Não percebi a data. Escreve-a como DD/MM/AAAA.</string>
     <string name="stock_label_original">Antes de congelar: %1$s</string>

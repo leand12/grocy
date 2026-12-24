@@ -1,5 +1,6 @@
 package io.github.leand12.grocy.client.putaway
 
+import io.github.leand12.grocy.client.catalog.storageName
 import io.github.leand12.grocy.client.data.printedDate
 import io.github.leand12.grocy.client.stock.LabelDialog
 import io.github.leand12.grocy.client.stock.stockDateText
@@ -193,7 +194,7 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
 
 @Composable
 private fun LotLine(item: ArrivalLot, onDate: () -> Unit) {
-    val details = listOfNotNull(item.amount?.let { Detail(it.text()) }, item.location?.let { Detail(it, placeIcon(item.storage)) })
+    val details = listOfNotNull(item.amount?.let { Detail(it.text()) }, item.location?.let { Detail(it, placeIcon(item.storage), iconDescription = storageName(item.storage)) })
     val due = stockDateText(item.lot.dueDate, item.lot.preservation)
     ListRow(
         supportingContent = { Details(details + listOfNotNull(due?.let { Detail(it) })) },

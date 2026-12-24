@@ -42,8 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.catalog.storageName
 import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.plan.DoneTag
 import io.github.leand12.grocy.client.plan.MealEntries
@@ -297,7 +300,11 @@ private fun <T> LazyListScope.alertGroup(rows: List<T>, key: (T) -> String, row:
 
 @Composable
 private fun GroupTitle(icon: DrawableResource, title: String, tint: Color) {
-    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Um título, para um leitor de ecrã saltar de grupo em grupo.
+    Row(
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp).semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Icon(painterResource(icon), null, Modifier.size(18.dp), tint = tint)
         Spacer(Modifier.size(8.dp))
         Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -377,7 +384,7 @@ private fun lotDetails(alert: LotAlert): List<Detail> = listOfNotNull(
     Detail(alert.amount?.text() ?: stringResource(Res.string.stock_present)),
     Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open).takeIf { alert.opened },
     // O congelado não se escreve: é o sítio que o diz, com o ícone dele (docs/fluxos.md, Os detalhes de uma linha).
-    alert.location?.let { Detail(it, placeIcon(alert.storage)) },
+    alert.location?.let { Detail(it, placeIcon(alert.storage), iconDescription = storageName(alert.storage)) },
 )
 
 /**

@@ -316,6 +316,11 @@
         <item quantity="other">termina daqui a %1$d dias</item>
     </plurals>
     <string name="due_until">até %1$s</string>
+    <!-- O que a cor e a ampulheta de uma etiqueta dizem, para um leitor de ecrã. -->
+    <string name="due_tone_past">passou o prazo</string>
+    <string name="due_tone_soon">está a acabar</string>
+    <string name="expander_open">aberto</string>
+    <string name="expander_closed">fechado</string>
     <string name="stock_present">Há</string>
     <string name="stock_absent">Não há</string>
     <string name="stock_finished">Acabou</string>

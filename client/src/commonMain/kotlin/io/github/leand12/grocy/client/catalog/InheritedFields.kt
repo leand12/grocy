@@ -258,6 +258,10 @@ internal val storageNames = mapOf(
     Storage.FREEZER to Res.string.storage_freezer,
 )
 
+/** O nome do tipo de um sítio, para o ícone dele dizer a um leitor de ecrã o que o nome do sítio não diz ("Arca"). */
+@Composable
+internal fun storageName(storage: String?): String? = storageNames[storage]?.let { stringResource(it) }
+
 /**
  * Uma linha que junta vários valores herdados: o resumo deles fechada, e os campos de cada um aberta. É
  * "exceção" se algum for próprio; senão, vem de onde vem o primeiro herdado.

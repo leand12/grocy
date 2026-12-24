@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -60,9 +63,13 @@ import io.github.leand12.grocy.client.resources.due_in
 import io.github.leand12.grocy.client.resources.due_none
 import io.github.leand12.grocy.client.resources.due_passed
 import io.github.leand12.grocy.client.resources.due_today
+import io.github.leand12.grocy.client.resources.due_tone_past
+import io.github.leand12.grocy.client.resources.due_tone_soon
 import io.github.leand12.grocy.client.resources.due_tomorrow
 import io.github.leand12.grocy.client.resources.due_until
 import io.github.leand12.grocy.client.resources.due_yesterday
+import io.github.leand12.grocy.client.resources.expander_closed
+import io.github.leand12.grocy.client.resources.expander_open
 import io.github.leand12.grocy.client.resources.ic_air
 import io.github.leand12.grocy.client.resources.ic_chevron_right
 import io.github.leand12.grocy.client.resources.ic_expand_less
@@ -128,16 +135,22 @@ fun dueText(due: String?, today: LocalDate): String {
 
 /**
  * Uma validade numa etiqueta, a vermelho se passou e a amarelo se está a acabar. O [label] é curto ("23 mar",
- * "termina amanhã"): o que a data quer dizer lê-se no lote.
+ * "termina amanhã"): o que a data quer dizer lê-se no lote. A cor e a ampulheta não chegam a um leitor de ecrã, por
+ * isso o ícone diz o tom ("passou o prazo, 21 dez"), a não ser que [describeTone] seja false, quando o texto já o diz.
  */
 @Composable
-fun DueTag(label: String, tone: DueTone?, icon: DrawableResource = dueIcon(tone)) {
+fun DueTag(label: String, tone: DueTone?, icon: DrawableResource = dueIcon(tone), describeTone: Boolean = true) {
     val (background, content) = when (tone) {
         DueTone.Past -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
         DueTone.Soon -> MaterialTheme.extraColors.warnContainer to MaterialTheme.extraColors.onWarnContainer
         null -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Tag(label, background, content, icon)
+    val description = when (tone) {
+        DueTone.Past -> stringResource(Res.string.due_tone_past)
+        DueTone.Soon -> stringResource(Res.string.due_tone_soon)
+        null -> null
+    }
+    Tag(label, background, content, icon, description.takeIf { describeTone })
 }
 
 /**
@@ -160,9 +173,10 @@ fun dueColor(tone: DueTone?): Color = when (tone) {
 
 /**
  * Um detalhe de uma linha: o texto e, se o tiver, o ícone do que é (o frio de um sítio, a marca).
- * Com [color], o ícone e o texto destacam-se, como uma validade a acabar.
+ * Com [color], o ícone e o texto destacam-se, como uma validade a acabar. Com [iconDescription], o ícone diz a um
+ * leitor de ecrã o que o texto não diz, como o tipo de um sítio ("Arca" é congelado).
  */
-class Detail(val text: String, val icon: DrawableResource? = null, val color: Color = Color.Unspecified)
+class Detail(val text: String, val icon: DrawableResource? = null, val color: Color = Color.Unspecified, val iconDescription: String? = null)
 
 /**
  * Os detalhes de uma linha lado a lado, separados pelo espaço e não por "·", e cada um com o seu
@@ -176,7 +190,7 @@ fun Details(details: List<Detail>) {
             val color = detail.color.takeOrElse { LocalContentColor.current }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 detail.icon?.let {
-                    Icon(painterResource(it), null, Modifier.size(16.dp), tint = color)
+                    Icon(painterResource(it), detail.iconDescription, Modifier.size(16.dp), tint = color)
                     Spacer(Modifier.size(4.dp))
                 }
                 Text(detail.text, color = color)
@@ -238,13 +252,13 @@ fun storageIcon(storage: String?): DrawableResource? = when (storage) {
 fun placeIcon(storage: String?): DrawableResource = storageIcon(storage) ?: Res.drawable.ic_nest_eco_leaf
 
 @Composable
-fun Tag(text: String, background: Color, content: Color, icon: DrawableResource? = null) {
+fun Tag(text: String, background: Color, content: Color, icon: DrawableResource? = null, iconDescription: String? = null) {
     Row(
         Modifier.background(background, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(painterResource(icon), null, Modifier.size(14.dp), tint = content)
+            Icon(painterResource(icon), iconDescription, Modifier.size(14.dp), tint = content)
             Spacer(Modifier.size(4.dp))
         }
         // Uma etiqueta não se parte: num sítio apertado, quem a mostra passa-a para baixo.
@@ -285,7 +299,7 @@ fun SectionHeader(title: String, trailing: String? = null, onClick: (() -> Unit)
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f)) {
             Row(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier, verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 if (onClick != null) Icon(painterResource(Res.drawable.ic_chevron_right), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             }
         }
@@ -370,8 +384,10 @@ fun EmptyState(icon: DrawableResource, title: String, text: String? = null, acti
 fun Expander(title: String, forceOpen: Boolean = false, initiallyOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     var expanded by rememberSaveable(title) { mutableStateOf(initiallyOpen) }
     val shown = expanded || forceOpen
+    // Um leitor de ecrã diz se as opções estão à vista, como diria de um menu.
+    val state = stringResource(if (shown) Res.string.expander_open else Res.string.expander_closed)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { expanded = !shown },
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { expanded = !shown }.semantics { stateDescription = state },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

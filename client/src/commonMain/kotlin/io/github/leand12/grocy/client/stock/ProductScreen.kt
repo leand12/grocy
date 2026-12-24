@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.client.catalog.storageName
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.pricePer
 import io.github.leand12.grocy.client.catalog.storageNames
@@ -1397,7 +1398,7 @@ private fun LotChoiceSheet(title: String, action: ProductAction, choices: List<L
                         variety?.let { Detail(it, Res.drawable.ic_subdirectory_arrow_right) },
                         // Nas embalagens, o aberto já tem o cadeado no título.
                         if (choice.opened && packs == null) Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open) else null,
-                        choice.location?.let { Detail(it, placeIcon(choice.storage)) },
+                        choice.location?.let { Detail(it, placeIcon(choice.storage), iconDescription = storageName(choice.storage)) },
                         packNames[choice.lotId]?.let { Detail(it, Res.drawable.ic_sell) },
                     )
                     ListRow(
@@ -1783,7 +1784,7 @@ private fun lotAmount(lot: LotLine): String = lot.amount?.text() ?: stringResour
 @Composable
 private fun lotState(lot: LotLine): List<Detail> = listOfNotNull(
     Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open).takeIf { lot.opened },
-    lot.location?.let { Detail(it, placeIcon(lot.storage)) },
+    lot.location?.let { Detail(it, placeIcon(lot.storage), iconDescription = storageName(lot.storage)) },
 )
 
 /** A variedade de um lote na ficha de um pai: o nome dela, ou "Variedade desconhecida" num lote do próprio pai. */
