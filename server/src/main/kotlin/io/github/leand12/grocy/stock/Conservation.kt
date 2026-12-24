@@ -155,7 +155,9 @@ internal fun Ledger.markOpened(lot: StockLotRecord, known: Boolean, cut: Boolean
         if (locationId == null) preservationIssue = "storage"
         else if (preservationIssue == "storage") preservationIssue = "verify"
     }
-    if (!known && (afterOpenHours != null || openReviewDays != null || requiredStorage == StorageKind.fridge) && preservationIssue == null) {
+    // Só se pede o que é preciso para contar: a hora, para um prazo em horas; o dia, para um lembrete depois de aberto.
+    // Ir para o frio, sem prazo nem lembrete, não precisa de nada.
+    if (!known && (afterOpenHours != null || openReviewDays != null) && preservationIssue == null) {
         preservationIssue = "unknown_open"
     }
     project(clock.zone)
@@ -228,6 +230,20 @@ internal fun StockLotRecord.correct(input: LotInput, date: LocalDate?, clock: Cl
     }
     if (input.updateInstructions || input.afterThawHours != null) {
         afterThawHours = input.afterThawHours?.also { if (it <= 0) invalid("Prazo de descongelação inválido") }
+    }
+    // Só o dia chega a um lembrete em dias; um prazo em horas precisa da hora (openedAt).
+    input.openedOn?.let { text ->
+        if (!isOpen) invalid("O lote ainda está fechado")
+        if (afterOpenHours != null) invalid("Um prazo em horas precisa da hora de abertura")
+        val day = try {
+            LocalDate.parse(text)
+        } catch (_: DateTimeParseException) {
+            invalid("Dia de abertura inválido")
+        }
+        if (day > LocalDate.now(clock)) invalid("A abertura não pode ser futura")
+        openedOn = day
+        openingUnknown = false
+        if (preservationIssue == "unknown_open") preservationIssue = null
     }
     input.openedAt?.let { text ->
         if (!isOpen) invalid("O lote ainda está fechado")

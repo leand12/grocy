@@ -39,6 +39,7 @@ internal fun StockLotRecord.toDto() = LotDto(
         requiredStorage = requiredStorage?.literal,
         afterOpenHours = afterOpenHours,
         afterThawHours = afterThawHours,
+        openReviewDays = openReviewDays,
         openingQty = openingQty?.toQuantity()?.toString(),
         openStorage = openStorage?.literal,
         openLocationId = openLocationId?.toString(),

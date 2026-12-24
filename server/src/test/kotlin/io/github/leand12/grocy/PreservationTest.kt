@@ -305,9 +305,35 @@ class PreservationTest {
         assertNull(opened.dueDate)
         assertTrue(opened.preservation!!.openingUnknown)
         assertEquals("unknown_open", opened.preservation?.issue)
+        // Um prazo em horas precisa da hora: só o dia não chega.
+        assertEquals(HttpStatusCode.BadRequest, put("/stock/lots/${opened.id}", LotInput(barcodeId = code, openedOn = "2026-11-28")).status)
         val corrected = put("/stock/lots/${opened.id}", LotInput(barcodeId = code, openedAt = "2026-11-28T15:00:00Z")).body<LotDto>()
         assertNull(corrected.preservation?.issue)
         assertEquals("2026-11-29T15:00:00Z", corrected.preservation?.instructionUntil)
+    }
+
+    @Test
+    fun `um acerto sem data de abertura só pede o que é preciso para contar`() = loggedInTest {
+        place("Despensa", "ambient")
+        place("Frigorífico", "fridge")
+        // O leite UHT vai para o frio ao abrir, mas sem prazo nem lembrete não há nada para contar.
+        val milk = food("Leite", Profiles.AFTER_OPEN)
+        val milkLot = post("/stock/adjust", AdjustInput(milk, parts = listOf(AdjustPart(openedQty = "1000")))).body<BatchDto>().lots.single()
+        assertTrue(milkLot.preservation!!.openingUnknown)
+        assertNull(milkLot.preservation?.issue)
+        // O lembrete de três dias do fiambre depois de aberto só precisa do dia.
+        val ham = createProduct(ProductInput("Fiambre", dimension = "mass", displayUnitId = unitId("g"), profileKey = Profiles.CHILLED, basicKey = "ham")).product.id
+        val hamLot = post("/stock/adjust", AdjustInput(ham, parts = listOf(AdjustPart(openedQty = "200")))).body<BatchDto>().lots.single()
+        assertEquals("unknown_open", hamLot.preservation?.issue)
+        // O lote diz quantos dias, para o ecrã explicar porque pede o dia.
+        assertEquals(3, hamLot.preservation?.openReviewDays)
+        assertNull(milkLot.preservation?.openReviewDays)
+        assertEquals(HttpStatusCode.BadRequest, put("/stock/lots/${hamLot.id}", LotInput(openedOn = "2026-11-30")).status)
+        val dated = put("/stock/lots/${hamLot.id}", LotInput(openedOn = "2026-11-28")).body<LotDto>()
+        assertNull(dated.preservation?.issue)
+        assertEquals("2026-11-28", dated.openedOn)
+        assertNull(dated.preservation?.openedAt)
+        assertEquals("2026-12-01", dated.preservation?.reviewOn)
     }
 
     @Test

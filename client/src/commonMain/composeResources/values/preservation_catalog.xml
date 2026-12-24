@@ -60,7 +60,7 @@
     <string name="review_ground">Sugestão de aroma para café moído depois de abrir.</string>
     <string name="review_dry">Sugestão para o produto seco, antes de cozinhar.</string>
     <string name="review_grain">O lembrete tem em conta a versão integral, que pode perder qualidade mais cedo.</string>
-    <string name="review_ham">Depois de aberto, passado o dia do lembrete, só volta a ser escolhido sozinho quando confirmares que está bom. Um prazo em horas no rótulo substitui-o.</string>
+    <string name="review_ham">Depois de aberto, passado o dia do lembrete, só volta a ser escolhido sozinho quando confirmares que está bom. Um prazo do rótulo depois de aberto substitui-o.</string>
     <string name="review_bread">Segue o rótulo à compra. O lembrete só começa se congelares o pão em casa.</string>
     <string name="review_help">Contam a partir do dia da compra, da abertura ou da congelação, que é o dia 0.</string>
     <string name="profile_review_help">Em dias; 0 é o próprio dia. A data do rótulo continua a valer.</string>
@@ -73,7 +73,6 @@
     <string name="profile_auto_place">Automático</string>
     <string name="profile_label_rules">Instruções da embalagem</string>
     <string name="profile_label_help">Guarda apenas as indicações que se repetem neste código. A data impressa pertence a cada lote.</string>
-    <string name="profile_thaw">Depois de descongelado</string>
     <string name="profile_hours">horas</string>
     <string name="profile_opening_qty">Conteúdo de cada unidade</string>
     <string name="profile_opening_help">Num pack de 4 latas, o de uma lata. Vazio se abres tudo de uma vez.</string>

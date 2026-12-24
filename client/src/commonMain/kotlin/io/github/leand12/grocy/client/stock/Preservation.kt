@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,16 +45,21 @@ import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.choose
 import io.github.leand12.grocy.client.resources.clear_date
+import io.github.leand12.grocy.client.resources.days
+import io.github.leand12.grocy.client.resources.days_count
 import io.github.leand12.grocy.client.resources.ic_error
 import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_event_upcoming
 import io.github.leand12.grocy.client.resources.ic_hourglass_top
 import io.github.leand12.grocy.client.resources.ic_lock_open
 import io.github.leand12.grocy.client.resources.months_short
+import io.github.leand12.grocy.client.resources.profile_hours
 import io.github.leand12.grocy.client.resources.stock_check
 import io.github.leand12.grocy.client.resources.stock_check_storage
 import io.github.leand12.grocy.client.resources.stock_frozen_at
 import io.github.leand12.grocy.client.resources.stock_hours_invalid
+import io.github.leand12.grocy.client.resources.stock_days_in_hours
+import io.github.leand12.grocy.client.resources.stock_hours_count
 import io.github.leand12.grocy.client.resources.stock_label_before
 import io.github.leand12.grocy.client.resources.stock_label_best
 import io.github.leand12.grocy.client.resources.stock_label_calendar
@@ -62,6 +68,9 @@ import io.github.leand12.grocy.client.resources.stock_label_day
 import io.github.leand12.grocy.client.resources.stock_label_field
 import io.github.leand12.grocy.client.resources.stock_label_format
 import io.github.leand12.grocy.client.resources.stock_label_frozen
+import io.github.leand12.grocy.client.resources.stock_label_instructions_help
+import io.github.leand12.grocy.client.resources.stock_label_instructions_reminder
+import io.github.leand12.grocy.client.resources.stock_label_instructions_reminder_zero
 import io.github.leand12.grocy.client.resources.stock_label_invalid
 import io.github.leand12.grocy.client.resources.stock_label_none
 import io.github.leand12.grocy.client.resources.stock_label_open
@@ -80,6 +89,11 @@ import io.github.leand12.grocy.client.resources.stock_label_use
 import io.github.leand12.grocy.client.resources.stock_limit_passed
 import io.github.leand12.grocy.client.resources.stock_open_unknown
 import io.github.leand12.grocy.client.resources.stock_opened_at
+import io.github.leand12.grocy.client.resources.stock_open_day
+import io.github.leand12.grocy.client.resources.stock_open_day_invalid
+import io.github.leand12.grocy.client.resources.stock_open_day_pick
+import io.github.leand12.grocy.client.resources.stock_open_day_reason
+import io.github.leand12.grocy.client.resources.stock_open_day_reason_zero
 import io.github.leand12.grocy.client.resources.stock_open_time
 import io.github.leand12.grocy.client.resources.stock_open_time_invalid
 import io.github.leand12.grocy.client.resources.stock_open_time_pick
@@ -119,6 +133,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringArrayResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -447,13 +462,105 @@ private fun TimeDialog(title: String, onDismiss: () -> Unit, onPick: (hour: Int,
     )
 }
 
-
+/**
+ * Um prazo do rótulo (docs/conservacao.md), escrito em horas ou em dias, como vier impresso: "consumir em 24 horas",
+ * "em 3 dias". Guarda-se sempre em horas ([text], vazio sem prazo), e um prazo guardado que dê dias certos abre em
+ * dias. Com dias escolhidos, diz por baixo quanto dá ("3 dias = 72 h"), para 24 não passar por 24 horas.
+ */
 @Composable
 internal fun InstructionHours(label: String, text: String, onChange: (String) -> Unit) {
-    val invalid = text.isNotEmpty() && (text.toIntOrNull() ?: 0) <= 0
-    OutlinedTextField(text, onChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        isError = invalid,
-        supportingText = if (invalid) ({ Text(stringResource(Res.string.stock_hours_invalid)) }) else null,
-    )
+    val saved = text.toIntOrNull()?.takeIf { it > 0 }
+    var days by rememberSaveable { mutableStateOf(saved != null && saved % 24 == 0) }
+    var number by rememberSaveable { mutableStateOf(if (days && saved != null) (saved / 24).toString() else text) }
+    val value = number.trim().toIntOrNull()?.takeIf { it > 0 }
+    val invalid = number.isNotBlank() && value == null
+    // Um número que não serve vai como foi escrito, para quem valida o recusar.
+    fun hours(typed: String, inDays: Boolean): String =
+        typed.trim().toIntOrNull()?.takeIf { it > 0 }?.let { (if (inDays) it * 24 else it).toString() } ?: typed.trim()
+    // Como na quantidade de Gastar outra: o campo com a largura toda e a unidade como sufixo; ao lado do número, os
+    // chips apertavam o nome do prazo em duas linhas.
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedTextField(
+            number,
+            {
+                number = it
+                onChange(hours(it, days))
+            },
+            Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(label) },
+            suffix = { Text(stringResource(if (days) Res.string.days else Res.string.profile_hours)) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            isError = invalid,
+            supportingText = when {
+                invalid -> ({ Text(stringResource(Res.string.stock_hours_invalid)) })
+                days && value != null -> ({ Text(pluralStringResource(Res.plurals.stock_days_in_hours, value, value, value * 24)) })
+                else -> null
+            },
+        )
+        // Mudar de unidade lê o mesmo número na outra, como se se tivesse escrito assim.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(false to Res.string.profile_hours, true to Res.string.days).forEach { (inDays, name) ->
+                FilterChip(days == inDays, {
+                    days = inDays
+                    onChange(hours(number, inDays))
+                }, label = { Text(stringResource(name)) })
+            }
+        }
+    }
+}
+
+/**
+ * O que são as instruções do rótulo do lote, por cima dos prazos: o que a embalagem diz. Com [reminderDays], diz também
+ * o lembrete da casa que vale sem prazo, para os dias do produto não se procurarem no campo, que fica vazio: um herdado
+ * ali tornava uma estimativa da casa num limite.
+ */
+@Composable
+internal fun LabelInstructionsHelp(reminderDays: Int?) {
+    val text = when (reminderDays) {
+        null -> stringResource(Res.string.stock_label_instructions_help)
+        0 -> stringResource(Res.string.stock_label_instructions_reminder_zero)
+        else -> stringResource(Res.string.stock_label_instructions_reminder, pluralStringResource(Res.plurals.days_count, reminderDays, reminderDays))
+    }
+    Text(text, style = MaterialTheme.typography.bodySmall)
+}
+
+/** Um prazo em horas como se diz: "3 dias" quando dá dias certos, senão "36 h". */
+@Composable
+internal fun durationText(hours: Int): String =
+    if (hours % 24 == 0) pluralStringResource(Res.plurals.days_count, hours / 24, hours / 24) else stringResource(Res.string.stock_hours_count, hours)
+
+/**
+ * O dia em que foi aberto, num lote aberto sem data que só tem um lembrete em dias depois de aberto (o fiambre): a hora
+ * não muda nada, por isso só se pede o dia. Por baixo, para que serve, com os [reminderDays] do lote: sem isso, pedir o
+ * dia parecia um capricho. [invalid] se passava de hoje.
+ */
+@Composable
+internal fun OpenedOnRow(day: String?, invalid: Boolean, reminderDays: Int?, onPick: (LocalDate) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    ListRow(
+        supportingContent = {
+            Column {
+                Text(
+                    when {
+                        invalid -> stringResource(Res.string.stock_open_day_invalid)
+                        day != null -> longDateText(LocalDate.parse(day))
+                        else -> stringResource(Res.string.stock_open_day_pick)
+                    },
+                    color = if (invalid) MaterialTheme.colorScheme.error else Color.Unspecified,
+                )
+                when (reminderDays) {
+                    null -> {}
+                    0 -> Text(stringResource(Res.string.stock_open_day_reason_zero))
+                    else -> Text(stringResource(Res.string.stock_open_day_reason, pluralStringResource(Res.plurals.days_count, reminderDays, reminderDays)))
+                }
+            }
+        },
+        leadingContent = { Icon(painterResource(Res.drawable.ic_lock_open), null) },
+        colors = SheetItemColors,
+        modifier = Modifier.clickable { picking = true },
+    ) { Text(stringResource(Res.string.stock_open_day)) }
+    if (picking) DateDialog(day, stringResource(Res.string.stock_open_day), stringResource(Res.string.clear_date), onDismiss = { picking = false }) { picked ->
+        picked?.let { onPick(LocalDate.parse(it)) }
+    }
 }

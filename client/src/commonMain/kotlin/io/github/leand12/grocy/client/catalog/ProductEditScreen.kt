@@ -113,17 +113,16 @@ import io.github.leand12.grocy.client.resources.product_section_main
 import io.github.leand12.grocy.client.resources.product_section_rules
 import io.github.leand12.grocy.client.resources.product_section_stock
 import io.github.leand12.grocy.client.resources.product_unarchive
+import io.github.leand12.grocy.client.resources.stock_open_hours
+import io.github.leand12.grocy.client.resources.stock_thaw_hours
 import io.github.leand12.grocy.client.resources.profile_field
-import io.github.leand12.grocy.client.resources.profile_hours
-import io.github.leand12.grocy.client.resources.stock_hours_invalid
 import io.github.leand12.grocy.client.resources.profile_label_help
 import io.github.leand12.grocy.client.resources.profile_label_rules
 import io.github.leand12.grocy.client.resources.profile_opening_error
 import io.github.leand12.grocy.client.resources.profile_opening_help
 import io.github.leand12.grocy.client.resources.profile_opening_qty
-import io.github.leand12.grocy.client.resources.profile_review_open
-import io.github.leand12.grocy.client.resources.profile_thaw
 import io.github.leand12.grocy.client.resources.save
+import io.github.leand12.grocy.client.stock.InstructionHours
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.parse
@@ -594,8 +593,8 @@ private fun BarcodeSheet(
                 )
                 Expander(stringResource(Res.string.profile_label_rules), forceOpen = invalidLabel) {
                     Text(stringResource(Res.string.profile_label_help), style = MaterialTheme.typography.bodySmall)
-                    LabelHours(Res.string.profile_review_open, afterOpen) { afterOpen = it }
-                    LabelHours(Res.string.profile_thaw, afterThaw) { afterThaw = it }
+                    InstructionHours(stringResource(Res.string.stock_open_hours), afterOpen) { afterOpen = it }
+                    InstructionHours(stringResource(Res.string.stock_thaw_hours), afterThaw) { afterThaw = it }
                     if (baseUnit?.dimension == "mass" || baseUnit?.dimension == "volume") {
                         OutlinedTextField(
                             opening,
@@ -633,22 +632,6 @@ private fun BarcodeSheet(
 }
 
 private fun invalidHours(value: String) = value.isNotBlank() && (value.toIntOrNull() ?: 0) <= 0
-
-@Composable
-private fun LabelHours(label: StringResource, value: String, onChange: (String) -> Unit) {
-    val invalid = invalidHours(value)
-    OutlinedTextField(
-        value,
-        onChange,
-        Modifier.fillMaxWidth(),
-        label = { Text(stringResource(label)) },
-        suffix = { Text(stringResource(Res.string.profile_hours)) },
-        supportingText = if (invalid) ({ Text(stringResource(Res.string.stock_hours_invalid)) }) else null,
-        isError = invalid,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    )
-}
 
 /** Uma conversão: quanto vale [unitQty] da unidade escolhida, na unidade base do produto. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

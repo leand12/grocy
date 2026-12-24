@@ -240,6 +240,7 @@ import io.github.leand12.grocy.client.ui.moneyText
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
+import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
 import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.units.Quantity
@@ -1091,7 +1092,7 @@ internal fun OpenSheet(
                 }
                 if (invalid) Text(stringResource(Res.string.open_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 when {
-                    preview.hours != null -> Text(stringResource(Res.string.stock_open_hours_saved, requireNotNull(preview.hours)))
+                    preview.hours != null -> Text(stringResource(Res.string.stock_open_hours_saved, durationText(requireNotNull(preview.hours))))
                     preview.askHours -> Expander(stringResource(Res.string.stock_open_add), forceOpen = !validHours) {
                         InstructionHours(stringResource(Res.string.stock_open_hours), hours) { hours = it }
                     }
@@ -1514,9 +1515,15 @@ private fun LotEditSheet(
     // A hora de abertura escolhida, num lote aberto sem ela; [openedInvalid] se passava de agora.
     var openedAt by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
     var openedInvalid by remember { mutableStateOf(false) }
+    // O dia da abertura, num lote que só tem um lembrete em dias depois de aberto; [openedOnInvalid] se passava de hoje.
+    var openedOn by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
+    var openedOnInvalid by remember { mutableStateOf(false) }
     var confirm by rememberSaveable(lot.id) { mutableStateOf(false) }
     val editedInstructions = openHours.toIntOrNull() != policy?.afterOpenHours || thawHours.toIntOrNull() != policy?.afterThawHours
     val hoursValid = listOf(openHours, thawHours).all { it.isEmpty() || (it.toIntOrNull() ?: 0) > 0 }
+    // Um prazo em horas conta da hora de abertura; sem ele, um lote por abrir sem data ainda pode ter um lembrete em dias.
+    val needsTime = lot.opened && policy?.openedAt == null && (openHours.toIntOrNull() ?: 0) > 0
+    val needsDay = !needsTime && policy?.issue == "unknown_open"
     var purchased by rememberSaveable(lot.id) { mutableStateOf(lot.purchasedOn) }
     var storeId by rememberSaveable(lot.id) { mutableStateOf(lot.storeId) }
     var productId by rememberSaveable(lot.id) { mutableStateOf(lot.productId) }
@@ -1537,14 +1544,22 @@ private fun LotEditSheet(
                 if (policy?.reviewOn != null || policy?.dateSkipped == true) {
                     CheckRow(stringResource(Res.string.stock_skip_review), skipReview, { skipReview = it })
                 }
-                if (lot.opened && policy?.openedAt == null) {
+                // Só se pede o que é preciso para contar (docs/conservacao.md): a hora, para um prazo em horas, e o dia, para
+                // um lembrete em dias depois de aberto. Um lote que só vai para o frio não precisa de nada.
+                if (needsTime) {
                     OpenedAtRow(openedAt, openedInvalid) { day, hour, minute ->
                         val at = openingInstant(day, hour, minute)
                         openedInvalid = at == null
                         openedAt = at?.toString()
                     }
+                } else if (needsDay) {
+                    OpenedOnRow(openedOn, openedOnInvalid, policy?.openReviewDays) { day ->
+                        openedOnInvalid = day > today()
+                        openedOn = day.toString().takeUnless { openedOnInvalid }
+                    }
                 }
                 Expander(stringResource(Res.string.stock_label_instructions), forceOpen = !hoursValid, initiallyOpen = policy?.issue == "thawing") {
+                    LabelInstructionsHelp(policy?.openReviewDays)
                     InstructionHours(stringResource(Res.string.stock_open_hours), openHours) { openHours = it }
                     InstructionHours(stringResource(Res.string.stock_thaw_hours), thawHours) { thawHours = it }
                 }
@@ -1675,7 +1690,8 @@ private fun LotEditSheet(
                         }
                         onSave(LotEdit(
                             productId, editedLabel, purchased?.let(LocalDate::parse), storeId, barcodeId, note, price, per,
-                            openedAt = openedAt,
+                            openedAt = openedAt.takeIf { needsTime },
+                            openedOn = openedOn.takeIf { needsDay },
                             confirmThawed = confirm && policy?.issue == "thawing",
                             verifyConditions = confirm && policy?.issue == "verify",
                             skipReview = skipReview.takeIf { it != (policy?.dateSkipped == true) },
