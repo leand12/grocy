@@ -18,7 +18,8 @@ class MainActivity : ComponentActivity() {
 
     /**
      * A app é só em pt-PT (docs/clientes.md, Língua), mas o Material (o calendário, o relógio, os nomes dos meses)
-     * segue a língua do sistema, e num telemóvel em inglês ficava em inglês. O ecrã usa uma configuração em pt-PT.
+     * segue a língua do sistema, e num telemóvel em inglês ficava em inglês. O ecrã usa uma configuração em pt-PT, com a
+     * semana a começar à segunda (`fw-mon`), como no Plano: o CLDR põe Portugal ao domingo.
      */
     override fun attachBaseContext(newBase: Context) {
         Locale.setDefault(PORTUGUESE)
@@ -27,6 +28,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        val PORTUGUESE: Locale = Locale.forLanguageTag("pt-PT")
+        val PORTUGUESE: Locale = Locale.forLanguageTag("pt-PT-u-fw-mon")
     }
 }
