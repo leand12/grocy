@@ -1,15 +1,21 @@
 package io.github.leand12.grocy.client.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,31 +29,37 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.ImageLoader
-import coil3.PlatformContext
 import coil3.compose.AsyncImage
+import coil3.ImageLoader
 import coil3.network.ktor3.KtorNetworkFetcherFactory
+import coil3.PlatformContext
 import coil3.request.crossfade
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.shownImages
-import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.ic_image
 import io.github.leand12.grocy.client.resources.ic_photo_camera
 import io.github.leand12.grocy.client.resources.image_photo
 import io.github.leand12.grocy.client.resources.image_pick
 import io.github.leand12.grocy.client.resources.image_remove
+import io.github.leand12.grocy.client.resources.product_image
+import io.github.leand12.grocy.client.resources.Res
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -71,12 +83,20 @@ class ProductImages(store: HouseStore, scope: CoroutineScope) {
 
 /**
  * Uma miniatura quadrada: a imagem [imageId] ou, sem ela, a primeira letra de [name], para as linhas
- * das listas ficarem alinhadas. Uma embalagem mostra-se inteira com [ContentScale.Fit].
+ * das listas ficarem alinhadas. Uma embalagem mostra-se inteira com [ContentScale.Fit]. Com [peek], vê-se em grande
+ * enquanto se segura, com o [name] por título (ver [PeekableImage]).
  */
 @Composable
-fun Thumb(imageId: String?, name: String, modifier: Modifier = Modifier, size: Dp = 40.dp, contentScale: ContentScale = ContentScale.Crop) {
+fun Thumb(
+    imageId: String?,
+    name: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    contentScale: ContentScale = ContentScale.Crop,
+    peek: Boolean = false,
+) = PeekableImage(imageId?.takeIf { peek }, name) { peek ->
     Box(
-        modifier.size(size).clip(RoundedCornerShape(size / 5)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier.size(size).clip(RoundedCornerShape(size / 5)).background(MaterialTheme.colorScheme.surfaceContainerHighest).then(peek),
         contentAlignment = Alignment.Center,
     ) {
         if (imageId == null) {
@@ -144,7 +164,7 @@ fun ImageField(imageId: String?, enabled: Boolean, onPicked: (ByteArray) -> Unit
             if (imageId == null) {
                 Icon(painterResource(Res.drawable.ic_image), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                RemoteImage(imageId, Modifier.fillMaxSize())
+                PeekableImage(imageId, stringResource(Res.string.product_image)) { peek -> RemoteImage(imageId, Modifier.fillMaxSize().then(peek)) }
             }
         }
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -157,6 +177,67 @@ fun ImageField(imageId: String?, enabled: Boolean, onPicked: (ByteArray) -> Unit
             }
             if (imageId != null) {
                 TextButton(onRemove, enabled = enabled) { Text(stringResource(Res.string.image_remove), color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}
+
+/**
+ * Uma imagem que se vê em grande enquanto se segura, como as fotografias de perfil do Instagram, e que volta ao normal
+ * ao largar (docs/clientes.md, Imagens). [content] recebe o modificador que a abre. Só se usa onde a imagem não é um
+ * botão: numa linha de uma lista, segurar disputava o toque que abre o produto. Sem [imageId], não abre nada.
+ */
+@Composable
+fun PeekableImage(imageId: String?, title: String, content: @Composable (peek: Modifier) -> Unit) {
+    if (imageId == null) return content(Modifier)
+    var peeking by remember(imageId) { mutableStateOf(false) }
+    // A vista grande fica dentro de uma caixa com a imagem: solta, contava como mais um filho de quem mostra a imagem, e
+    // numa linha com espaço entre os filhos a imagem pequena andava para o lado enquanto se segurava.
+    Box(propagateMinConstraints = true) {
+        content(Modifier.holdToPeek { peeking = it })
+        if (peeking) ImagePeek(imageId, title)
+    }
+}
+
+/**
+ * Segurar mostra e largar esconde. Um toque curto e o arrastar para rolar a lista não abrem nada: só um toque longo,
+ * parado. O resto desse gesto fica com a imagem, mesmo com a vista grande por cima.
+ */
+private fun Modifier.holdToPeek(peek: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+        held.consume()
+        peek(true)
+        try {
+            do {
+                val event = awaitPointerEvent()
+                event.changes.forEach { it.consume() }
+            } while (event.changes.any { it.pressed })
+        } finally {
+            peek(false)
+        }
+    }
+}
+
+/**
+ * A vista grande, por cima de tudo, também dos painéis: escurece o resto e mostra a imagem inteira com o [title]. Não
+ * recebe toques, para o largar chegar a quem a abriu.
+ */
+@Composable
+private fun ImagePeek(imageId: String, title: String) {
+    Popup(alignment = Alignment.Center, properties = PopupProperties(focusable = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                RemoteImage(
+                    imageId,
+                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                )
             }
         }
     }

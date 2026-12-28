@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.client.plan.doneText
 import io.github.leand12.grocy.client.plan.mealLabel
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.ui.PeekableImage
 import io.github.leand12.grocy.client.resources.action_adjust
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.cancel
@@ -309,12 +310,14 @@ private fun Heading(state: RecipeUi, vm: RecipeViewModel) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // A fotografia do prato, cortada a 16:9 e sem ocupar o ecrã todo num ecrã largo.
         state.imageId?.let { imageId ->
-            RemoteImage(
-                imageId,
-                Modifier.widthIn(max = 560.dp).fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                ContentScale.Crop,
-            )
+            PeekableImage(imageId, state.name) { peek ->
+                RemoteImage(
+                    imageId,
+                    Modifier.widthIn(max = 560.dp).fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest).then(peek),
+                    ContentScale.Crop,
+                )
+            }
         }
         Text(state.name, style = MaterialTheme.typography.headlineSmall)
         val details = listOfNotNull(

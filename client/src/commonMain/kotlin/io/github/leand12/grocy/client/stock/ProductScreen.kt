@@ -541,7 +541,7 @@ private fun Header(state: ProductUi) {
     // Mais espaço em cima: logo por baixo dos separadores, 8 dp colava o cabeçalho a eles.
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         // A imagem da embalagem, inteira (as fotografias das embalagens não se cortam); sem ela, a inicial, como nas listas.
-        Thumb(state.imageId, state.name, size = 56.dp, contentScale = ContentScale.Fit)
+        Thumb(state.imageId, state.name, size = 56.dp, contentScale = ContentScale.Fit, peek = true)
         Column(Modifier.weight(1f)) {
             // As embalagens, como na Despensa (docs/fluxos.md, Em embalagens); uma quantidade só é o próprio total.
             val packs = state.packs?.takeIf { state.inStock }
@@ -1463,7 +1463,7 @@ private fun LotActionsSheet(
             SheetColumn {
                 // A embalagem do lote, para distinguir a Super Bock mini da de 33 cl.
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Thumb(lot.imageId, lot.variety ?: state.name, size = 64.dp, contentScale = ContentScale.Fit)
+                    Thumb(lot.imageId, lot.variety ?: state.name, size = 64.dp, contentScale = ContentScale.Fit, peek = true)
                     Column {
                         Text(lotVariety(lot) ?: state.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(lotAmount(lot), style = MaterialTheme.typography.headlineSmall)
