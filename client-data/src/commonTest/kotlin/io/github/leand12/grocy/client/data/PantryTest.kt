@@ -429,13 +429,11 @@ class PantryTest {
         val moved = batch(move("a", "transfer", "1000", "0"), move("c", "transfer", "0", "1000"), lots = listOf(lot("c", storage = Storage.FRIDGE))).summary()
         assertEquals(Triple(BatchKind.Transfer, Quantity.parse("1000"), Storage.FRIDGE), Triple(moved.kind, moved.amount, moved.storage))
 
-        // Mudar para o Congelador é congelar, e tirar de lá é descongelar; entre os outros sítios, é só mudar.
-        val freezing = batch(move("a", "transfer", "1000", "600"), move("f", "transfer", "0", "400"), lots = listOf(lot("a"), lot("f", storage = Storage.FREEZER)))
-        val frozen = freezing.summary()
-        assertEquals(Triple(BatchKind.Freeze, Quantity.parse("400"), listOf("a")), Triple(frozen.kind, frozen.amount, frozen.lotIds))
-        val thawing = batch(move("f", "transfer", "400", "0"), move("t", "transfer", "0", "400"), lots = listOf(lot("f", storage = Storage.FREEZER), lot("t", storage = Storage.FRIDGE)))
-        assertEquals(BatchKind.Thaw, thawing.summary().kind)
-        assertEquals(BatchKind.Transfer, moved.kind)
+        // Congelar e descongelar também são mudar de sítio, com o destino e o que saiu dos lotes de onde se tirou.
+        val frozen = batch(move("a", "transfer", "1000", "600"), move("f", "transfer", "0", "400"), lots = listOf(lot("a"), lot("f", storage = Storage.FREEZER))).summary()
+        assertEquals(listOf(BatchKind.Transfer, Quantity.parse("400"), Storage.FREEZER, listOf("a")), listOf(frozen.kind, frozen.amount, frozen.storage, frozen.lotIds))
+        val thawing = batch(move("f", "transfer", "400", "0"), move("t", "transfer", "0", "400"), lots = listOf(lot("f", storage = Storage.FREEZER), lot("t", storage = Storage.FRIDGE))).summary()
+        assertEquals(BatchKind.Transfer to Storage.FRIDGE, thawing.kind to thawing.storage)
 
         // Arrumar a lista mexe em vários produtos; por presença, não há quantidade.
         val applied = batch(move("a", "purchase", "0", "1000"), move("s", "purchase", "0", null, product = "sal")).summary()

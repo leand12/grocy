@@ -446,9 +446,9 @@
     <string name="did_spoil">Deitaste fora %1$s</string>
     <string name="did_open">Abriste %1$s</string>
     <string name="did_open_used">Abriste %1$s e gastaste %2$s</string>
-    <string name="did_transfer">Mudaste %1$s para %2$s</string>
-    <string name="did_freeze">Congelaste %1$s</string>
-    <string name="did_thaw">Descongelaste %1$s</string>
+    <string name="did_transfer_ambient">Mudaste %1$s para a Despensa</string>
+    <string name="did_transfer_fridge">Mudaste %1$s para o Frigorífico</string>
+    <string name="did_transfer_freezer">Mudaste %1$s para o Congelador</string>
     <string name="did_adjust">Acertaste %1$s</string>
     <string name="did_cook">Cozinhaste %1$s</string>
     <string name="other_did_purchase">%1$s comprou %2$s</string>
@@ -456,9 +456,9 @@
     <string name="other_did_spoil">%1$s deitou fora %2$s</string>
     <string name="other_did_open">%1$s abriu %2$s</string>
     <string name="other_did_open_used">%1$s abriu %2$s e gastou %3$s</string>
-    <string name="other_did_transfer">%1$s mudou %2$s para %3$s</string>
-    <string name="other_did_freeze">%1$s congelou %2$s</string>
-    <string name="other_did_thaw">%1$s descongelou %2$s</string>
+    <string name="other_did_transfer_ambient">%1$s mudou %2$s para a Despensa</string>
+    <string name="other_did_transfer_fridge">%1$s mudou %2$s para o Frigorífico</string>
+    <string name="other_did_transfer_freezer">%1$s mudou %2$s para o Congelador</string>
     <string name="other_did_adjust">%1$s acertou %2$s</string>
     <string name="other_did_cook">%1$s cozinhou %2$s</string>
     <string name="did_finish">Acabou: %1$s</string>

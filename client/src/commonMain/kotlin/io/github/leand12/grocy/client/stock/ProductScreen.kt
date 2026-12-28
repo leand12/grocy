@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -60,6 +61,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.Storage
@@ -136,6 +139,7 @@ import io.github.leand12.grocy.client.resources.ic_storefront
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.ic_remove_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_shopping_cart
+import io.github.leand12.grocy.client.resources.ic_notes
 import io.github.leand12.grocy.client.resources.ic_swap_horiz
 import io.github.leand12.grocy.client.resources.ic_tune
 import io.github.leand12.grocy.client.resources.item_quantity
@@ -396,10 +400,7 @@ fun ProductScreen(
             }
             // A descrição fica no fim: é o que se lê de vez em quando ("depois de aberto, no frigorífico"), e no topo
             // afastava as ações e os lotes, que se usam sempre (docs/fluxos.md, percurso 3).
-            state.description?.let { description ->
-                item(key = "description") { SectionHeader(stringResource(Res.string.product_description)) }
-                item { MarkdownText(description, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-            }
+            state.description?.let { description -> item(key = "description") { DescriptionCard(description) } }
         }
     }
 
@@ -630,6 +631,30 @@ private fun FamilyTitle(state: ProductUi, onSelect: (String) -> Unit) {
                 )
             }
         }
+    }
+}
+
+/**
+ * A descrição do produto, numa caixa com o ícone de notas. Com um título como o dos sítios, parecia mais um sítio, por
+ * baixo dos lotes.
+ */
+@Composable
+private fun DescriptionCard(description: String) {
+    Column(
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp).fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(12.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painterResource(Res.drawable.ic_notes), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                stringResource(Res.string.product_description),
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        MarkdownText(description)
     }
 }
 

@@ -44,10 +44,8 @@ import io.github.leand12.grocy.client.resources.ic_inventory
 import io.github.leand12.grocy.client.resources.ic_lock_open
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.ic_skillet
-import io.github.leand12.grocy.client.resources.ic_snowflake
 import io.github.leand12.grocy.client.resources.ic_swap_horiz
 import io.github.leand12.grocy.client.resources.ic_tune
-import io.github.leand12.grocy.client.resources.ic_water_drop
 import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.undo
 import io.github.leand12.grocy.client.ui.EmptyState
@@ -130,8 +128,6 @@ private fun BatchSummary.icon(): DrawableResource = when (kind) {
     BatchKind.Consume -> Res.drawable.ic_remove
     BatchKind.Spoil -> Res.drawable.ic_delete
     BatchKind.Open -> Res.drawable.ic_lock_open
-    BatchKind.Freeze -> Res.drawable.ic_snowflake
-    BatchKind.Thaw -> Res.drawable.ic_water_drop
     BatchKind.Transfer -> Res.drawable.ic_swap_horiz
     BatchKind.Adjust -> Res.drawable.ic_tune
 }

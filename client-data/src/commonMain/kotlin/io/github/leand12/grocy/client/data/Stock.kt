@@ -1,6 +1,5 @@
 package io.github.leand12.grocy.client.data
 
-import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.ConsumeInput
@@ -57,7 +56,7 @@ class Stock(private val account: Account, private val sync: Sync) {
 }
 
 /** O que um batch fez, pela operação que o criou (docs/stock.md, Operações). */
-enum class BatchKind { Cook, Purchase, Consume, Spoil, Open, Freeze, Thaw, Transfer, Adjust }
+enum class BatchKind { Cook, Purchase, Consume, Spoil, Open, Transfer, Adjust }
 
 /**
  * Um batch resumido para o histórico e para o aviso com "Desfazer". [productId] e [amount] só vêm
@@ -79,10 +78,7 @@ data class BatchSummary(
     val productId: String? get() = productIds.singleOrNull()
 }
 
-/**
- * O resumo do batch. Mudar para o Congelador é congelar, e tirar de lá é descongelar (docs/modelo-de-dados.md,
- * Armazenamento).
- */
+/** O resumo do batch. Mudar de sítio é sempre a mesma operação, também para o Congelador ou de lá para fora. */
 fun BatchDto.summary(): BatchSummary {
     val kinds = movements.map { it.kind }.toSet()
     // Abrir e gastar logo do aberto (OpenInput.usedQty): só se gastou dos lotes que o próprio batch abriu.
@@ -115,20 +111,12 @@ fun BatchDto.summary(): BatchSummary {
     val created = main.filter { it.qtyBefore == "0" }.map { it.lotId }.toSet()
     val destination = if (operation == BatchKind.Transfer) lots.firstOrNull { it.id in created }?.storage else null
     val counted = if (operation == BatchKind.Purchase || operation == BatchKind.Adjust) main else main.filter { it.lotId !in created }
-    // Mudar de sítio entre o Congelador e outro é congelar ou descongelar; os lotes de onde se tirou ficam onde estavam.
-    val sources = counted.mapNotNull { m -> lots.firstOrNull { it.id == m.lotId } }.map { it.isFrozen }
-    val intoFreezer = destination == Storage.FREEZER
-    val kind = when {
-        operation != BatchKind.Transfer || sources.isEmpty() || sources.any { it == intoFreezer } -> operation
-        intoFreezer -> BatchKind.Freeze
-        else -> BatchKind.Thaw
-    }
     val used = if (usedFromOpened && operation == BatchKind.Open) {
         movements.filter { it.kind == "consume" }.fold(Quantity.ZERO) { sum, m -> sum + Quantity.parse(m.qtyBefore!!) - Quantity.parse(m.qtyAfter!!) }
     } else {
         null
     }
-    return BatchSummary(kind, products, amount, destination, recipeId, counted.map { it.lotId }.distinct(), used)
+    return BatchSummary(operation, products, amount, destination, recipeId, counted.map { it.lotId }.distinct(), used)
 }
 
 private val BatchKind.movement: String
@@ -138,7 +126,6 @@ private val BatchKind.movement: String
         BatchKind.Consume -> "consume"
         BatchKind.Spoil -> "spoil"
         BatchKind.Open -> "open"
-        BatchKind.Freeze, BatchKind.Thaw -> "transfer"
         BatchKind.Transfer -> "transfer"
         BatchKind.Adjust -> "adjust"
     }
