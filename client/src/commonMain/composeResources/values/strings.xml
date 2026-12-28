@@ -762,6 +762,10 @@
     <string name="discard_text">O que mudaste ainda não foi guardado, e perde-se.</string>
     <string name="discard">Descartar</string>
     <string name="keep_editing">Continuar a editar</string>
+    <string name="image_crop_title">Recortar imagem</string>
+    <string name="image_crop_hint">Arraste a imagem para a enquadrar no quadrado.</string>
+    <string name="image_crop_zoom">Zoom</string>
+    <string name="image_crop_confirm">Usar recorte</string>
     <string name="image_pick">Escolher imagem</string>
     <string name="image_photo">Tirar fotografia</string>
     <string name="image_remove">Remover imagem</string>

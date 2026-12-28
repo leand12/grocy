@@ -18,9 +18,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -108,12 +113,29 @@ fun RemoteImage(imageId: String, modifier: Modifier = Modifier, contentScale: Co
 
 /**
  * A imagem de um registo num formulário: a atual e os botões para escolher outra, tirar uma fotografia
- * (no Android) e removê-la. Cada botão grava logo, à parte do "Guardar" do formulário.
+ * (no Android) e removê-la. O recorte confirmado e a remoção gravam à parte do "Guardar" do formulário.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImageField(imageId: String?, enabled: Boolean, onPicked: (ByteArray) -> Unit, onRemove: () -> Unit, onFailed: () -> Unit, modifier: Modifier = Modifier) {
-    val picker = rememberImagePicker(onPicked, onFailed)
+    var pending by remember { mutableStateOf<ImageBitmap?>(null) }
+    val picker = rememberImagePicker({ pending = it }, onFailed)
+    pending?.let { image ->
+        key(image) {
+            ImageCropDialog(
+                image = image,
+                onConfirm = {
+                    pending = null
+                    onPicked(it)
+                },
+                onDismiss = { pending = null },
+                onFailed = {
+                    pending = null
+                    onFailed()
+                },
+            )
+        }
+    }
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),

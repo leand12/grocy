@@ -19,15 +19,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import java.io.ByteArrayOutputStream
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -36,7 +39,7 @@ import kotlin.math.roundToInt
  * códigos), o Android só a deixa abrir com a permissão dada.
  */
 @Composable
-actual fun rememberImagePicker(onPicked: (ByteArray) -> Unit, onFailed: () -> Unit): ImagePicker {
+actual fun rememberImagePicker(onPicked: (ImageBitmap) -> Unit, onFailed: () -> Unit): ImagePicker {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picked by rememberUpdatedState(onPicked)
@@ -46,14 +49,14 @@ actual fun rememberImagePicker(onPicked: (ByteArray) -> Unit, onFailed: () -> Un
 
     val handle = { uri: Uri ->
         scope.launch {
-            val bytes = try {
+            val image = try {
                 withContext(Dispatchers.IO) { shrink(context, uri) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
-            if (bytes == null) failed() else picked(bytes)
+            if (image == null) failed() else picked(image)
         }
         Unit
     }
@@ -96,7 +99,7 @@ private fun newPhoto(context: Context): Uri {
  * Lê a imagem, direita como foi tirada, e reduz o lado maior a [IMAGE_MAX_SIDE]. Primeiro descodifica
  * por potências de 2, para não ter a fotografia inteira em memória, e depois acerta o tamanho.
  */
-private fun shrink(context: Context, uri: Uri): ByteArray {
+private fun shrink(context: Context, uri: Uri): ImageBitmap {
     val decoded = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         // O ImageDecoder aplica a orientação do EXIF.
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
@@ -116,10 +119,12 @@ private fun shrink(context: Context, uri: Uri): ByteArray {
     } else {
         decoded
     }
-    return ByteArrayOutputStream().use { out ->
-        bitmap.compress(Bitmap.CompressFormat.JPEG, IMAGE_QUALITY, out)
-        out.toByteArray()
-    }
+    return bitmap.asImageBitmap()
+}
+
+internal actual fun ImageBitmap.encodeJpeg(): ByteArray = ByteArrayOutputStream().use { out ->
+    check(asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, IMAGE_QUALITY, out))
+    out.toByteArray()
 }
 
 /** A maior potência de 2 que ainda deixa o lado maior com pelo menos [IMAGE_MAX_SIDE] px. */
