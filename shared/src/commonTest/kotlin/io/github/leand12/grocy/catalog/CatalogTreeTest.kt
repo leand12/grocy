@@ -26,18 +26,12 @@ class CatalogTreeTest {
         due("atum", Storage.AMBIENT, 365),
         due("atum", LotEvent.OPEN, 2),
     )
-    private val locationRules = listOf(
-        location("atum", LotEvent.PURCHASE, "despensa"),
-        location("atum", LotEvent.OPEN, "frigorifico"),
-        location("batata", LotEvent.PURCHASE, "despensa"),
-    )
-    private val tree = CatalogTree(products, categories, dueRules, locationRules)
+    private val tree = CatalogTree(products, categories, dueRules)
 
     @Test
     fun `a variedade que segue o pai herda o perfil e as regras dele`() {
         assertEquals(Profiles.WHOLE, tree.profileKey("batata-roxa"))
         assertEquals(days(45, Origin.Parent("batata")), tree.dueDays("batata-roxa", Storage.AMBIENT))
-        assertEquals(place("despensa", Origin.Parent("batata")), tree.location("batata-roxa", LotEvent.PURCHASE))
     }
 
     @Test
@@ -57,13 +51,11 @@ class CatalogTreeTest {
     @Test
     fun `sem ninguém a definir, vale o sistema`() {
         assertEquals(days(null, Origin.System), tree.dueDays("sal", Storage.AMBIENT))
-        assertEquals(place(null, Origin.System), tree.location("sal", LotEvent.OPEN))
         assertEquals(days(null, Origin.System), tree.dueDays("batata-roxa", LotEvent.OPEN))
     }
 
     @Test
-    fun `a lata de atum abre para o frigorífico, com 2 dias`() {
-        assertEquals(place("frigorifico", Origin.Own), tree.location("atum", LotEvent.OPEN))
+    fun `a lata de atum tem 2 dias depois de aberta`() {
         assertEquals(days(2, Origin.Own), tree.dueDays("atum", LotEvent.OPEN))
     }
 
@@ -73,7 +65,6 @@ class CatalogTreeTest {
         assertEquals(days(45, Origin.Parent("batata")), tree.inheritedDueDays("batata", Storage.AMBIENT))
         // Sem pai não há de onde herdar: as categorias não têm regras
         assertEquals(days(null, Origin.System), tree.inheritedDueDays(null, Storage.AMBIENT))
-        assertEquals(place(null, Origin.System), tree.inheritedLocation(null, LotEvent.OPEN))
     }
 
     @Test
@@ -84,7 +75,7 @@ class CatalogTreeTest {
             CategoryNode("conserva", "peixe", Profiles.AFTER_OPEN),
             CategoryNode("outros", "conserva", Profiles.MANUAL),
         )
-        val catalog = CatalogTree(emptyList(), suggestions, emptyList(), emptyList())
+        val catalog = CatalogTree(emptyList(), suggestions, emptyList())
         assertEquals(Profiles.COUNTER, catalog.suggestedProfileKey("peixe"))
         assertEquals(Profiles.AFTER_OPEN, catalog.suggestedProfileKey("conserva"))
         assertEquals(Profiles.MANUAL, catalog.suggestedProfileKey("outros"))
@@ -93,13 +84,12 @@ class CatalogTreeTest {
 
     @Test
     fun `um perfil próprio, na variedade ou no código, dispensa as regras do pai e do produto`() {
-        val catalog = CatalogTree(products + ProductNode("frita", "batata", null, Profiles.FROZEN), categories, dueRules, locationRules)
+        val catalog = CatalogTree(products + ProductNode("frita", "batata", null, Profiles.FROZEN), categories, dueRules)
         assertEquals(Profiles.FROZEN, catalog.profileKey("frita"))
         assertNull(catalog.dueDays("frita", Storage.AMBIENT).value)
-        assertNull(catalog.location("frita", LotEvent.PURCHASE).value)
         assertEquals(Profiles.MANUAL, catalog.profileKey("batata-roxa", Profiles.MANUAL))
         assertNull(catalog.dueDays("batata-roxa", Storage.AMBIENT, Profiles.MANUAL).value)
-        assertNull(catalog.location("batata", LotEvent.PURCHASE, Profiles.FROZEN).value)
+        assertNull(catalog.dueDays("batata", Storage.AMBIENT, Profiles.FROZEN).value)
     }
 
     @Test
@@ -115,7 +105,7 @@ class CatalogTreeTest {
 
     @Test
     fun `uma árvore com um ciclo não encrava`() {
-        val looped = CatalogTree(emptyList(), listOf(CategoryNode("a", "b"), CategoryNode("b", "a")), emptyList(), emptyList())
+        val looped = CatalogTree(emptyList(), listOf(CategoryNode("a", "b"), CategoryNode("b", "a")), emptyList())
         assertEquals(listOf("a", "b"), looped.categoryChain("a"))
         assertNull(looped.rootOf("c"))
     }
@@ -132,9 +122,5 @@ class CatalogTreeTest {
 
     private fun days(value: Int?, origin: Origin) = Inherited(value, origin)
 
-    private fun place(value: String?, origin: Origin) = Inherited(value, origin)
-
     private fun due(product: String, event: String, days: Int?) = DueRuleDto("$product-$event", product, event, days)
-
-    private fun location(product: String, event: String, locationId: String?) = LocationRuleDto("$product-$event", product, event, locationId)
 }

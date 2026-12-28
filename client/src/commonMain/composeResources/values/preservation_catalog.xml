@@ -37,7 +37,7 @@
     <string name="profile_no_suggestion">Sem sugestão</string>
     <string name="profile_changes">Muda só as próximas compras.</string>
     <string name="profile_change_title">Mudar a conservação?</string>
-    <string name="profile_change_text">Ao guardar, saem o sítio preferido e os lembretes que mudaste neste produto. O que já está em casa não muda.</string>
+    <string name="profile_change_text">Ao guardar, saem os lembretes que mudaste neste produto. O que já está em casa não muda.</string>
     <string name="profile_change">Mudar perfil</string>
     <string name="profile_more">Mais opções de conservação</string>
     <string name="review_recommended">Recomendado: %1$s</string>
@@ -67,7 +67,6 @@
     <string name="profile_review_open">Depois de abrir</string>
     <string name="profile_review_cut">Depois de cortar</string>
     <string name="profile_no_review">Sem lembrete</string>
-    <string name="profile_auto_place">Automático</string>
     <string name="profile_label_rules">Instruções da embalagem</string>
     <string name="profile_label_help">Guarda apenas as indicações que se repetem neste código. A data impressa pertence a cada lote.</string>
     <string name="profile_hours">horas</string>

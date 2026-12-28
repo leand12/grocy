@@ -7,7 +7,7 @@ import io.github.leand12.grocy.db.tables.records.StockLotRecord
 internal fun StockLotRecord.toDto() = LotDto(
     id = id!!.toString(),
     productId = productId.toString(),
-    locationId = locationId?.toString(),
+    storage = storage.literal,
     qty = qty?.toQuantity()?.toString(),
     dueDate = dueDate?.toString(),
     openedOn = openedOn?.toString(),
@@ -41,6 +41,5 @@ internal fun StockLotRecord.toDto() = LotDto(
         openReviewDays = openReviewDays,
         openingQty = openingQty?.toQuantity()?.toString(),
         openStorage = openStorage?.literal,
-        openLocationId = openLocationId?.toString(),
     ),
 )

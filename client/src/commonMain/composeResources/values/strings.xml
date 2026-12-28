@@ -45,7 +45,6 @@
     <string name="prepare_title">Preparar a casa</string>
     <string name="prepare_text">Sugestões para começar. Desmarca o que não quiseres; tudo se muda depois.</string>
     <string name="prepare_meals">Refeições do dia</string>
-    <string name="prepare_locations">Onde guardas as coisas</string>
     <string name="prepare_categories">Categorias</string>
     <string name="prepare_products">Produtos básicos: arroz, leite, ovos…</string>
     <string name="prepare_stores_and_list">Lojas e primeira lista</string>
@@ -60,15 +59,14 @@
     <string name="meal_lunch">Almoço</string>
     <string name="meal_snack">Lanche</string>
     <string name="meal_dinner">Jantar</string>
-    <string name="location_fridge">Frigorífico</string>
-    <string name="location_freezer">Congelador</string>
-    <string name="location_pantry">Despensa</string>
-    <!-- O tipo de armazenamento de uma localização (docs/modelo-de-dados.md, Armazenamento) -->
+    <!-- Os três sítios de um lote (docs/modelo-de-dados.md, Armazenamento) -->
+    <string name="place_ambient">Despensa</string>
+    <string name="place_fridge">Frigorífico</string>
+    <string name="place_freezer">Congelador</string>
+    <!-- Os mesmos três, nos perfis: como se guarda o produto -->
     <string name="storage_ambient">Ambiente</string>
     <string name="storage_fridge">Refrigerado</string>
     <string name="storage_freezer">Congelado</string>
-    <string name="location_storage">Tipo de armazenamento</string>
-    <string name="location_storage_help">Um lote num sítio congelado está congelado. Entrar e sair dele muda a validade.</string>
 
     <!-- Erros à entrada; os códigos da API estão em docs/autenticacao.md -->
     <string name="error_network">Não consegui ligar ao servidor. Confirma o endereço e a rede.</string>
@@ -325,16 +323,15 @@
     <string name="stock_absent">Não há</string>
     <string name="stock_finished">Acabou</string>
     <string name="stock_opened">aberto</string>
-    <string name="stock_frozen">congelado</string>
     <string name="stock_amount_of">%1$s de %2$s</string>
 
     <!-- Despensa (docs/fluxos.md, percurso 4) -->
     <string name="pantry_search">Procurar na despensa</string>
-    <string name="pantry_all_locations">Todas as localizações</string>
+    <string name="pantry_all_places">Todos os sítios</string>
     <string name="pantry_also_empty">Também sem stock</string>
     <string name="pantry_all_categories">Todas as categorias</string>
     <string name="pantry_filter_category">Categoria</string>
-    <string name="pantry_filter_location">Localização</string>
+    <string name="pantry_filter_place">Sítio</string>
     <string name="pantry_show_varieties">Mostrar as variedades</string>
     <string name="pantry_hide_varieties">Esconder as variedades</string>
     <string name="pantry_nothing">Não encontrei nada.</string>
@@ -351,7 +348,6 @@
     <string name="product_minimum">mínimo %1$s</string>
     <string name="product_keep">manter sempre em casa</string>
     <string name="product_lots">Lotes</string>
-    <string name="product_no_place">Sem sítio</string>
     <string name="product_all_varieties">Todas</string>
     <string name="product_more">Mais</string>
     <string name="product_no_lots">Não há em casa.</string>
@@ -402,7 +398,7 @@
     <string name="choose_lot_text">Qual delas? A primeira é a que expira primeiro.</string>
     <string name="purchase_title">Comprar: %1$s</string>
     <string name="purchase_text">Também para o que não tem código, como os legumes da horta.</string>
-    <string name="purchase_location">Onde fica</string>
+    <string name="purchase_place">Onde fica</string>
     <string name="purchase_pack">Embalagem</string>
     <string name="purchase_packs_count">Embalagens</string>
     <string name="purchase_action">Comprar</string>
@@ -439,7 +435,7 @@
     <string name="stock_failed">Não consegui. Confirma a ligação ao servidor.</string>
     <string name="stock_not_enough">O stock mudou entretanto: já não há tanto.</string>
     <string name="stock_no_change">Já estava assim.</string>
-    <string name="stock_same_location">Já está nesse sítio.</string>
+    <string name="stock_same_place">Já está nesse sítio.</string>
     <string name="stock_undone">Desfeito: %1$s</string>
     <string name="stock_already_undone">Já estava desfeito.</string>
     <string name="stock_not_in_family">Esse produto não é da mesma família.</string>
@@ -472,7 +468,6 @@
     </plurals>
     <string name="someone">Alguém</string>
     <string name="a_recipe">uma receita</string>
-    <string name="no_location">sem localização</string>
 
     <!-- Hoje (docs/fluxos.md, percurso 4) -->
     <string name="today_attention">Pede atenção</string>
@@ -739,15 +734,11 @@
     <string name="catalog_products">Produtos</string>
     <string name="catalog_units">Unidades</string>
     <string name="catalog_categories">Categorias</string>
-    <string name="catalog_locations">Localizações</string>
     <string name="catalog_stores">Lojas</string>
     <string name="catalog_meal_slots">Refeições do dia</string>
     <string name="catalog_search">Procurar produto</string>
     <string name="catalog_archived">Também arquivados</string>
     <string name="catalog_archived_tag">arquivado</string>
-    <string name="catalog_own_due">Exceção na validade</string>
-    <string name="catalog_own_place">Exceção na arrumação</string>
-    <string name="catalog_own_both">Exceções na validade e na arrumação</string>
     <string name="catalog_presence">só se há ou não</string>
     <string name="catalog_offline">Sem rede, o catálogo só se vê.</string>
     <string name="catalog_system_unit">do sistema</string>
@@ -784,11 +775,9 @@
     <string name="category_suggestions">Sugestões para um produto novo</string>
     <string name="category_suggestions_help">Preenchem o formulário de um produto novo nesta categoria, ou nas de dentro dela, e depois mudam-se. Não mudam os produtos que já existem.</string>
     <string name="category_delete_note">As subcategorias e os produtos passam para a categoria de cima.</string>
-    <string name="named_new_location">Nova localização</string>
     <string name="named_new_store">Nova loja</string>
     <string name="named_new_meal_slot">Nova refeição</string>
     <string name="named_edit">Mudar o nome</string>
-    <string name="location_edit">Editar a localização</string>
     <string name="named_name">Nome</string>
     <string name="named_up">Subir</string>
     <string name="named_down">Descer</string>
@@ -817,7 +806,6 @@
     <string name="product_choose_parent">Escolher o pai</string>
     <string name="product_has_varieties">Tem variedades: é um pai, por isso não pode ser variedade de outro.</string>
     <string name="product_parent_fixed">A categoria (%1$s), a dimensão e a maneira de contar são as do pai.</string>
-    <string name="product_location">Onde se guarda</string>
     <string name="product_none">Nenhuma</string>
     <string name="product_mode">Como se conta</string>
     <string name="mode_quantity">Por quantidade</string>
@@ -839,8 +827,6 @@
         <item quantity="other">%1$d dias</item>
     </plurals>
     <string name="days_count_invalid">Escreve um número de dias.</string>
-    <string name="rule_purchase_location">Onde se guarda</string>
-    <string name="rule_opened_place">Vai para</string>
     <string name="product_image">Imagem</string>
     <string name="product_image_help">Para os produtos sem código, como a fruta. Os outros mostram a imagem da embalagem preferida.</string>
     <string name="product_barcodes">Códigos de barras</string>

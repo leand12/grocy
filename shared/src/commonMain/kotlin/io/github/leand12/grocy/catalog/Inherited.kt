@@ -2,18 +2,14 @@ package io.github.leand12.grocy.catalog
 
 import io.github.leand12.grocy.units.Conversion
 
-/**
- * Os eventos das regras de localização (`lot_event`): onde se guarda ao comprar, e para onde vai depois de
- * aberto. [OPEN] é também o evento da validade depois de aberto.
- */
+/** O acontecimento de um lote que tem um lembrete à parte dos sítios: [OPEN], depois de aberto. */
 object LotEvent {
-    const val PURCHASE = "purchase"
     const val OPEN = "open"
 }
 
 /**
- * Os tipos de armazenamento de uma localização (`storage_kind`, docs/modelo-de-dados.md, Armazenamento). São
- * também os eventos das regras de validade de um lote fechado (`due_event`), com [LotEvent.OPEN].
+ * Os três sítios de um lote (`storage_kind`, docs/modelo-de-dados.md, Armazenamento): a Despensa, o Frigorífico e o
+ * Congelador. São também os eventos das regras de validade de um lote fechado (`due_event`), com [LotEvent.OPEN].
  */
 object Storage {
     const val AMBIENT = "ambient"
@@ -62,14 +58,12 @@ class CatalogTree(
     products: Collection<ProductNode>,
     categories: Collection<CategoryNode>,
     dueRules: Collection<DueRuleDto>,
-    locationRules: Collection<LocationRuleDto>,
 ) {
     private val products = products.associateBy { it.id }
     private val categories = categories.associateBy { it.id }
     private val varieties: Map<String, List<String>> = products.filter { it.parentId != null }.groupBy({ it.parentId!! }, { it.id })
 
     private val dueRules = dueRules.associateBy { it.productId to it.event }
-    private val locationRules = locationRules.associateBy { it.productId to it.event }
 
     /** O topo da família: o pai, ou o próprio produto se não tiver pai. */
     fun topOf(productId: String): String = products[productId]?.parentId ?: productId
@@ -133,19 +127,12 @@ class CatalogTree(
     fun dueDays(productId: String, event: String, barcodeProfileKey: String? = null): Inherited<Int?> =
         firstDefined(productOwners(productId, barcodeProfileKey), null) { owner -> daysOf(owner, event) }
 
-    /** A localização preferida para [event]. Sem preferência continua a valer o tipo de armazenamento do perfil. */
-    fun location(productId: String, event: String, barcodeProfileKey: String? = null): Inherited<String?> =
-        firstDefined(productOwners(productId, barcodeProfileKey), null) { owner -> locationRules[owner to event]?.let { Defined(it.locationId) } }
-
     /**
      * O que uma variedade de [parentId] herdaria, sem as regras dela: o formulário mostra-o enquanto o campo
      * herda, também antes de gravar. Sem pai não há de onde herdar.
      */
     fun inheritedDueDays(parentId: String?, event: String): Inherited<Int?> =
         firstDefined(inheritedOwners(parentId), null) { owner -> daysOf(owner, event) }
-
-    fun inheritedLocation(parentId: String?, event: String): Inherited<String?> =
-        firstDefined(inheritedOwners(parentId), null) { owner -> locationRules[owner to event]?.let { Defined(it.locationId) } }
 
     private fun inheritedOwners(parentId: String?): List<Pair<String, Origin>> = listOfNotNull(parentId?.let { it to Origin.Parent(it) })
 

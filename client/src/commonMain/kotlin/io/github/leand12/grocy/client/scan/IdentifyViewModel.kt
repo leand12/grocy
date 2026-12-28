@@ -167,7 +167,7 @@ class IdentifyViewModel(
             ?: current.categoryId?.let { id -> store.house.value?.let { h -> h.tree.categoryChain(id).firstNotNullOfOrNull { c -> h.categories[c]?.stockMode } } }
             ?: "quantity"
         val product = NewProduct(
-            current.name, current.dimension, null, null, current.categoryId, current.parentId, stockMode,
+            current.name, current.dimension, null, current.categoryId, current.parentId, stockMode,
             profileKey = current.profileKey ?: current.defaultProfileKey.takeIf { current.parentId == null },
         )
         save {

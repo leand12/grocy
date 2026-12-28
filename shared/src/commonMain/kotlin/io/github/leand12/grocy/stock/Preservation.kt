@@ -28,9 +28,8 @@ data class LotPreservation(
     /** O lembrete da casa depois de aberto, em dias, copiado à entrada; um prazo do rótulo depois de aberto substitui-o. */
     val openReviewDays: Int? = null,
     val openingQty: String? = null,
-    /** Regime e localização preferida após abrir, guardados à entrada do lote. */
+    /** O sítio para onde vai a parte aberta, guardado à entrada do lote. */
     val openStorage: String? = null,
-    val openLocationId: String? = null,
     /** Após este aviso de abertura, a escolha do lote passa a ser manual. */
     val priorityOpenReviewOn: String? = null,
 )

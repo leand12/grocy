@@ -10,8 +10,6 @@ import io.github.leand12.grocy.db.tables.references.APPLIED_OP
 import io.github.leand12.grocy.db.tables.references.APP_USER
 import io.github.leand12.grocy.db.tables.references.CATEGORY
 import io.github.leand12.grocy.db.tables.references.DUE_RULE
-import io.github.leand12.grocy.db.tables.references.LOCATION
-import io.github.leand12.grocy.db.tables.references.LOCATION_RULE
 import io.github.leand12.grocy.db.tables.references.PRODUCT
 import io.github.leand12.grocy.db.tables.references.PRODUCT_BARCODE
 import io.github.leand12.grocy.db.tables.references.PRODUCT_UNIT
@@ -62,7 +60,6 @@ class SyncService(private val db: DSLContext, private val clock: Clock) {
                 users = tx.selectFrom(APP_USER).where(APP_USER.VERSION.gt(after)).fetch { it.toDto() },
                 units = tx.selectFrom(UNIT).where(UNIT.VERSION.gt(after)).fetch { it.toDto() },
                 categories = tx.selectFrom(CATEGORY).where(CATEGORY.VERSION.gt(after)).fetch { it.toDto() },
-                locations = tx.selectFrom(LOCATION).where(LOCATION.VERSION.gt(after)).fetch { NamedItemDto(it.id!!.toString(), it.name, it.sortOrder!!, it.storage!!.literal) },
                 stores = tx.selectFrom(STORE).where(STORE.VERSION.gt(after)).fetch { NamedItemDto(it.id!!.toString(), it.name, it.sortOrder!!) },
                 products = tx.selectFrom(PRODUCT).where(PRODUCT.VERSION.gt(after)).fetch { it.toDto() },
                 productUnits = tx.selectFrom(PRODUCT_UNIT).where(PRODUCT_UNIT.VERSION.gt(after)).fetch {
@@ -70,7 +67,6 @@ class SyncService(private val db: DSLContext, private val clock: Clock) {
                 },
                 barcodes = tx.selectFrom(PRODUCT_BARCODE).where(PRODUCT_BARCODE.VERSION.gt(after)).fetch { it.toDto() },
                 dueRules = tx.selectFrom(DUE_RULE).where(DUE_RULE.VERSION.gt(after)).fetch { it.toDto() },
-                locationRules = tx.selectFrom(LOCATION_RULE).where(LOCATION_RULE.VERSION.gt(after)).fetch { it.toDto() },
                 lots = tx.selectFrom(STOCK_LOT).where(STOCK_LOT.VERSION.gt(after)).fetch { it.toDto() },
                 shoppingLists = tx.selectFrom(SHOPPING_LIST).where(SHOPPING_LIST.VERSION.gt(after)).fetch { it.toDto() },
                 shoppingListItems = tx.selectFrom(SHOPPING_LIST_ITEM).where(SHOPPING_LIST_ITEM.VERSION.gt(after)).fetch { it.toDto() },

@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.BasicFood
-import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.Profiles
@@ -97,7 +96,6 @@ data class ProductEditUi(
     val hasVarieties: Boolean = false,
     /** A categoria que uma variedade usa: a do pai. */
     val parentCategory: String? = null,
-    val locations: List<NamedItemDto> = emptyList(),
     /** O que cada regra herdaria do pai do formulário, e de onde; vazio fora de uma variedade que segue o pai. */
     val ruleHints: RuleHints = RuleHints(),
     val basicFood: BasicFood? = null,
@@ -229,7 +227,6 @@ class ProductEditViewModel(
             minStock = minStock?.toString(),
             keepInStock = current.stockMode == "presence" && current.keepInStock,
             dueRules = dueRules,
-            locationRules = current.rules.locationInputs(),
         )
         val id = route.id
         act {
@@ -394,7 +391,6 @@ class ProductEditViewModel(
             parentName = parent?.name,
             hasVarieties = product != null && tree.varietiesOf(product.id).isNotEmpty(),
             parentCategory = parent?.categoryId?.let { house.categoryTree().firstOrNull { line -> line.id == it }?.path },
-            locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })),
             defaultProfileKey = house.defaultProfile(form),
             defaultProfileFrom = if (parent != null) parent.name else house.profileSuggestedBy(form.categoryId).takeIf { route.id == null },
             savedProfileKey = product?.let { tree.profileKey(it.id) },

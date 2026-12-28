@@ -16,7 +16,7 @@ class RoomRowStoreTest {
         val first = houseDatabase(path)
         RoomRowStore(first).write(
             replaceAll = true,
-            upserts = listOf(StoredRow("location", "a", """{"id":"a","name":"Frigorífico","sortOrder":0}""")),
+            upserts = listOf(StoredRow("store", "a", """{"id":"a","name":"Mercado","sortOrder":0}""")),
             deletes = emptyList(),
             cursor = 12,
         )
@@ -24,18 +24,18 @@ class RoomRowStoreTest {
 
         val stored = RoomRowStore(houseDatabase(path)).load()
         assertEquals(12, stored.cursor)
-        assertEquals(listOf(StoredRow("location", "a", """{"id":"a","name":"Frigorífico","sortOrder":0}""")), stored.rows)
+        assertEquals(listOf(StoredRow("store", "a", """{"id":"a","name":"Mercado","sortOrder":0}""")), stored.rows)
     }
 
     @Test
     fun `apagar e substituir tudo numa só escrita`() = runTest {
         val rows = RoomRowStore(houseDatabase())
-        rows.write(true, listOf(StoredRow("location", "a", "{}"), StoredRow("store", "s", "{}")), emptyList(), 1)
-        rows.write(false, listOf(StoredRow("location", "b", "{}")), listOf("store" to "s"), 2)
+        rows.write(true, listOf(StoredRow("category", "a", "{}"), StoredRow("store", "s", "{}")), emptyList(), 1)
+        rows.write(false, listOf(StoredRow("store", "b", "{}")), listOf("store" to "s"), 2)
         assertEquals(setOf("a", "b"), rows.load().rows.map { it.id }.toSet())
 
-        rows.write(true, listOf(StoredRow("location", "c", "{}")), emptyList(), 3)
-        assertEquals(StoredHouse(3, listOf(StoredRow("location", "c", "{}"))), rows.load())
+        rows.write(true, listOf(StoredRow("store", "c", "{}")), emptyList(), 3)
+        assertEquals(StoredHouse(3, listOf(StoredRow("store", "c", "{}"))), rows.load())
     }
 
     @Test
@@ -51,7 +51,7 @@ class RoomRowStoreTest {
     @Test
     fun `uma base sem formato conhecido começa do zero`() = runTest {
         val db = houseDatabase()
-        db.rows().upsert(listOf(SyncedRowEntity("location", "a", "{}")))
+        db.rows().upsert(listOf(SyncedRowEntity("store", "a", "{}")))
         db.rows().setMeta(MetaEntity("cursor", "40"))
 
         assertEquals(StoredHouse(0, emptyList()), RoomRowStore(db).load())

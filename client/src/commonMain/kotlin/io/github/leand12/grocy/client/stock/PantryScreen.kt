@@ -1,5 +1,6 @@
 package io.github.leand12.grocy.client.stock
 
+import io.github.leand12.grocy.catalog.Storage
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -51,12 +52,12 @@ import io.github.leand12.grocy.client.resources.ic_lock_open
 import io.github.leand12.grocy.client.resources.ic_search
 import io.github.leand12.grocy.client.resources.list_no_category
 import io.github.leand12.grocy.client.resources.pantry_all_categories
-import io.github.leand12.grocy.client.resources.pantry_all_locations
+import io.github.leand12.grocy.client.resources.pantry_all_places
 import io.github.leand12.grocy.client.resources.pantry_also_empty
 import io.github.leand12.grocy.client.resources.pantry_empty_text
 import io.github.leand12.grocy.client.resources.pantry_empty_title
 import io.github.leand12.grocy.client.resources.pantry_filter_category
-import io.github.leand12.grocy.client.resources.pantry_filter_location
+import io.github.leand12.grocy.client.resources.pantry_filter_place
 import io.github.leand12.grocy.client.resources.pantry_nothing
 import io.github.leand12.grocy.client.resources.pantry_pick_text
 import io.github.leand12.grocy.client.resources.pantry_pick_title
@@ -89,6 +90,7 @@ import io.github.leand12.grocy.client.ui.ToggleChip
 import io.github.leand12.grocy.client.ui.TreeNode
 import io.github.leand12.grocy.client.ui.familyTree
 import io.github.leand12.grocy.client.ui.placeIcon
+import io.github.leand12.grocy.client.ui.placeName
 import io.github.leand12.grocy.client.ui.rememberTreeAnchor
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.treeThumb
@@ -180,14 +182,14 @@ private fun PantryList(
                 )
             }
             item {
-                // Três filtros independentes, cada um no seu chip: a categoria e a localização escolhem-se num menu, e
+                // Três filtros independentes, cada um no seu chip: a categoria e o sítio escolhem-se num menu, e
                 // "Também sem stock" liga-se e desliga-se.
                 val filters = @Composable {
                     if (state.categories.isNotEmpty()) CategoryFilter(state, vm)
-                    if (state.locations.isNotEmpty()) LocationFilter(state, vm)
-                    // Um produto sem stock não está em nenhum sítio: com uma localização escolhida, o filtro não mudava
-                    // nada, por isso desliga-se e aparece desmarcado. O que estava escolhido volta sem a localização.
-                    val anywhere = state.location == null
+                    PlaceFilter(state, vm)
+                    // Um produto sem stock não está em nenhum sítio: com um sítio escolhido, o filtro não mudava nada, por
+                    // isso desliga-se e aparece desmarcado. O que estava escolhido volta sem o sítio.
+                    val anywhere = state.place == null
                     ToggleChip(state.alsoEmpty && anywhere, vm::toggleAlsoEmpty, stringResource(Res.string.pantry_also_empty), enabled = anywhere)
                 }
                 if (LocalHasSidebar.current) {
@@ -300,20 +302,20 @@ private fun CategoryFilter(state: PantryUi, vm: PantryViewModel) {
     }
 }
 
-/** O filtro da localização, como o da categoria: as localizações podem ser muitas, e numa fila não cabiam. */
+/** O filtro do sítio, como o da categoria: um chip com um menu, para os dois filtros se lerem como dois. */
 @Composable
-private fun LocationFilter(state: PantryUi, vm: PantryViewModel) {
-    val all = stringResource(Res.string.pantry_all_locations)
-    val label = state.locations.firstOrNull { it.id == state.location }?.name ?: stringResource(Res.string.pantry_filter_location)
-    SelectChip(label, state.location != null) { open, close ->
+private fun PlaceFilter(state: PantryUi, vm: PantryViewModel) {
+    val all = stringResource(Res.string.pantry_all_places)
+    val label = state.place?.let { placeName(it) } ?: stringResource(Res.string.pantry_filter_place)
+    SelectChip(label, state.place != null) { open, close ->
         AppMenu(open, close) {
-            val pick = { id: String? ->
+            val pick = { storage: String? ->
                 close()
-                vm.setLocation(id)
+                vm.setPlace(storage)
             }
-            MenuOption(all, { pick(null) }, selected = state.location == null, italic = true)
-            state.locations.forEach { location ->
-                MenuOption(location.name, { pick(location.id) }, placeIcon(location.storage), selected = location.id == state.location)
+            MenuOption(all, { pick(null) }, selected = state.place == null, italic = true)
+            Storage.all.forEach { storage ->
+                MenuOption(placeName(storage), { pick(storage) }, placeIcon(storage), selected = storage == state.place)
             }
         }
     }

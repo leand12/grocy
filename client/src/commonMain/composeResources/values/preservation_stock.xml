@@ -17,7 +17,7 @@
     <string name="stock_label_unverified">Data por confirmar: %1$s</string>
     <string name="stock_label_review">Lembrete da casa para %1$s</string>
     <string name="stock_reminder">Lembrete da casa</string>
-    <string name="stock_storage_no_reminder">Noutro tipo de sítio, fica sem lembrete da casa.</string>
+    <string name="stock_storage_no_reminder">Noutro sítio, fica sem lembrete da casa.</string>
     <string name="stock_label_frozen">Rever a qualidade a %1$s</string>
     <string name="stock_label_open">Depois de aberto, até %1$s</string>
     <string name="stock_label_thaw">Depois de descongelado, até %1$s</string>
@@ -37,9 +37,9 @@
         <item quantity="one">Falta confirmar o rótulo de %1$d lote.</item>
         <item quantity="other">Falta confirmar o rótulo de %1$d lotes.</item>
     </plurals>
-    <string name="stock_storage_fridge">Pede um sítio refrigerado</string>
-    <string name="stock_storage_freezer">Pede um sítio congelado</string>
-    <string name="stock_storage_ambient">Pede um sítio à temperatura ambiente</string>
+    <string name="stock_storage_fridge">Pede o Frigorífico</string>
+    <string name="stock_storage_freezer">Pede o Congelador</string>
+    <string name="stock_storage_ambient">Pede a Despensa</string>
     <string name="stock_check_storage">Confirma o sítio onde está</string>
     <string name="stock_thawing">A descongelar. Confirma quando terminar.</string>
     <string name="stock_thawed_now">Acabou de descongelar por completo</string>
@@ -68,8 +68,6 @@
     </plurals>
     <string name="stock_open_move">%1$s → %2$s</string>
     <string name="stock_open_stay">Fica onde está: %1$s</string>
-    <string name="stock_open_missing">Não há nenhum sítio %1$s. Cria um em Catálogo → Localizações; até lá, o lote fica por verificar.</string>
-    <string name="stock_open_destination">Depois de aberto, vai para: %1$s</string>
     <string name="stock_open_hours">Prazo depois de aberto</string>
     <string name="stock_thaw_hours">Prazo depois de descongelado</string>
     <string name="stock_hours_invalid">Escreve um número inteiro, ou deixa vazio.</string>

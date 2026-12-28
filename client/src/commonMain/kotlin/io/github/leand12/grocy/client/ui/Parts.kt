@@ -70,6 +70,9 @@ import io.github.leand12.grocy.client.resources.due_tone_past
 import io.github.leand12.grocy.client.resources.due_tone_soon
 import io.github.leand12.grocy.client.resources.due_tomorrow
 import io.github.leand12.grocy.client.resources.due_until
+import io.github.leand12.grocy.client.resources.place_ambient
+import io.github.leand12.grocy.client.resources.place_freezer
+import io.github.leand12.grocy.client.resources.place_fridge
 import io.github.leand12.grocy.client.resources.due_yesterday
 import io.github.leand12.grocy.client.resources.expander_closed
 import io.github.leand12.grocy.client.resources.expander_open
@@ -99,6 +102,7 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringArrayResource
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -248,10 +252,20 @@ fun storageIcon(storage: String?): DrawableResource? = when (storage) {
 }
 
 /**
- * O ícone do sítio de um lote, nos três tipos: o floco de neve do congelado, o ar frio do refrigerado e a
- * folha do ambiente (a despensa, um armário).
+ * O ícone do sítio de um lote: o floco de neve do Congelador, o ar frio do Frigorífico e a folha da Despensa (um
+ * armário, a fruteira).
  */
 fun placeIcon(storage: String?): DrawableResource = storageIcon(storage) ?: Res.drawable.ic_nest_eco_leaf
+
+/** O nome do sítio de um lote (docs/fluxos.md, O sítio diz o frio): a Despensa, o Frigorífico ou o Congelador. */
+fun placeNameRes(storage: String?): StringResource = when (storage) {
+    Storage.FREEZER -> Res.string.place_freezer
+    Storage.FRIDGE -> Res.string.place_fridge
+    else -> Res.string.place_ambient
+}
+
+@Composable
+fun placeName(storage: String?): String = stringResource(placeNameRes(storage))
 
 @Composable
 fun Tag(text: String, background: Color, content: Color, icon: DrawableResource? = null, iconDescription: String? = null) {

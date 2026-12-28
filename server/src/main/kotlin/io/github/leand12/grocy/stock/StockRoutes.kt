@@ -22,7 +22,6 @@ fun Route.stockRoutes(stock: StockService) {
                 val params = call.request.queryParameters
                 val lots = stock.lots(
                     productId = params["productId"]?.let { parseUuid("productId", it) },
-                    locationId = params["locationId"]?.let { parseUuid("locationId", it) },
                     includeEmpty = params["includeEmpty"] == "true",
                 )
                 call.respond(lots)

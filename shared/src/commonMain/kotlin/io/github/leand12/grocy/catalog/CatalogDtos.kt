@@ -4,17 +4,13 @@ import kotlinx.serialization.Serializable
 
 // Quantidades em texto decimal e na unidade base do produto (g, ml ou un). Enums pelo valor da base de dados.
 
-/**
- * Uma localização, uma loja ou uma refeição do dia. `storage` é só das localizações: o tipo de armazenamento
- * (docs/modelo-de-dados.md, Armazenamento). Numa localização, NULL é `ambient`, também nas guardadas no
- * telemóvel antes de haver tipos.
- */
+/** Uma loja ou uma refeição do dia. */
 @Serializable
-data class NamedItemDto(val id: String, val name: String, val sortOrder: Int, val storage: String? = null)
+data class NamedItemDto(val id: String, val name: String, val sortOrder: Int)
 
-/** Substitui todos os campos; numa localização, `storage` NULL é `ambient`, e nas outras listas ignora-se. */
+/** Substitui todos os campos. */
 @Serializable
-data class NamedItemInput(val name: String, val sortOrder: Int = 0, val storage: String? = null)
+data class NamedItemInput(val name: String, val sortOrder: Int = 0)
 
 /** Quantidades e fatores vão como texto decimal para não passarem por vírgula flutuante. */
 @Serializable
@@ -71,7 +67,6 @@ data class ProductDetailDto(
     val barcodes: List<BarcodeDto>,
     val units: List<ProductUnitDto>,
     val dueRules: List<DueRuleInput>,
-    val locationRules: List<LocationRuleInput>,
 )
 
 /**
@@ -91,7 +86,6 @@ data class ProductInput(
     val minStock: String? = null,
     val keepInStock: Boolean = false,
     val dueRules: List<DueRuleInput> = emptyList(),
-    val locationRules: List<LocationRuleInput> = emptyList(),
     val profileKey: String? = null,
     /** Apenas na criação. Mudar o nome ou o perfil mantém a referência original. */
     val basicKey: String? = null,
@@ -166,17 +160,9 @@ data class CategoryInput(
 @Serializable
 data class DueRuleInput(val event: String, val days: Int?)
 
-/** Localização preferida para o evento. NULL dispensa a preferência herdada. */
-@Serializable
-data class LocationRuleInput(val event: String, val locationId: String?)
-
 /** Uma regra de validade no pull. Só os produtos têm regras. */
 @Serializable
 data class DueRuleDto(val id: String, val productId: String, val event: String, val days: Int?)
-
-/** Uma regra de localização no pull. */
-@Serializable
-data class LocationRuleDto(val id: String, val productId: String, val event: String, val locationId: String?)
 
 /** `unitQty × unidade = baseQty × unidade base`: "1 pacote = 500 g" é unitQty "1" e baseQty "500". */
 @Serializable

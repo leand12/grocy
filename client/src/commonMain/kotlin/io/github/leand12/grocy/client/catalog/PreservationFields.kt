@@ -35,7 +35,6 @@ import io.github.leand12.grocy.client.resources.days_count
 import io.github.leand12.grocy.client.resources.days_count_invalid
 import io.github.leand12.grocy.client.resources.inherited_default
 import io.github.leand12.grocy.client.resources.inherited_from
-import io.github.leand12.grocy.client.resources.profile_auto_place
 import io.github.leand12.grocy.client.resources.profile_change
 import io.github.leand12.grocy.client.resources.profile_change_text
 import io.github.leand12.grocy.client.resources.profile_change_title
@@ -69,14 +68,12 @@ import io.github.leand12.grocy.client.resources.review_quiet
 import io.github.leand12.grocy.client.resources.review_recommended
 import io.github.leand12.grocy.client.resources.review_reset
 import io.github.leand12.grocy.client.resources.review_title
-import io.github.leand12.grocy.client.resources.rule_opened_place
-import io.github.leand12.grocy.client.resources.rule_purchase_location
 import io.github.leand12.grocy.client.ui.Expander
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
-/** O perfil e a previsão do percurso vêm primeiro. Os lembretes e as localizações concretas são opcionais. */
+/** O perfil e a previsão do percurso vêm primeiro. Os lembretes próprios são opcionais. */
 @Composable
 internal fun ProductPreservation(state: ProductEditUi, vm: ProductEditViewModel) {
     val form = state.form
@@ -132,21 +129,6 @@ internal fun ProductPreservation(state: ProductEditUi, vm: ProductEditViewModel)
     }
     val extra = dueEvents - recommended
     Expander(stringResource(Res.string.profile_more), forceOpen = extra.any { form.rules.days(it).invalidDays() }) {
-        for (event in placeEvents) {
-            val storage = if (event == LotEvent.PURCHASE) profile.defaultStorage else profile.afterOpenStorage
-            val rule = form.rules.place(event)
-            if (event == LotEvent.OPEN && storage == null && rule == Own.Inherit) continue
-            val places = state.locations.filter { storage == null || it.storage == storage || it.id == (rule as? Own.Value)?.value }
-            if (places.isEmpty() && rule == Own.Inherit) continue
-            val inherited = state.ruleHints.place(event)
-            InheritedChoiceField(
-                stringResource(if (event == LotEvent.PURCHASE) Res.string.rule_purchase_location else Res.string.rule_opened_place),
-                rule,
-                places.map { it.id to it.name },
-                null,
-                Hint(inherited.value ?: places.firstOrNull()?.name ?: stringResource(Res.string.profile_auto_place), inherited.from),
-            ) { choice -> vm.update { it.copy(rules = it.rules.withPlace(event, choice)) } }
-        }
         Text(stringResource(Res.string.profile_review_help), style = MaterialTheme.typography.bodySmall)
         for (event in extra) {
             val current = form.rules.days(event)

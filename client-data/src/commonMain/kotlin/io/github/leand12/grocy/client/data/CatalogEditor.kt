@@ -9,7 +9,7 @@ import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.UnitInput
 
 /** As listas com nome do catálogo, pelo caminho da API. As refeições do dia não vêm no pull. */
-enum class NamedKind(val path: String) { Category("/categories"), Location("/locations"), Store("/stores"), MealSlot("/meal-slots") }
+enum class NamedKind(val path: String) { Category("/categories"), Store("/stores"), MealSlot("/meal-slots") }
 
 /**
  * Editar o catálogo (docs/catalogo.md): produtos, códigos, conversões, unidades e as listas com nome.
@@ -83,8 +83,7 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
     suspend fun reorder(kind: NamedKind, items: List<NamedItemDto>) = write { api ->
         items.forEachIndexed { position, item ->
             if (item.sortOrder == position) return@forEachIndexed
-            // Uma localização grava-se inteira: o tipo de armazenamento vai com ela.
-            val input = NamedItemInput(item.name, position, item.storage)
+            val input = NamedItemInput(item.name, position)
             if (kind == NamedKind.Category) saveCategory(api, item.id, input) else api.updateNamed(kind.path, item.id, input)
         }
     }

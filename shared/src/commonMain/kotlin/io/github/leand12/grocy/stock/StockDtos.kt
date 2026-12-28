@@ -5,12 +5,15 @@ import kotlinx.serialization.Serializable
 // Quantidades em texto decimal e na unidade base do produto; preços em euros, também em texto.
 // Datas em ISO 8601 ("2026-11-29"). Num pedido, `qty` vem na unidade `unitId` (por omissão, a base).
 
-/** `qty` NULL quer dizer "há", num produto por presença; 0 é um lote esgotado. */
+/**
+ * `qty` NULL quer dizer "há", num produto por presença; 0 é um lote esgotado. [storage] é o sítio onde está: `ambient`
+ * (a Despensa), `fridge` (o Frigorífico) ou `freezer` (o Congelador).
+ */
 @Serializable
 data class LotDto(
     val id: String,
     val productId: String,
-    val locationId: String?,
+    val storage: String,
     val qty: String?,
     val dueDate: String?,
     val openedOn: String?,
@@ -48,7 +51,7 @@ data class BatchDto(
 )
 
 /**
- * Só aparecem produtos com stock. `frozenQty` é a dos lotes em congeladores. Num produto por presença, `qty`,
+ * Só aparecem produtos com stock. `frozenQty` é a dos lotes no Congelador. Num produto por presença, `qty`,
  * `openedQty` e `frozenQty` são NULL.
  */
 @Serializable
@@ -61,7 +64,8 @@ data class PurchaseInput(
     val unitId: String? = null,
     val barcodeId: String? = null,
     val dueDate: String? = null,
-    val locationId: String? = null,
+    /** O sítio; sem ele, o que o perfil pede (num perfil sem sítio, `ambient`). */
+    val storage: String? = null,
     val purchasedOn: String? = null,
     val storeId: String? = null,
     val price: String? = null,
@@ -79,7 +83,6 @@ data class ConsumeInput(
     val qty: String? = null,
     val unitId: String? = null,
     val lotId: String? = null,
-    val locationId: String? = null,
     val spoiled: Boolean = false,
 )
 
@@ -93,20 +96,19 @@ data class OpenInput(
     val qty: String? = null,
     val unitId: String? = null,
     val lotId: String? = null,
-    val locationId: String? = null,
     val usedQty: String? = null,
     /** Instrução do rótulo em falta, só para a parte aberta deste lote. */
     val afterOpenHours: Int? = null,
 )
 
+/** Mudar de sítio (docs/stock.md, Mudar de sítio): [toStorage] é `ambient`, `fridge` ou `freezer`. */
 @Serializable
 data class TransferInput(
     val productId: String,
-    val toLocationId: String,
+    val toStorage: String,
     val qty: String? = null,
     val unitId: String? = null,
     val lotId: String? = null,
-    val fromLocationId: String? = null,
     val freezeConfirmed: Boolean = false,
 )
 
@@ -122,7 +124,7 @@ data class AdjustInput(
     val qty: String? = null,
     val unitId: String? = null,
     val present: Boolean? = null,
-    val locationId: String? = null,
+    val storage: String? = null,
     val note: String? = null,
     val parts: List<AdjustPart> = emptyList(),
 )

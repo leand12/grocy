@@ -92,7 +92,8 @@ expect object HouseDatabaseConstructor : RoomDatabaseConstructor<HouseDatabase> 
 /**
  * A casa guardada no Room, no telemóvel. [FORMAT] muda quando o JSON guardado deixa de ser legível
  * pela versão nova da app: nesse caso a casa é esquecida e o pull seguinte descarrega tudo. O 2 veio com a
- * V10 do servidor, em que as regras deixaram de poder ser de uma categoria (docs/clientes.md, Migrações).
+ * V10 do servidor, em que as regras deixaram de poder ser de uma categoria, e o 3 com a V11, em que os lotes
+ * passaram a ter o sítio em vez da localização (docs/clientes.md, Migrações).
  */
 class RoomRowStore(private val db: HouseDatabase) : RowStore {
     private val dao = db.rows()
@@ -127,7 +128,7 @@ class RoomRowStore(private val db: HouseDatabase) : RowStore {
     }
 
     internal companion object {
-        const val FORMAT = "2"
+        const val FORMAT = "3"
         private const val FORMAT_KEY = "format"
         private const val CURSOR_KEY = "cursor"
     }

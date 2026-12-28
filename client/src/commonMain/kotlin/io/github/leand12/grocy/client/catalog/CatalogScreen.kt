@@ -3,14 +3,11 @@ package io.github.leand12.grocy.client.catalog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -43,7 +39,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.NamedItemDto
-import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.catalog.UnitInput
 import io.github.leand12.grocy.client.data.NamedKind
@@ -54,13 +49,9 @@ import io.github.leand12.grocy.client.resources.catalog
 import io.github.leand12.grocy.client.resources.catalog_archived
 import io.github.leand12.grocy.client.resources.catalog_archived_tag
 import io.github.leand12.grocy.client.resources.catalog_categories
-import io.github.leand12.grocy.client.resources.catalog_locations
 import io.github.leand12.grocy.client.resources.catalog_meal_slots
 import io.github.leand12.grocy.client.resources.catalog_nothing
 import io.github.leand12.grocy.client.resources.catalog_offline
-import io.github.leand12.grocy.client.resources.catalog_own_both
-import io.github.leand12.grocy.client.resources.catalog_own_due
-import io.github.leand12.grocy.client.resources.catalog_own_place
 import io.github.leand12.grocy.client.resources.catalog_pack_unit
 import io.github.leand12.grocy.client.resources.catalog_presence
 import io.github.leand12.grocy.client.resources.catalog_products
@@ -80,15 +71,11 @@ import io.github.leand12.grocy.client.resources.ic_arrow_upward
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_search
 import io.github.leand12.grocy.client.resources.list_no_category
-import io.github.leand12.grocy.client.resources.location_edit
-import io.github.leand12.grocy.client.resources.location_storage
-import io.github.leand12.grocy.client.resources.location_storage_help
 import io.github.leand12.grocy.client.resources.named_delete_note
 import io.github.leand12.grocy.client.resources.named_down
 import io.github.leand12.grocy.client.resources.named_edit
 import io.github.leand12.grocy.client.resources.named_name
 import io.github.leand12.grocy.client.resources.named_new_category
-import io.github.leand12.grocy.client.resources.named_new_location
 import io.github.leand12.grocy.client.resources.named_new_meal_slot
 import io.github.leand12.grocy.client.resources.named_new_store
 import io.github.leand12.grocy.client.resources.named_up
@@ -123,7 +110,6 @@ import io.github.leand12.grocy.client.ui.ToggleChip
 import io.github.leand12.grocy.client.ui.TreeNode
 import io.github.leand12.grocy.client.ui.displayUnitLabel
 import io.github.leand12.grocy.client.ui.familyTree
-import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.rememberTreeAnchor
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.treeThumb
@@ -138,7 +124,6 @@ private val SECTIONS = listOf(
     CatalogSection.Products to Res.string.catalog_products,
     CatalogSection.Units to Res.string.catalog_units,
     CatalogSection.Categories to Res.string.catalog_categories,
-    CatalogSection.Locations to Res.string.catalog_locations,
     CatalogSection.Stores to Res.string.catalog_stores,
     CatalogSection.MealSlots to Res.string.catalog_meal_slots,
 )
@@ -146,7 +131,6 @@ private val SECTIONS = listOf(
 private val CatalogSection.kind: NamedKind?
     get() = when (this) {
         CatalogSection.Categories -> NamedKind.Category
-        CatalogSection.Locations -> NamedKind.Location
         CatalogSection.Stores -> NamedKind.Store
         CatalogSection.MealSlots -> NamedKind.MealSlot
         else -> null
@@ -155,14 +139,13 @@ private val CatalogSection.kind: NamedKind?
 private val NamedKind.newLabel: StringResource
     get() = when (this) {
         NamedKind.Category -> Res.string.named_new_category
-        NamedKind.Location -> Res.string.named_new_location
         NamedKind.Store -> Res.string.named_new_store
         NamedKind.MealSlot -> Res.string.named_new_meal_slot
     }
 
 /**
  * O catálogo (docs/fluxos.md, Navegação): os produtos, as unidades, as categorias (que agrupam a
- * lista), as localizações, as lojas e as refeições do dia. Desenha-se para a web, mas é o mesmo no
+ * lista), as lojas e as refeições do dia. Desenha-se para a web, mas é o mesmo no
  * Android. Tocar num produto abre o formulário.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -239,21 +222,12 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     }
     editingNamed?.let { (kind, item) ->
         NamedSheet(
-            // Numa localização muda-se também o tipo de armazenamento, por isso não é só o nome.
-            title = stringResource(
-                when {
-                    item == null -> kind.newLabel
-                    kind == NamedKind.Location -> Res.string.location_edit
-                    else -> Res.string.named_edit
-                },
-            ),
+            title = stringResource(if (item == null) kind.newLabel else Res.string.named_edit),
             item = item,
-            // Só as localizações têm tipo de armazenamento.
-            withStorage = kind == NamedKind.Location,
             onDismiss = { editingNamed = null },
-            onSave = { name, storage ->
+            onSave = { name ->
                 editingNamed = null
-                vm.saveNamed(kind, item?.id, name, storage)
+                vm.saveNamed(kind, item?.id, name)
             },
             onDelete = item?.let {
                 {
@@ -334,20 +308,14 @@ private fun ProductRow(product: ProductLine, tree: TreeNode?, vm: CatalogViewMod
         product.minimum?.let { stringResource(Res.string.product_minimum, it.text()) },
         stringResource(Res.string.product_keep).takeIf { product.presence && product.keepInStock },
     )
-    val exceptions = when {
-        product.profileKey != null -> profileName(product.profileKey)
-        product.ownDue && product.ownPlace -> stringResource(Res.string.catalog_own_both)
-        product.ownDue -> stringResource(Res.string.catalog_own_due)
-        product.ownPlace -> stringResource(Res.string.catalog_own_place)
-        else -> null
-    }
+    val conservation = product.profileKey?.let { profileName(it) }
     val anchor = rememberTreeAnchor()
     ListRow(
         leadingContent = { ProductThumb(product.id, product.name, Modifier.treeThumb(anchor)) },
         supportingContent = {
             Column {
                 Text(details.joinToString(" · "))
-                exceptions?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
+                conservation?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
             }
         },
         trailingContent = {
@@ -404,13 +372,7 @@ private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (Nam
                 },
                 modifier = Modifier.clickable(enabled = editable) { onEdit(item) },
             ) {
-                // Numa localização, o ícone do tipo antes do nome, nos três tipos, para os nomes ficarem alinhados.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item.storage?.let { storage ->
-                        Icon(painterResource(placeIcon(storage)), stringResource(storageNames.getValue(storage)), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(item.name)
-                }
+                Text(item.name)
             }
         }
     }
@@ -421,45 +383,27 @@ private fun Nothing() {
     Text(stringResource(Res.string.catalog_nothing), Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Uma localização, uma loja ou uma refeição do dia; [withStorage] mostra o tipo de armazenamento, só das localizações. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/** Uma loja ou uma refeição do dia. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NamedSheet(
     title: String,
     item: NamedItemDto?,
-    withStorage: Boolean,
     onDismiss: () -> Unit,
-    onSave: (String, String?) -> Unit,
+    onSave: (String) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     var name by rememberSaveable { mutableStateOf(item?.name.orEmpty()) }
-    var storage by rememberSaveable { mutableStateOf(item?.storage ?: Storage.AMBIENT) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.named_name)) }, singleLine = true)
-            if (withStorage) {
-                Column {
-                    Text(stringResource(Res.string.location_storage), style = MaterialTheme.typography.labelLarge)
-                    Text(stringResource(Res.string.location_storage_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Storage.all.forEach { option ->
-                        FilterChip(
-                            option == storage,
-                            { storage = option },
-                            label = { Text(stringResource(storageNames.getValue(option))) },
-                            leadingIcon = { Icon(painterResource(placeIcon(option)), null, Modifier.size(18.dp)) },
-                        )
-                    }
-                }
-            }
             if (onDelete != null) Text(stringResource(Res.string.named_delete_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (onDelete != null) TextButton(onDelete) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                    Button({ onSave(name, storage.takeIf { withStorage }) }, enabled = name.isNotBlank()) { Text(stringResource(Res.string.save)) }
+                    Button({ onSave(name) }, enabled = name.isNotBlank()) { Text(stringResource(Res.string.save)) }
                 }
             }
         }

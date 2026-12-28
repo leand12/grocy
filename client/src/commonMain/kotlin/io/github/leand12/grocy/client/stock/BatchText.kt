@@ -6,7 +6,6 @@ import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.isFrozen
-import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.a_recipe
@@ -22,7 +21,6 @@ import io.github.leand12.grocy.client.resources.did_put_away
 import io.github.leand12.grocy.client.resources.did_spoil
 import io.github.leand12.grocy.client.resources.did_thaw
 import io.github.leand12.grocy.client.resources.did_transfer
-import io.github.leand12.grocy.client.resources.no_location
 import io.github.leand12.grocy.client.resources.other_did_adjust
 import io.github.leand12.grocy.client.resources.other_did_consume
 import io.github.leand12.grocy.client.resources.other_did_cook
@@ -37,6 +35,7 @@ import io.github.leand12.grocy.client.resources.someone
 import io.github.leand12.grocy.client.resources.stock_amount_of
 import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.client.ui.label
+import io.github.leand12.grocy.client.ui.placeNameRes
 import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.units.Quantity
@@ -51,15 +50,15 @@ import kotlin.math.abs
  * [recipes] dá o nome às receitas cozinhadas, que não ficam no telemóvel.
  */
 suspend fun describe(batch: BatchDto, house: House, me: String?, recipes: Map<String, String> = emptyMap()): String {
-    val summary = batch.summary(house::storageOf)
+    val summary = batch.summary()
     if (summary.kind == BatchKind.Purchase && summary.productIds.size > 1) {
         return getPluralString(Res.plurals.did_put_away, summary.productIds.size, summary.productIds.size)
     }
     val product = summary.productId?.let { house.products[it] }
     // O nome a meio da frase, com o da família numa variedade: "1 L de leite meio-gordo".
     val name = product?.let { spokenName(it.name, house.familyName(it)) }?.replaceFirstChar { it.lowercase() }.orEmpty()
-    // Tirado de um congelador (ou comprado para um), diz-se na unidade base, como esses lotes se mostram.
-    val frozen = summary.lotIds.isNotEmpty() && summary.lotIds.all { id -> (batch.lots.firstOrNull { it.id == id } ?: house.lots[id])?.let { house.isFrozen(it) } == true }
+    // Tirado do Congelador (ou comprado para lá), diz-se na unidade base, como esses lotes se mostram.
+    val frozen = summary.lotIds.isNotEmpty() && summary.lotIds.all { id -> (batch.lots.firstOrNull { it.id == id } ?: house.lots[id])?.isFrozen == true }
     val amount = summary.amount?.let { change ->
         product?.let { if (frozen) house.baseAmount(it, Quantity(abs(change.milli))) else house.amount(it, Quantity(abs(change.milli))) }
     }
@@ -82,7 +81,7 @@ suspend fun describe(batch: BatchDto, house: House, me: String?, recipes: Map<St
         return getString(Res.string.other_did_open_used, who, subject, used)
     }
 
-    val place = summary.locationId?.let { house.locations[it]?.name } ?: getString(Res.string.no_location)
+    val place = getString(placeNameRes(summary.storage))
     if (batch.userId != null && batch.userId == me) {
         val mine = phrases.getValue(summary.kind).first
         return if (summary.kind == BatchKind.Transfer) getString(mine, subject, place) else getString(mine, subject)

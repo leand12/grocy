@@ -57,7 +57,7 @@ fun House.baseAmount(product: ProductDto, baseQty: Quantity): Amount? =
     units.values.firstOrNull { it.isBase && it.dimension == product.dimension }?.let { automatic(it, baseQty) }
 
 /** Um lote na unidade em que se mostra: a de visualização ou, num congelador, a base ([baseAmount]). */
-fun House.amount(product: ProductDto, lot: LotDto, qty: Quantity): Amount? = if (isFrozen(lot)) baseAmount(product, qty) else amount(product, qty)
+fun House.amount(product: ProductDto, lot: LotDto, qty: Quantity): Amount? = if (lot.isFrozen) baseAmount(product, qty) else amount(product, qty)
 
 /**
  * A unidade automática (docs/fluxos.md, Regras comuns): 850 g, mas 10,8 kg; 330 ml, mas 1,5 L. Na unidade

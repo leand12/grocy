@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 class PricesTest {
 
     private fun lot(id: String, store: String?, price: String?, perQty: String?, purchasedOn: String, barcode: String? = "b", source: String? = null) =
-        LotDto(id, "leite", null, "6000", null, null, purchasedOn, store, barcode, price, perQty, source, null)
+        LotDto(id, "leite", "ambient", "6000", null, null, purchasedOn, store, barcode, price, perQty, source, null)
 
     private fun house(vararg lots: LotDto) = House(lots = lots.associateBy { it.id })
 

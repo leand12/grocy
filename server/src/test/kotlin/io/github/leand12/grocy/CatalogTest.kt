@@ -7,7 +7,6 @@ import io.github.leand12.grocy.catalog.BarcodeLookupDto
 import io.github.leand12.grocy.catalog.CategoryDto
 import io.github.leand12.grocy.catalog.CategoryInput
 import io.github.leand12.grocy.catalog.DueRuleInput
-import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductDetailDto
@@ -32,32 +31,20 @@ import java.util.UUID
 class CatalogTest {
 
     @Test
-    fun `localizações e lojas`() = catalogTest {
-        for (path in listOf("/locations", "/stores")) {
+    fun `lojas e refeições do dia`() = catalogTest {
+        for (path in listOf("/stores", "/meal-slots")) {
             val created = post(path, NamedItemInput("Despensa", sortOrder = 2))
             assertEquals(HttpStatusCode.Created, created.status, path)
             val item = created.body<NamedItemDto>()
 
             assertError(HttpStatusCode.Conflict, "duplicate", post(path, NamedItemInput(" despensa ")))
             assertError(HttpStatusCode.BadRequest, "invalid_name", post(path, NamedItemInput("   ")))
-            // Só as localizações têm tipo de armazenamento, e sem ele são ambient
-            val storage = if (path == "/locations") "ambient" else null
-            assertEquals(NamedItemDto(item.id, "Despensa grande", 1, storage), put("$path/${item.id}", NamedItemInput("Despensa grande", 1)).body<NamedItemDto>())
+            assertEquals(NamedItemDto(item.id, "Despensa grande", 1), put("$path/${item.id}", NamedItemInput("Despensa grande", 1)).body<NamedItemDto>())
             assertEquals(listOf("Despensa grande"), get(path).body<List<NamedItemDto>>().map { it.name })
 
             assertEquals(HttpStatusCode.NoContent, delete("$path/${item.id}").status)
             assertEquals(HttpStatusCode.NotFound, delete("$path/${item.id}").status)
         }
-    }
-
-    @Test
-    fun `o tipo de armazenamento de uma localização`() = catalogTest {
-        val freezer = post("/locations", NamedItemInput("Congelador", storage = "freezer")).body<NamedItemDto>()
-        assertEquals("freezer", freezer.storage)
-        assertEquals("fridge", put("/locations/${freezer.id}", NamedItemInput("Congelador", storage = "fridge")).body<NamedItemDto>().storage)
-        // Editar substitui tudo: sem tipo, volta a ambient
-        assertEquals("ambient", put("/locations/${freezer.id}", NamedItemInput("Congelador")).body<NamedItemDto>().storage)
-        assertError(HttpStatusCode.BadRequest, "invalid_value", post("/locations", NamedItemInput("Cave", storage = "cave")))
     }
 
     @Test
@@ -201,21 +188,14 @@ class CatalogTest {
 
     @Test
     fun `as regras do produto substituem-se no PUT`() = catalogTest {
-        val fridge = post("/locations", NamedItemInput("Frigorífico")).body<NamedItemDto>().id
-        val input = milk().copy(
-            dueRules = listOf(DueRuleInput("ambient", 90), DueRuleInput("open", 3)),
-            locationRules = listOf(LocationRuleInput("purchase", fridge), LocationRuleInput("open", null)),
-        )
+        val input = milk().copy(dueRules = listOf(DueRuleInput("ambient", 90), DueRuleInput("open", 3)))
         val created = createProduct(input)
-        assertEquals(input.dueRules to input.locationRules, created.dueRules to created.locationRules)
+        assertEquals(input.dueRules, created.dueRules)
 
         val updated = put("/products/${created.product.id}", input.copy(dueRules = listOf(DueRuleInput("open", 4)))).body<ProductDetailDto>()
         assertEquals(listOf(DueRuleInput("open", 4)), updated.dueRules)
-        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/products/${created.product.id}", input.copy(locationRules = listOf(LocationRuleInput("cook", fridge)))))
-
-        // Apagar a localização apaga as regras que a usam
-        delete("/locations/$fridge")
-        assertEquals(listOf(LocationRuleInput("open", null)), get("/products/${created.product.id}").body<ProductDetailDto>().locationRules)
+        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/products/${created.product.id}", input.copy(dueRules = listOf(DueRuleInput("cook", 2)))))
+        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/products/${created.product.id}", input.copy(dueRules = listOf(DueRuleInput("open", -1)))))
     }
 
     @Test
@@ -294,7 +274,7 @@ class CatalogTest {
     @Test
     fun `o modo de stock só muda sem stock em casa`() = catalogTest {
         val id = createProduct(milk()).product.id
-        db.sql("INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$id', 'quantity', 1000)")
+        db.sql("INSERT INTO stock_lot (product_id, stock_mode, storage, qty) VALUES ('$id', 'quantity', 'ambient', 1000)")
         val byPresence = milk().copy(stockMode = "presence", minStock = null, keepInStock = true)
         assertError(HttpStatusCode.Conflict, "stock_mode_locked", put("/products/$id", byPresence))
 
@@ -436,7 +416,7 @@ class CatalogTest {
         assertFalse(put("/products/$eggs/archived", ArchivedRequest(false)).body<ProductDetailDto>().product.archived)
 
         // Com lotes, mesmo esgotados, só se arquiva
-        db.sql("INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$milk', 'quantity', 0)")
+        db.sql("INSERT INTO stock_lot (product_id, stock_mode, storage, qty) VALUES ('$milk', 'quantity', 'ambient', 0)")
         assertError(HttpStatusCode.Conflict, "product_in_use", delete("/products/$milk"))
 
         // Sem uso, apaga-se com os seus códigos
@@ -449,7 +429,7 @@ class CatalogTest {
     @Test
     fun `o catálogo exige autenticação`() = apiTest {
         firstUserToken()
-        for (path in listOf("/products", "/units", "/categories", "/locations", "/stores", "/barcodes/123")) {
+        for (path in listOf("/products", "/units", "/categories", "/stores", "/barcodes/123")) {
             assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1$path").status, path)
         }
     }

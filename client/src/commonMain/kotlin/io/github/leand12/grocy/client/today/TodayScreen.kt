@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.leand12.grocy.client.catalog.storageName
 import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.plan.DoneTag
 import io.github.leand12.grocy.client.plan.MealEntries
@@ -128,6 +127,7 @@ import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.placeIcon
+import io.github.leand12.grocy.client.ui.placeName
 import io.github.leand12.grocy.client.ui.rowAnimation
 import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.spokenName
@@ -393,7 +393,7 @@ private fun lotDetails(alert: LotAlert): List<Detail> = listOfNotNull(
     Detail(alert.amount?.text() ?: stringResource(Res.string.stock_present)),
     Detail(stringResource(Res.string.stock_opened), Res.drawable.ic_lock_open).takeIf { alert.opened },
     // O congelado não se escreve: é o sítio que o diz, com o ícone dele (docs/fluxos.md, Os detalhes de uma linha).
-    alert.location?.let { Detail(it, placeIcon(alert.storage), iconDescription = storageName(alert.storage)) },
+    Detail(placeName(alert.storage), placeIcon(alert.storage)),
 )
 
 /**
