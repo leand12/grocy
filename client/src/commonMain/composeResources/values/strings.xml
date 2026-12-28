@@ -445,6 +445,9 @@
     <string name="lot_event_frozen">Congelado · %1$s</string>
     <string name="lot_event_thaw">Saiu do Congelador · %1$s</string>
     <string name="lot_tell_opening">Dizer quando foi aberto</string>
+    <string name="lot_until">até %1$s · %2$s</string>
+    <string name="lot_quality_review">Rever a qualidade</string>
+    <string name="lot_review_reached">Chegou o lembrete da casa.</string>
     <string name="stock_failed">Não consegui. Confirma a ligação ao servidor.</string>
     <string name="stock_not_enough">O stock mudou entretanto: já não há tanto.</string>
     <string name="stock_no_change">Já estava assim.</string>

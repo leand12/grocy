@@ -14,6 +14,7 @@
     <string name="stock_label_calendar">Escolher no calendário</string>
     <string name="stock_label_invalid">Não percebi a data. Escreve-a como DD/MM/AAAA.</string>
     <string name="stock_label_original">Antes de congelar: %1$s</string>
+    <string name="stock_label_before_thaw">Antes de descongelar: %1$s</string>
     <string name="stock_label_unverified">Data por confirmar: %1$s</string>
     <string name="stock_label_review">Lembrete da casa para %1$s</string>
     <string name="stock_reminder">Lembrete da casa</string>

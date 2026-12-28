@@ -42,6 +42,9 @@ import io.github.leand12.grocy.client.catalog.profileName
 import io.github.leand12.grocy.client.data.LabelDate
 import io.github.leand12.grocy.client.data.parseLabelDate
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.lot_quality_review
+import io.github.leand12.grocy.client.resources.lot_until
+import io.github.leand12.grocy.client.resources.stock_label_before_thaw
 import io.github.leand12.grocy.client.resources.days_count
 import io.github.leand12.grocy.client.resources.lot_after_open
 import io.github.leand12.grocy.client.resources.lot_after_thaw
@@ -109,13 +112,10 @@ import io.github.leand12.grocy.client.resources.stock_storage_freezer
 import io.github.leand12.grocy.client.resources.stock_storage_fridge
 import io.github.leand12.grocy.client.resources.stock_verify
 import io.github.leand12.grocy.client.resources.today_use_by
-import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.DueTag
 import io.github.leand12.grocy.client.ui.DueTone
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.dateText
-import io.github.leand12.grocy.client.ui.dueColor
-import io.github.leand12.grocy.client.ui.dueIcon
 import io.github.leand12.grocy.client.ui.dueText
 import io.github.leand12.grocy.client.ui.dueTone
 import io.github.leand12.grocy.client.ui.longDateText
@@ -259,48 +259,58 @@ private fun LabelDate.shortText(): String {
     return "$month ${day.year}"
 }
 
-/**
- * O que a data de um lote é, no painel dele, como os outros detalhes (docs/fluxos.md, Os detalhes de uma linha): vai
- * ao lado do sítio, com a ampulheta e a cor do tom, ou com o aviso, numa condição por confirmar.
- */
-@Composable
-internal fun preservationStatus(lot: LotLine): Detail? {
-    val p = lot.preservation
-    val text = stockDateText(lot.dueDate, p, lot.tone == DueTone.Past) ?: return null
-    val icon = if (p?.issue != null && lot.tone != DueTone.Past) Res.drawable.ic_error else dueIcon(lot.tone)
-    return Detail(text, icon, dueColor(lot.tone))
-}
-
-/** Uma linha da conservação de um lote: o que é ("Perfil", "Rótulo") e o valor. */
-internal class LotFact(val label: String, val value: String)
+/** Uma linha da conservação de um lote: o que é ("Perfil", "Rótulo") e o valor. [current] é o prazo que conta agora. */
+internal class LotFact(val label: String, val value: String, val current: Boolean = false)
 
 /**
- * A conservação de um lote, cada coisa com o nome (docs/clientes.md, O painel do lote): o perfil, o rótulo e o que vale
- * depois de aberto e de descongelado. O prazo que daí resulta diz-se em [preservationStatus].
+ * A conservação de um lote, cada coisa com o nome e o seu prazo (docs/clientes.md, O painel do lote): o perfil, o
+ * rótulo, o que vale depois de aberto e de descongelado, e os lembretes. O prazo que conta agora vem marcado, e não se
+ * repete noutro sítio do painel.
  */
 @Composable
 internal fun lotConservation(lot: LotLine): List<LotFact> {
     val p = lot.preservation ?: return emptyList()
-    val label = p.printedLabel()?.let { if (!p.labelActive) stringResource(Res.string.stock_label_original, it.description()) else it.description() }
+    // Uma condição por confirmar não tem um prazo que conte; um limite ultrapassado conta sempre.
+    val reason = p.dueReason.takeIf { p.issue == null || lot.tone == DueTone.Past }
+    // Um rótulo que deixou de contar diz quando: ao congelar em casa, ou ao sair do Congelador, se já veio congelado.
+    val label = p.printedLabel()?.description()?.let { text ->
+        val inside = text.replaceFirstChar { it.lowercase() }
+        when {
+            p.labelActive -> text
+            p.frozenAt != null -> stringResource(Res.string.stock_label_original, inside)
+            else -> stringResource(Res.string.stock_label_before_thaw, inside)
+        }
+    }
+    val until = p.instructionUntil?.let { whenText(it) }
+    @Composable
+    fun hours(count: Int, current: Boolean): String {
+        val text = stringResource(Res.string.stock_hours_count, count)
+        return if (current && until != null) stringResource(Res.string.lot_until, until, text) else text
+    }
     // Um prazo do rótulo depois de aberto substitui o lembrete da casa.
-    val afterOpen = p.afterOpenHours?.let { stringResource(Res.string.stock_hours_count, it) } ?: p.openReviewDays?.let { days ->
+    val afterOpen = p.afterOpenHours?.let { hours(it, reason == "open") } ?: p.openReviewDays?.let { days ->
         if (days == 0) stringResource(Res.string.lot_house_reminder_same_day)
         else stringResource(Res.string.lot_house_reminder, pluralStringResource(Res.plurals.days_count, days, days))
     }
+    val due = lot.dueDate?.let { dateText(it) }
     return listOfNotNull(
         p.profileKey?.let { LotFact(stringResource(Res.string.lot_profile), profileName(it)) },
-        label?.let { LotFact(stringResource(Res.string.lot_label), it) },
-        afterOpen?.let { LotFact(stringResource(Res.string.lot_after_open), it) },
-        p.afterThawHours?.let { LotFact(stringResource(Res.string.lot_after_thaw), stringResource(Res.string.stock_hours_count, it)) },
+        label?.let { LotFact(stringResource(Res.string.lot_label), it, reason in listOf("use_by", "best_before", "unknown")) },
+        afterOpen?.let { LotFact(stringResource(Res.string.lot_after_open), it, reason == "open") },
+        p.afterThawHours?.let { LotFact(stringResource(Res.string.lot_after_thaw), hours(it, reason == "thaw"), reason == "thaw") },
+        due?.takeIf { reason == "review" }?.let { LotFact(stringResource(Res.string.stock_reminder), it, current = true) },
+        due?.takeIf { reason == "frozen" }?.let { LotFact(stringResource(Res.string.lot_quality_review), it, current = true) },
     )
 }
 
-/** O prazo de uma instrução quando não é o próximo, que [preservationStatus] já diz: vai por baixo dele. */
+/**
+ * O título do aviso de um lote, no painel: o que se passa, sem a data, que está na linha dela da conservação. Null
+ * quando não há aviso, ou quando é só um lembrete da casa que chegou.
+ */
 @Composable
-internal fun instructionNote(lot: LotLine): Detail? {
-    val p = lot.preservation ?: return null
-    val status = stockDateText(lot.dueDate, p, lot.tone == DueTone.Past)
-    return instructionText(p)?.takeIf { it != status }?.let { Detail(it, dueIcon(null)) }
+internal fun lotAlertText(lot: LotLine): String? = when {
+    lot.tone == DueTone.Past -> stringResource(Res.string.stock_limit_passed)
+    else -> issueText(lot.preservation)
 }
 
 private val labelSaver = listSaver<LabelDate?, String>(

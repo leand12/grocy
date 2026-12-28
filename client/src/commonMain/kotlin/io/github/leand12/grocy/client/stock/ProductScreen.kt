@@ -71,6 +71,10 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.pricePer
 import io.github.leand12.grocy.client.data.OpeningPreview
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.lot_review_reached
+import io.github.leand12.grocy.client.ui.dueIcon
+import io.github.leand12.grocy.client.ui.dueColor
+import androidx.compose.ui.graphics.takeOrElse
 import io.github.leand12.grocy.client.ui.DueTone
 import io.github.leand12.grocy.client.ui.whenText
 import io.github.leand12.grocy.client.resources.ic_error
@@ -1478,7 +1482,7 @@ private fun LotActionsSheet(
                 val enabled = state.online && !state.busy
                 LotNow(lot, enabled, onAction, onMove, onEdit)
                 lotConservation(lot).takeIf { it.isNotEmpty() }?.let { facts ->
-                    LotBlock(stringResource(Res.string.lot_conservation)) { facts.forEach { LotFactRow(it) } }
+                    LotBlock(stringResource(Res.string.lot_conservation)) { facts.forEach { LotFactRow(it, lot.tone) } }
                 }
                 lotHistory(lot).takeIf { it.isNotEmpty() }?.let { steps ->
                     LotBlock(stringResource(Res.string.lot_history)) { LotTimeline(steps) }
@@ -1495,8 +1499,8 @@ private fun LotActionsSheet(
 private enum class LotAnswer { Recheck, Move, Opening, Spoil }
 
 /**
- * O que conta agora: aberto, o sítio e o prazo. Um aviso vai numa caixa com o botão que o resolve, para não se ter de o
- * procurar em "Editar".
+ * O que conta agora: aberto e o sítio. Um aviso vai numa caixa com o botão que o resolve, para não se ter de o procurar
+ * em "Editar". O prazo fica na linha dele da conservação, para não se repetir.
  */
 @Composable
 private fun LotNow(lot: LotLine, enabled: Boolean, onAction: (LotAction) -> Unit, onMove: () -> Unit, onEdit: () -> Unit) {
@@ -1510,24 +1514,25 @@ private fun LotNow(lot: LotLine, enabled: Boolean, onAction: (LotAction) -> Unit
         else -> null
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
-            Details(lotState(lot) + listOfNotNull(preservationStatus(lot).takeIf { answer == null }))
-            instructionNote(lot)?.let { Details(listOf(it)) }
-        }
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { Details(lotState(lot)) }
         if (answer != null) LotAlert(lot, answer, enabled, onAction, onMove, onEdit)
     }
 }
 
-/** O aviso de um lote, com a resposta. Um limite ultrapassado vai a vermelho, o resto com a cor do "Verificar". */
+/**
+ * O aviso de um lote, com a resposta: o que se passa e o que fazer, sem a data, que está na conservação. Um limite
+ * ultrapassado vai a vermelho, o resto com a cor do "Verificar".
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LotAlert(lot: LotLine, answer: LotAnswer, enabled: Boolean, onAction: (LotAction) -> Unit, onMove: () -> Unit, onEdit: () -> Unit) {
     val danger = answer == LotAnswer.Spoil
     val container = if (danger) MaterialTheme.colorScheme.errorContainer else MaterialTheme.extraColors.warnContainer
     val content = if (danger) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.extraColors.onWarnContainer
-    val status = stockDateText(lot.dueDate, lot.preservation, lot.tone == DueTone.Past)
-    // "Ainda está bom?" pergunta-se como no "Hoje", com o que se passa por baixo.
+    val status = lotAlertText(lot)
+    // "Ainda está bom?" pergunta-se como no "Hoje", com o que se passa por baixo: a condição, ou o lembrete que chegou.
     val title = if (answer == LotAnswer.Recheck) stringResource(Res.string.today_still_good) else status ?: stringResource(Res.string.stock_verify)
+    val detail = if (answer == LotAnswer.Recheck) status ?: stringResource(Res.string.lot_review_reached) else null
     val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
     val colors = ButtonDefaults.buttonColors(containerColor = content, contentColor = container)
     Column(
@@ -1538,7 +1543,7 @@ private fun LotAlert(lot: LotLine, answer: LotAnswer, enabled: Boolean, onAction
             Icon(painterResource(Res.drawable.ic_error), null, Modifier.size(20.dp), tint = content)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, color = content)
-                if (answer == LotAnswer.Recheck && status != null) Text(status, style = MaterialTheme.typography.bodySmall, color = content)
+                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = content) }
             }
         }
         FlowRow(Modifier.padding(start = 32.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1564,11 +1569,16 @@ private fun LotBlock(title: String, content: @Composable ColumnScope.() -> Unit)
     }
 }
 
+/** Uma linha da conservação. A do prazo que conta agora leva a ampulheta e a cor do tom, como as etiquetas da ficha. */
 @Composable
-private fun LotFactRow(fact: LotFact) {
+private fun LotFactRow(fact: LotFact, tone: DueTone?) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(fact.label, Modifier.width(152.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(fact.value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(fact.label, Modifier.width(168.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val color = if (fact.current) dueColor(tone).takeOrElse { LocalContentColor.current } else LocalContentColor.current
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (fact.current) Icon(painterResource(dueIcon(tone)), null, Modifier.padding(top = 2.dp).size(16.dp), tint = color)
+            Text(fact.value, style = MaterialTheme.typography.bodyMedium, color = color)
+        }
     }
 }
 
