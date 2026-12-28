@@ -10,7 +10,6 @@ import io.github.leand12.grocy.db.enums.DueKind
 import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.db.tables.records.ProductBarcodeRecord
 import io.github.leand12.grocy.db.tables.records.StockLotRecord
-import io.github.leand12.grocy.db.tables.references.LOCATION
 import io.github.leand12.grocy.parseLiteral
 import org.jooq.DSLContext
 import io.ktor.http.HttpStatusCode
@@ -20,7 +19,6 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
-import java.util.UUID
 import kotlin.time.toKotlinInstant
 
 internal val StockLotRecord.isOpen get() = openedOn != null || openingUnknown == true
@@ -62,41 +60,26 @@ internal fun StockLotRecord.setDate(mode: String?, date: LocalDate?, kind: Strin
 internal class StoragePlan(tx: DSLContext) {
     /** O catálogo, para as regras dos lotes; só se lê se o batch precisar dele. */
     val tree: CatalogTree by lazy { tx.catalogTree() }
-
-    /** As localizações com o tipo de armazenamento, pela ordem delas; só se leem se o batch precisar. */
-    private val locations: List<Pair<UUID, StorageKind>> by lazy {
-        tx.select(LOCATION.ID, LOCATION.STORAGE).from(LOCATION).orderBy(LOCATION.SORT_ORDER, LOCATION.NAME).fetch { it.value1()!! to it.value2()!! }
-    }
-
-    /** O tipo de armazenamento de um sítio; sem localização, o regime é desconhecido. */
-    fun storageOf(locationId: UUID?): StorageKind? = locations.firstOrNull { it.first == locationId }?.second
-
-    /** O sítio de um tipo (docs/modelo-de-dados.md, Armazenamento): o primeiro desse tipo, pela ordem das localizações. */
-    fun placeOf(storage: StorageKind): UUID? = locations.firstOrNull { it.second == storage }?.first
 }
 
-/** A preferência de sítio da casa só se aplica se respeitar o regime do perfil, do código ou do produto. */
-internal fun StoragePlan.capture(lot: StockLotRecord, barcode: ProductBarcodeRecord?, near: UUID? = null, choosePlace: Boolean = true) = with(lot) {
+/**
+ * As condições de um lote novo, lidas do perfil do código ou do produto. O sítio é o [requested] ou, sem ele, o que o
+ * perfil pede; num perfil sem sítio, o dos outros lotes ([near]) ou a Despensa.
+ */
+internal fun StoragePlan.capture(lot: StockLotRecord, barcode: ProductBarcodeRecord?, requested: StorageKind?, near: StorageKind? = null) = with(lot) {
     val food = productId.toString()
     val key = barcode?.profileKey
     profileKey = tree.profileKey(food, key)
     val profile = Profiles.get(profileKey)
-    val preferred = tree.location(food, LotEvent.PURCHASE, key).value?.let(UUID::fromString)
     requiredStorage = profile?.defaultStorage?.let(StorageKind::valueOf)
     val required = requiredStorage
-    if (choosePlace && locationId == null) {
-        locationId = if (required == null) preferred ?: near else {
-            preferred?.takeIf { storageOf(it) == required } ?: placeOf(required)
-        }
-    }
-    val actual = storageOf(locationId)
-    purchaseReviewDays = actual?.takeUnless { it == StorageKind.freezer }
-        ?.let { tree.dueDays(food, it.literal, key).value }
+    val actual = requested ?: required ?: near ?: StorageKind.ambient
+    storage = actual
+    purchaseReviewDays = actual.takeUnless { it == StorageKind.freezer }?.let { tree.dueDays(food, it.literal, key).value }
     openReviewDays = tree.dueDays(food, LotEvent.OPEN, key).value
     priorityOpenReview = tree.basicFood(food, key) == BasicFood.HAM
     freezeReviewDays = tree.dueDays(food, StorageKind.freezer.literal, key).value
-    openLocationId = tree.location(food, LotEvent.OPEN, key).value?.let(UUID::fromString)
-    openStorage = profile?.afterOpenStorage?.let(StorageKind::valueOf) ?: openLocationId?.let { storageOf(it) }
+    openStorage = profile?.afterOpenStorage?.let(StorageKind::valueOf)
     afterOpenHours = barcode?.afterOpenHours
     afterThawHours = barcode?.afterThawHours
     openingQty = barcode?.openingQty ?: barcode?.packQty
@@ -142,15 +125,13 @@ internal fun Ledger.markOpened(lot: StockLotRecord, known: Boolean, cut: Boolean
     openingUnknown = !known
     openedOn = today.takeIf { known }
     openedAt = OffsetDateTime.now(clock).takeIf { known }
-    val inFreezer = storage.storageOf(locationId) == StorageKind.freezer
+    val inFreezer = storage == StorageKind.freezer
     val move = openStorage
     if (!cut && Profiles.get(profileKey)?.cutOnly == true) openReviewDays = null
     if (!inFreezer && move != null && (cut || Profiles.get(profileKey)?.cutOnly != true)) {
         requiredStorage = move
-        locationId = openLocationId?.takeIf { storage.storageOf(it) == move }
-            ?: locationId?.takeIf { storage.storageOf(it) == move } ?: storage.placeOf(move)
-        if (locationId == null) preservationIssue = "storage"
-        else if (preservationIssue == "storage") preservationIssue = "verify"
+        storage = move
+        if (preservationIssue == "storage") preservationIssue = "verify"
     }
     // Só se pede o que é preciso para contar: a hora, para um prazo em horas; o dia, para um lembrete depois de aberto.
     // Ir para o frio, sem prazo nem lembrete, não precisa de nada.
@@ -160,11 +141,10 @@ internal fun Ledger.markOpened(lot: StockLotRecord, known: Boolean, cut: Boolean
     project(clock.zone)
 }
 
-internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, destination: UUID, confirmed: Boolean) = with(lot) {
-    val was = storage.storageOf(locationId)
-    val into = storage.storageOf(destination)
-    // Congelar em casa pede sempre a confirmação das condições; entre arcas não há nada a confirmar.
-    if (into == StorageKind.freezer && was != StorageKind.freezer && !confirmed) {
+internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, into: StorageKind, confirmed: Boolean) = with(lot) {
+    val was = storage
+    // Congelar em casa pede sempre a confirmação das condições.
+    if (into == StorageKind.freezer && !confirmed) {
         throw ApiException(HttpStatusCode.BadRequest, "freeze_not_confirmed", "Confirma as condições antes de congelar")
     }
     val now = OffsetDateTime.now(clock)
@@ -179,7 +159,7 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, destina
             preservationIssue = when {
                 expired -> "expired"
                 thawStartedAt != null -> "refreeze"
-                !original.canUse(clock) || was == null -> "verify"
+                !original.canUse(clock) -> "verify"
                 else -> null
             }
             if (preservationIssue == null) {
@@ -202,7 +182,7 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, destina
         }
         requiredStorage != null && requiredStorage != into -> preservationIssue = "storage"
     }
-    locationId = destination
+    storage = into
     project(clock.zone)
 }
 

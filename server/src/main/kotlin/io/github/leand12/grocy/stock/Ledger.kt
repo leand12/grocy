@@ -3,6 +3,7 @@ package io.github.leand12.grocy.stock
 import io.github.leand12.grocy.catalog.toBigDecimal
 import io.github.leand12.grocy.catalog.toQuantity
 import io.github.leand12.grocy.db.enums.MovementKind
+import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.db.tables.records.StockLotRecord
 import io.github.leand12.grocy.db.tables.references.STOCK_BATCH
 import io.github.leand12.grocy.db.tables.references.STOCK_LOT
@@ -54,7 +55,7 @@ internal class Ledger private constructor(val tx: DSLContext, val batchId: UUID,
         return create(part, kind)
     }
 
-    val storage = StoragePlan(tx)
+    val plan = StoragePlan(tx)
 
     fun open(
         lot: StockLotRecord,
@@ -71,7 +72,7 @@ internal class Ledger private constructor(val tx: DSLContext, val batchId: UUID,
     fun createOpened(lot: StockLotRecord, kind: MovementKind): StockLotRecord =
         create(lot.apply { markOpened(this, known = false, cut = false) }, kind)
 
-    fun transfer(lot: StockLotRecord, qty: Quantity?, to: UUID, confirmed: Boolean): StockLotRecord =
+    fun transfer(lot: StockLotRecord, qty: Quantity?, to: StorageKind, confirmed: Boolean): StockLotRecord =
         split(lot, qty, MovementKind.transfer) { moved(this, lot, to, confirmed) }
 
     private fun record(lotId: UUID, kind: MovementKind, before: BigDecimal?, after: BigDecimal?) {

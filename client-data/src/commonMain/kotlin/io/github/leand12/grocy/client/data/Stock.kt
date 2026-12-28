@@ -1,6 +1,5 @@
 package io.github.leand12.grocy.client.data
 
-import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.ConsumeInput
@@ -57,7 +56,7 @@ class Stock(private val account: Account, private val sync: Sync) {
 }
 
 /** O que um batch fez, pela operação que o criou (docs/stock.md, Operações). */
-enum class BatchKind { Cook, Purchase, Consume, Spoil, Open, Freeze, Thaw, Transfer, Adjust }
+enum class BatchKind { Cook, Purchase, Consume, Spoil, Open, Transfer, Adjust }
 
 /**
  * Um batch resumido para o histórico e para o aviso com "Desfazer". [productId] e [amount] só vêm
@@ -69,8 +68,8 @@ data class BatchSummary(
     val kind: BatchKind,
     val productIds: List<String>,
     val amount: Quantity?,
-    /** Para onde, numa transferência. */
-    val locationId: String?,
+    /** Para onde, ao mudar de sítio: `ambient`, `fridge` ou `freezer`. */
+    val storage: String?,
     val recipeId: String?,
     val lotIds: List<String> = emptyList(),
     /** Ao abrir, o que se gastou logo do que se abriu (a cebola cortada, de que se usou um terço), na unidade base. */
@@ -79,11 +78,8 @@ data class BatchSummary(
     val productId: String? get() = productIds.singleOrNull()
 }
 
-/**
- * O resumo do batch. [storageOf] diz o tipo de armazenamento de cada localização (`House.storageOf`): mudar
- * para um congelador é congelar, e tirar de lá é descongelar (docs/modelo-de-dados.md, Armazenamento).
- */
-fun BatchDto.summary(storageOf: (String?) -> String = { Storage.AMBIENT }): BatchSummary {
+/** O resumo do batch. Mudar de sítio é sempre a mesma operação, também para o Congelador ou de lá para fora. */
+fun BatchDto.summary(): BatchSummary {
     val kinds = movements.map { it.kind }.toSet()
     // Abrir e gastar logo do aberto (OpenInput.usedQty): só se gastou dos lotes que o próprio batch abriu.
     val openedHere = movements.filter { it.kind == "open" && it.qtyBefore == "0" }.map { it.lotId }.toSet()
@@ -109,26 +105,18 @@ fun BatchDto.summary(storageOf: (String?) -> String = { Storage.AMBIENT }): Batc
         products.size != 1 || changes.any { (before, after) -> before == null || after == null } -> null
         operation == BatchKind.Purchase -> changes.fold(Quantity.ZERO) { sum, (before, after) -> sum + after!! - before!! }
         operation == BatchKind.Adjust -> changes.fold(Quantity.ZERO) { sum, (before, after) -> sum + after!! - before!! }
-        // Abrir e transferir criam lotes novos: conta só o que saiu dos antigos.
+        // Abrir e mudar de sítio criam lotes novos: conta só o que saiu dos antigos.
         else -> changes.fold(Quantity.ZERO) { sum, (before, after) -> sum + maxOf(before!! - after!!, Quantity.ZERO) }
     }
     val created = main.filter { it.qtyBefore == "0" }.map { it.lotId }.toSet()
-    val destination = if (operation == BatchKind.Transfer) lots.firstOrNull { it.id in created }?.locationId else null
+    val destination = if (operation == BatchKind.Transfer) lots.firstOrNull { it.id in created }?.storage else null
     val counted = if (operation == BatchKind.Purchase || operation == BatchKind.Adjust) main else main.filter { it.lotId !in created }
-    // Mudar de sítio entre um congelador e outro tipo é congelar ou descongelar; os lotes de onde se tirou ficam onde estavam.
-    val sources = counted.mapNotNull { m -> lots.firstOrNull { it.id == m.lotId } }.map { storageOf(it.locationId) == Storage.FREEZER }
-    val intoFreezer = storageOf(destination) == Storage.FREEZER
-    val kind = when {
-        operation != BatchKind.Transfer || sources.isEmpty() || sources.any { it == intoFreezer } -> operation
-        intoFreezer -> BatchKind.Freeze
-        else -> BatchKind.Thaw
-    }
     val used = if (usedFromOpened && operation == BatchKind.Open) {
         movements.filter { it.kind == "consume" }.fold(Quantity.ZERO) { sum, m -> sum + Quantity.parse(m.qtyBefore!!) - Quantity.parse(m.qtyAfter!!) }
     } else {
         null
     }
-    return BatchSummary(kind, products, amount, destination, recipeId, counted.map { it.lotId }.distinct(), used)
+    return BatchSummary(operation, products, amount, destination, recipeId, counted.map { it.lotId }.distinct(), used)
 }
 
 private val BatchKind.movement: String
@@ -138,7 +126,6 @@ private val BatchKind.movement: String
         BatchKind.Consume -> "consume"
         BatchKind.Spoil -> "spoil"
         BatchKind.Open -> "open"
-        BatchKind.Freeze, BatchKind.Thaw -> "transfer"
         BatchKind.Transfer -> "transfer"
         BatchKind.Adjust -> "adjust"
     }

@@ -136,14 +136,14 @@ class ClientTest {
         phone.account.signIn(server, "leandro", PASSWORD)
         val first = phone.sync.pull()
 
-        val fridge = phone.account.api().createNamed("/locations", NamedItemInput("Frigorífico"))
+        val market = phone.account.api().createNamed("/stores", NamedItemInput("Mercado"))
         val second = phone.sync.pull()
         assertTrue(second.cursor > first.cursor)
-        assertEquals(listOf("Frigorífico"), second.locations.values.map { it.name })
+        assertEquals(listOf("Mercado"), second.stores.values.map { it.name })
 
         val token = phone.sessions.load()!!.token!!
-        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/locations/${fridge.id}") { bearer(token) }.status)
-        assertTrue(phone.sync.pull().locations.isEmpty())
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/v1/stores/${market.id}") { bearer(token) }.status)
+        assertTrue(phone.sync.pull().stores.isEmpty())
     }
 
     @Test
@@ -182,7 +182,6 @@ class ClientTest {
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
         val api = phone.account.api()
-        val fridge = api.createNamed("/locations", NamedItemInput("Frigorífico"))
         val litre = phone.sync.pull().units.values.single { it.code == "l" }
         val milk = api.createProduct(ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = litre.id)).product
         val carton = api.createBarcode(milk.id, BarcodeInput("5601234000011", packQty = "1000"))
@@ -193,8 +192,8 @@ class ClientTest {
         assertEquals(BatchSummary(BatchKind.Purchase, listOf(milk.id), Quantity.parse("2000"), null, null, purchase.lots.map { it.id }), bought)
         assertEquals(Quantity.parse("2000"), phone.store.house.value!!.total(milk.id))
 
-        val moved = stock.transfer(TransferInput(milk.id, fridge.id, qty = "500")).summary()
-        assertEquals(Triple(BatchKind.Transfer, Quantity.parse("500"), fridge.id), Triple(moved.kind, moved.amount, moved.locationId))
+        val moved = stock.transfer(TransferInput(milk.id, Storage.FRIDGE, qty = "500")).summary()
+        assertEquals(Triple(BatchKind.Transfer, Quantity.parse("500"), Storage.FRIDGE), Triple(moved.kind, moved.amount, moved.storage))
 
         val house = phone.store.house.value!!
         // Mudar 500 ml abriu o pacote, dos dois lados; o botão rápido acaba primeiro um aberto, com 500 ml.
@@ -285,12 +284,12 @@ class ClientTest {
         assertEquals(listOf("12"), house.barcodes.values.filter { it.productId == eggs }.map { it.packQty })
         assertEquals(Quantity.parse("120"), house.converter(house.products.getValue(eggs)).fromBase(Quantity.parse("2"), units.single { it.code == "g" }.id))
 
-        // As setas mudam a ordem: cada localização fica com a sua posição.
-        editor.saveNamed(NamedKind.Location, null, NamedItemInput("Frigorífico", 0))
-        editor.saveNamed(NamedKind.Location, null, NamedItemInput("Despensa", 1))
-        val locations = phone.store.house.value!!.locations.values.sortedBy { it.sortOrder }
-        editor.reorder(NamedKind.Location, locations.reversed())
-        assertEquals(listOf("Despensa", "Frigorífico"), phone.store.house.value!!.locations.values.sortedBy { it.sortOrder }.map { it.name })
+        // As setas mudam a ordem: cada loja fica com a sua posição.
+        editor.saveNamed(NamedKind.Store, null, NamedItemInput("Mercado", 0))
+        editor.saveNamed(NamedKind.Store, null, NamedItemInput("Talho", 1))
+        val stores = phone.store.house.value!!.stores.values.sortedBy { it.sortOrder }
+        editor.reorder(NamedKind.Store, stores.reversed())
+        assertEquals(listOf("Talho", "Mercado"), phone.store.house.value!!.stores.values.sortedBy { it.sortOrder }.map { it.name })
     }
 
     @Test
@@ -303,7 +302,7 @@ class ClientTest {
 
         assertEquals(CodeLookup.Unknown("5601234000001"), catalog.lookup(" 5601234000001 ", online = true))
         val suggestion = (catalog.suggestion("5601234000001") as OffLookup.Found).suggestion
-        val milk = catalog.create(NewProduct("Leite meio-gordo", "volume", null, 90), "5601234000001", suggestion, importImage = true)
+        val milk = catalog.create(NewProduct("Leite meio-gordo", "volume", 90), "5601234000001", suggestion, importImage = true)
 
         // O produto é genérico; a marca, a embalagem e a imagem ficam no código.
         val house = phone.store.house.value!!
@@ -566,7 +565,7 @@ class ClientTest {
     }
 
     @Test
-    fun `preparar a casa cria as refeições, as localizações, as lojas e a primeira lista`() = apiTest {
+    fun `preparar a casa cria as refeições, as lojas e a primeira lista`() = apiTest {
         setup()
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
@@ -575,18 +574,12 @@ class ClientTest {
         val house = phone.sync.prepare(
             Preparation(
                 listOf("Pequeno-almoço", "Almoço", "Jantar"),
-                listOf("Frigorífico" to Storage.FRIDGE, "Despensa" to Storage.AMBIENT),
                 listOf("Mercado"),
                 "Compras",
             ),
         )
 
         assertEquals(listOf("Pequeno-almoço", "Almoço", "Jantar"), phone.account.api().mealSlots().map { it.name })
-        // As localizações levam o tipo de armazenamento, e o pull trá-lo
-        assertEquals(
-            listOf("Frigorífico" to Storage.FRIDGE, "Despensa" to Storage.AMBIENT),
-            house.locations.values.sortedBy { it.sortOrder }.map { it.name to it.storage },
-        )
         assertEquals(listOf("Mercado"), house.stores.values.map { it.name })
         assertEquals(listOf("Compras"), house.shoppingLists.values.map { it.name })
         assertFalse(phone.sync.isEmpty(house))
@@ -602,7 +595,6 @@ class ClientTest {
         val house = phone.sync.prepare(
             Preparation(
                 mealSlots = emptyList(),
-                locations = listOf("Frigorífico" to Storage.FRIDGE, "Despensa" to Storage.AMBIENT),
                 stores = emptyList(),
                 firstList = null,
                 categories = listOf(
@@ -633,7 +625,7 @@ class ClientTest {
     }
 
     @Test
-    fun `preparar a casa cria os produtos básicos nas suas categorias, com as exceções no primeiro sítio de cada tipo e a conversão para unidades`() = apiTest {
+    fun `preparar a casa cria os produtos básicos nas suas categorias, com as exceções e a conversão para unidades`() = apiTest {
         setup()
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
@@ -642,7 +634,6 @@ class ClientTest {
         val house = phone.sync.prepare(
             Preparation(
                 mealSlots = emptyList(),
-                locations = listOf("Frigorífico" to Storage.FRIDGE, "Despensa" to Storage.AMBIENT, "Arrumos" to Storage.AMBIENT),
                 stores = emptyList(),
                 firstList = null,
                 categories = listOf(
@@ -657,7 +648,6 @@ class ClientTest {
                                 displayUnit = "g",
                                 profileKey = "produce",
                                 dueRules = listOf(DueRuleInput(Storage.FRIDGE, 1)),
-                                locationRules = listOf(LotEvent.PURCHASE to Storage.FRIDGE, LotEvent.OPEN to Storage.AMBIENT),
                             ),
                         ),
                         children = listOf(CategorySeed("Ervas aromáticas", products = listOf(ProductSeed("Salsa", displayUnit = "g", stockMode = "presence")))),
@@ -687,15 +677,10 @@ class ClientTest {
         // 1 un = 150 g, na unidade base das contagens
         val conversion = house.productUnits.values.single { it.productId == potato.id }
         assertEquals(Triple("pc", "1", "150"), Triple(house.units.getValue(conversion.unitId).code, conversion.unitQty, conversion.baseQty))
-        // As exceções ficam no produto, no primeiro sítio do tipo (das duas ambient, a Despensa); o resto vem do perfil
+        // As exceções ficam no produto; o resto vem do perfil
         val mushrooms = products.getValue("Cogumelos").id
-        val places = house.locations.values.associate { it.name to it.id }
         assertEquals(mapOf<String, Int?>(Storage.FRIDGE to 1), house.dueRules.values.filter { it.productId == mushrooms }.associate { it.event to it.days })
-        assertEquals(
-            mapOf(LotEvent.PURCHASE to places["Frigorífico"], LotEvent.OPEN to places["Despensa"]),
-            house.locationRules.values.filter { it.productId == mushrooms }.associate { it.event to it.locationId },
-        )
-        assertTrue(house.dueRules.values.none { it.productId == potato.id } && house.locationRules.values.none { it.productId == potato.id })
+        assertTrue(house.dueRules.values.none { it.productId == potato.id })
     }
 
     @Test
@@ -708,7 +693,6 @@ class ClientTest {
         val house = phone.sync.prepare(
             Preparation(
                 mealSlots = emptyList(),
-                locations = emptyList(),
                 stores = emptyList(),
                 firstList = null,
                 categories = listOf(CategorySeed("Cereais e leguminosas", products = listOf(ProductSeed("Arroz", displayUnit = "kg")))),

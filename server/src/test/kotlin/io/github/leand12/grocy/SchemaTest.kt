@@ -41,20 +41,20 @@ class SchemaTest {
 
     @Test
     fun `o lote respeita o modo do produto`() {
-        db.sql("INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$LEITE', 'quantity', 2000)")
-        db.sql("INSERT INTO stock_lot (product_id, stock_mode, qty, price) VALUES ('$TOMILHO', 'presence', NULL, 1.99)")
+        db.sql("INSERT INTO stock_lot (product_id, stock_mode, storage, qty) VALUES ('$LEITE', 'quantity', 'ambient', 2000)")
+        db.sql("INSERT INTO stock_lot (product_id, stock_mode, storage, qty, price) VALUES ('$TOMILHO', 'presence', 'ambient', NULL, 1.99)")
 
-        db.rejects("23514", "INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$LEITE', 'quantity', NULL)")
-        db.rejects("23514", "INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$TOMILHO', 'presence', 5)")
-        db.rejects("23503", "INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$LEITE', 'presence', NULL)")
-        db.rejects("23514", "INSERT INTO stock_lot (product_id, stock_mode, qty, price_per_qty) VALUES ('$LEITE', 'quantity', 1, 1000)")
-        db.rejects("23503", "INSERT INTO stock_lot (product_id, stock_mode, qty, barcode_id) VALUES ('$LEITE', 'quantity', 1, '$OVOS_DUZIA')")
+        db.rejects("23514", "INSERT INTO stock_lot (product_id, stock_mode, storage, qty) VALUES ('$LEITE', 'quantity', 'ambient', NULL)")
+        db.rejects("23514", "INSERT INTO stock_lot (product_id, stock_mode, storage, qty) VALUES ('$TOMILHO', 'presence', 'ambient', 5)")
+        db.rejects("23503", "INSERT INTO stock_lot (product_id, stock_mode, storage, qty) VALUES ('$LEITE', 'presence', 'ambient', NULL)")
+        db.rejects("23514", "INSERT INTO stock_lot (product_id, stock_mode, storage, qty, price_per_qty) VALUES ('$LEITE', 'quantity', 'ambient', 1, 1000)")
+        db.rejects("23503", "INSERT INTO stock_lot (product_id, stock_mode, storage, qty, barcode_id) VALUES ('$LEITE', 'quantity', 'ambient', 1, '$OVOS_DUZIA')")
     }
 
     @Test
     fun `mudar o modo do produto propaga-se aos lotes e recusa lotes incompatíveis`() {
-        db.sql("INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$LEITE', 'quantity', 2000)")
-        db.sql("INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$TOMILHO', 'presence', NULL)")
+        db.sql("INSERT INTO stock_lot (product_id, stock_mode, storage, qty) VALUES ('$LEITE', 'quantity', 'ambient', 2000)")
+        db.sql("INSERT INTO stock_lot (product_id, stock_mode, storage, qty) VALUES ('$TOMILHO', 'presence', 'ambient', NULL)")
 
         db.rejects("23514", "UPDATE product SET stock_mode = 'presence' WHERE id = '$LEITE'")
         db.rejects("23514", "UPDATE product SET stock_mode = 'quantity', keep_in_stock = false WHERE id = '$TOMILHO'")
@@ -66,7 +66,7 @@ class SchemaTest {
 
     @Test
     fun `um produto com lotes não pode ser apagado`() {
-        db.sql("INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$LEITE', 'quantity', 0)")
+        db.sql("INSERT INTO stock_lot (product_id, stock_mode, storage, qty) VALUES ('$LEITE', 'quantity', 'ambient', 0)")
         db.rejects("23503", "DELETE FROM product WHERE id = '$LEITE'")
     }
 
@@ -142,8 +142,8 @@ class SchemaTest {
         db.transaction(
             "INSERT INTO stock_batch (id) VALUES ('$BATCH')",
             """
-            INSERT INTO stock_lot (id, product_id, stock_mode, qty, purchased_on, store_id)
-            VALUES ('$LOTE', '$LEITE', 'quantity', 2000, current_date, '$CONTINENTE')
+            INSERT INTO stock_lot (id, product_id, stock_mode, storage, qty, purchased_on, store_id)
+            VALUES ('$LOTE', '$LEITE', 'quantity', 'ambient', 2000, current_date, '$CONTINENTE')
             """,
             "INSERT INTO stock_movement (batch_id, lot_id, kind, qty_before, qty_after) VALUES ('$BATCH', '$LOTE', 'purchase', 0, 2000)",
             "UPDATE shopping_list_item SET applied_batch_id = '$BATCH' WHERE id = '$ITEM_LEITE'",
@@ -308,26 +308,18 @@ class SchemaTest {
     }
 
     @Test
-    fun `regras de validade e de localização`() {
+    fun `regras de validade`() {
         db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'open', 4), ('$OVOS', 'open', NULL)")
-        db.sql("INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'open', '$FRIGORIFICO')")
 
         // Só os produtos têm regras, e uma por produto e evento
         db.rejects("23502", "INSERT INTO due_rule (event, days) VALUES ('ambient', 7)")
-        db.rejects("23502", "INSERT INTO location_rule (event) VALUES ('purchase')")
         db.rejects("23505", "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'open', 3)")
-        db.rejects("23505", "INSERT INTO location_rule (product_id, event) VALUES ('$OVOS', 'purchase'), ('$OVOS', 'purchase')")
         db.rejects("23514", "INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'ambient', -1)")
 
-        // Apagar a localização apaga as regras que a usam; apagar o produto apaga as dele
-        db.sql("DELETE FROM location WHERE id = '$FRIGORIFICO'")
-        assertEquals(0L, db.long("SELECT count(*) FROM location_rule"))
+        // Apagar o produto apaga as dele
         db.sql("DELETE FROM product WHERE id = '$LEITE'")
         assertEquals(1L, db.long("SELECT count(*) FROM due_rule"))
-        assertEquals(
-            "due_rule,location_rule",
-            db.value("SELECT string_agg(DISTINCT entity, ',' ORDER BY entity) FROM sync_tombstone WHERE entity LIKE '%_rule'"),
-        )
+        assertEquals("due_rule", db.value("SELECT string_agg(DISTINCT entity, ',' ORDER BY entity) FROM sync_tombstone WHERE entity LIKE '%_rule'"))
     }
 
     @Test
@@ -349,7 +341,7 @@ class SchemaTest {
 
     @Test
     fun `o lote distingue a precisão da data e conserva instantes de abertura e descongelação coerentes`() {
-        db.sql("INSERT INTO stock_lot (id, product_id, stock_mode, qty) VALUES ('$LOTE', '$LEITE', 'quantity', 1000)")
+        db.sql("INSERT INTO stock_lot (id, product_id, stock_mode, storage, qty) VALUES ('$LOTE', '$LEITE', 'quantity', 'ambient', 1000)")
         fun reject(change: String) = db.rejects("23514", "UPDATE stock_lot SET $change WHERE id = '$LOTE'")
 
         reject("label_kind = 'use_by'")
@@ -370,27 +362,24 @@ class SchemaTest {
         db.sql(
             """
             UPDATE stock_lot SET label_date = DATE '2027-01-31', label_precision = 'month', label_kind = 'best_before',
-                opened_on = current_date, opened_at = now(), open_location_id = '$FRIGORIFICO',
+                opened_on = current_date, opened_at = now(),
                 thaw_started_at = now() - interval '1 minute', thawed_at = now(), open_review_days = 0
             WHERE id = '$LOTE'
             """,
         )
-        db.sql("DELETE FROM location WHERE id = '$FRIGORIFICO'")
-        assertNull(db.value("SELECT open_location_id FROM stock_lot WHERE id = '$LOTE'"))
     }
 
     @Test
-    fun `tipos de armazenamento`() {
-        // Uma localização é ambient por omissão, e o tipo nunca falta
-        assertEquals("ambient", db.value("SELECT storage::text FROM location WHERE id = '$FRIGORIFICO'"))
-        db.sql("UPDATE location SET storage = 'fridge' WHERE id = '$FRIGORIFICO'")
-        db.rejects("23502", "UPDATE location SET storage = NULL WHERE id = '$FRIGORIFICO'")
-        db.rejects("22P02", "UPDATE location SET storage = 'cave' WHERE id = '$FRIGORIFICO'")
+    fun `o sítio de um lote`() {
+        // Um de três, e nunca falta
+        db.sql("INSERT INTO stock_lot (id, product_id, stock_mode, storage, qty) VALUES ('$LOTE', '$LEITE', 'quantity', 'fridge', 1000)")
+        db.rejects("23502", "INSERT INTO stock_lot (product_id, stock_mode, qty) VALUES ('$LEITE', 'quantity', 1000)")
+        db.rejects("23502", "UPDATE stock_lot SET storage = NULL WHERE id = '$LOTE'")
+        db.rejects("22P02", "UPDATE stock_lot SET storage = 'cave' WHERE id = '$LOTE'")
 
-        // A validade é por tipo de armazenamento e depois de aberto; a localização, ao comprar e depois de aberto
+        // A validade é por sítio e depois de aberto
         db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'ambient', 30), ('$OVOS', 'fridge', 45), ('$OVOS', 'freezer', NULL)")
         db.rejects("22P02", "INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'purchase', 30)")
-        db.rejects("22P02", "INSERT INTO location_rule (product_id, event) VALUES ('$OVOS', 'freezer')")
     }
 
     @Test
@@ -412,7 +401,6 @@ class SchemaTest {
         const val MIMOSA = "01900000-0000-7000-8000-000000000020"
         const val AGROS = "01900000-0000-7000-8000-000000000021"
         const val OVOS_DUZIA = "01900000-0000-7000-8000-000000000022"
-        const val FRIGORIFICO = "01900000-0000-7000-8000-000000000030"
         const val CONTINENTE = "01900000-0000-7000-8000-000000000040"
         const val LISTA_CONTINENTE = "01900000-0000-7000-8000-000000000050"
         const val LISTA_LIDL = "01900000-0000-7000-8000-000000000051"
@@ -434,14 +422,12 @@ class SchemaTest {
 
         fun javax.sql.DataSource.seedCatalog() = transaction(
             "INSERT INTO category (id, name) VALUES ('$LATICINIOS', 'Laticínios')",
-            "INSERT INTO location (id, name) VALUES ('$FRIGORIFICO', 'Frigorífico')",
             "INSERT INTO store (id, name) VALUES ('$CONTINENTE', 'Continente')",
             """
             INSERT INTO product (id, name, dimension, display_unit_id, category_id, profile_key)
             VALUES ('$LEITE', 'Leite meio-gordo', 'volume', $LITRO, '$LATICINIOS', 'after_open')
             """,
             "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'fridge', 90)",
-            "INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'purchase', '$FRIGORIFICO')",
             """
             INSERT INTO product_barcode (id, product_id, code, brand, pack_qty) VALUES
                 ('$MIMOSA', '$LEITE', '5601234000001', 'Mimosa', 1000),

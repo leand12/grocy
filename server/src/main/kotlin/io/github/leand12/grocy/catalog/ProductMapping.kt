@@ -1,6 +1,7 @@
 package io.github.leand12.grocy.catalog
 
 import io.github.leand12.grocy.ApiException
+import io.github.leand12.grocy.db.enums.DueEvent
 import io.github.leand12.grocy.db.enums.StockMode
 import io.github.leand12.grocy.db.enums.UnitDimension
 import io.github.leand12.grocy.db.tables.records.ProductBarcodeRecord
@@ -26,7 +27,7 @@ internal class ProductValues(
     val displayUnitId: UUID,
     val minStock: Quantity?,
     val keepInStock: Boolean,
-    val rules: Rules,
+    val rules: Map<DueEvent, Int?>,
     val profileKey: String?,
 ) {
     fun columns(effectiveProfileKey: String?): Map<Field<*>, Any?> = mapOf(
@@ -67,7 +68,7 @@ internal fun ProductInput.toValues(): ProductValues {
         displayUnitId = parseUuid("displayUnitId", displayUnitId),
         minStock = minStock,
         keepInStock = keepInStock,
-        rules = parseRules(dueRules, locationRules),
+        rules = parseRules(dueRules),
         profileKey = validatedProfile(profileKey),
     )
 }

@@ -5,19 +5,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.impl.use
 import org.khronos.webgl.ArrayBuffer
 import org.khronos.webgl.Int8Array
 import org.khronos.webgl.get
 import kotlin.js.Promise
 
 /**
- * Escolhe um ficheiro e reduz-no num canvas: `createImageBitmap` endireita-o pelo EXIF, e o canvas dá o
- * JPEG. Desistir resolve com null, nos browsers que avisam (o evento `cancel`).
+ * Escolhe um ficheiro e reduz-no num canvas: `createImageBitmap` aplica a orientação do EXIF.
+ * O PNG intermédio preserva a qualidade até ao recorte. Desistir resolve com null, nos browsers que avisam (o evento `cancel`).
  */
-private fun pickAndShrink(maxSide: Int, quality: Double): Promise<ArrayBuffer?> = js(
+private fun pickAndShrink(maxSide: Int): Promise<ArrayBuffer?> = js(
     """
     new Promise(function (resolve, reject) {
         var input = document.createElement('input');
@@ -37,8 +43,8 @@ private fun pickAndShrink(maxSide: Int, quality: Double): Promise<ArrayBuffer?> 
                 canvas.toBlob(function (blob) {
                     if (!blob) { reject(new Error('Imagem ilegível')); return; }
                     blob.arrayBuffer().then(resolve, reject);
-                }, 'image/jpeg', quality);
-            }, reject);
+                }, 'image/png');
+            }).catch(reject);
         });
         input.click();
     })
@@ -51,7 +57,7 @@ private fun ArrayBuffer.toByteArray(): ByteArray {
 }
 
 @Composable
-actual fun rememberImagePicker(onPicked: (ByteArray) -> Unit, onFailed: () -> Unit): ImagePicker {
+actual fun rememberImagePicker(onPicked: (ImageBitmap) -> Unit, onFailed: () -> Unit): ImagePicker {
     val scope = rememberCoroutineScope()
     val picked by rememberUpdatedState(onPicked)
     val failed by rememberUpdatedState(onFailed)
@@ -61,19 +67,25 @@ actual fun rememberImagePicker(onPicked: (ByteArray) -> Unit, onFailed: () -> Un
 
             override fun pick() {
                 scope.launch {
-                    val buffer = try {
-                        pickAndShrink(IMAGE_MAX_SIDE, IMAGE_QUALITY / 100.0).await<ArrayBuffer?>()
+                    val image = try {
+                        pickAndShrink(IMAGE_MAX_SIDE).await<ArrayBuffer?>()?.let {
+                            Image.makeFromEncoded(it.toByteArray()).use { source -> source.toComposeImageBitmap() }
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Throwable) {
                         failed()
                         return@launch
                     }
-                    buffer?.let { picked(it.toByteArray()) }
+                    image?.let(picked)
                 }
             }
 
             override fun takePhoto() = pick()
         }
     }
+}
+
+internal actual fun ImageBitmap.encodeJpeg(): ByteArray = Image.makeFromBitmap(asSkiaBitmap()).use { image ->
+    checkNotNull(image.encodeToData(EncodedImageFormat.JPEG, IMAGE_QUALITY)).use { it.bytes }
 }

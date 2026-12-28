@@ -10,7 +10,7 @@ class PreservationTest {
     private val day = "2026-03-10"
     private val noon = Instant.parse("2026-03-10T12:00:00Z")
     private val yesterday = "2026-03-09"
-    private val lot = LotDto("1", "2", null, "100", yesterday, null, null, null, null, null, null, null, null)
+    private val lot = LotDto("1", "2", "ambient", "100", yesterday, null, null, null, null, null, null, null, null)
 
     @Test
     fun dataInclusivaEHorasExatas() {

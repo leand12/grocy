@@ -2,8 +2,7 @@ package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.DueRuleInput
-import io.github.leand12.grocy.catalog.LocationRuleInput
-import io.github.leand12.grocy.catalog.LotEvent
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.Profiles
@@ -39,7 +38,6 @@ sealed interface OffLookup {
 data class NewProduct(
     val name: String,
     val dimension: String,
-    val locationId: String?,
     val dueDays: Int?,
     val categoryId: String? = null,
     val parentId: String? = null,
@@ -118,8 +116,7 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
         val unit = house.units.values.firstOrNull { it.code == unitCode } ?: error("Falta a unidade do sistema '$unitCode'")
         // Como o servidor: sem pai, a sugestão da categoria ou "Definir no lote"; uma variedade sem perfil segue o pai.
         val profile = product.profileKey ?: if (product.parentId != null) null else house.tree.suggestedProfileKey(product.categoryId) ?: Profiles.MANUAL
-        val place = product.locationId ?: if (profile == null) house.tree.inheritedLocation(product.parentId, LotEvent.PURCHASE).value else null
-        val storage = place?.let(house::storageOf) ?: Profiles.get(profile ?: product.parentId?.let { house.tree.profileKey(it) })?.defaultStorage
+        val storage = Profiles.get(profile ?: product.parentId?.let { house.tree.profileKey(it) })?.defaultStorage ?: Storage.AMBIENT
         return account.api().createProduct(
             ProductInput(
                 name = product.name.trim(),
@@ -129,9 +126,8 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
                 stockMode = product.stockMode,
                 dimension = product.dimension,
                 displayUnitId = unit.id,
-                // Sem localização configurada, um lembrete para o frio continua a exigir frio.
-                dueRules = listOfNotNull(product.dueDays?.let { DueRuleInput(storage ?: house.storageOf(null), it) }),
-                locationRules = listOfNotNull(product.locationId?.let { LocationRuleInput(LotEvent.PURCHASE, it) }),
+                // O lembrete é o do sítio para onde o perfil manda o que se compra.
+                dueRules = listOfNotNull(product.dueDays?.let { DueRuleInput(storage, it) }),
             ),
         ).product
     }

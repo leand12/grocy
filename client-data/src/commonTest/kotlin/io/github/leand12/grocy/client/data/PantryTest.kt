@@ -2,7 +2,6 @@ package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.CategoryDto
-import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.Storage
@@ -45,9 +44,9 @@ class PantryTest {
         opened: String? = null,
         purchased: String? = null,
         barcode: String? = null,
-        location: String? = null,
+        storage: String = Storage.AMBIENT,
         source: String? = null,
-    ) = LotDto(id, product, location, qty, due, opened, purchased, null, barcode, null, null, source, null)
+    ) = LotDto(id, product, storage, qty, due, opened, purchased, null, barcode, null, null, source, null)
 
     private fun barcode(id: String, product: String = "leite", pack: String? = null, image: String? = null) = BarcodeDto(id, product, "560$id", null, null, pack, image)
 
@@ -60,26 +59,20 @@ class PantryTest {
     )
 
     @Test
-    fun `a abertura antecipa o destino guardado no lote e avisa quando falta o frigorífico`() {
+    fun `a abertura antecipa o sítio guardado no lote`() {
         val milk = product("leite").copy(profileKey = Profiles.CHILLED)
-        val home = house(listOf(milk)).copy(locations = listOf(
-            NamedItemDto("p", "Despensa", 0, Storage.AMBIENT),
-            NamedItemDto("f", "Frigorífico", 1, Storage.FRIDGE),
-            NamedItemDto("f2", "Cozinha", 2, Storage.FRIDGE),
-            NamedItemDto("a", "Arca", 3, Storage.FREEZER),
-        ).associateBy { it.id })
-        val saved = LotPreservation(profileKey = Profiles.AFTER_OPEN, openStorage = Storage.FRIDGE, openLocationId = "f2", openingQty = "1000")
-        val pack = lot("pacote", location = "p", barcode = "1").copy(preservation = saved)
-        assertEquals(OpeningPreview("Despensa", "Cozinha", null, null, true), home.openingPreview(pack))
+        val home = house(listOf(milk))
+        val saved = LotPreservation(profileKey = Profiles.AFTER_OPEN, openStorage = Storage.FRIDGE, openingQty = "1000")
+        val pack = lot("pacote", barcode = "1").copy(preservation = saved)
+        assertEquals(OpeningPreview(Storage.AMBIENT, Storage.FRIDGE, null, true), pack.openingPreview())
         assertEquals(24, home.openInput(milk, pack, null, null, 24)?.afterOpenHours)
         assertNull(home.openInput(milk, pack, null, null, 0))
-        val single = home.copy(locations = home.locations - "f2")
-        assertEquals("Frigorífico", single.openingPreview(pack).to)
-        assertEquals(Storage.FRIDGE, single.copy(locations = single.locations - "f").openingPreview(pack).missingStorage)
-        assertEquals("Arca", home.openingPreview(pack.copy(locationId = "a")).to)
+        // No Congelador, abrir não muda de sítio
+        assertEquals(Storage.FREEZER, pack.copy(storage = Storage.FREEZER).openingPreview().to)
+        // No fresco inteiro, só a parte cortada de um lote sem código vai para o frio
         val whole = pack.copy(preservation = saved.copy(profileKey = Profiles.WHOLE, afterOpenHours = 12))
-        assertEquals(OpeningPreview("Despensa", "Despensa", null, 12, false), home.openingPreview(whole))
-        assertEquals("Cozinha", home.openingPreview(whole.copy(barcodeId = null)).to)
+        assertEquals(OpeningPreview(Storage.AMBIENT, Storage.AMBIENT, 12, false), whole.openingPreview())
+        assertEquals(Storage.FRIDGE, whole.copy(barcodeId = null).openingPreview().to)
     }
 
     @Test
@@ -92,7 +85,7 @@ class PantryTest {
                 product("água").copy(categoryId = "bebidas"),
                 product("óleo", archived = true).copy(categoryId = "óleos"),
             ),
-            listOf(lot("pacote", "magro", location = "frio"), lot("garrafa", "água", qty = "0"), lot("antigo", "óleo")),
+            listOf(lot("pacote", "magro", storage = Storage.FRIDGE), lot("garrafa", "água", qty = "0"), lot("antigo", "óleo")),
         ).copy(categories = listOf(
             category("bebidas"), category("laticínios"), category("leites", "laticínios"),
             category("frescos", "leites"), category("queijos", "laticínios"), category("óleos"),
@@ -101,10 +94,10 @@ class PantryTest {
             home.pantryCategories(place, empty, selected).map { it.id }
         val milk = listOf("laticínios", "leites", "frescos")
         assertEquals(milk, options())
-        assertEquals(milk, options("frio", empty = true))
+        assertEquals(milk, options(Storage.FRIDGE, empty = true))
         assertEquals(listOf("bebidas") + milk, options(empty = true))
-        assertTrue(options("armário").isEmpty())
-        assertEquals(milk, options("armário", selected = "frescos"))
+        assertTrue(options(Storage.FREEZER).isEmpty())
+        assertEquals(milk, options(Storage.FREEZER, selected = "frescos"))
         assertEquals(6, home.categoryTree().size)
     }
 
@@ -209,10 +202,10 @@ class PantryTest {
     fun `gastar e abrir agrupam os lotes pela embalagem e pelo sítio, e gastar acaba primeiro os abertos`() {
         val milk = product("leite")
         val lots = listOf(
-            lot("agros-frigorifico", barcode = "agros", location = "frigorifico", due = "2026-12-20"),
-            lot("mimosa-frigorifico-1", barcode = "mimosa", location = "frigorifico", due = "2026-12-14"),
-            lot("mimosa-frigorifico-2", barcode = "mimosa", location = "frigorifico", due = "2026-12-18"),
-            lot("mimosa-despensa", barcode = "mimosa", location = "despensa", due = "2026-12-30"),
+            lot("agros-frigorifico", barcode = "agros", storage = Storage.FRIDGE, due = "2026-12-20"),
+            lot("mimosa-frigorifico-1", barcode = "mimosa", storage = Storage.FRIDGE, due = "2026-12-14"),
+            lot("mimosa-frigorifico-2", barcode = "mimosa", storage = Storage.FRIDGE, due = "2026-12-18"),
+            lot("mimosa-despensa", barcode = "mimosa", storage = Storage.AMBIENT, due = "2026-12-30"),
         )
         fun ids(groups: List<List<LotDto>>) = groups.map { group -> group.map { it.id } }
         // Os grupos vêm pela ordem de uso; dentro do grupo, decide também a ordem de uso.
@@ -222,7 +215,7 @@ class PantryTest {
         assertEquals(expected, ids(closed.openGroups("leite")))
 
         // Com um aberto, gastar acaba-o sem perguntar; abrir continua a escolher entre os fechados.
-        val opened = house(listOf(milk), lots + lot("aberto", barcode = "agros", location = "frigorifico", opened = "2026-12-10"))
+        val opened = house(listOf(milk), lots + lot("aberto", barcode = "agros", storage = Storage.FRIDGE, opened = "2026-12-10"))
         assertEquals(listOf(listOf("aberto")), ids(opened.consumeGroups("leite")))
         assertEquals(expected, ids(opened.openGroups("leite")))
     }
@@ -336,22 +329,19 @@ class PantryTest {
     @Test
     fun `ainda está bom dispensa o lembrete que chegou ou confirma as condições, e o resto do lote vai como está`() {
         val today = LocalDate(2026, 11, 30)
-        val home = house(listOf(product("carne", dimension = "mass", unit = "g"))).copy(locations = listOf(
-            NamedItemDto("f", "Frigorífico", 0, Storage.FRIDGE),
-            NamedItemDto("a", "Arca", 1, Storage.FREEZER),
-        ).associateBy { it.id })
-        fun with(p: LotPreservation, location: String = "f") = lot("carne", "carne", purchased = "2026-11-28", barcode = "b", location = location).copy(
+        val home = house(listOf(product("carne", dimension = "mass", unit = "g")))
+        fun with(p: LotPreservation, storage: String = Storage.FRIDGE) = lot("carne", "carne", purchased = "2026-11-28", barcode = "b", storage = storage).copy(
             storeId = "talho", note = "para o arroz", price = "3.20", pricePerQty = "500", preservation = p,
         )
-        fun recheck(p: LotPreservation, location: String = "f") = home.recheck(with(p, location), today)
+        fun recheck(p: LotPreservation, storage: String = Storage.FRIDGE) = home.recheck(with(p, storage), today)
         val passed = with(LotPreservation(profileKey = Profiles.COUNTER, reviewOn = "2026-11-29", dueReason = "review"))
         assertEquals(Recheck.Review, home.recheck(passed, today))
         assertEquals(Recheck.Review, recheck(LotPreservation(reviewOn = "2026-11-30")))
         assertNull(recheck(LotPreservation(reviewOn = "2026-12-01")))
         assertEquals(Recheck.Conditions, recheck(LotPreservation(issue = "verify")))
         assertEquals(Recheck.Conditions, recheck(LotPreservation(issue = "verify", requiredStorage = Storage.FRIDGE)))
-        // Levado para a arca sem confirmar: ainda pede frio, e o servidor recusava confirmar as condições ali.
-        assertNull(recheck(LotPreservation(issue = "verify", requiredStorage = Storage.FRIDGE), location = "a"))
+        // Levado para o Congelador quando já não se podia contar com ele: ainda pede frio, e o servidor recusa confirmar ali.
+        assertNull(recheck(LotPreservation(issue = "verify", requiredStorage = Storage.FRIDGE), storage = Storage.FREEZER))
         // Mudar de sítio, acabar de descongelar ou registar o rótulo fazem-se no lote.
         assertNull(recheck(LotPreservation(issue = "storage", reviewOn = "2026-11-29")))
         assertNull(recheck(LotPreservation(issue = "thawing")))
@@ -436,18 +426,14 @@ class PantryTest {
         assertEquals(Triple(BatchKind.Open, Quantity.parse("150"), Quantity.parse("50")), Triple(cut.kind, cut.amount, cut.used))
 
         // Mudar de sítio cria um lote no destino.
-        val moved = batch(move("a", "transfer", "1000", "0"), move("c", "transfer", "0", "1000"), lots = listOf(lot("c", location = "frig"))).summary()
-        assertEquals(Triple(BatchKind.Transfer, Quantity.parse("1000"), "frig"), Triple(moved.kind, moved.amount, moved.locationId))
+        val moved = batch(move("a", "transfer", "1000", "0"), move("c", "transfer", "0", "1000"), lots = listOf(lot("c", storage = Storage.FRIDGE))).summary()
+        assertEquals(Triple(BatchKind.Transfer, Quantity.parse("1000"), Storage.FRIDGE), Triple(moved.kind, moved.amount, moved.storage))
 
-        // Mudar para um congelador é congelar, e tirar de lá é descongelar; entre outros sítios, é só mudar.
-        val storages = mapOf("frig" to Storage.FRIDGE, "cong" to Storage.FREEZER)
-        val storageOf = { id: String? -> storages[id] ?: Storage.AMBIENT }
-        val freezing = batch(move("a", "transfer", "1000", "600"), move("f", "transfer", "0", "400"), lots = listOf(lot("a"), lot("f", location = "cong")))
-        val frozen = freezing.summary(storageOf)
-        assertEquals(Triple(BatchKind.Freeze, Quantity.parse("400"), listOf("a")), Triple(frozen.kind, frozen.amount, frozen.lotIds))
-        val thawing = batch(move("f", "transfer", "400", "0"), move("t", "transfer", "0", "400"), lots = listOf(lot("f", location = "cong"), lot("t", location = "frig")))
-        assertEquals(BatchKind.Thaw, thawing.summary(storageOf).kind)
-        assertEquals(BatchKind.Transfer, moved.kind)
+        // Congelar e descongelar também são mudar de sítio, com o destino e o que saiu dos lotes de onde se tirou.
+        val frozen = batch(move("a", "transfer", "1000", "600"), move("f", "transfer", "0", "400"), lots = listOf(lot("a"), lot("f", storage = Storage.FREEZER))).summary()
+        assertEquals(listOf(BatchKind.Transfer, Quantity.parse("400"), Storage.FREEZER, listOf("a")), listOf(frozen.kind, frozen.amount, frozen.storage, frozen.lotIds))
+        val thawing = batch(move("f", "transfer", "400", "0"), move("t", "transfer", "0", "400"), lots = listOf(lot("f", storage = Storage.FREEZER), lot("t", storage = Storage.FRIDGE))).summary()
+        assertEquals(BatchKind.Transfer to Storage.FRIDGE, thawing.kind to thawing.storage)
 
         // Arrumar a lista mexe em vários produtos; por presença, não há quantidade.
         val applied = batch(move("a", "purchase", "0", "1000"), move("s", "purchase", "0", null, product = "sal")).summary()

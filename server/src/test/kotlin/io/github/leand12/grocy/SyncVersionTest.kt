@@ -21,15 +21,15 @@ class SyncVersionTest {
     fun `uma transação recebe uma só versão`() {
         db.transaction(
             "INSERT INTO category (name) VALUES ('Laticínios')",
-            "INSERT INTO location (name) VALUES ('Frigorífico')",
             "INSERT INTO store (name) VALUES ('Continente')",
+            "INSERT INTO unit (name) VALUES ('pacote')",
             "UPDATE category SET sort_order = 1",
         )
         val version = db.long("SELECT version FROM sync_state")
         assertEquals(2L, version)
         assertEquals(
             listOf(version, version, version),
-            listOf("category", "location", "store").map { db.long("SELECT version FROM $it") },
+            listOf("category", "store", "unit WHERE name = 'pacote'").map { db.long("SELECT version FROM $it") },
         )
     }
 

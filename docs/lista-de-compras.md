@@ -79,9 +79,9 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
 `GET /sync?since=N` lê tudo de um snapshot (`REPEATABLE READ`, só leitura) e responde:
 
 ```json
-{"head": 42, "full": false, "users": [...], "units": [...], "categories": [...], "locations": [...],
+{"head": 42, "full": false, "users": [...], "units": [...], "categories": [...],
  "stores": [...], "products": [...], "productUnits": [...], "barcodes": [...],
- "dueRules": [...], "locationRules": [...], "lots": [...],
+ "dueRules": [...], "lots": [...],
  "shoppingLists": [...], "shoppingListItems": [...], "settings": {"dueSoonDays": 5},
  "deleted": [{"entity": "shopping_list_item", "id": "…"}]}
 ```
@@ -93,7 +93,7 @@ Nas listas, cada campo é um grupo: `name`, `store` (`storeId`) e `sortOrder`.
   - com `since=0`;
   - com um cursor à frente do servidor, porque a base foi reposta de uma cópia;
   - com um cursor anterior a `purged_version`, porque a [limpeza](#limpezas) já apagou tombstones que o telemóvel não viu.
-- **Formato das linhas:** o das rotas da API. As conversões dos produtos trazem também `id` e `productId`, as regras (`dueRules`, `locationRules`) trazem `id` e `productId` ou `categoryId`, e os itens e as listas trazem `version` e `fieldClock`. O telemóvel precisa da `version` para [aplicar a lista](stock.md#aplicar-a-lista).
+- **Formato das linhas:** o das rotas da API. As conversões dos produtos trazem também `id` e `productId`, as regras (`dueRules`) trazem `id` e `productId`, e os itens e as listas trazem `version` e `fieldClock`. O telemóvel precisa da `version` para [aplicar a lista](stock.md#aplicar-a-lista).
 
 ## O que falta
 

@@ -20,12 +20,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.BatchKind
 import io.github.leand12.grocy.client.data.BatchSummary
 import io.github.leand12.grocy.client.data.HouseStore
-import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.back
@@ -46,10 +44,8 @@ import io.github.leand12.grocy.client.resources.ic_inventory
 import io.github.leand12.grocy.client.resources.ic_lock_open
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.ic_skillet
-import io.github.leand12.grocy.client.resources.ic_snowflake
 import io.github.leand12.grocy.client.resources.ic_swap_horiz
 import io.github.leand12.grocy.client.resources.ic_tune
-import io.github.leand12.grocy.client.resources.ic_water_drop
 import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.undo
 import io.github.leand12.grocy.client.ui.EmptyState
@@ -110,7 +106,7 @@ fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = koinViewModel()) {
 private fun BatchLine(batch: BatchDto, state: HistoryUi, onUndo: () -> Unit) {
     val house by koinInject<HouseStore>().house.collectAsStateWithLifecycle()
     val me = koinInject<Account>().userId
-    val summary = remember(batch, house) { batch.summary { id -> house?.storageOf(id) ?: Storage.AMBIENT } }
+    val summary = remember(batch) { batch.summary() }
     // describe é uma função suspensa: o texto chega depois do primeiro desenho.
     val text by produceState("", batch, house, state.recipes) { house?.let { value = describe(batch, it, me, state.recipes) } }
     ListRow(
@@ -132,8 +128,6 @@ private fun BatchSummary.icon(): DrawableResource = when (kind) {
     BatchKind.Consume -> Res.drawable.ic_remove
     BatchKind.Spoil -> Res.drawable.ic_delete
     BatchKind.Open -> Res.drawable.ic_lock_open
-    BatchKind.Freeze -> Res.drawable.ic_snowflake
-    BatchKind.Thaw -> Res.drawable.ic_water_drop
     BatchKind.Transfer -> Res.drawable.ic_swap_horiz
     BatchKind.Adjust -> Res.drawable.ic_tune
 }

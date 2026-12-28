@@ -1,6 +1,6 @@
 # Catálogo
 
-A API do catálogo cobre os produtos, os códigos de barras, as unidades, as conversões, as categorias, as localizações e as lojas.
+A API do catálogo cobre os produtos, os códigos de barras, as unidades, as conversões, as categorias e as lojas. Não há localizações: o lote está num de três sítios fixos (ver [Armazenamento](modelo-de-dados.md#armazenamento)).
 As tabelas e as regras de conversão estão no [modelo de dados](modelo-de-dados.md#catálogo). Este documento descreve as rotas e as regras que o serviço aplica por cima das restrições da base.
 
 O código está em `server/src/main/kotlin/…/catalog/`. As quantidades e a conversão de unidades estão no módulo `shared` (ver [Quantidades](#quantidades)).
@@ -12,7 +12,6 @@ Todas exigem token e ficam em `/api/v1`.
 | Rota | O que faz |
 |---|---|
 | `GET/POST /categories`, `PUT/DELETE /categories/{id}` | Categorias, em árvore, com as sugestões |
-| `GET/POST /locations`, `PUT/DELETE /locations/{id}` | Localizações em casa |
 | `GET/POST /stores`, `PUT/DELETE /stores/{id}` | Lojas |
 | `GET/POST /units`, `PUT/DELETE /units/{id}` | Unidades; só as da casa se editam |
 | `GET /products` | Produtos sem os arquivados; `?includeArchived=true` mostra todos |
@@ -60,7 +59,7 @@ Todas exigem token e ficam em `/api/v1`.
 - **`stockMode`:** só muda sem stock em casa e sem variedades (`409 stock_mode_locked`). Um lote esgotado (`qty = 0`) serve nos dois modos.
 - **`parentId`:** torna o produto uma [variedade](#variedades).
 - **`categoryId`:** numa variedade tem de vir a NULL, porque usa a do pai (`400 invalid_category`).
-- **`profileKey`** identifica o [perfil de conservação](#conservação). Um produto sem pai tem sempre um. Os lembretes e as localizações da casa vão em `dueRules` e `locationRules` (ver [valores herdados](#valores-herdados)).
+- **`profileKey`** identifica o [perfil de conservação](#conservação). Um produto sem pai tem sempre um. Os lembretes da casa vão em `dueRules` (ver [valores herdados](#valores-herdados)).
 - **`basicKey`** identifica um dos [38 básicos](conservacao.md#de-onde-vêm-os-lembretes-dos-básicos). O assistente envia a chave no `POST` do produto de raiz com o perfil correspondente. O `PUT` conserva a chave. O detalhe e a sincronização devolvem-na mesmo quando o perfil mudou.
 - **`minStock` e `keepInStock`:** `minStock` só existe em `quantity`, e `keepInStock` só em `presence` (`400 invalid_min_stock` e `400 invalid_keep_in_stock`).
 - **Arquivar:** esconde o produto da lista e da pesquisa, sem perder o histórico. Arquivar duas vezes mantém a data da primeira.
@@ -78,13 +77,13 @@ O que são, e o que muda no stock, nas receitas e na lista, está no [modelo de 
 
 ## Conservação
 
-O [perfil de conservação](conservacao.md) sugere o tipo de armazenamento à entrada e depois de abrir, e indica se vale a pena pedir a data do rótulo. Os perfis estão no módulo `shared`. A API recusa uma chave desconhecida com `400 invalid_profile`.
+O [perfil de conservação](conservacao.md) diz o sítio à entrada e depois de abrir, e indica se vale a pena pedir a data do rótulo. Os perfis estão no módulo `shared`. A API recusa uma chave desconhecida com `400 invalid_profile`.
 
 | Onde se grava `profileKey` | Quando se aplica |
 |---|---|
 | Categoria | Ao criar um produto sem pai nem perfil explícito, o servidor copia a sugestão da categoria mais próxima, subindo até à raiz. Sem nenhuma, fica `"manual"`. Mudar a categoria ou a sugestão depois disso mantém o perfil do produto. |
 | Produto ou variedade | Um produto sem pai tem sempre perfil. No `PUT`, sem `profileKey`, fica com o que tinha; uma variedade que sai do pai fica com o que seguia, como ao apagar o pai. Uma variedade com `null` segue o pai. |
-| Código de barras | Um perfil explícito substitui o do produto e dispensa todos os seus lembretes e preferências de localização. Com `null`, o código segue o produto. |
+| Código de barras | Um perfil explícito substitui o do produto e dispensa todos os seus lembretes. Com `null`, o código segue o produto. |
 
 `"manual"` significa «Definir no lote» e interrompe a procura, mesmo numa categoria. As alterações à conservação no catálogo aplicam-se às próximas entradas.
 
@@ -94,22 +93,20 @@ O `PUT` de uma categoria, de um produto ou de um código substitui também os ca
 
 ## Valores herdados
 
-Os lembretes da casa e as localizações preferidas resolvem-se por evento. Vale a regra própria do produto e, numa variedade sem perfil próprio, a do pai. As categorias não têm regras: só sugerem o perfil ao criar. O [modelo de dados](modelo-de-dados.md#valores-herdados) descreve a cadeia.
+Os lembretes da casa resolvem-se por evento. Vale a regra própria do produto e, numa variedade sem perfil próprio, a do pai. As categorias não têm regras: só sugerem o perfil ao criar. O [modelo de dados](modelo-de-dados.md#valores-herdados) descreve a cadeia.
 
 Nos básicos com o perfil original, cada regra própria tem prioridade sobre o valor de origem do mesmo evento. Por exemplo, a maçã sem regra própria sugere 30 dias no frigorífico. Enviar `{"event":"fridge","days":12}` em `dueRules` personaliza o aviso. Enviar `days: null` desliga-o. Para repor os 30 dias, omitir essa regra no `PUT` e manter as restantes. No café, repor retira o aviso opcional. O cliente calcula estas sugestões a partir da chave, sem criar regras na base para os valores de origem.
 
 Exemplo de campos do `PUT` completo de um produto
 
 ```json
-"dueRules": [{"event": "fridge", "days": 0}, {"event": "open", "days": null}],
-"locationRules": [{"event": "open", "locationId": "…"}]
+"dueRules": [{"event": "fridge", "days": 0}, {"event": "open", "days": null}]
 ```
 
 - **Lembretes** em dias para `ambient`, `fridge`, `freezer` e `open`. Zero indica o próprio dia. `"days": null` desliga o lembrete herdado. A data impressa e o tipo de data pertencem ao lote.
-- **Localizações** preferidas para `purchase` e `open`. `"locationId": null` dispensa a preferência herdada. Se o perfil ou a embalagem pedir frio, a app continua a procurar uma localização compatível.
-- **Substituição** das listas completas em cada `PUT`. Um evento omitido perde a regra própria e pode voltar a herdar.
-- **Validar:** um evento repetido ou desconhecido, ou dias negativos, dão `400 invalid_rule`. Uma localização que não existe dá `400 invalid_reference`.
-- **No pull,** as regras vêm à parte (`dueRules`, `locationRules`), com `id`, `productId` e versão, como as conversões. Os clientes calculam com elas o valor efetivo e a origem, com o código do `shared`.
+- **Substituição** da lista completa em cada `PUT`. Um evento omitido perde a regra própria e pode voltar a herdar.
+- **Validar:** um evento repetido ou desconhecido, ou dias negativos, dão `400 invalid_rule`.
+- **No pull,** as regras vêm à parte (`dueRules`), com `id`, `productId` e versão, como as conversões. Os clientes calculam com elas o valor efetivo e a origem, com o código do `shared`.
 
 ## Códigos de barras
 
@@ -160,11 +157,10 @@ Exemplo de campos do `PUT` completo de um produto
 - **Apagar:** as subcategorias e os produtos passam para a categoria de cima, ou ficam sem categoria se ela for uma raiz.
 - **No JSON:** `GET /categories` traz todas, numa lista plana com `parentId` e as sugestões. A árvore monta-se no cliente.
 
-## Localizações e lojas
+## Lojas
 
-- **Campos:** o nome (até 100 caracteres, único sem distinguir maiúsculas) e `sortOrder`; a localização tem também `storage` (`ambient`, por omissão, `fridge` ou `freezer`), o [tipo de armazenamento](modelo-de-dados.md#armazenamento).
-- **Mudar o tipo de uma localização ou apagá-la** põe os lotes que lá estão em «Verificar», mantendo os avisos que já existiam. A alteração da ficha do sítio deixa intactas as datas de congelação e descongelação dos lotes.
-- **Apagar** deixa NULL onde a localização ou a loja era usada (lotes, listas). As [regras de localização](#valores-herdados) que usavam a localização são apagadas, e esses produtos podem voltar a herdar.
+- **Campos:** o nome (até 100 caracteres, único sem distinguir maiúsculas) e `sortOrder`.
+- **Apagar** deixa NULL onde a loja era usada (lotes, listas).
 
 ## Erros
 
@@ -175,7 +171,7 @@ Os códigos específicos do catálogo estão nas secções acima: `invalid_paren
 | Código | Estado | Quando |
 |---|---|---|
 | `duplicate` | 409 | valor repetido onde tem de ser único (nomes) |
-| `invalid_reference` | 400 | id de uma categoria, localização ou unidade que não existe |
+| `invalid_reference` | 400 | id de uma categoria, loja ou unidade que não existe |
 | `in_use` | 409 | apagar algo que outras linhas referem |
 | `invalid_value` | 400 | outra restrição da base |
 | `invalid_name` | 400 | nome vazio ou demasiado longo |

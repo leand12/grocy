@@ -58,12 +58,11 @@ import org.jetbrains.compose.resources.StringResource
 @Serializable
 data object CatalogRoute
 
-enum class CatalogSection { Products, Units, Categories, Locations, Stores, MealSlots }
+enum class CatalogSection { Products, Units, Categories, Stores, MealSlots }
 
 /**
- * Um produto na lista do catálogo: a unidade, o mínimo e se tem exceções na validade ([ownDue]) ou na
- * arrumação ([ownPlace]). Um pai diz quantas [varieties] tem e se estão abertas ([expanded]); as
- * variedades vêm logo a seguir a ele, com [variety].
+ * Um produto na lista do catálogo: a unidade, o mínimo e o perfil de conservação. Um pai diz quantas [varieties] tem
+ * e se estão abertas ([expanded]); as variedades vêm logo a seguir a ele, com [variety].
  */
 data class ProductLine(
     val id: String,
@@ -73,8 +72,6 @@ data class ProductLine(
     val archived: Boolean,
     val minimum: Amount? = null,
     val keepInStock: Boolean = false,
-    val ownDue: Boolean = false,
-    val ownPlace: Boolean = false,
     val profileKey: String? = null,
     val varieties: Int = 0,
     val expanded: Boolean = false,
@@ -168,7 +165,6 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             units = house.units.values.sortedWith(compareBy({ !it.isSystem }, { it.sortOrder }, { it.name.lowercase() })),
             named = mapOf(
                 NamedKind.Category to ordered(house.categories.values.map { NamedItemDto(it.id, it.name, it.sortOrder) }),
-                NamedKind.Location to ordered(house.locations.values),
                 NamedKind.Store to ordered(house.stores.values),
                 NamedKind.MealSlot to mealSlots,
             ),
@@ -196,11 +192,11 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
         expanded.value = if (productId in expanded.value) expanded.value - productId else expanded.value + productId
     }
 
-    /** Sem [id], acrescenta no fim da lista. [storage] é o tipo de armazenamento, só numa localização. */
-    fun saveNamed(kind: NamedKind, id: String?, name: String, storage: String?) = act(Res.string.catalog_saved, kind) {
+    /** Sem [id], acrescenta no fim da lista. */
+    fun saveNamed(kind: NamedKind, id: String?, name: String) = act(Res.string.catalog_saved, kind) {
         val list = state.value.named[kind].orEmpty()
         val order = list.firstOrNull { it.id == id }?.sortOrder ?: list.size
-        editor.saveNamed(kind, id, NamedItemInput(name.trim(), order, storage))
+        editor.saveNamed(kind, id, NamedItemInput(name.trim(), order))
     }
 
     fun deleteNamed(kind: NamedKind, id: String) = act(Res.string.catalog_deleted, kind) { editor.deleteNamed(kind, id) }
@@ -294,8 +290,6 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
  * quando abertas. A pesquisa encontra o pai ou uma variedade; uma variedade encontrada abre o pai.
  */
 private fun productSections(house: House, text: String, showArchived: Boolean, expanded: Set<String>): List<ProductSection> {
-    val ownDue = house.dueRules.values.map { it.productId }.toSet()
-    val ownPlace = house.locationRules.values.map { it.productId }.toSet()
     fun line(product: ProductDto, varieties: Int = 0, open: Boolean = false, variety: Boolean = false) = ProductLine(
         id = product.id,
         name = product.name,
@@ -304,8 +298,6 @@ private fun productSections(house: House, text: String, showArchived: Boolean, e
         archived = product.archived,
         minimum = product.minStock?.let { house.amount(product, Quantity.parse(it)) },
         keepInStock = product.keepInStock,
-        ownDue = product.id in ownDue,
-        ownPlace = product.id in ownPlace,
         profileKey = house.tree.profileKey(product.id),
         varieties = varieties,
         expanded = open,

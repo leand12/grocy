@@ -1,7 +1,6 @@
 package io.github.leand12.grocy
 
 import io.github.leand12.grocy.catalog.DueRuleInput
-import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductDetailDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.Profiles
@@ -157,7 +156,6 @@ class ClientListsTest {
         val token = deviceLogin().token
         val ml = client.get("/api/v1/units") { bearer(token) }.body<List<UnitDto>>().single { it.code == "ml" }.id
         // O lembrete de 90 dias é o da despensa, para onde o perfil o manda.
-        client.post("/api/v1/locations") { bearer(token); json(NamedItemInput("Despensa")) }
         val input = ProductInput(name = "Leite", dimension = "volume", displayUnitId = ml, profileKey = Profiles.AFTER_OPEN, dueRules = listOf(DueRuleInput("ambient", 90)))
         return client.post("/api/v1/products") { bearer(token); json(input) }.body<ProductDetailDto>().product.id
     }

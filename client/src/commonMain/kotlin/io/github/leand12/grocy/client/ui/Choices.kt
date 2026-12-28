@@ -25,7 +25,7 @@ import org.jetbrains.compose.resources.painterResource
 
 /**
  * Uma escolha entre opções, em chips: a mesma forma em toda a app (a dimensão, a maneira de contar, a
- * regra de stock, as semanas do ciclo, as categorias e as localizações). O que não couber passa para a
+ * regra de stock, as semanas do ciclo, as categorias e os sítios). O que não couber passa para a
  * linha seguinte, por isso os rótulos longos ("Consumir de preferência antes de …") não se cortam.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -37,9 +37,9 @@ fun <T> ChipChoices(options: List<Pair<T, String>>, selected: T, modifier: Modif
 }
 
 /**
- * Um filtro que se escolhe numa lista, como a categoria ou a localização da Despensa: o chip diz o escolhido e tem a
+ * Um filtro que se escolhe numa lista, como a categoria ou o sítio da Despensa: o chip diz o escolhido e tem a
  * seta, que abre o [menu]. Fica marcado quando filtra alguma coisa ([active]). Uma fila de chips, um por opção,
- * crescia com cada categoria ou localização nova e misturava-se com os outros filtros.
+ * crescia com cada categoria nova e misturava-se com os outros filtros.
  */
 @Composable
 fun SelectChip(label: String, active: Boolean, menu: @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit) {

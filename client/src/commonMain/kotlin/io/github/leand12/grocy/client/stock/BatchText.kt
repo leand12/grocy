@@ -1,12 +1,12 @@
 package io.github.leand12.grocy.client.stock
 
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.data.BatchKind
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.isFrozen
-import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.summary
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.a_recipe
@@ -14,25 +14,24 @@ import io.github.leand12.grocy.client.resources.did_adjust
 import io.github.leand12.grocy.client.resources.did_consume
 import io.github.leand12.grocy.client.resources.did_cook
 import io.github.leand12.grocy.client.resources.did_finish
-import io.github.leand12.grocy.client.resources.did_freeze
 import io.github.leand12.grocy.client.resources.did_open
 import io.github.leand12.grocy.client.resources.did_open_used
 import io.github.leand12.grocy.client.resources.did_purchase
 import io.github.leand12.grocy.client.resources.did_put_away
 import io.github.leand12.grocy.client.resources.did_spoil
-import io.github.leand12.grocy.client.resources.did_thaw
-import io.github.leand12.grocy.client.resources.did_transfer
-import io.github.leand12.grocy.client.resources.no_location
+import io.github.leand12.grocy.client.resources.did_transfer_ambient
+import io.github.leand12.grocy.client.resources.did_transfer_freezer
+import io.github.leand12.grocy.client.resources.did_transfer_fridge
 import io.github.leand12.grocy.client.resources.other_did_adjust
 import io.github.leand12.grocy.client.resources.other_did_consume
 import io.github.leand12.grocy.client.resources.other_did_cook
-import io.github.leand12.grocy.client.resources.other_did_freeze
 import io.github.leand12.grocy.client.resources.other_did_open
 import io.github.leand12.grocy.client.resources.other_did_open_used
 import io.github.leand12.grocy.client.resources.other_did_purchase
 import io.github.leand12.grocy.client.resources.other_did_spoil
-import io.github.leand12.grocy.client.resources.other_did_thaw
-import io.github.leand12.grocy.client.resources.other_did_transfer
+import io.github.leand12.grocy.client.resources.other_did_transfer_ambient
+import io.github.leand12.grocy.client.resources.other_did_transfer_freezer
+import io.github.leand12.grocy.client.resources.other_did_transfer_fridge
 import io.github.leand12.grocy.client.resources.someone
 import io.github.leand12.grocy.client.resources.stock_amount_of
 import io.github.leand12.grocy.client.ui.familyName
@@ -51,15 +50,15 @@ import kotlin.math.abs
  * [recipes] dá o nome às receitas cozinhadas, que não ficam no telemóvel.
  */
 suspend fun describe(batch: BatchDto, house: House, me: String?, recipes: Map<String, String> = emptyMap()): String {
-    val summary = batch.summary(house::storageOf)
+    val summary = batch.summary()
     if (summary.kind == BatchKind.Purchase && summary.productIds.size > 1) {
         return getPluralString(Res.plurals.did_put_away, summary.productIds.size, summary.productIds.size)
     }
     val product = summary.productId?.let { house.products[it] }
     // O nome a meio da frase, com o da família numa variedade: "1 L de leite meio-gordo".
     val name = product?.let { spokenName(it.name, house.familyName(it)) }?.replaceFirstChar { it.lowercase() }.orEmpty()
-    // Tirado de um congelador (ou comprado para um), diz-se na unidade base, como esses lotes se mostram.
-    val frozen = summary.lotIds.isNotEmpty() && summary.lotIds.all { id -> (batch.lots.firstOrNull { it.id == id } ?: house.lots[id])?.let { house.isFrozen(it) } == true }
+    // Tirado do Congelador (ou comprado para lá), diz-se na unidade base, como esses lotes se mostram.
+    val frozen = summary.lotIds.isNotEmpty() && summary.lotIds.all { id -> (batch.lots.firstOrNull { it.id == id } ?: house.lots[id])?.isFrozen == true }
     val amount = summary.amount?.let { change ->
         product?.let { if (frozen) house.baseAmount(it, Quantity(abs(change.milli))) else house.amount(it, Quantity(abs(change.milli))) }
     }
@@ -82,25 +81,28 @@ suspend fun describe(batch: BatchDto, house: House, me: String?, recipes: Map<St
         return getString(Res.string.other_did_open_used, who, subject, used)
     }
 
-    val place = summary.locationId?.let { house.locations[it]?.name } ?: getString(Res.string.no_location)
-    if (batch.userId != null && batch.userId == me) {
-        val mine = phrases.getValue(summary.kind).first
-        return if (summary.kind == BatchKind.Transfer) getString(mine, subject, place) else getString(mine, subject)
-    }
+    val (mine, theirs) = if (summary.kind == BatchKind.Transfer) moves.getValue(summary.storage ?: Storage.AMBIENT) else phrases.getValue(summary.kind)
+    if (batch.userId != null && batch.userId == me) return getString(mine, subject)
     val who = batch.userId?.let { house.users[it]?.displayName } ?: getString(Res.string.someone)
-    val theirs = phrases.getValue(summary.kind).second
-    return if (summary.kind == BatchKind.Transfer) getString(theirs, who, subject, place) else getString(theirs, who, subject)
+    return getString(theirs, who, subject)
 }
 
-/** Por operação: a frase de quem a fez neste dispositivo, e a de outra pessoa. */
+/** Por operação: a frase de quem a fez neste dispositivo, e a de outra pessoa. Mudar de sítio está em [moves]. */
 private val phrases: Map<BatchKind, Pair<StringResource, StringResource>> = mapOf(
     BatchKind.Purchase to (Res.string.did_purchase to Res.string.other_did_purchase),
     BatchKind.Consume to (Res.string.did_consume to Res.string.other_did_consume),
     BatchKind.Spoil to (Res.string.did_spoil to Res.string.other_did_spoil),
     BatchKind.Open to (Res.string.did_open to Res.string.other_did_open),
-    BatchKind.Freeze to (Res.string.did_freeze to Res.string.other_did_freeze),
-    BatchKind.Thaw to (Res.string.did_thaw to Res.string.other_did_thaw),
-    BatchKind.Transfer to (Res.string.did_transfer to Res.string.other_did_transfer),
     BatchKind.Adjust to (Res.string.did_adjust to Res.string.other_did_adjust),
     BatchKind.Cook to (Res.string.did_cook to Res.string.other_did_cook),
+)
+
+/**
+ * Mudar de sítio, pelo destino. Os sítios são fixos, por isso cada frase leva o artigo ("para o Frigorífico"); congelar e
+ * descongelar dizem-se igual, como o botão "Mudar de sítio".
+ */
+private val moves: Map<String, Pair<StringResource, StringResource>> = mapOf(
+    Storage.AMBIENT to (Res.string.did_transfer_ambient to Res.string.other_did_transfer_ambient),
+    Storage.FRIDGE to (Res.string.did_transfer_fridge to Res.string.other_did_transfer_fridge),
+    Storage.FREEZER to (Res.string.did_transfer_freezer to Res.string.other_did_transfer_freezer),
 )

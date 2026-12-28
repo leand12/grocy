@@ -17,7 +17,6 @@ import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PlanDays
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
-import io.github.leand12.grocy.client.data.storageOf
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.attention
 import io.github.leand12.grocy.client.data.byPresence
@@ -74,9 +73,8 @@ data class LotAlert(
     val amount: Amount?,
     val quick: Amount?,
     val opened: Boolean,
-    /** O tipo de armazenamento do sítio do lote, para o ícone dele. */
+    /** O sítio do lote: `ambient`, `fridge` ou `freezer`. */
     val storage: String = Storage.AMBIENT,
-    val location: String?,
     val dueDate: String?,
     val preservation: LotPreservation?,
     /** O que "Sim, está bom" faz neste lote; null se ele não estiver por verificar, ou se a resposta for outra. */
@@ -251,17 +249,16 @@ class TodayViewModel(
                 amount = lot.quantity?.let { house.amount(product, lot, it) },
                 quick = house.quickAmount(product, lot)?.let { house.amount(product, lot, it) },
                 opened = lot.isOpen,
-                storage = house.storageOf(lot.locationId),
-                location = lot.locationId?.let { house.locations[it]?.name },
+                storage = lot.storage,
                 dueDate = lot.dueDate,
                 preservation = lot.preservation,
                 recheck = house.recheck(lot, today),
                 presence = product.byPresence,
                 canOpen = !lot.isOpen,
-                openingPreview = house.openingPreview(lot),
+                openingPreview = lot.openingPreview(),
                 opens = house.opens(product, lot)?.let { house.amount(product, lot, it) },
                 asksAmount = !product.byPresence && house.quickAmount(product, lot) == null,
-                askUnit = if (house.isFrozen(lot)) baseOf(product) else house.units[product.displayUnitId],
+                askUnit = if (lot.isFrozen) baseOf(product) else house.units[product.displayUnitId],
                 askInitial = "1".takeIf { house.cutsInUnits(product, lot) },
             )
         }

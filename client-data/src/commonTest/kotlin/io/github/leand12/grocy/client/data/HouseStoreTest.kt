@@ -17,12 +17,11 @@ class HouseStoreTest {
     private fun changes(
         head: Long,
         full: Boolean = false,
-        locations: List<NamedItemDto> = emptyList(),
         stores: List<NamedItemDto> = emptyList(),
         deleted: List<DeletedDto> = emptyList(),
         settings: SettingsDto = SettingsDto(5),
     ) = SyncChangesDto(
-        head, full, emptyList(), emptyList(), emptyList(), locations, stores, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+        head, full, emptyList(), emptyList(), emptyList(), stores, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
         emptyList(), emptyList(), settings, deleted,
     )
 
@@ -37,13 +36,13 @@ class HouseStoreTest {
     @Test
     fun `um pull junta as linhas novas e tira as apagadas`() = runTest {
         val store = HouseStore(MemoryRowStore())
-        store.applyPull(changes(3, full = true, locations = listOf(named("a", "Frigorífico"), named("b", "Despensa"))))
+        store.applyPull(changes(3, full = true, stores = listOf(named("a", "Mercado"), named("b", "Talho"))))
         val house = store.applyPull(
-            changes(5, locations = listOf(named("a", "Frigorífico grande")), deleted = listOf(DeletedDto("location", "b"))),
+            changes(5, stores = listOf(named("a", "Mercado da vila")), deleted = listOf(DeletedDto("store", "b"))),
         )
 
         assertEquals(5, house.cursor)
-        assertEquals(mapOf("a" to named("a", "Frigorífico grande")), house.locations)
+        assertEquals(mapOf("a" to named("a", "Mercado da vila")), house.stores)
         assertEquals(house, store.house.value)
     }
 
@@ -59,17 +58,16 @@ class HouseStoreTest {
     @Test
     fun `um pull completo substitui tudo o que havia`() = runTest {
         val store = HouseStore(MemoryRowStore())
-        store.applyPull(changes(3, full = true, locations = listOf(named("a", "Frigorífico")), stores = listOf(named("s", "Mercado"))))
-        val house = store.applyPull(changes(9, full = true, locations = listOf(named("c", "Congelador"))))
+        store.applyPull(changes(3, full = true, stores = listOf(named("a", "Talho"), named("s", "Mercado"))))
+        val house = store.applyPull(changes(9, full = true, stores = listOf(named("c", "Feira"))))
 
-        assertEquals(setOf("c"), house.locations.keys)
-        assertTrue(house.stores.isEmpty())
+        assertEquals(setOf("c"), house.stores.keys)
     }
 
     @Test
     fun `a casa guardada volta igual noutro arranque`() = runTest {
         val rows = MemoryRowStore()
-        val before = HouseStore(rows).applyPull(changes(7, full = true, locations = listOf(named("a", "Frigorífico")), settings = SettingsDto(9)))
+        val before = HouseStore(rows).applyPull(changes(7, full = true, stores = listOf(named("a", "Mercado")), settings = SettingsDto(9)))
 
         assertEquals(before, HouseStore(rows).load())
     }
@@ -77,17 +75,17 @@ class HouseStoreTest {
     @Test
     fun `um apagamento de uma tabela que o cliente não guarda é ignorado`() = runTest {
         val store = HouseStore(MemoryRowStore())
-        store.applyPull(changes(1, full = true, locations = listOf(named("a", "Frigorífico"))))
+        store.applyPull(changes(1, full = true, stores = listOf(named("a", "Mercado"))))
         val house = store.applyPull(changes(2, deleted = listOf(DeletedDto("recipe", "a"))))
 
-        assertEquals(setOf("a"), house.locations.keys)
+        assertEquals(setOf("a"), house.stores.keys)
     }
 
     @Test
     fun `esquecer a casa volta ao cursor zero`() = runTest {
         val rows = MemoryRowStore()
         val store = HouseStore(rows)
-        store.applyPull(changes(4, full = true, locations = listOf(named("a", "Frigorífico"))))
+        store.applyPull(changes(4, full = true, stores = listOf(named("a", "Mercado"))))
         store.clear()
 
         assertEquals(House(), store.house.value)

@@ -2,7 +2,6 @@ package io.github.leand12.grocy.client.stock
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.CategoryLine
@@ -65,8 +64,8 @@ data class PantryUi(
     /** A casa ainda não tem produtos. */
     val empty: Boolean = false,
     val query: String = "",
-    val locations: List<NamedItemDto> = emptyList(),
-    val location: String? = null,
+    /** O sítio do filtro: `ambient`, `fridge` ou `freezer`; null mostra todos. */
+    val place: String? = null,
     /** As categorias, cada uma logo a seguir à de cima; escolher uma mostra também as de baixo. */
     val categories: List<CategoryLine> = emptyList(),
     val category: String? = null,
@@ -76,17 +75,17 @@ data class PantryUi(
 
 /**
  * A Despensa (docs/fluxos.md, percurso 4): os produtos com stock, por secções da categoria raiz, com
- * pesquisa e filtros por localização e por categoria. Funciona sem rede.
+ * pesquisa e filtros por sítio e por categoria. Funciona sem rede.
  */
 class PantryViewModel(store: HouseStore) : ViewModel() {
     private val query = MutableStateFlow("")
-    private val location = MutableStateFlow<String?>(null)
+    private val place = MutableStateFlow<String?>(null)
     private val category = MutableStateFlow<String?>(null)
     private val alsoEmpty = MutableStateFlow(false)
     private val expanded = MutableStateFlow(emptySet<String>())
 
-    private val filters = combine(query, location, category, alsoEmpty, expanded) { query, location, category, alsoEmpty, expanded ->
-        Filters(query, location, category, alsoEmpty, expanded)
+    private val filters = combine(query, place, category, alsoEmpty, expanded) { query, place, category, alsoEmpty, expanded ->
+        Filters(query, place, category, alsoEmpty, expanded)
     }
 
     val state: StateFlow<PantryUi> = combine(store.house, filters, stockClock()) { house, filters, _ ->
@@ -97,9 +96,9 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
         query.value = text
     }
 
-    /** null mostra todas as localizações. */
-    fun setLocation(id: String?) {
-        location.value = id
+    /** null mostra todos os sítios. */
+    fun setPlace(storage: String?) {
+        place.value = storage
     }
 
     /** null mostra todas as categorias; uma categoria mostra também as que estão por baixo. */
@@ -116,7 +115,7 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
         expanded.value = if (productId in expanded.value) expanded.value - productId else expanded.value + productId
     }
 
-    private class Filters(val query: String, val location: String?, val category: String?, val alsoEmpty: Boolean, val expanded: Set<String>)
+    private class Filters(val query: String, val place: String?, val category: String?, val alsoEmpty: Boolean, val expanded: Set<String>)
 
     private fun build(house: House, filters: Filters): PantryUi {
         val today = today()
@@ -129,9 +128,9 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             text in product.name.lowercase() || chains.getValue(product.id).any { id -> house.categories[id]?.name?.lowercase()?.contains(text) == true }
 
         fun row(product: ProductDto, all: List<LotDto> = house.lotsInUse(product.id), unknownVariety: Boolean = false): PantryRow? {
-            val lots = if (filters.location == null) all else all.filter { it.locationId == filters.location }
-            // Sem stock só aparecem com "Também sem stock", e nunca filtrados por localização; a variedade desconhecida, nunca.
-            if (lots.isEmpty() && (!filters.alsoEmpty || filters.location != null || unknownVariety)) return null
+            val lots = if (filters.place == null) all else all.filter { it.storage == filters.place }
+            // Sem stock só aparecem com "Também sem stock", e nunca filtrados por sítio; a variedade desconhecida, nunca.
+            if (lots.isEmpty() && (!filters.alsoEmpty || filters.place != null || unknownVariety)) return null
             val now = Clock.System.now()
             val next = all.filter { it.dueDate != null || it.preservation.issue != null }.minWithOrNull(
                 compareBy({ it.stockTone(today, house.settings.dueSoonDays, now)?.ordinal ?: Int.MAX_VALUE }, { it.dueDate }),
@@ -176,9 +175,8 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             loaded = true,
             empty = house.products.values.none { !it.archived },
             query = filters.query,
-            locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })),
-            location = filters.location,
-            categories = house.pantryCategories(filters.location, filters.alsoEmpty, category),
+            place = filters.place,
+            categories = house.pantryCategories(filters.place, filters.alsoEmpty, category),
             category = category,
             alsoEmpty = filters.alsoEmpty,
             sections = sections,

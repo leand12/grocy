@@ -22,7 +22,7 @@ Todas exigem token e ficam em `/api/v1`.
 
 ## Refeições do dia
 
-- **Campos:** só nome (até 100 caracteres, único sem distinguir maiúsculas) e `sortOrder`. Usam o mesmo serviço das categorias, localizações e lojas.
+- **Campos:** só nome (até 100 caracteres, único sem distinguir maiúsculas) e `sortOrder`. Usam o mesmo serviço das lojas.
 - **Sem valores iniciais:** a migração não cria refeições. A app cria-as na primeira utilização, para os nomes ficarem na língua de quem as escreve.
 - **Apagar:** uma refeição usada numa rotação ou numa alteração pontual não se apaga (`409 in_use`).
 

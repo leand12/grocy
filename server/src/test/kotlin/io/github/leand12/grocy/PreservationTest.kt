@@ -3,11 +3,10 @@ package io.github.leand12.grocy
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.DueRuleInput
-import io.github.leand12.grocy.catalog.NamedItemDto
-import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductDetailDto
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.Profiles
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.recipes.IngredientInput
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
@@ -42,7 +41,6 @@ import org.junit.jupiter.api.Test
 class PreservationTest {
     @Test
     fun `editar desligar e repor o aviso não altera compras anteriores nem depende do nome`() = loggedInTest {
-        place("Frigorífico", "fridge")
         val input = ProductInput("Maçã", dimension = "mass", displayUnitId = unitId("g"), profileKey = Profiles.PRODUCE, basicKey = "apple")
         assertError(HttpStatusCode.BadRequest, "invalid_basic", post("/products", input.copy(basicKey = "banana")))
         val product = createProduct(input).product
@@ -69,7 +67,6 @@ class PreservationTest {
 
     @Test
     fun `o aviso opcional do café pode ser ativado e reposto e conta desde a abertura`() = loggedInTest {
-        place("Armário", "ambient")
         val input = ProductInput("Café", dimension = "mass", displayUnitId = unitId("g"), profileKey = Profiles.PANTRY, basicKey = "coffee")
         val id = createProduct(input).product.id
         suspend fun purchase() = buy(PurchaseInput(id, qty = "250"))
@@ -84,7 +81,6 @@ class PreservationTest {
 
     @Test
     fun `o aviso do fiambre pede revisão depois de três dias e cede a uma instrução em horas`() = loggedInTest {
-        place("Frigorífico", "fridge")
         val input = ProductInput("Fiambre", dimension = "mass", displayUnitId = unitId("g"), profileKey = Profiles.CHILLED, basicKey = "ham")
         val id = createProduct(input).product.id
         val code = post("/products/$id/barcodes", BarcodeInput("567", packQty = "400", openingQty = "200")).body<BarcodeDto>().id
@@ -104,13 +100,8 @@ class PreservationTest {
     fun `a estimativa conta da compra, pode dispensar-se e não substitui o rótulo`() = loggedInTest {
         val food = food("Cogumelos", Profiles.PRODUCE, "fridge", 1)
         val purchase = PurchaseInput(food, qty = "200", purchasedOn = "2026-11-25")
-        val missing = buy(purchase)
-        assertNull(missing.locationId)
-        assertNull(missing.dueDate)
-        assertEquals("storage", missing.preservation.issue)
-        val fridge = place("Frigorífico", "fridge")
         val estimated = buy(purchase)
-        assertEquals(fridge, estimated.locationId)
+        assertEquals(Storage.FRIDGE, estimated.storage)
         assertEquals("2026-11-26", estimated.dueDate)
         assertEquals("review", estimated.preservation.dueReason)
         assertNull(estimated.preservation.labelDate)
@@ -118,19 +109,16 @@ class PreservationTest {
         val printed = buy(purchase.copy(dateMode = "label", labelKind = "use_by", dueDate = "2026-11-30"))
         assertEquals("2026-11-30", printed.dueDate)
         assertNull(printed.preservation.reviewOn)
-        val moved = put("/locations/$fridge", NamedItemInput("Armário", storage = "ambient"))
-        assertEquals(HttpStatusCode.OK, moved.status)
-        val changed = get("/stock/lots").body<List<LotDto>>().single { it.id == printed.id }
-        assertEquals("verify", changed.preservation.issue)
-        assertEquals(printed.dueDate, changed.dueDate)
-        assertError(HttpStatusCode.BadRequest, "invalid_preservation",
-            put("/stock/lots/${changed.id}", LotInput(verifyConditions = true)))
+        // Noutro sítio que não o do perfil, fica por verificar e sem lembrete, e só se confirma no sítio certo
+        val outside = buy(purchase.copy(storage = Storage.AMBIENT))
+        assertEquals(Storage.AMBIENT to "storage", outside.storage to outside.preservation.issue)
+        assertNull(outside.dueDate)
+        assertError(HttpStatusCode.BadRequest, "invalid_preservation", put("/stock/lots/${outside.id}", LotInput(verifyConditions = true)))
     }
 
     @Test
     fun `um congelado comprado fora de prazo mantém o limite ao sair da arca`() = loggedInTest {
-        place("Arca", "freezer")
-        val fridge = place("Frigorífico", "fridge")
+        val fridge = Storage.FRIDGE
         val frozen = food("Congelado embalado", Profiles.FROZEN)
         val lot = buy(PurchaseInput(frozen, qty = "400", dueDate = "2026-11-28", dateMode = "label", labelKind = "use_by"))
         val moved = move(lot, fridge)
@@ -142,14 +130,14 @@ class PreservationTest {
 
     @Test
     fun `corrigir o código de um lote fechado preserva o sítio e muda as instruções`() = loggedInTest {
-        val pantry = place("Despensa", "ambient")
-        val fridge = place("Frigorífico", "fridge")
+        val pantry = Storage.AMBIENT
+        val fridge = Storage.FRIDGE
         val milk = food("Leite", Profiles.AFTER_OPEN)
         val code = post("/products/$milk/barcodes", BarcodeInput("123", packQty = "1000", profileKey = Profiles.CHILLED, afterOpenHours = 24))
             .body<BarcodeDto>().id
         val original = buy(PurchaseInput(milk, qty = "1000", dueDate = "2026-12-01", dateMode = "label", labelKind = "use_by"))
         val corrected = put("/stock/lots/${original.id}", LotInput(barcodeId = code)).body<LotDto>()
-        assertEquals(pantry, corrected.locationId)
+        assertEquals(pantry, corrected.storage)
         assertEquals("storage", corrected.preservation.issue)
         assertEquals(24, corrected.preservation.afterOpenHours)
         assertEquals(original.dueDate, corrected.dueDate)
@@ -161,13 +149,13 @@ class PreservationTest {
 
     @Test
     fun `só a lata usada passa para o frio e recebe as 24 horas captadas na compra`() = loggedInTest {
-        val pantry = place("Despensa", "ambient")
-        val fridge = place("Frigorífico", "fridge")
+        val pantry = Storage.AMBIENT
+        val fridge = Storage.FRIDGE
         val food = food("Atum", Profiles.COUNTER, "fridge", 1)
         val input = BarcodeInput("123", packQty = "480", openingQty = "120", profileKey = Profiles.AFTER_OPEN, afterOpenHours = 24)
         val code = post("/products/$food/barcodes", input).body<BarcodeDto>().id
         val closed = buy(PurchaseInput(food, barcodeId = code, dueDate = "2027-01-31", dateMode = "label", labelKind = "best_before", labelPrecision = "month"))
-        assertEquals(pantry, closed.locationId)
+        assertEquals(pantry, closed.storage)
         assertEquals("month", closed.preservation.labelPrecision)
         put("/products/$food/barcodes/$code", input.copy(afterOpenHours = 96))
         val batch = post("/stock/consume", ConsumeInput(food, qty = "40")).body<BatchDto>()
@@ -176,7 +164,7 @@ class PreservationTest {
         assertEquals("360", rest.qty)
         assertEquals(closed.preservation, rest.preservation)
         assertEquals("80", opened.qty)
-        assertEquals(fridge, opened.locationId)
+        assertEquals(fridge, opened.storage)
         assertEquals("2026-11-30T12:00:00Z", opened.preservation.instructionUntil)
         assertEquals("open", opened.preservation.dueReason)
         assertEquals("2027-01-31", opened.preservation.labelDate)
@@ -188,8 +176,7 @@ class PreservationTest {
 
     @Test
     fun `o prazo indicado ao abrir fica só na porção aberta e desfazer recupera o lote fechado`() = loggedInTest {
-        place("Despensa", "ambient")
-        val fridge = place("Frigorífico", "fridge")
+        val fridge = Storage.FRIDGE
         val food = food("Polpa", Profiles.AFTER_OPEN)
         val code = post("/products/$food/barcodes", BarcodeInput("567", packQty = "400", openingQty = "200")).body<BarcodeDto>().id
         val closed = buy(PurchaseInput(food, barcodeId = code))
@@ -199,7 +186,7 @@ class PreservationTest {
         assertError(HttpStatusCode.BadRequest, "invalid_preservation", post("/stock/open", input.copy(lotId = null)))
         val batch = post("/stock/open", input).body<BatchDto>()
         val opened = batch.lots.single { it.openedOn != null }
-        assertEquals(fridge, opened.locationId)
+        assertEquals(fridge, opened.storage)
         assertEquals("150", opened.qty)
         assertEquals("2026-11-30T12:00:00Z", opened.preservation.instructionUntil)
         assertEquals(closed.copy(qty = "200"), batch.lots.single { it.id == closed.id })
@@ -209,7 +196,6 @@ class PreservationTest {
 
     @Test
     fun `abrir não concede mais tempo do que a data limite, mesmo com uma instrução própria`() = loggedInTest {
-        place("Frigorífico", "fridge")
         val food = food("Queijo", Profiles.CHILLED)
         val code = post("/products/$food/barcodes", BarcodeInput("456", packQty = "250", afterOpenHours = 72)).body<BarcodeDto>().id
         val input = PurchaseInput(food, barcodeId = code, dateMode = "label", labelKind = "use_by", dueDate = TODAY.toString())
@@ -223,15 +209,14 @@ class PreservationTest {
     }
 
     @Test
-    fun `uma transferência entre arcas mantém o relógio e a descongelação tem instrução própria`() = loggedInTest {
-        val fridge = place("Frigorífico", "fridge")
-        val freezer = place("Congelador", "freezer")
-        val chest = place("Arca", "freezer")
+    fun `congelar pede confirmação e a descongelação tem instrução própria`() = loggedInTest {
+        val fridge = Storage.FRIDGE
+        val freezer = Storage.FREEZER
         val food = food("Bifes", Profiles.CHILLED, "freezer", 60)
         val code = post("/products/$food/barcodes", BarcodeInput("456", packQty = "250", afterThawHours = 12)).body<BarcodeDto>().id
         val input = PurchaseInput(food, barcodeId = code, dateMode = "label", labelKind = "use_by", dueDate = TODAY.toString())
         val closed = buy(input.copy(qty = "500"))
-        // Congelar em casa pede a confirmação das condições; entre arcas não
+        // Congelar em casa pede a confirmação das condições
         assertError(
             HttpStatusCode.BadRequest,
             "freeze_not_confirmed",
@@ -241,17 +226,16 @@ class PreservationTest {
         assertEquals(TODAY.toString(), frozen.preservation.labelDate)
         assertFalse(frozen.preservation.labelActive)
         assertEquals(TODAY.plusDays(60).toString(), frozen.dueDate)
-        val moved = move(frozen, chest)
-        assertEquals(frozen.preservation, moved.preservation)
-        val split = post("/stock/transfer", TransferInput(food, fridge, lotId = moved.id, qty = "250")).body<BatchDto>().lots
-        val remaining = split.single { it.id == moved.id }
-        assertEquals(moved.copy(qty = "250"), remaining)
+        assertError(HttpStatusCode.BadRequest, "same_place", post("/stock/transfer", TransferInput(food, freezer, lotId = frozen.id)))
+        val split = post("/stock/transfer", TransferInput(food, fridge, lotId = frozen.id, qty = "250")).body<BatchDto>().lots
+        val remaining = split.single { it.id == frozen.id }
+        assertEquals(frozen.copy(qty = "250"), remaining)
         val dated = LotInput(barcodeId = code, dateMode = "label", labelKind = "use_by", dueDate = "2026-11-28")
         val corrected = put("/stock/lots/${remaining.id}", dated).body<LotDto>()
         assertEquals("expired", corrected.preservation.issue)
         assertEquals(dated.dueDate, corrected.dueDate)
         assertNull(corrected.preservation.reviewOn)
-        val defrost = split.single { it.id != moved.id }
+        val defrost = split.single { it.id != frozen.id }
         assertEquals("250", defrost.qty)
         assertNull(defrost.dueDate)
         assertEquals("thawing", defrost.preservation.issue)
@@ -269,7 +253,6 @@ class PreservationTest {
 
     @Test
     fun `a instrução da unidade aberta condiciona a lista de amanhã e não a de hoje`() = loggedInTest {
-        place("Frigorífico", "fridge")
         val food = createProduct(ProductInput("Iogurte", dimension = "mass", displayUnitId = unitId("g"),
             profileKey = Profiles.CHILLED, minStock = "200")).product.id
         val code = post("/products/$food/barcodes", BarcodeInput("123", packQty = "200", afterOpenHours = 24)).body<BarcodeDto>().id
@@ -286,7 +269,6 @@ class PreservationTest {
 
     @Test
     fun `dispensar o lembrete de abertura não apaga o rótulo`() = loggedInTest {
-        place("Frigorífico", "fridge")
         val food = food("Manteiga", Profiles.CHILLED, "open", 2)
         val label = "2026-12-10"
         buy(PurchaseInput(food, qty = "250", dateMode = "label", labelKind = "use_by", dueDate = label))
@@ -301,8 +283,6 @@ class PreservationTest {
 
     @Test
     fun `um acerto sem data de abertura não inventa uma janela de consumo`() = loggedInTest {
-        place("Despensa", "ambient")
-        place("Frigorífico", "fridge")
         val food = food("Grão em conserva", Profiles.AFTER_OPEN)
         val code = post("/products/$food/barcodes", BarcodeInput("789", packQty = "400", afterOpenHours = 24)).body<BarcodeDto>().id
         val batch = post("/stock/adjust", AdjustInput(food, parts = listOf(AdjustPart(barcodeId = code, openedQty = "200")))).body<BatchDto>()
@@ -320,8 +300,6 @@ class PreservationTest {
 
     @Test
     fun `um acerto sem data de abertura só pede o que é preciso para contar`() = loggedInTest {
-        place("Despensa", "ambient")
-        place("Frigorífico", "fridge")
         // O leite UHT vai para o frio ao abrir, mas sem prazo nem lembrete não há nada para contar.
         val milk = food("Leite", Profiles.AFTER_OPEN)
         val milkLot = post("/stock/adjust", AdjustInput(milk, parts = listOf(AdjustPart(openedQty = "1000")))).body<BatchDto>().lots.single()
@@ -361,9 +339,6 @@ class PreservationTest {
         assertEquals(expired, get("/stock/lots").body<List<LotDto>>().single())
     }
 }
-
-private suspend fun LoggedInApi.place(name: String, kind: String) =
-    post("/locations", NamedItemInput(name, storage = kind)).body<NamedItemDto>().id
 
 private suspend fun LoggedInApi.food(name: String, profile: String, storage: String? = null, days: Int = 0) = createProduct(
     ProductInput(name, dimension = "mass", displayUnitId = unitId("g"), profileKey = profile, dueRules = listOfNotNull(storage?.let { DueRuleInput(it, days) })),

@@ -3,12 +3,12 @@ package io.github.leand12.grocy
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.DueRuleInput
-import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.Profiles
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.AdjustPart
 import io.github.leand12.grocy.stock.ApplyInput
@@ -92,52 +92,45 @@ class StockTest {
     }
 
     @Test
-    fun `as regras do produto dão a validade e o sítio, e abrir muda de sítio`() = loggedInTest {
-        val pantry = named("/locations", "Despensa")
-        val fridge = named("/locations", "Frigorífico")
+    fun `o perfil dá o sítio, as regras do produto a validade, e abrir muda de sítio`() = loggedInTest {
+        val pantry = Storage.AMBIENT
+        val fridge = Storage.FRIDGE
         val tunaInput = ProductInput(
             "Atum",
             dimension = "count",
             displayUnitId = unitId("pc"),
+            profileKey = Profiles.AFTER_OPEN,
             dueRules = listOf(DueRuleInput("ambient", 365), DueRuleInput("open", 2)),
-            locationRules = listOf(LocationRuleInput("purchase", pantry), LocationRuleInput("open", fridge)),
         )
         val tuna = createProduct(tunaInput).product.id
 
         val bought = purchase(PurchaseInput(tuna, qty = "3")).lots.single()
-        assertEquals(TODAY.plusDays(365).toString() to pantry, bought.dueDate to bought.locationId)
+        assertEquals(TODAY.plusDays(365).toString() to pantry, bought.dueDate to bought.storage)
 
         // Abrir uma lata leva-a para o frigorífico, com 2 dias
         val opened = post("/stock/open", OpenInput(tuna)).batch().lots.single { it.openedOn != null }
-        assertEquals(Triple("1", TODAY.plusDays(2).toString(), fridge), Triple(opened.qty, opened.dueDate, opened.locationId))
+        assertEquals(Triple("1", TODAY.plusDays(2).toString(), fridge), Triple(opened.qty, opened.dueDate, opened.storage))
 
-        // As regras mudam: sem validade depois de aberto, e fica onde está
-        put(
-            "/products/$tuna",
-            tunaInput.copy(
-                dueRules = listOf(DueRuleInput("ambient", 365), DueRuleInput("open", null)),
-                locationRules = listOf(LocationRuleInput("purchase", pantry), LocationRuleInput("open", null)),
-            ),
-        )
+        // As regras mudam: sem validade depois de aberto
+        put("/products/$tuna", tunaInput.copy(dueRules = listOf(DueRuleInput("ambient", 365), DueRuleInput("open", null))))
         val again = post("/stock/open", OpenInput(tuna)).batch().lots.single { it.openedOn != null }
         // A alteração aplica-se às próximas compras. As outras latas conservam as regras originais.
-        assertEquals(TODAY.plusDays(2).toString() to fridge, again.dueDate to again.locationId)
+        assertEquals(TODAY.plusDays(2).toString() to fridge, again.dueDate to again.storage)
         val newCan = purchase(PurchaseInput(tuna, qty = "1")).lots.single()
         val latest = post("/stock/open", OpenInput(tuna, lotId = newCan.id)).batch().lots.single { it.openedOn != null }
-        assertEquals(TODAY.plusDays(365).toString() to pantry, latest.dueDate to latest.locationId)
+        assertEquals(TODAY.plusDays(365).toString() to fridge, latest.dueDate to latest.storage)
 
-        // Só com a regra de localização, gastar parte de um frasco abre o resto, que vai para o frigorífico
-        val sauceInput = ProductInput("Molho de tomate", dimension = "volume", displayUnitId = unitId("ml"), locationRules = listOf(LocationRuleInput("open", fridge)))
+        // Gastar parte de um frasco abre o resto, que vai para o frigorífico
+        val sauceInput = ProductInput("Molho de tomate", dimension = "volume", displayUnitId = unitId("ml"), profileKey = Profiles.AFTER_OPEN)
         val sauce = createProduct(sauceInput).product.id
-        purchase(PurchaseInput(sauce, barcodeId = barcode(sauce, "5601234000030", packQty = "500"), locationId = pantry))
+        purchase(PurchaseInput(sauce, barcodeId = barcode(sauce, "5601234000030", packQty = "500")))
         val rest = post("/stock/consume", ConsumeInput(sauce, qty = "100")).batch().lots.single { it.openedOn != null }
-        assertEquals("400" to fridge, rest.qty to rest.locationId)
+        assertEquals("400" to fridge, rest.qty to rest.storage)
     }
 
     @Test
     fun `comprar cria um lote com os valores por omissão do produto`() = loggedInTest {
-        val fridge = named("/locations", "Frigorífico")
-        val milk = createProduct(milk(defaultLocationId = fridge)).product.id
+        val milk = createProduct(milk()).product.id
         val mimosa = barcode(milk, "5601234000001", packQty = "1000")
 
         val batch = purchase(PurchaseInput(milk, barcodeId = mimosa))
@@ -146,7 +139,7 @@ class StockTest {
         assertEquals("1000", lot.qty)
         assertEquals(TODAY.plusDays(90).toString(), lot.dueDate)
         assertEquals(TODAY.toString(), lot.purchasedOn)
-        assertEquals(fridge to mimosa, lot.locationId to lot.barcodeId)
+        assertEquals(Storage.AMBIENT to mimosa, lot.storage to lot.barcodeId)
         assertNull(lot.openedOn)
 
         // Noutra unidade; e um preço do lote inteiro fica guardado por quantidade
@@ -261,7 +254,6 @@ class StockTest {
 
         // Arroz sem regra de abertura: o pacote começado abre na mesma, e a validade fica. O lembrete de 365 dias
         // é o da despensa, para onde o perfil o manda.
-        named("/locations", "Despensa")
         val rice = createProduct(
             ProductInput("Arroz", dimension = "mass", displayUnitId = unitId("g"), profileKey = Profiles.PANTRY, dueRules = listOf(DueRuleInput("ambient", 365))),
         ).product.id
@@ -317,9 +309,9 @@ class StockTest {
 
     @Test
     fun `congelar cria um aviso de qualidade e descongelar não repõe os dias do fresco`() = loggedInTest {
-        val pantry = named("/locations", "Despensa")
-        val freezer = named("/locations", "Congelador", "freezer")
-        val fridge = named("/locations", "Frigorífico", "fridge")
+        val pantry = Storage.AMBIENT
+        val freezer = Storage.FREEZER
+        val fridge = Storage.FRIDGE
         val grams = unitId("g")
         // As regras ficam no pai e servem as variedades
         val onion = createProduct(
@@ -328,47 +320,45 @@ class StockTest {
                 dimension = "mass",
                 displayUnitId = grams,
                 dueRules = listOf(DueRuleInput("ambient", 30), DueRuleInput("fridge", 10), DueRuleInput("freezer", 180), DueRuleInput("open", 3)),
-                locationRules = listOf(LocationRuleInput("purchase", pantry), LocationRuleInput("open", fridge)),
             ),
         ).product.id
         val white = createProduct(ProductInput("Cebola branca", parentId = onion, dimension = "mass", displayUnitId = grams)).product.id
         val fresh = purchase(PurchaseInput(white, qty = "600")).lots.single()
-        assertEquals(TODAY.plusDays(30).toString() to pantry, fresh.dueDate to fresh.locationId)
+        assertEquals(TODAY.plusDays(30).toString() to pantry, fresh.dueDate to fresh.storage)
 
         // A congelação confirmada começa o prazo de qualidade
         val moving = post("/stock/transfer", TransferInput(white, freezer, qty = "300", freezeConfirmed = true)).batch()
         assertEquals(listOf("transfer", "transfer"), moving.movements.map { it.kind })
         val frozen = moving.lots.single { it.id != fresh.id }
-        assertEquals(listOf(TODAY.plusDays(180).toString(), freezer, fresh.id), listOf(frozen.dueDate, frozen.locationId, frozen.sourceLotId))
+        assertEquals(listOf(TODAY.plusDays(180).toString(), freezer, fresh.id), listOf(frozen.dueDate, frozen.storage, frozen.sourceLotId))
         assertEquals(StockSummaryDto(white, "600", "0", "300", TODAY.plusDays(30).toString()), summary().single())
 
         // Abrir no congelador só marca a abertura: a validade e o sítio ficam
         val opened = post("/stock/open", OpenInput(white, qty = "100", lotId = frozen.id)).batch().lots.single { it.openedOn != null }
-        assertEquals(listOf(TODAY.toString(), TODAY.plusDays(180).toString(), freezer), listOf(opened.openedOn, opened.dueDate, opened.locationId))
+        assertEquals(listOf(TODAY.toString(), TODAY.plusDays(180).toString(), freezer), listOf(opened.openedOn, opened.dueDate, opened.storage))
 
         // Só se conhece o início, não o fim da descongelação
-        val thawed = post("/stock/transfer", TransferInput(white, fridge, qty = "100", lotId = frozen.id)).batch().lots.single { it.locationId == fridge }
+        val thawed = post("/stock/transfer", TransferInput(white, fridge, qty = "100", lotId = frozen.id)).batch().lots.single { it.storage == fridge }
         assertNull(thawed.dueDate)
         assertEquals("thawing", thawed.preservation.issue)
 
         // Entre a despensa e o frigorífico, a validade fica
-        val cooled = post("/stock/transfer", TransferInput(white, fridge, lotId = fresh.id)).batch().lots.single { it.locationId == fridge }
+        val cooled = post("/stock/transfer", TransferInput(white, fridge, lotId = fresh.id)).batch().lots.single { it.storage == fridge }
         assertEquals(TODAY.plusDays(30).toString(), cooled.dueDate)
 
         // Por presença, os lotes inteiros, com a mesma regra
         val bread = createProduct(
             ProductInput("Pão", dimension = "count", stockMode = "presence", displayUnitId = unitId("pc"), dueRules = listOf(DueRuleInput("freezer", 90))),
         ).product.id
-        purchase(PurchaseInput(bread, locationId = pantry))
+        purchase(PurchaseInput(bread, storage = pantry))
         assertEquals(TODAY.plusDays(90).toString(), post("/stock/transfer", TransferInput(bread, freezer, freezeConfirmed = true)).batch().lots.single { it.qty == null }.dueDate)
     }
 
     @Test
     fun `um código com outro perfil manda a compra para um sítio do tipo dele`() = loggedInTest {
-        val pantry = named("/locations", "Despensa")
-        val freezer = named("/locations", "Congelador", "freezer")
-        post("/locations", NamedItemInput("Arca", sortOrder = 5, storage = "freezer"))
-        val fridge = named("/locations", "Frigorífico", "fridge")
+        val pantry = Storage.AMBIENT
+        val freezer = Storage.FREEZER
+        val fridge = Storage.FRIDGE
         val onion = createProduct(
             ProductInput(
                 "Cebola",
@@ -376,7 +366,6 @@ class StockTest {
                 displayUnitId = unitId("g"),
                 profileKey = Profiles.WHOLE,
                 dueRules = listOf(DueRuleInput("ambient", 30)),
-                locationRules = listOf(LocationRuleInput("purchase", pantry)),
             ),
         ).product.id
         val net = barcode(onion, "5601234000011", packQty = "600")
@@ -384,45 +373,44 @@ class StockTest {
 
         // Sem perfil, o código segue o produto; o saco vai para o primeiro congelador, sem os lembretes nem o sítio da cebola
         val fresh = purchase(PurchaseInput(onion, barcodeId = net)).lots.single()
-        assertEquals(TODAY.plusDays(30).toString() to pantry, fresh.dueDate to fresh.locationId)
+        assertEquals(TODAY.plusDays(30).toString() to pantry, fresh.dueDate to fresh.storage)
         val frozen = purchase(PurchaseInput(onion, barcodeId = bag)).lots.single()
-        assertEquals(Triple("400", null, freezer), Triple(frozen.qty, frozen.dueDate, frozen.locationId))
+        assertEquals(Triple("400", null, freezer), Triple(frozen.qty, frozen.dueDate, frozen.storage))
         assertEquals(Profiles.FROZEN to "freezer", frozen.preservation.profileKey to frozen.preservation.requiredStorage)
 
         // O pedido ganha: a data do rótulo, e o sítio, que fora do congelador fica por verificar
         assertEquals("2027-03-01", purchase(PurchaseInput(onion, barcodeId = bag, dueDate = "2027-03-01", dateMode = "label")).lots.single().dueDate)
-        assertEquals("storage", purchase(PurchaseInput(onion, barcodeId = bag, locationId = fridge)).lots.single().preservation.issue)
+        assertEquals("storage", purchase(PurchaseInput(onion, barcodeId = bag, storage = fridge)).lots.single().preservation.issue)
 
         // Aplicar a lista com o código do saco também o manda para o congelador
         db.sql("INSERT INTO shopping_list (id, name) VALUES ('$LIST', 'Continente')")
         db.sql("INSERT INTO shopping_list_item (id, list_id, product_id, barcode_id, in_cart, carted_at) VALUES ('$ONION_ITEM', '$LIST', '$onion', '$bag', true, now())")
         val applied = post("/shopping-lists/apply", ApplyInput(listOf(ItemVersion(ONION_ITEM, version(ONION_ITEM))))).body<ApplyResultDto>()
         val bagLot = applied.batch.lots.single()
-        assertEquals(Triple("400", null, freezer), Triple(bagLot.qty, bagLot.dueDate, bagLot.locationId))
+        assertEquals(Triple("400", null, freezer), Triple(bagLot.qty, bagLot.dueDate, bagLot.storage))
     }
 
     @Test
-    fun `transferir cria lotes novos na outra localização`() = loggedInTest {
-        val pantry = named("/locations", "Despensa")
-        val fridge = named("/locations", "Frigorífico")
-        val milk = createProduct(milk(defaultLocationId = pantry)).product.id
+    fun `mudar de sítio cria lotes novos no outro sítio`() = loggedInTest {
+        val fridge = Storage.FRIDGE
+        val milk = createProduct(milk()).product.id
         val a = purchase(PurchaseInput(milk, qty = "1000", dateMode = "label", dueDate = TODAY.plusDays(5).toString())).lots.single().id
         val b = purchase(PurchaseInput(milk, qty = "1000", dateMode = "label", dueDate = TODAY.plusDays(9).toString())).lots.single().id
 
-        val batch = post("/stock/transfer", TransferInput(milk, toLocationId = fridge, qty = "1500")).batch()
+        val batch = post("/stock/transfer", TransferInput(milk, toStorage = fridge, qty = "1500")).batch()
         assertEquals(List(4) { "transfer" }, batch.movements.map { it.kind })
-        val moved = batch.lots.filter { it.locationId == fridge }
+        val moved = batch.lots.filter { it.storage == fridge }
         assertEquals(listOf(a to "1000", b to "500"), moved.map { it.sourceLotId to it.qty })
         assertEquals(listOf(TODAY.plusDays(5).toString(), TODAY.plusDays(9).toString()), moved.map { it.dueDate })
 
-        assertError(HttpStatusCode.BadRequest, "same_location", post("/stock/transfer", TransferInput(milk, fridge, lotId = moved.first().id)))
-        assertEquals("500", post("/stock/transfer", TransferInput(milk, fridge, lotId = b)).batch().lots.single { it.locationId == fridge }.qty)
-        assertEquals(listOf(fridge), lots(milk).map { it.locationId }.distinct())
+        assertError(HttpStatusCode.BadRequest, "same_place", post("/stock/transfer", TransferInput(milk, fridge, lotId = moved.first().id)))
+        assertEquals("500", post("/stock/transfer", TransferInput(milk, fridge, lotId = b)).batch().lots.single { it.storage == fridge }.qty)
+        assertEquals(listOf(fridge), lots(milk).map { it.storage }.distinct())
         assertError(HttpStatusCode.Conflict, "not_enough_stock", post("/stock/transfer", TransferInput(milk, fridge, qty = "1")))
         assertError(
             HttpStatusCode.BadRequest,
-            "invalid_reference",
-            post("/stock/transfer", TransferInput(milk, UUID.randomUUID().toString(), qty = "1")),
+            "invalid_value",
+            post("/stock/transfer", TransferInput(milk, "cave", qty = "1")),
         )
     }
 
@@ -448,13 +436,13 @@ class StockTest {
         assertError(HttpStatusCode.BadRequest, "invalid_quantity", post("/stock/adjust", AdjustInput(milk)))
         assertError(HttpStatusCode.BadRequest, "invalid_value", post("/stock/adjust", AdjustInput(milk, present = true)))
 
-        // Sem regra de sítio, o que sobe vai para onde estão os outros lotes
-        val pantry = named("/locations", "Despensa")
+        // Num perfil sem sítio, o que sobe vai para onde estão os outros lotes
+        val fridge = Storage.FRIDGE
         val flour = createProduct(ProductInput("Farinha", dimension = "mass", displayUnitId = unitId("g"))).product.id
         val bag = barcode(flour, "5601234000050", packQty = "1000")
-        purchase(PurchaseInput(flour, barcodeId = bag, locationId = pantry))
-        assertEquals(pantry, adjust(AdjustInput(flour, parts = listOf(AdjustPart(barcodeId = bag, openedQty = "300")))).lots.single().locationId)
-        assertEquals(pantry, adjust(AdjustInput(flour, qty = "2000")).lots.single().locationId)
+        purchase(PurchaseInput(flour, barcodeId = bag, storage = fridge))
+        assertEquals(fridge, adjust(AdjustInput(flour, parts = listOf(AdjustPart(barcodeId = bag, openedQty = "300")))).lots.single().storage)
+        assertEquals(fridge, adjust(AdjustInput(flour, qty = "2000")).lots.single().storage)
     }
 
     @Test
@@ -519,7 +507,7 @@ class StockTest {
 
     @Test
     fun `um produto por presença só tem há ou não há`() = loggedInTest {
-        val pantry = named("/locations", "Despensa")
+        val fridge = Storage.FRIDGE
         val thyme = createProduct(
             ProductInput("Tomilho seco", dimension = "mass", stockMode = "presence", keepInStock = true, displayUnitId = unitId("g")),
         ).product.id
@@ -532,8 +520,8 @@ class StockTest {
         val opened = post("/stock/open", OpenInput(thyme)).batch()
         assertEquals(listOf("0", null), opened.movements.map { it.qtyAfter })
         assertEquals(TODAY.toString(), opened.lots.single { it.qty == null }.openedOn)
-        val moved = post("/stock/transfer", TransferInput(thyme, pantry)).batch().lots.single { it.qty == null }
-        assertEquals(pantry, moved.locationId)
+        val moved = post("/stock/transfer", TransferInput(thyme, fridge)).batch().lots.single { it.qty == null }
+        assertEquals(fridge, moved.storage)
 
         // Consumir quer dizer que acabou
         assertEquals(listOf(null to "0"), consume(ConsumeInput(thyme)).movements.map { it.qtyBefore to it.qtyAfter })
@@ -627,8 +615,7 @@ class StockTest {
     @Test
     fun `aplicar a lista cria os lotes e desfazer devolve os itens`() = loggedInTest {
         val continente = named("/stores", "Continente")
-        val fridge = named("/locations", "Frigorífico")
-        val milk = createProduct(milk(defaultLocationId = fridge)).product.id
+        val milk = createProduct(milk()).product.id
         val mimosa = barcode(milk, "5601234000001", packQty = "1000")
         val eggs = createProduct(ProductInput("Ovos", dimension = "count", displayUnitId = unitId("pc"))).product.id
         barcode(eggs, "5609999000006", packQty = "12")
@@ -663,7 +650,7 @@ class StockTest {
         val milkLot = byProduct.getValue(milk)
         // 1,5 L com o código de 1 L: arruma-se em embalagens inteiras
         assertEquals(listOf("2000", "1.78", "2000"), listOf(milkLot.qty, milkLot.price, milkLot.pricePerQty))
-        assertEquals(listOf(continente, mimosa, fridge), listOf(milkLot.storeId, milkLot.barcodeId, milkLot.locationId))
+        assertEquals(listOf(continente, mimosa, Storage.AMBIENT), listOf(milkLot.storeId, milkLot.barcodeId, milkLot.storage))
         assertEquals(TODAY.plusDays(90).toString() to TODAY.toString(), milkLot.dueDate to milkLot.purchasedOn)
         assertEquals("12", byProduct.getValue(eggs).qty)   // sem quantidade: uma embalagem do único código
         assertNull(byProduct.getValue(thyme).qty)
@@ -700,16 +687,15 @@ class StockTest {
     }
 }
 
-private suspend fun LoggedInApi.milk(defaultLocationId: String? = null) = ProductInput(
+private suspend fun LoggedInApi.milk() = ProductInput(
     "Leite meio-gordo",
     dimension = "volume",
     displayUnitId = unitId("l"),
     dueRules = listOf(DueRuleInput("ambient", 90)),
-    locationRules = listOfNotNull(defaultLocationId?.let { LocationRuleInput("purchase", it) }),
 )
 
-private suspend fun LoggedInApi.named(path: String, name: String, storage: String? = null): String =
-    post(path, NamedItemInput(name, storage = storage)).body<NamedItemDto>().id
+private suspend fun LoggedInApi.named(path: String, name: String): String =
+    post(path, NamedItemInput(name)).body<NamedItemDto>().id
 
 private suspend fun LoggedInApi.barcode(productId: String, code: String, packQty: String, profileKey: String? = null): String =
     post("/products/$productId/barcodes", BarcodeInput(code, packQty = packQty, profileKey = profileKey)).body<BarcodeDto>().id

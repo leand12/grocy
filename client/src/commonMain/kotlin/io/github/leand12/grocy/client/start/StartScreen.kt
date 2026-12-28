@@ -50,7 +50,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.client.data.Preparation
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.change_server
@@ -77,9 +76,6 @@ import io.github.leand12.grocy.client.resources.ic_error
 import io.github.leand12.grocy.client.resources.ic_home
 import io.github.leand12.grocy.client.resources.ic_key
 import io.github.leand12.grocy.client.resources.ic_login
-import io.github.leand12.grocy.client.resources.location_freezer
-import io.github.leand12.grocy.client.resources.location_fridge
-import io.github.leand12.grocy.client.resources.location_pantry
 import io.github.leand12.grocy.client.resources.login_action
 import io.github.leand12.grocy.client.resources.login_at
 import io.github.leand12.grocy.client.resources.login_device
@@ -99,7 +95,6 @@ import io.github.leand12.grocy.client.resources.prepare_list
 import io.github.leand12.grocy.client.resources.prepare_list_default
 import io.github.leand12.grocy.client.resources.prepare_list_help
 import io.github.leand12.grocy.client.resources.prepare_products
-import io.github.leand12.grocy.client.resources.prepare_locations
 import io.github.leand12.grocy.client.resources.prepare_meals
 import io.github.leand12.grocy.client.resources.prepare_skip
 import io.github.leand12.grocy.client.resources.prepare_stores
@@ -212,13 +207,9 @@ private fun DownloadStep(state: StartState, vm: StartViewModel) {
 @Composable
 private fun PrepareStep(state: StartState, vm: StartViewModel) {
     val meals = listOf(Res.string.meal_breakfast, Res.string.meal_lunch, Res.string.meal_snack, Res.string.meal_dinner).map { it to stringResource(it) }
-    // Cada localização leva o seu tipo de armazenamento (docs/modelo-de-dados.md, Armazenamento).
-    val storages = listOf(Res.string.location_fridge to Storage.FRIDGE, Res.string.location_freezer to Storage.FREEZER, Res.string.location_pantry to Storage.AMBIENT)
-        .map { (name, storage) -> stringResource(name) to storage }
     // Guardam-se os desmarcados, pela chave e não pelo nome: na web, os nomes chegam depois do primeiro desenho, e uma
     // lista dos marcados feita com eles ficava com nomes vazios, e tudo aparecia desmarcado.
     val skippedMeals = remember { mutableStateListOf<StringResource>() }
-    val skippedStorages = remember { mutableStateListOf<String>() }
     val categories = suggestedCategories()
     var chosenCategories by rememberSaveable { mutableStateOf(state.suggestCategories) }
     // Sem as categorias, os produtos ficam desmarcados; ao voltar a marcá-las, voltam como estavam.
@@ -232,7 +223,6 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
         vm.prepare(
             Preparation(
                 mealSlots = meals.filter { it.first !in skippedMeals }.map { it.second },
-                locations = storages.filter { it.second !in skippedStorages },
                 stores = stores.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                 firstList = list.trim().ifEmpty { null },
                 categories = if (chosenCategories) categories else emptyList(),
@@ -244,8 +234,6 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
         Paragraph(Res.string.prepare_text)
         Group(Res.string.prepare_meals)
         Column { meals.forEach { (key, name) -> Check(name, key !in skippedMeals) { on -> if (on) skippedMeals -= key else skippedMeals += key } } }
-        Group(Res.string.prepare_locations)
-        Column { storages.forEach { (name, storage) -> Check(name, storage !in skippedStorages) { on -> if (on) skippedStorages -= storage else skippedStorages += storage } } }
         if (state.suggestCategories) {
             Group(Res.string.prepare_categories)
             Check(stringResource(Res.string.profile_prepare), chosenCategories) { chosenCategories = it }

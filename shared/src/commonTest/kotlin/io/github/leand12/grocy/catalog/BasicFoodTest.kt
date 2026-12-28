@@ -10,7 +10,7 @@ class BasicFoodTest {
         val foods = BasicFood.entries
         val events = Storage.all + LotEvent.OPEN
         val products = foods.map { ProductNode(it.key, null, null, it.profileKey, it.key) }
-        val tree = CatalogTree(products, emptyList(), emptyList(), emptyList())
+        val tree = CatalogTree(products, emptyList(), emptyList())
         assertEquals(38, foods.map { it.key }.distinct().size)
         assertEquals(25, foods.count { food -> events.any { tree.dueDays(food.key, it).value != null } })
         assertEquals(8, foods.count { food -> events.all { food.suggestedDays(it) == null } })
@@ -33,7 +33,7 @@ class BasicFoodTest {
         val parent = ProductNode("p", null, null, Profiles.PANTRY, "olive_oil")
         val child = ProductNode("c", "p", null)
         val products = listOf(parent, child, child.copy(id = "outro", profileKey = Profiles.PANTRY))
-        fun tree(vararg rules: DueRuleDto) = CatalogTree(products, emptyList(), rules.toList(), emptyList())
+        fun tree(vararg rules: DueRuleDto) = CatalogTree(products, emptyList(), rules.toList())
         val custom = DueRuleDto("1", "p", "open", 42)
         val off = DueRuleDto("2", "c", "open", null)
         assertEquals(Inherited<Int?>(90, Origin.Parent("p")), tree().dueDays("c", "open"))
@@ -43,7 +43,7 @@ class BasicFoodTest {
         assertNull(tree().dueDays("outro", "open").value)
         assertNull(tree().dueDays("c", "open", Profiles.PANTRY).value)
         assertNull(tree().basicFood("c", Profiles.CHILLED))
-        val changed = CatalogTree(listOf(parent.copy(profileKey = Profiles.MANUAL)), emptyList(), emptyList(), emptyList())
+        val changed = CatalogTree(listOf(parent.copy(profileKey = Profiles.MANUAL)), emptyList(), emptyList())
         assertNull(changed.dueDays("p", "open").value)
     }
 }

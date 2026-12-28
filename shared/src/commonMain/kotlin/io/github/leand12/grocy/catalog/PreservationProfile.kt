@@ -1,7 +1,7 @@
 package io.github.leand12.grocy.catalog
 
 /**
- * Um perfil sugere condições de conservação. A casa escolhe a localização concreta,
+ * Um perfil sugere condições de conservação. O lote guarda o sítio onde está,
  * o alimento pode ter lembretes próprios e a embalagem dá instruções específicas.
  * [afterOpenStorage] a NULL conserva o sítio. Com [cutOnly] só a parte cortada muda.
  */

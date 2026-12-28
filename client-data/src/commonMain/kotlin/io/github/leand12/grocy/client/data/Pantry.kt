@@ -1,7 +1,6 @@
 package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeDto
-import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.Storage
@@ -26,9 +25,9 @@ val LotDto.inStock: Boolean get() = quantity?.let { it > Quantity.ZERO } ?: true
 
 /** No filtro da Despensa só aparecem ramos com produtos visíveis no sítio escolhido.
  * A pesquisa não altera o menu. Mantém-se a seleção para se poder limpar após gastar o último lote. */
-fun House.pantryCategories(location: String?, alsoEmpty: Boolean, selected: String?): List<CategoryLine> {
-    val families = if (alsoEmpty && location == null) null else lots.values.asSequence()
-        .filter { it.inStock && (location == null || it.locationId == location) }
+fun House.pantryCategories(storage: String?, alsoEmpty: Boolean, selected: String?): List<CategoryLine> {
+    val families = if (alsoEmpty && storage == null) null else lots.values.asSequence()
+        .filter { it.inStock && (storage == null || it.storage == storage) }
         .map { tree.topOf(it.productId) }
         .toSet()
     val visible = tree.categoryChain(selected).toMutableSet()
@@ -41,46 +40,29 @@ fun House.pantryCategories(location: String?, alsoEmpty: Boolean, selected: Stri
 
 val LotDto.isOpen: Boolean get() = openedOn != null || preservation.openingUnknown || preservation.openedAt != null
 
-/** O tipo de armazenamento de um sítio (docs/modelo-de-dados.md, Armazenamento); sem sítio, ou sem tipo guardado, `ambient`. */
-fun House.storageOf(locationId: String?): String = locationId?.let { locations[it]?.storage } ?: Storage.AMBIENT
+/** Um lote congelado é um lote no Congelador (docs/modelo-de-dados.md, Armazenamento). */
+val LotDto.isFrozen: Boolean get() = storage == Storage.FREEZER
 
-/** Um lote congelado é um lote num congelador. */
-fun House.isFrozen(lot: LotDto): Boolean = storageOf(lot.locationId) == Storage.FREEZER
-
-/** Percurso da parte aberta. Sem destino compatível, [missingStorage] indica o que falta configurar. */
+/** Percurso da parte aberta: o sítio onde está ([from]) e para onde vai ([to]), que só muda quando o perfil o pede. */
 data class OpeningPreview(
-    val from: String?,
-    val to: String?,
-    val missingStorage: String?,
+    val from: String,
+    val to: String,
     val hours: Int?,
     val askHours: Boolean,
 )
 
 /** Segue Ledger.markOpened com os dados do lote. Mudar o catálogo não altera uma compra anterior. */
-fun House.openingPreview(lot: LotDto): OpeningPreview {
-    val saved = lot.preservation
+fun LotDto.openingPreview(): OpeningPreview {
+    val saved = preservation
     val profile = Profiles.get(saved.profileKey)
-    val current = locations[lot.locationId]
-    val move = (saved.openStorage ?: profile?.afterOpenStorage)?.takeUnless {
-        isFrozen(lot) || (profile?.cutOnly == true && lot.barcodeId != null)
-    }
-    val destination = if (move == null) current else {
-        locations[saved.openLocationId]?.takeIf { storageOf(it.id) == move }
-            ?: current?.takeIf { storageOf(it.id) == move }
-            ?: placeOf(move)
-    }
+    val move = (saved.openStorage ?: profile?.afterOpenStorage)?.takeUnless { isFrozen || (profile?.cutOnly == true && barcodeId != null) }
     return OpeningPreview(
-        from = current?.name,
-        to = destination?.name,
-        missingStorage = move.takeIf { destination == null },
+        from = storage,
+        to = move ?: storage,
         hours = saved.afterOpenHours,
-        askHours = saved.afterOpenHours == null && (lot.barcodeId != null || profile?.askForLabel == true),
+        askHours = saved.afterOpenHours == null && (barcodeId != null || profile?.askForLabel == true),
     )
 }
-
-/** O sítio de um tipo: o primeiro desse tipo, pela ordem das localizações, como no servidor. */
-fun House.placeOf(storage: String): NamedItemDto? =
-    locations.values.filter { storageOf(it.id) == storage }.minWithOrNull(compareBy({ it.sortOrder }, { it.name.lowercase() }))
 
 /** A quantidade de um lote por quantidade; num lote por presença, null. */
 val LotDto.quantity: Quantity? get() = qty?.let(Quantity::parse)
@@ -123,7 +105,7 @@ fun House.openGroups(productId: String, include: (LotDto) -> Boolean = { true })
  * iguais no mesmo sítio ficam juntos, e entre eles decide a ordem de uso. Os grupos e os lotes de cada um
  * seguem a ordem de [lots].
  */
-private fun byHand(lots: List<LotDto>): List<List<LotDto>> = lots.groupBy { Triple(it.productId, it.barcodeId, it.locationId) }.values.toList()
+private fun byHand(lots: List<LotDto>): List<List<LotDto>> = lots.groupBy { Triple(it.productId, it.barcodeId, it.storage) }.values.toList()
 
 /** Quanto há de um produto por quantidade, na unidade base; num pai, da família. */
 fun House.total(productId: String): Quantity = lotsInUse(productId).fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }
@@ -163,7 +145,7 @@ fun House.quickAmount(product: ProductDto, lot: LotDto): Quantity? =
  * unidades: o que se corta é uma unidade inteira. A conversão é uma média, por isso nada abre sozinho ao comprar.
  */
 fun House.cutsInUnits(product: ProductDto, lot: LotDto): Boolean {
-    if (lot.barcodeId != null || lot.isOpen || product.dimension == "count" || isFrozen(lot)) return false
+    if (lot.barcodeId != null || lot.isOpen || product.dimension == "count" || lot.isFrozen) return false
     val display = units[product.displayUnitId] ?: return false
     // "un" é a base das contagens, por isso conta a dimensão: uma unidade de outra (ou só do produto), e não kg nem L.
     return display.dimension != product.dimension && display.dimension != "mass" && display.dimension != "volume"
@@ -187,7 +169,7 @@ fun House.opens(product: ProductDto, lot: LotDto): Quantity? {
  */
 fun House.openInput(product: ProductDto, lot: LotDto, opened: Quantity?, used: Quantity?, hours: Int? = null): OpenInput? {
     if (hours != null && hours <= 0) return null
-    val unitId = if (isFrozen(lot)) null else product.displayUnitId
+    val unitId = if (lot.isFrozen) null else product.displayUnitId
     fun base(value: Quantity) = if (unitId == null) value else converter(product).toBase(value, unitId)
     val open = opens(product, lot) ?: opened?.takeIf { it > Quantity.ZERO }?.let { base(it) ?: return null } ?: return null
     val spent = used?.let { base(it) ?: return null } ?: Quantity.ZERO
@@ -342,10 +324,8 @@ enum class Recheck { Review, Conditions }
 fun House.recheck(lot: LotDto, today: LocalDate): Recheck? {
     val p = lot.preservation
     val review = p.reviewOn
-    // Sem localização, o servidor não sabe o tipo de sítio (StoragePlan.storageOf).
-    val storage = lot.locationId?.let { storageOf(it) }
     return when {
-        p.issue == "verify" && (p.requiredStorage == null || p.requiredStorage == storage) -> Recheck.Conditions
+        p.issue == "verify" && (p.requiredStorage == null || p.requiredStorage == lot.storage) -> Recheck.Conditions
         p.issue == null && review != null && review <= today.toString() -> Recheck.Review
         else -> null
     }

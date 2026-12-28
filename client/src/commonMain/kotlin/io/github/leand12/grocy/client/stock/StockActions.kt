@@ -20,7 +20,7 @@ import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.client.resources.stock_no_change
 import io.github.leand12.grocy.client.resources.stock_not_in_family
 import io.github.leand12.grocy.client.resources.stock_not_enough
-import io.github.leand12.grocy.client.resources.stock_same_location
+import io.github.leand12.grocy.client.resources.stock_same_place
 import io.github.leand12.grocy.client.resources.stock_undone
 import io.github.leand12.grocy.client.resources.undo
 import io.github.leand12.grocy.client.resources.undo_conflict
@@ -107,7 +107,7 @@ class StockActions(private val stock: Stock, private val scope: CoroutineScope, 
 private fun failureMessage(code: String): StringResource = when (code) {
     "not_enough_stock" -> Res.string.stock_not_enough
     "no_change" -> Res.string.stock_no_change
-    "same_location" -> Res.string.stock_same_location
+    "same_place" -> Res.string.stock_same_place
     "undo_conflict" -> Res.string.undo_conflict
     "already_undone" -> Res.string.stock_already_undone
     "not_in_family" -> Res.string.stock_not_in_family

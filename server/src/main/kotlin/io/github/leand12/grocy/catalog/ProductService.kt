@@ -5,7 +5,6 @@ import io.github.leand12.grocy.db.enums.UnitDimension
 import io.github.leand12.grocy.db.tables.records.ProductRecord
 import io.github.leand12.grocy.db.tables.records.UnitRecord
 import io.github.leand12.grocy.db.tables.references.DUE_RULE
-import io.github.leand12.grocy.db.tables.references.LOCATION_RULE
 import io.github.leand12.grocy.db.tables.references.MEAL_OVERRIDE_ENTRY
 import io.github.leand12.grocy.db.tables.references.MEAL_ROTATION_ENTRY
 import io.github.leand12.grocy.db.tables.references.PRODUCT
@@ -62,7 +61,6 @@ class ProductService(private val db: DSLContext) {
                 .orderBy(PRODUCT_UNIT.CREATED_AT)
                 .fetch { it.toDto() },
             dueRules = ctx.dueRulesOf(id),
-            locationRules = ctx.locationRulesOf(id),
         )
     }
 
@@ -312,7 +310,6 @@ class ProductService(private val db: DSLContext) {
             .execute()
         val conversions = selectFrom(PRODUCT_UNIT).where(PRODUCT_UNIT.PRODUCT_ID.eq(parent.id)).fetch()
         val dueRules = selectFrom(DUE_RULE).where(DUE_RULE.PRODUCT_ID.eq(parent.id)).fetch()
-        val locationRules = selectFrom(LOCATION_RULE).where(LOCATION_RULE.PRODUCT_ID.eq(parent.id)).fetch()
         // As da variedade ganham: só se copia o que ela não tem.
         for ((variety, profile) in varieties) {
             conversions.forEach {
@@ -328,12 +325,6 @@ class ProductService(private val db: DSLContext) {
             if (profile != null) continue
             dueRules.forEach {
                 insertInto(DUE_RULE).set(DUE_RULE.PRODUCT_ID, variety).set(DUE_RULE.EVENT, it.event).set(DUE_RULE.DAYS, it.days)
-                    .onConflictDoNothing()
-                    .execute()
-            }
-            locationRules.forEach {
-                insertInto(LOCATION_RULE).set(LOCATION_RULE.PRODUCT_ID, variety).set(LOCATION_RULE.EVENT, it.event)
-                    .set(LOCATION_RULE.LOCATION_ID, it.locationId)
                     .onConflictDoNothing()
                     .execute()
             }
