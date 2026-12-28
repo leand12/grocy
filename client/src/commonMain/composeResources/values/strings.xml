@@ -807,7 +807,6 @@
     <string name="product_section_main">O produto</string>
     <string name="product_section_stock">Stock</string>
     <string name="product_section_rules">Conservação</string>
-    <string name="product_rules_help">Sem exceções, cada valor vem do pai ou da categoria. Toca numa linha para o mudar só neste produto.</string>
     <string name="product_edit">Editar produto</string>
     <string name="product_name">Nome</string>
     <string name="product_name_help">O nome genérico, sem a marca: a marca fica no código de barras.</string>
@@ -827,19 +826,11 @@
     <string name="product_min_stock">Stock mínimo</string>
     <string name="product_min_stock_help">Abaixo disto, aparece em «Falta em casa». Vazio, não há mínimo.</string>
     <string name="product_keep_switch">Manter sempre em casa</string>
-    <string name="product_due">Validade</string>
-    <string name="due_use_by">Consumir até …</string>
-    <string name="due_best_before">Consumir de preferência antes de …</string>
-    <string name="product_due_days">Dias de validade</string>
-    <string name="product_due_after_open">Dias depois de aberto</string>
-    <string name="product_due_after_open_help">Opcional. Ao abrir, a validade passa a ser esta, se for mais cedo.</string>
 
     <!-- Valores herdados (docs/catalogo.md, Valores herdados): herdar, sem valor, ou uma exceção -->
     <string name="inherit">Herdar</string>
-    <string name="no_due">Sem validade</string>
     <string name="inherited_from">Herda %1$s, de %2$s</string>
     <string name="inherited_default">Herda %1$s, por omissão</string>
-    <string name="inherited_none_note">Sem validade, mesmo que o pai ou a categoria tenham.</string>
     <string name="inherited_origin_from">de %1$s</string>
     <string name="inherited_origin_default">por omissão</string>
     <string name="inherited_own">exceção</string>
@@ -849,13 +840,7 @@
     </plurals>
     <string name="days_count_invalid">Escreve um número de dias.</string>
     <string name="rule_purchase_location">Onde se guarda</string>
-    <string name="rule_due">Validade</string>
-    <string name="rule_opened">Depois de aberto</string>
-    <string name="rule_opened_due">Validade</string>
     <string name="rule_opened_place">Vai para</string>
-    <string name="rule_location_none">Nenhuma</string>
-    <string name="rule_location_stays">Fica onde está</string>
-    <string name="rule_due_kind">Tipo de validade</string>
     <string name="product_image">Imagem</string>
     <string name="product_image_help">Para os produtos sem código, como a fruta. Os outros mostram a imagem da embalagem preferida.</string>
     <string name="product_barcodes">Códigos de barras</string>

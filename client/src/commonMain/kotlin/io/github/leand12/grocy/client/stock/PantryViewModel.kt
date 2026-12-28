@@ -133,7 +133,7 @@ class PantryViewModel(store: HouseStore) : ViewModel() {
             // Sem stock só aparecem com "Também sem stock", e nunca filtrados por localização; a variedade desconhecida, nunca.
             if (lots.isEmpty() && (!filters.alsoEmpty || filters.location != null || unknownVariety)) return null
             val now = Clock.System.now()
-            val next = all.filter { it.dueDate != null || it.preservation?.issue != null }.minWithOrNull(
+            val next = all.filter { it.dueDate != null || it.preservation.issue != null }.minWithOrNull(
                 compareBy({ it.stockTone(today, house.settings.dueSoonDays, now)?.ordinal ?: Int.MAX_VALUE }, { it.dueDate }),
             )
             val total = all.fold(Quantity.ZERO) { sum, lot -> sum + (lot.quantity ?: Quantity.ZERO) }

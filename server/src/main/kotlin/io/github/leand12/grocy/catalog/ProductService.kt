@@ -51,7 +51,6 @@ class ProductService(private val db: DSLContext) {
 
     suspend fun get(id: UUID): ProductDetailDto = db.io { ctx ->
         val product = ctx.fetchOne(PRODUCT, PRODUCT.ID.eq(id)) ?: throw productNotFound()
-        val owner = RuleOwner.Product(id)
         ProductDetailDto(
             product = product.toDto(),
             barcodes = ctx.selectFrom(PRODUCT_BARCODE)
@@ -62,8 +61,8 @@ class ProductService(private val db: DSLContext) {
                 .where(PRODUCT_UNIT.PRODUCT_ID.eq(id))
                 .orderBy(PRODUCT_UNIT.CREATED_AT)
                 .fetch { it.toDto() },
-            dueRules = ctx.dueRulesOf(owner),
-            locationRules = ctx.locationRulesOf(owner),
+            dueRules = ctx.dueRulesOf(id),
+            locationRules = ctx.locationRulesOf(id),
         )
     }
 
@@ -75,8 +74,11 @@ class ProductService(private val db: DSLContext) {
                 values.parentId?.let { tx.requireParent(it, values) }
                 // Uma variedade nova já converte pelas conversões do pai.
                 tx.requireConvertible(values.dimension, values.parentId?.let { tx.ownConversionsOf(it) }.orEmpty(), listOf(values.displayUnitId))
-                // A sugestão da categoria copia-se uma vez. Uma variedade segue o pai enquanto não escolher outro perfil.
-                val profile = values.profileKey ?: values.categoryId?.let { tx.suggestedProfileKey(it) }
+                // A sugestão da categoria copia-se uma vez; sem nenhuma, fica "Definir no lote". Uma variedade segue o pai
+                // enquanto não escolher outro perfil.
+                val profile = values.profileKey ?: if (values.parentId != null) null else {
+                    values.categoryId?.let { tx.suggestedProfileKey(it) } ?: Profiles.MANUAL
+                }
                 if (input.basicKey != null) {
                     val basic = BasicFood.find(input.basicKey)
                     if (basic == null || values.parentId != null || profile != basic.profileKey) {
@@ -85,7 +87,7 @@ class ProductService(private val db: DSLContext) {
                 }
                 val id = tx.insertInto(PRODUCT).set(values.columns(profile)).set(PRODUCT.BASIC_KEY, input.basicKey)
                     .returningResult(PRODUCT.ID).fetchSingle().value1()!!
-                tx.replaceRules(RuleOwner.Product(id), values.rules)
+                tx.replaceRules(id, values.rules)
                 id
             }
         }
@@ -119,9 +121,12 @@ class ProductService(private val db: DSLContext) {
                 val conversions = inheritConversions(tx.ownConversionsOf(id), values.parentId?.let { tx.ownConversionsOf(it) }.orEmpty())
                 if (values.parentId != current.parentId) tx.requireUnitsStillConvert(id, values.dimension, conversions)
                 tx.requireConvertible(values.dimension, conversions, listOf(values.displayUnitId))
-                val profile = if (input.updatePreservation) values.profileKey else values.profileKey ?: current.profileKey
+                // Sem perfil, um produto sem pai fica com o que tinha; ao sair do pai, com o que seguia, como ao apagar o pai.
+                val profile = values.profileKey ?: if (values.parentId != null) null else {
+                    current.profileKey ?: tx.select(PRODUCT.PROFILE_KEY).from(PRODUCT).where(PRODUCT.ID.eq(current.parentId)).fetchOne(PRODUCT.PROFILE_KEY)
+                }
                 tx.update(PRODUCT).set(values.columns(profile)).where(PRODUCT.ID.eq(id)).execute()
-                tx.replaceRules(RuleOwner.Product(id), values.rules)
+                tx.replaceRules(id, values.rules)
             }
         }
         return get(id)
@@ -303,7 +308,6 @@ class ProductService(private val db: DSLContext) {
             .set(PRODUCT.CATEGORY_ID, parent.categoryId)
             .set(PRODUCT.BASIC_KEY, DSL.`when`(PRODUCT.PROFILE_KEY.isNull, DSL.`val`(parent.basicKey)).otherwise(PRODUCT.BASIC_KEY))
             .set(PRODUCT.PROFILE_KEY, DSL.coalesce(PRODUCT.PROFILE_KEY, DSL.`val`(parent.profileKey)))
-            .set(PRODUCT.DUE_KIND, DSL.`when`(PRODUCT.PROFILE_KEY.isNull, DSL.coalesce(PRODUCT.DUE_KIND, DSL.`val`(parent.dueKind))).otherwise(PRODUCT.DUE_KIND))
             .where(PRODUCT.ID.`in`(varieties.keys))
             .execute()
         val conversions = selectFrom(PRODUCT_UNIT).where(PRODUCT_UNIT.PRODUCT_ID.eq(parent.id)).fetch()

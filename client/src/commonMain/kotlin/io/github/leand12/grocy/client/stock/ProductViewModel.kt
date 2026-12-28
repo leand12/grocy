@@ -744,8 +744,8 @@ class ProductViewModel(
     }
 
     /**
-     * O sítio de uma compra, como no servidor (docs/stock.md, Comprar): o de [barcode], se ele disser como se
-     * arruma (o da regra do produto, se for desse tipo, ou senão o sítio desse tipo); senão, o da regra.
+     * O sítio de uma compra, como no servidor (docs/stock.md, Comprar): o do tipo que o perfil do [barcode] ou do
+     * produto pede (o da regra do produto, se for desse tipo, ou senão o primeiro desse tipo); sem tipo, o da regra.
      */
     private fun purchasePlace(house: House, product: ProductDto, barcode: BarcodeDto?): String? {
         val rule = house.tree.location(product.id, LotEvent.PURCHASE, barcode?.profileKey).value
@@ -754,7 +754,7 @@ class ProductViewModel(
     }
 
     private fun purchaseStorage(house: House, product: ProductDto, barcode: BarcodeDto?) =
-        barcode?.storage ?: Profiles.get(house.tree.profileKey(product.id, barcode?.profileKey))?.defaultStorage
+        Profiles.get(house.tree.profileKey(product.id, barcode?.profileKey))?.defaultStorage
 
     private fun purchaseAmount(house: House, product: ProductDto, barcode: BarcodeDto?, qty: Quantity) =
         if (purchaseStorage(house, product, barcode) == Storage.FREEZER) house.baseAmount(product, qty) else house.amount(product, qty)

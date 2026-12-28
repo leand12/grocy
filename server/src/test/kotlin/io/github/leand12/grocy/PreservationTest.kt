@@ -64,7 +64,7 @@ class PreservationTest {
         assertEquals(original.dueDate, buy(purchase).dueDate)
         assertEquals(original, get("/stock/lots").body<List<LotDto>>().single { it.id == original.id })
         val printed = buy(purchase.copy(dateMode = "label", labelKind = "best_before", dueDate = "2026-11-30"))
-        assertNull(printed.preservation?.reviewOn)
+        assertNull(printed.preservation.reviewOn)
     }
 
     @Test
@@ -90,14 +90,14 @@ class PreservationTest {
         val code = post("/products/$id/barcodes", BarcodeInput("567", packQty = "400", openingQty = "200")).body<BarcodeDto>().id
         val lot = buy(PurchaseInput(id, barcodeId = code, dateMode = "label", labelKind = "use_by", dueDate = "2026-12-07"))
         val opened = post("/stock/open", OpenInput(id, lotId = lot.id)).body<BatchDto>().lots.single { it.openedOn != null }
-        assertEquals("2026-12-02", opened.preservation?.priorityOpenReviewOn)
+        assertEquals("2026-12-02", opened.preservation.priorityOpenReviewOn)
         assertTrue(opened.canUseAutomatically("2026-12-02", Instant.parse("2026-12-02T12:00:00Z")))
         val later = Instant.parse("2026-12-03T12:00:00Z")
         assertFalse(opened.canUseAutomatically("2026-12-03", later))
         assertFalse(opened.isPastLimit("2026-12-03", later))
         val other = post("/stock/open", OpenInput(id, lotId = lot.id, afterOpenHours = 24)).body<BatchDto>().lots.single { it.openedOn != null }
-        assertNull(other.preservation?.priorityOpenReviewOn)
-        assertEquals("2026-11-30T12:00:00Z", other.preservation?.instructionUntil)
+        assertNull(other.preservation.priorityOpenReviewOn)
+        assertEquals("2026-11-30T12:00:00Z", other.preservation.instructionUntil)
     }
 
     @Test
@@ -107,21 +107,21 @@ class PreservationTest {
         val missing = buy(purchase)
         assertNull(missing.locationId)
         assertNull(missing.dueDate)
-        assertEquals("storage", missing.preservation?.issue)
+        assertEquals("storage", missing.preservation.issue)
         val fridge = place("Frigorífico", "fridge")
         val estimated = buy(purchase)
         assertEquals(fridge, estimated.locationId)
         assertEquals("2026-11-26", estimated.dueDate)
-        assertEquals("review", estimated.preservation?.dueReason)
-        assertNull(estimated.preservation?.labelDate)
+        assertEquals("review", estimated.preservation.dueReason)
+        assertNull(estimated.preservation.labelDate)
         assertNull(buy(purchase.copy(dateMode = "skip")).dueDate)
         val printed = buy(purchase.copy(dateMode = "label", labelKind = "use_by", dueDate = "2026-11-30"))
         assertEquals("2026-11-30", printed.dueDate)
-        assertNull(printed.preservation?.reviewOn)
+        assertNull(printed.preservation.reviewOn)
         val moved = put("/locations/$fridge", NamedItemInput("Armário", storage = "ambient"))
         assertEquals(HttpStatusCode.OK, moved.status)
         val changed = get("/stock/lots").body<List<LotDto>>().single { it.id == printed.id }
-        assertEquals("verify", changed.preservation?.issue)
+        assertEquals("verify", changed.preservation.issue)
         assertEquals(printed.dueDate, changed.dueDate)
         assertError(HttpStatusCode.BadRequest, "invalid_preservation",
             put("/stock/lots/${changed.id}", LotInput(verifyConditions = true)))
@@ -134,10 +134,10 @@ class PreservationTest {
         val frozen = food("Congelado embalado", Profiles.FROZEN)
         val lot = buy(PurchaseInput(frozen, qty = "400", dueDate = "2026-11-28", dateMode = "label", labelKind = "use_by"))
         val moved = move(lot, fridge)
-        assertEquals("expired", moved.preservation?.issue)
+        assertEquals("expired", moved.preservation.issue)
         assertEquals(lot.dueDate, moved.dueDate)
-        assertTrue(moved.preservation!!.labelActive)
-        assertNull(moved.preservation?.thawStartedAt)
+        assertTrue(moved.preservation.labelActive)
+        assertNull(moved.preservation.thawStartedAt)
     }
 
     @Test
@@ -150,13 +150,13 @@ class PreservationTest {
         val original = buy(PurchaseInput(milk, qty = "1000", dueDate = "2026-12-01", dateMode = "label", labelKind = "use_by"))
         val corrected = put("/stock/lots/${original.id}", LotInput(barcodeId = code)).body<LotDto>()
         assertEquals(pantry, corrected.locationId)
-        assertEquals("storage", corrected.preservation?.issue)
-        assertEquals(24, corrected.preservation?.afterOpenHours)
+        assertEquals("storage", corrected.preservation.issue)
+        assertEquals(24, corrected.preservation.afterOpenHours)
         assertEquals(original.dueDate, corrected.dueDate)
         val moved = move(corrected, fridge)
-        assertEquals("verify", moved.preservation?.issue)
+        assertEquals("verify", moved.preservation.issue)
         val checked = put("/stock/lots/${moved.id}", LotInput(barcodeId = code, verifyConditions = true)).body<LotDto>()
-        assertNull(checked.preservation?.issue)
+        assertNull(checked.preservation.issue)
     }
 
     @Test
@@ -168,7 +168,7 @@ class PreservationTest {
         val code = post("/products/$food/barcodes", input).body<BarcodeDto>().id
         val closed = buy(PurchaseInput(food, barcodeId = code, dueDate = "2027-01-31", dateMode = "label", labelKind = "best_before", labelPrecision = "month"))
         assertEquals(pantry, closed.locationId)
-        assertEquals("month", closed.preservation?.labelPrecision)
+        assertEquals("month", closed.preservation.labelPrecision)
         put("/products/$food/barcodes/$code", input.copy(afterOpenHours = 96))
         val batch = post("/stock/consume", ConsumeInput(food, qty = "40")).body<BatchDto>()
         val opened = batch.lots.single { it.openedOn != null }
@@ -177,10 +177,10 @@ class PreservationTest {
         assertEquals(closed.preservation, rest.preservation)
         assertEquals("80", opened.qty)
         assertEquals(fridge, opened.locationId)
-        assertEquals("2026-11-30T12:00:00Z", opened.preservation?.instructionUntil)
-        assertEquals("open", opened.preservation?.dueReason)
-        assertEquals("2027-01-31", opened.preservation?.labelDate)
-        val corrected = put("/stock/lots/${opened.id}", LotInput(dueDate = opened.dueDate, barcodeId = code, note = "noutra caixa")).body<LotDto>()
+        assertEquals("2026-11-30T12:00:00Z", opened.preservation.instructionUntil)
+        assertEquals("open", opened.preservation.dueReason)
+        assertEquals("2027-01-31", opened.preservation.labelDate)
+        val corrected = put("/stock/lots/${opened.id}", LotInput(barcodeId = code, note = "noutra caixa")).body<LotDto>()
         assertEquals(opened.preservation, corrected.preservation)
         client.post("/api/v1/stock/batches/${batch.id}/undo") { bearer(token) }
         assertEquals(closed, get("/stock/lots").body<List<LotDto>>().single())
@@ -193,7 +193,7 @@ class PreservationTest {
         val food = food("Polpa", Profiles.AFTER_OPEN)
         val code = post("/products/$food/barcodes", BarcodeInput("567", packQty = "400", openingQty = "200")).body<BarcodeDto>().id
         val closed = buy(PurchaseInput(food, barcodeId = code))
-        assertEquals("fridge", closed.preservation?.openStorage)
+        assertEquals("fridge", closed.preservation.openStorage)
         val input = OpenInput(food, lotId = closed.id, usedQty = "50", afterOpenHours = 24)
         assertError(HttpStatusCode.BadRequest, "invalid_preservation", post("/stock/open", input.copy(afterOpenHours = 0)))
         assertError(HttpStatusCode.BadRequest, "invalid_preservation", post("/stock/open", input.copy(lotId = null)))
@@ -201,7 +201,7 @@ class PreservationTest {
         val opened = batch.lots.single { it.openedOn != null }
         assertEquals(fridge, opened.locationId)
         assertEquals("150", opened.qty)
-        assertEquals("2026-11-30T12:00:00Z", opened.preservation?.instructionUntil)
+        assertEquals("2026-11-30T12:00:00Z", opened.preservation.instructionUntil)
         assertEquals(closed.copy(qty = "200"), batch.lots.single { it.id == closed.id })
         client.post("/api/v1/stock/batches/${batch.id}/undo") { bearer(token) }
         assertEquals(closed, get("/stock/lots").body<List<LotDto>>().single())
@@ -218,8 +218,8 @@ class PreservationTest {
         assertError(HttpStatusCode.Conflict, "invalid_preservation", post("/stock/open", OpenInput(food, lotId = closed.id, afterOpenHours = 96)))
         val opened = post("/stock/open", OpenInput(food)).body<BatchDto>().lots.single { it.openedOn != null }
         assertEquals(TODAY.toString(), opened.dueDate)
-        assertEquals("use_by", opened.preservation?.dueReason)
-        assertEquals("2026-12-02T12:00:00Z", opened.preservation?.instructionUntil)
+        assertEquals("use_by", opened.preservation.dueReason)
+        assertEquals("2026-12-02T12:00:00Z", opened.preservation.instructionUntil)
     }
 
     @Test
@@ -231,9 +231,15 @@ class PreservationTest {
         val code = post("/products/$food/barcodes", BarcodeInput("456", packQty = "250", afterThawHours = 12)).body<BarcodeDto>().id
         val input = PurchaseInput(food, barcodeId = code, dateMode = "label", labelKind = "use_by", dueDate = TODAY.toString())
         val closed = buy(input.copy(qty = "500"))
+        // Congelar em casa pede a confirmação das condições; entre arcas não
+        assertError(
+            HttpStatusCode.BadRequest,
+            "freeze_not_confirmed",
+            post("/stock/transfer", TransferInput(food, freezer, lotId = closed.id)),
+        )
         val frozen = move(closed, freezer, confirmed = true)
-        assertEquals(TODAY.toString(), frozen.preservation?.labelDate)
-        assertFalse(frozen.preservation!!.labelActive)
+        assertEquals(TODAY.toString(), frozen.preservation.labelDate)
+        assertFalse(frozen.preservation.labelActive)
         assertEquals(TODAY.plusDays(60).toString(), frozen.dueDate)
         val moved = move(frozen, chest)
         assertEquals(frozen.preservation, moved.preservation)
@@ -242,22 +248,22 @@ class PreservationTest {
         assertEquals(moved.copy(qty = "250"), remaining)
         val dated = LotInput(barcodeId = code, dateMode = "label", labelKind = "use_by", dueDate = "2026-11-28")
         val corrected = put("/stock/lots/${remaining.id}", dated).body<LotDto>()
-        assertEquals("expired", corrected.preservation?.issue)
+        assertEquals("expired", corrected.preservation.issue)
         assertEquals(dated.dueDate, corrected.dueDate)
-        assertNull(corrected.preservation?.reviewOn)
+        assertNull(corrected.preservation.reviewOn)
         val defrost = split.single { it.id != moved.id }
         assertEquals("250", defrost.qty)
         assertNull(defrost.dueDate)
-        assertEquals("thawing", defrost.preservation?.issue)
-        assertNull(defrost.preservation?.thawedAt)
+        assertEquals("thawing", defrost.preservation.issue)
+        assertNull(defrost.preservation.thawedAt)
         val edit = LotInput(barcodeId = code, confirmThawed = true)
         val thawed = put("/stock/lots/${defrost.id}", edit).body<LotDto>()
-        assertEquals("2026-11-30T00:00:00Z", thawed.preservation?.instructionUntil)
-        assertEquals("thaw", thawed.preservation?.dueReason)
+        assertEquals("2026-11-30T00:00:00Z", thawed.preservation.instructionUntil)
+        assertEquals("thaw", thawed.preservation.dueReason)
         assertError(HttpStatusCode.BadRequest, "invalid_preservation", put("/stock/lots/${defrost.id}", edit))
-        assertEquals("refreeze", move(thawed, freezer, confirmed = true).preservation?.issue)
+        assertEquals("refreeze", move(thawed, freezer, confirmed = true).preservation.issue)
         val expired = move(buy(input.copy(dueDate = "2026-11-28")), freezer, confirmed = true)
-        assertEquals("expired", expired.preservation?.issue)
+        assertEquals("expired", expired.preservation.issue)
         assertEquals("2026-11-28", expired.dueDate)
     }
 
@@ -274,7 +280,7 @@ class PreservationTest {
         assertEquals(0, missing(TODAY.toString()))
         assertEquals(1, missing(TODAY.plusDays(1).toString()))
         val corrected = put("/stock/lots/${opened.id}", LotInput(barcodeId = code, afterOpenHours = 48)).body<LotDto>()
-        assertEquals(opened.preservation?.openedAt, corrected.preservation?.openedAt)
+        assertEquals(opened.preservation.openedAt, corrected.preservation.openedAt)
         assertEquals(0, missing(TODAY.plusDays(1).toString()))
     }
 
@@ -285,12 +291,12 @@ class PreservationTest {
         val label = "2026-12-10"
         buy(PurchaseInput(food, qty = "250", dateMode = "label", labelKind = "use_by", dueDate = label))
         val opened = post("/stock/open", OpenInput(food)).body<BatchDto>().lots.single { it.openedOn != null }
-        assertEquals("review", opened.preservation?.dueReason)
+        assertEquals("review", opened.preservation.dueReason)
         assertEquals("2026-12-01", opened.dueDate)
         val edited = put("/stock/lots/${opened.id}", LotInput(skipReview = true)).body<LotDto>()
         assertEquals(label, edited.dueDate)
-        assertEquals("use_by", edited.preservation?.dueReason)
-        assertEquals(label, edited.preservation?.labelDate)
+        assertEquals("use_by", edited.preservation.dueReason)
+        assertEquals(label, edited.preservation.labelDate)
     }
 
     @Test
@@ -303,13 +309,13 @@ class PreservationTest {
         val opened = batch.lots.single()
         assertNull(opened.openedOn)
         assertNull(opened.dueDate)
-        assertTrue(opened.preservation!!.openingUnknown)
-        assertEquals("unknown_open", opened.preservation?.issue)
+        assertTrue(opened.preservation.openingUnknown)
+        assertEquals("unknown_open", opened.preservation.issue)
         // Um prazo em horas precisa da hora: só o dia não chega.
         assertEquals(HttpStatusCode.BadRequest, put("/stock/lots/${opened.id}", LotInput(barcodeId = code, openedOn = "2026-11-28")).status)
         val corrected = put("/stock/lots/${opened.id}", LotInput(barcodeId = code, openedAt = "2026-11-28T15:00:00Z")).body<LotDto>()
-        assertNull(corrected.preservation?.issue)
-        assertEquals("2026-11-29T15:00:00Z", corrected.preservation?.instructionUntil)
+        assertNull(corrected.preservation.issue)
+        assertEquals("2026-11-29T15:00:00Z", corrected.preservation.instructionUntil)
     }
 
     @Test
@@ -319,21 +325,21 @@ class PreservationTest {
         // O leite UHT vai para o frio ao abrir, mas sem prazo nem lembrete não há nada para contar.
         val milk = food("Leite", Profiles.AFTER_OPEN)
         val milkLot = post("/stock/adjust", AdjustInput(milk, parts = listOf(AdjustPart(openedQty = "1000")))).body<BatchDto>().lots.single()
-        assertTrue(milkLot.preservation!!.openingUnknown)
-        assertNull(milkLot.preservation?.issue)
+        assertTrue(milkLot.preservation.openingUnknown)
+        assertNull(milkLot.preservation.issue)
         // O lembrete de três dias do fiambre depois de aberto só precisa do dia.
         val ham = createProduct(ProductInput("Fiambre", dimension = "mass", displayUnitId = unitId("g"), profileKey = Profiles.CHILLED, basicKey = "ham")).product.id
         val hamLot = post("/stock/adjust", AdjustInput(ham, parts = listOf(AdjustPart(openedQty = "200")))).body<BatchDto>().lots.single()
-        assertEquals("unknown_open", hamLot.preservation?.issue)
+        assertEquals("unknown_open", hamLot.preservation.issue)
         // O lote diz quantos dias, para o ecrã explicar porque pede o dia.
-        assertEquals(3, hamLot.preservation?.openReviewDays)
-        assertNull(milkLot.preservation?.openReviewDays)
+        assertEquals(3, hamLot.preservation.openReviewDays)
+        assertNull(milkLot.preservation.openReviewDays)
         assertEquals(HttpStatusCode.BadRequest, put("/stock/lots/${hamLot.id}", LotInput(openedOn = "2026-11-30")).status)
         val dated = put("/stock/lots/${hamLot.id}", LotInput(openedOn = "2026-11-28")).body<LotDto>()
-        assertNull(dated.preservation?.issue)
+        assertNull(dated.preservation.issue)
         assertEquals("2026-11-28", dated.openedOn)
-        assertNull(dated.preservation?.openedAt)
-        assertEquals("2026-12-01", dated.preservation?.reviewOn)
+        assertNull(dated.preservation.openedAt)
+        assertEquals("2026-12-01", dated.preservation.reviewOn)
     }
 
     @Test

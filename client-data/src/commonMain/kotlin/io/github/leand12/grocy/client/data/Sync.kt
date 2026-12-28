@@ -34,17 +34,9 @@ data class Preparation(
     val basicProducts: Boolean = false,
 )
 
-/**
- * Uma categoria a criar ao preparar a casa, com os produtos básicos e as filhas. As localizações ainda
- * não existem quando se escreve a sugestão, por isso cada regra de localização diz só o tipo de
- * armazenamento do sítio, e [Sync.prepare] liga-a à primeira localização desse tipo.
- */
+/** Uma categoria a criar ao preparar a casa, com os produtos básicos e as filhas. */
 data class CategorySeed(
     val name: String,
-    val dueRules: List<DueRuleInput> = emptyList(),
-    /** O evento ([LotEvent]) e o tipo de armazenamento ([Storage]); NULL é "sem localização" ao comprar e "fica onde está" ao abrir. */
-    val locationRules: List<Pair<String, String?>> = emptyList(),
-    val dueKind: String? = null,
     /** O código de uma unidade do sistema ("kg"); a dimensão sugerida é a dela. */
     val displayUnit: String? = null,
     val stockMode: String? = null,
@@ -54,18 +46,22 @@ data class CategorySeed(
     val profileKey: String? = null,
 )
 
-/** Um produto básico, na categoria onde está escrito. As regras são só as exceções à categoria, como em [CategorySeed]. */
+/**
+ * Um produto básico, na categoria onde está escrito. As localizações ainda não existem quando se escreve a
+ * sugestão, por isso cada regra de localização diz só o tipo de armazenamento do sítio, e [Sync.prepare]
+ * liga-a à primeira localização desse tipo.
+ */
 data class ProductSeed(
     val name: String,
     /** O código de uma unidade do sistema ("kg"); a dimensão do produto é a dela. */
     val displayUnit: String,
     val stockMode: String = "quantity",
-    val dueKind: String? = null,
     val dueRules: List<DueRuleInput> = emptyList(),
+    /** O evento ([LotEvent]) e o tipo de armazenamento ([Storage]); NULL é "sem localização" ao comprar e "fica onde está" ao abrir. */
     val locationRules: List<Pair<String, String?>> = emptyList(),
     /** Quanto vale uma unidade (un) na base do produto: "150" numa batata em gramas. */
     val perPiece: String? = null,
-    /** Se estiver vazio, o servidor copia a sugestão de conservação da categoria mais próxima. */
+    /** Se estiver vazio, o servidor copia a sugestão de conservação da categoria mais próxima, ou fica «Definir no lote». */
     val profileKey: String? = null,
     val basicKey: String? = null,
 )
@@ -196,14 +192,11 @@ private class Seeding(
                 sortOrder = i,
                 parentId = parentId,
                 profileKey = seed.profileKey,
-                dueKind = seed.dueKind,
                 dimension = unit?.dimension,
                 displayUnitId = unit?.id,
                 stockMode = seed.stockMode,
-                dueRules = seed.dueRules,
-                locationRules = locationRules(seed.locationRules),
             )
-            val id = api.createCategory(input).category.id
+            val id = api.createCategory(input).id
             if (withProducts) seed.products.forEach { product(it, id) }
             categories(seed.children, id)
         }
@@ -219,7 +212,6 @@ private class Seeding(
             dimension = checkNotNull(unit.dimension),
             stockMode = seed.stockMode,
             displayUnitId = unit.id,
-            dueKind = seed.dueKind,
             dueRules = seed.dueRules,
             locationRules = locationRules(seed.locationRules),
         )

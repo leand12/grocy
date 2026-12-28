@@ -28,7 +28,7 @@ class HouseUnitsTest {
     private val bases = mapOf("mass" to "g", "volume" to "ml", "count" to "pc")
 
     private fun product(id: String, dimension: String, display: String = bases.getValue(dimension)) =
-        ProductDto(id, id, null, null, null, dimension, "quantity", display, null, false, null, null, false)
+        ProductDto(id, id, null, null, null, dimension, "quantity", display, null, false, null, false)
 
     private fun lot(id: String, product: String, qty: String, barcode: String? = null, opened: String? = null, location: String? = null) =
         LotDto(id, product, location, qty, null, opened, null, null, barcode, null, null, null, null)

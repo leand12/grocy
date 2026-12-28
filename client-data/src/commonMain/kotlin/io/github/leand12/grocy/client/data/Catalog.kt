@@ -116,8 +116,9 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
             else -> "pc"
         }
         val unit = house.units.values.firstOrNull { it.code == unitCode } ?: error("Falta a unidade do sistema '$unitCode'")
-        val profile = product.profileKey ?: house.tree.suggestedProfileKey(product.categoryId)
-        val place = product.locationId ?: if (profile == null) house.tree.inheritedLocation(product.parentId, product.categoryId, LotEvent.PURCHASE).value else null
+        // Como o servidor: sem pai, a sugestão da categoria ou "Definir no lote"; uma variedade sem perfil segue o pai.
+        val profile = product.profileKey ?: if (product.parentId != null) null else house.tree.suggestedProfileKey(product.categoryId) ?: Profiles.MANUAL
+        val place = product.locationId ?: if (profile == null) house.tree.inheritedLocation(product.parentId, LotEvent.PURCHASE).value else null
         val storage = place?.let(house::storageOf) ?: Profiles.get(profile ?: product.parentId?.let { house.tree.profileKey(it) })?.defaultStorage
         return account.api().createProduct(
             ProductInput(

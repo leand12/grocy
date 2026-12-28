@@ -11,7 +11,7 @@ Todas exigem token e ficam em `/api/v1`.
 
 | Rota | O que faz |
 |---|---|
-| `GET/POST /categories`, `PUT/DELETE /categories/{id}` | Categorias, em árvore, com as regras e as sugestões |
+| `GET/POST /categories`, `PUT/DELETE /categories/{id}` | Categorias, em árvore, com as sugestões |
 | `GET/POST /locations`, `PUT/DELETE /locations/{id}` | Localizações em casa |
 | `GET/POST /stores`, `PUT/DELETE /stores/{id}` | Lojas |
 | `GET/POST /units`, `PUT/DELETE /units/{id}` | Unidades; só as da casa se editam |
@@ -48,7 +48,7 @@ Todas exigem token e ficam em `/api/v1`.
 
 ## Produtos
 
-- **Editar (`PUT`)** envia o produto completo. Um campo em falta volta ao valor por omissão, com a exceção dos [campos de conservação](#conservação). Se duas pessoas gravarem ao mesmo tempo, fica a última edição.
+- **Editar (`PUT`)** envia o produto completo. Um campo em falta volta ao valor por omissão. Se duas pessoas gravarem ao mesmo tempo, fica a última edição.
 - **`displayUnitId`:** tem de converter para a base do produto, pelas [regras de conversão](modelo-de-dados.md#unidades). Num produto novo, isso só acontece com unidades da mesma dimensão; as outras precisam primeiro de uma conversão.
 - **`dimension`:** fica bloqueada (`409 dimension_locked`) quando já há quantidades guardadas na unidade base atual, porque mudariam de significado. Contam:
   - lotes, mesmo esgotados;
@@ -60,11 +60,11 @@ Todas exigem token e ficam em `/api/v1`.
 - **`stockMode`:** só muda sem stock em casa e sem variedades (`409 stock_mode_locked`). Um lote esgotado (`qty = 0`) serve nos dois modos.
 - **`parentId`:** torna o produto uma [variedade](#variedades).
 - **`categoryId`:** numa variedade tem de vir a NULL, porque usa a do pai (`400 invalid_category`).
-- **`profileKey`** identifica o [perfil de conservação](#conservação). Os [valores herdados](#valores-herdados) continuam disponíveis em `dueKind`, `dueRules` e `locationRules`.
+- **`profileKey`** identifica o [perfil de conservação](#conservação). Um produto sem pai tem sempre um. Os lembretes e as localizações da casa vão em `dueRules` e `locationRules` (ver [valores herdados](#valores-herdados)).
 - **`basicKey`** identifica um dos [38 básicos](conservacao.md#de-onde-vêm-os-lembretes-dos-básicos). O assistente envia a chave no `POST` do produto de raiz com o perfil correspondente. O `PUT` conserva a chave. O detalhe e a sincronização devolvem-na mesmo quando o perfil mudou.
 - **`minStock` e `keepInStock`:** `minStock` só existe em `quantity`, e `keepInStock` só em `presence` (`400 invalid_min_stock` e `400 invalid_keep_in_stock`).
 - **Arquivar:** esconde o produto da lista e da pesquisa, sem perder o histórico. Arquivar duas vezes mantém a data da primeira.
-- **Apagar** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`). Se estiver em uso, pode arquivar-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades passam a produtos simples e guardam a categoria e as conversões que herdavam. Só as variedades sem perfil próprio recebem também o perfil, as regras e o tipo de validade que herdavam do pai.
+- **Apagar** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`). Se estiver em uso, pode arquivar-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades passam a produtos simples e guardam a categoria e as conversões que herdavam. Só as variedades sem perfil próprio recebem também o perfil e as regras que herdavam do pai.
 
 ## Variedades
 
@@ -72,7 +72,7 @@ O que são, e o que muda no stock, nas receitas e na lista, está no [modelo de 
 
 - **Escolher o pai:** com `parentId`, o produto passa a variedade. O pai tem de ser um produto sem pai e com a mesma `dimension` e o mesmo `stockMode`, e o produto não pode ter variedades suas (`400 invalid_parent`). A base garante o mesmo pela FK.
 - **Passar um produto que já existe para dentro de um pai** (já havia "Arroz agulha" e só depois se criou "Arroz"): os lotes, os códigos e as conversões ficam com ele. Como deixa de ter categoria, a app envia `categoryId` a NULL.
-- **Sair do pai, ou mudar de pai:** `parentId` a NULL (a app propõe a categoria do pai), ou outro pai. Se uma unidade em uso só convertia pela conversão do pai antigo, é recusado (`409 unit_in_use`): junta-se primeiro a conversão à variedade.
+- **Sair do pai, ou mudar de pai:** `parentId` a NULL (a app propõe a categoria do pai e, se a variedade não tiver perfil próprio, envia o do pai), ou outro pai. Se uma unidade em uso só convertia pela conversão do pai antigo, é recusado (`409 unit_in_use`): junta-se primeiro a conversão à variedade.
 - **Arquivar um pai** não arquiva as variedades.
 - **No JSON:** o produto traz `parentId`. O pai não diz quais são as variedades; os clientes veem-nas pelos produtos que lhe apontam.
 
@@ -82,40 +82,41 @@ O [perfil de conservação](conservacao.md) sugere o tipo de armazenamento à en
 
 | Onde se grava `profileKey` | Quando se aplica |
 |---|---|
-| Categoria | Ao criar um produto sem pai nem perfil explícito, o servidor copia a sugestão da categoria mais próxima, subindo até à raiz. Mudar a categoria ou a sugestão depois disso mantém o perfil do produto. |
-| Produto ou variedade | O perfil do próprio produto prevalece. Uma variedade com `null` segue o pai. |
+| Categoria | Ao criar um produto sem pai nem perfil explícito, o servidor copia a sugestão da categoria mais próxima, subindo até à raiz. Sem nenhuma, fica `"manual"`. Mudar a categoria ou a sugestão depois disso mantém o perfil do produto. |
+| Produto ou variedade | Um produto sem pai tem sempre perfil. No `PUT`, sem `profileKey`, fica com o que tinha; uma variedade que sai do pai fica com o que seguia, como ao apagar o pai. Uma variedade com `null` segue o pai. |
 | Código de barras | Um perfil explícito substitui o do produto e dispensa todos os seus lembretes e preferências de localização. Com `null`, o código segue o produto. |
 
-`"manual"` significa «Definir no lote» e interrompe a procura, mesmo numa categoria. Um produto sem perfil, nem no pai, continua a usar as regras anteriores. A migração mantém estes produtos e os dados dos lotes. As alterações à conservação no catálogo aplicam-se às próximas entradas.
+`"manual"` significa «Definir no lote» e interrompe a procura, mesmo numa categoria. As alterações à conservação no catálogo aplicam-se às próximas entradas.
 
-No `PUT` de uma categoria, de um produto ou de um código, **`updatePreservation: true`** permite limpar `profileKey` e, no código, `afterOpenHours`, `afterThawHours` e `openingQty`. Com essa opção, os campos deste conjunto ausentes ou a `null` ficam vazios. Sem ela, só se atualizam os que tiverem valor, para que um cliente antigo possa editar o nome sem perder as instruções.
+O `PUT` de uma categoria, de um produto ou de um código substitui também os campos de conservação, como os outros: um campo ausente ou a `null` fica vazio. A única exceção é o perfil de um produto sem pai, que não pode ficar vazio (ver acima).
+
+**Porque não há produtos sem perfil:** até à V10, um produto sem perfil seguia o catálogo anterior aos perfis, com o `dueKind` e as regras herdadas das categorias. Os produtos criados na app já tinham todos um perfil, mas as duas maneiras apareciam lado a lado nos formulários («Regras anteriores», «Regras para produtos sem perfil») e confundiam. A V10 tirou o catálogo anterior.
 
 ## Valores herdados
 
-Os lembretes da casa e as localizações preferidas resolvem-se por evento. Vale a primeira regra encontrada no produto, no pai e nas categorias, da mais próxima até à raiz. A procura inclui as regras próprias do primeiro produto com perfil e termina aí. Uma sugestão de perfil na categoria não interrompe a procura das regras antigas. O [modelo de dados](modelo-de-dados.md#valores-herdados) descreve a cadeia.
+Os lembretes da casa e as localizações preferidas resolvem-se por evento. Vale a regra própria do produto e, numa variedade sem perfil próprio, a do pai. As categorias não têm regras: só sugerem o perfil ao criar. O [modelo de dados](modelo-de-dados.md#valores-herdados) descreve a cadeia.
 
 Nos básicos com o perfil original, cada regra própria tem prioridade sobre o valor de origem do mesmo evento. Por exemplo, a maçã sem regra própria sugere 30 dias no frigorífico. Enviar `{"event":"fridge","days":12}` em `dueRules` personaliza o aviso. Enviar `days: null` desliga-o. Para repor os 30 dias, omitir essa regra no `PUT` e manter as restantes. No café, repor retira o aviso opcional. O cliente calcula estas sugestões a partir da chave, sem criar regras na base para os valores de origem.
 
-Exemplo de campos do `PUT` completo de um produto ou categoria
+Exemplo de campos do `PUT` completo de um produto
 
 ```json
-"dueKind": null,
 "dueRules": [{"event": "fridge", "days": 0}, {"event": "open", "days": null}],
 "locationRules": [{"event": "open", "locationId": "…"}]
 ```
 
-- **Lembretes** em dias para `ambient`, `fridge`, `freezer` e `open`. Zero indica o próprio dia. `"days": null` desliga o lembrete herdado. A data impressa e o tipo de data pertencem ao lote. O campo antigo `dueKind` não identifica o que está no rótulo.
+- **Lembretes** em dias para `ambient`, `fridge`, `freezer` e `open`. Zero indica o próprio dia. `"days": null` desliga o lembrete herdado. A data impressa e o tipo de data pertencem ao lote.
 - **Localizações** preferidas para `purchase` e `open`. `"locationId": null` dispensa a preferência herdada. Se o perfil ou a embalagem pedir frio, a app continua a procurar uma localização compatível.
 - **Substituição** das listas completas em cada `PUT`. Um evento omitido perde a regra própria e pode voltar a herdar.
 - **Validar:** um evento repetido ou desconhecido, ou dias negativos, dão `400 invalid_rule`. Uma localização que não existe dá `400 invalid_reference`.
-- **No pull,** as regras vêm à parte (`dueRules`, `locationRules`), com `id`, `productId` ou `categoryId`, e versão, como as conversões. Os clientes calculam com elas o valor efetivo e a origem, com o código do `shared`.
+- **No pull,** as regras vêm à parte (`dueRules`, `locationRules`), com `id`, `productId` e versão, como as conversões. Os clientes calculam com elas o valor efetivo e a origem, com o código do `shared`.
 
 ## Códigos de barras
 
 - **Formato:** de 1 a 64 caracteres, sem espaços; os espaços à volta são retirados (`400 invalid_barcode`).
 - **Únicos:** cada código pertence a um só produto da casa. O erro `409 barcode_taken` diz a que produto pertence.
-- **Editar** substitui o código, a marca, a descrição, `packQty` e `storage`. Para os campos novos aplica-se [`updatePreservation`](#conservação).
-- **`storage`** indica como se arruma esta embalagem na compra (`ambient`, `fridge` ou `freezer`). Se tiver valor, prevalece sobre o tipo de armazenamento do perfil. Quando todo o comportamento muda, como no saco de cebola picada congelada, escolhe-se `"profileKey": "frozen"`. Os clientes já não o mostram nem o mudam: escolher um perfil para o código manda `storage` a NULL.
+- **Editar** substitui o código, a marca, a descrição, `packQty`, `profileKey`, `afterOpenHours`, `afterThawHours` e `openingQty`.
+- **Outro regime:** quando esta embalagem se guarda de outra maneira, como o saco de cebola picada congelada, o código escolhe o seu perfil (`"profileKey": "frozen"`). Havia também um `storage` só para o tipo de armazenamento, mas dizia o mesmo que o perfil, e saiu na V10.
 - **`afterOpenHours` e `afterThawHours`** guardam as instruções do rótulo após abrir e após descongelar por completo, em horas inteiras positivas (`400 invalid_rule`). Ficam a `null` se a embalagem não indicar um prazo.
 - **`packQty`** é o conteúdo comprado e **`openingQty`** o de cada unidade que se abre separadamente. Num conjunto de quatro pacotes de 1 L, enviam-se `"packQty": "4000"` e `"openingQty": "1000"`. A quantidade de abertura é opcional, só se indica em g ou ml e tem de dividir o conteúdo total sem resto (`400 invalid_quantity`). Sem ela abre-se a embalagem toda. Num produto contado à unidade abre-se sempre uma unidade.
 - **Mudar de produto:** um código não muda de produto; apaga-se e cria-se no outro.
@@ -153,12 +154,11 @@ Exemplo de campos do `PUT` completo de um produto ou categoria
 - **Campos:**
   - o nome (até 100 caracteres, único sem distinguir maiúsculas na casa toda) e `sortOrder`, que ordena os irmãos;
   - `parentId`, NULL numa raiz;
-  - os [valores herdados](#valores-herdados): `dueKind`, `dueRules` e `locationRules`;
   - as sugestões opcionais de `dimension`, `displayUnitId`, `stockMode` e [`profileKey`](#conservação) para um produto novo.
 - **Ciclos:** o pai de uma categoria não pode ser ela própria nem uma subcategoria dela (`400 category_cycle`).
 - **Sugestões:** `displayUnitId` precisa de `dimension` e tem de ser uma unidade dessa dimensão (`400 invalid_value`).
-- **Apagar:** as subcategorias e os produtos passam para a categoria de cima, ou ficam sem categoria se ela for uma raiz. As regras dela são apagadas com ela.
-- **No JSON:** `GET /categories` traz todas, numa lista plana com `parentId`, as regras e as sugestões. A árvore monta-se no cliente.
+- **Apagar:** as subcategorias e os produtos passam para a categoria de cima, ou ficam sem categoria se ela for uma raiz.
+- **No JSON:** `GET /categories` traz todas, numa lista plana com `parentId` e as sugestões. A árvore monta-se no cliente.
 
 ## Localizações e lojas
 

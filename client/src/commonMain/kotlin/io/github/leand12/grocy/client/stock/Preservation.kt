@@ -147,8 +147,8 @@ internal fun stockClock() = flow {
 
 internal fun LotDto.stockTone(day: LocalDate, days: Int, now: Instant = Clock.System.now()): DueTone? {
     if (isPastLimit(day.toString(), now)) return DueTone.Past
-    if (preservation?.issue != null) return DueTone.Soon
-    val onlyOnDay = preservation?.dueReason in listOf("review", "frozen")
+    if (preservation.issue != null) return DueTone.Soon
+    val onlyOnDay = preservation.dueReason in listOf("review", "frozen")
     return dueTone(dueDate, day, if (onlyOnDay) 0 else days)?.let { DueTone.Soon }
 }
 
@@ -192,7 +192,7 @@ private fun instructionText(p: LotPreservation): String? = p.instructionUntil?.l
     stringResource(if (p.dueReason == "thaw") Res.string.stock_label_thaw else Res.string.stock_label_open, whenText(it))
 }
 
-/** Não dá um prazo de consumo a uma revisão, a uma data antiga ou a um lote sem rótulo. */
+/** Não dá um prazo de consumo a uma revisão nem a um lote sem rótulo. */
 @Composable
 internal fun stockDateText(due: String?, p: LotPreservation?, expired: Boolean = false): String? {
     if (expired) {
@@ -301,15 +301,14 @@ internal fun rememberLabel(key: String? = null) =
 
 /**
  * A data do rótulo de um lote, e só ela: um lembrete da casa não vem impresso, por isso tem a linha dele
- * ([ReminderRow]). Uma data antiga, sem o tipo ([legacy]), aparece por confirmar.
+ * ([ReminderRow]).
  */
 @Composable
-internal fun LabelRow(label: LabelDate?, legacy: String?, ask: Boolean, onClick: () -> Unit) {
+internal fun LabelRow(label: LabelDate?, ask: Boolean, onClick: () -> Unit) {
     ListRow(
         supportingContent = {
             Text(when {
                 label != null -> label.description()
-                legacy != null -> stringResource(Res.string.stock_label_unverified, dateText(legacy))
                 ask -> stringResource(Res.string.stock_label_suggested)
                 else -> stringResource(Res.string.stock_label_none)
             })

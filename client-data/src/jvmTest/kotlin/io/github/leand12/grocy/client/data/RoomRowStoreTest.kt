@@ -56,4 +56,20 @@ class RoomRowStoreTest {
 
         assertEquals(StoredHouse(0, emptyList()), RoomRowStore(db).load())
     }
+
+    @Test
+    fun `uma casa de um formato anterior esquece-se, mas a outbox fica`() = runTest {
+        val db = houseDatabase()
+        // Antes da V10, uma regra podia ser de uma categoria, e o produto vinha a NULL: já não se lê.
+        val categoryRule = """{"id":"r","productId":null,"categoryId":"c","event":"open","days":2}"""
+        db.rows().upsert(listOf(SyncedRowEntity("due_rule", "r", categoryRule)))
+        db.rows().setMeta(MetaEntity("cursor", "40"))
+        db.rows().setMeta(MetaEntity("format", "1"))
+        val rows = RoomRowStore(db)
+        val op = PendingOp(SyncOp("op1", "shopping_list_item", "i", "001764417600000:00001:phone"), "me")
+        rows.addToOutbox(op)
+
+        assertEquals(StoredHouse(0, emptyList()), rows.load())
+        assertEquals(listOf(op), rows.outbox())
+    }
 }

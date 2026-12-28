@@ -292,7 +292,6 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
             throw ApiException(HttpStatusCode.BadRequest, "bad_request", "As partes repetem lotes")
         }
         val values = NewLot(
-            dueDate = input.dueDate?.let { parseDate("dueDate", it) },
             locationId = input.locationId?.let { parseUuid("locationId", it) },
             note = input.note,
         )

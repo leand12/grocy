@@ -190,7 +190,6 @@ import io.github.leand12.grocy.client.resources.purchase_pack
 import io.github.leand12.grocy.client.resources.purchase_packs_count
 import io.github.leand12.grocy.client.resources.purchase_action
 import io.github.leand12.grocy.catalog.Profiles
-import io.github.leand12.grocy.client.data.LabelDate
 import io.github.leand12.grocy.client.resources.purchase_location
 import io.github.leand12.grocy.client.resources.stock_freeze_confirm
 import io.github.leand12.grocy.client.resources.stock_freeze_title
@@ -831,8 +830,8 @@ private fun MoveSheet(what: String, places: List<Place>, lots: List<LotLine>, on
                     leadingContent = { Icon(painterResource(Res.drawable.ic_swap_horiz), null) },
                     colors = SheetItemColors,
                     modifier = if (place.possible) Modifier.clickable {
-                        val from = lots.firstOrNull { it.locationId != place.id }
-                        if (place.storage == Storage.FREEZER && from?.frozen == false) freeze = place.id
+                        // O servidor recusa congelar sem a confirmação: basta um dos lotes que mudam vir de fora de uma arca.
+                        if (place.storage == Storage.FREEZER && lots.any { it.locationId != place.id && !it.frozen }) freeze = place.id
                         else onPick(place.id, false)
                     } else Modifier,
                 ) { Text(place.name) }
@@ -1304,7 +1303,7 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
                         Text(stringResource(Res.string.stock_storage_no_reminder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                LabelRow(label, null, ask = profile?.askForLabel == true) { picking = true }
+                LabelRow(label, ask = profile?.askForLabel == true) { picking = true }
                 // O lembrete só conta sem data do rótulo, e "Sem data" também o dispensa.
                 if (label == null) review?.let { ReminderRow(it) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -1541,7 +1540,7 @@ private fun LotEditSheet(
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetColumn {
                 Text(stringResource(Res.string.lot_edit_title, state.name), style = MaterialTheme.typography.headlineSmall)
-                LabelRow(label, policy?.legacyOn?.takeIf { label == null }, ask = false) { picking = LotDate.Due }
+                LabelRow(label, ask = false) { picking = LotDate.Due }
                 policy?.reviewOn?.let { ReminderRow(LocalDate.parse(it)) }
                 if (policy?.reviewOn != null || policy?.dateSkipped == true) {
                     CheckRow(stringResource(Res.string.stock_skip_review), skipReview, { skipReview = it })
@@ -1555,7 +1554,7 @@ private fun LotEditSheet(
                         openedAt = at?.toString()
                     }
                 } else if (needsDay) {
-                    OpenedOnRow(openedOn, openedOnInvalid, policy?.openReviewDays) { day ->
+                    OpenedOnRow(openedOn, openedOnInvalid, policy.openReviewDays) { day ->
                         openedOnInvalid = day > today()
                         openedOn = day.toString().takeUnless { openedOnInvalid }
                     }
@@ -1707,7 +1706,7 @@ private fun LotEditSheet(
         }
     }
     when (picking) {
-        LotDate.Due -> LabelDialog(label ?: policy?.legacyOn?.let { LabelDate(it, "unknown") }, onDismiss = { picking = null }) { editedLabel = it }
+        LotDate.Due -> LabelDialog(label, onDismiss = { picking = null }) { editedLabel = it }
         LotDate.Purchased -> DateDialog(purchased, stringResource(Res.string.lot_purchased_on), stringResource(Res.string.lot_no_date), onDismiss = { picking = null }) {
             purchased = it
         }

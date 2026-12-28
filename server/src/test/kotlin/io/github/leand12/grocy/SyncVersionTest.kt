@@ -56,8 +56,8 @@ class SyncVersionTest {
         db.sql("INSERT INTO category (id, name) VALUES ('01900000-0000-7000-8000-000000000001', 'Laticínios')")
         db.sql(
             """
-            INSERT INTO product (name, dimension, display_unit_id, category_id)
-            VALUES ('Leite', 'volume', (SELECT id FROM unit WHERE code = 'l'), '01900000-0000-7000-8000-000000000001')
+            INSERT INTO product (name, dimension, display_unit_id, category_id, profile_key)
+            VALUES ('Leite', 'volume', (SELECT id FROM unit WHERE code = 'l'), '01900000-0000-7000-8000-000000000001', 'after_open')
             """,
         )
         db.sql("DELETE FROM category")

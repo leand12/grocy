@@ -23,28 +23,25 @@ object Storage {
     val all = listOf(AMBIENT, FRIDGE, FREEZER)
 }
 
-/** Um perfil explícito no alimento ou na variedade interrompe a herança de conservação. */
+/** Um produto sem pai tem sempre perfil. Uma variedade sem perfil segue o do pai, e as regras dele. */
 data class ProductNode(
     val id: String,
     val parentId: String?,
     val categoryId: String?,
-    val dueKind: String?,
     val profileKey: String? = null,
     val basicKey: String? = null,
 )
 
 /** A categoria sugere um perfil apenas quando se cria um alimento de raiz. */
-data class CategoryNode(val id: String, val parentId: String?, val dueKind: String?, val profileKey: String? = null)
+data class CategoryNode(val id: String, val parentId: String?, val profileKey: String? = null)
 
-/** De onde vem um valor, para a app mostrar "herdado de Tubérculos" ao lado do campo. */
+/** De onde vem um valor, para a app mostrar "herdado de Batata" ao lado do campo. */
 sealed interface Origin {
-    /** Do próprio produto, ou da própria categoria: uma exceção. */
+    /** Do próprio produto: uma exceção. */
     data object Own : Origin
 
     /** Do pai de uma variedade. */
     data class Parent(val productId: String) : Origin
-
-    data class Category(val categoryId: String) : Origin
 
     /** Ninguém o define: vale o do sistema. */
     data object System : Origin
@@ -58,8 +55,8 @@ data class Inherited<T>(val value: T, val origin: Origin)
  * Corre igual no servidor e nos clientes, que o montam com o que têm: o servidor a partir da base, e os
  * clientes a partir da casa guardada.
  *
- * Um perfil substitui as regras mais gerais. Só um produto sem perfil (nem no pai)
- * continua a herdar regras das categorias como no catálogo anterior à V9.
+ * As regras são dos produtos. Uma variedade sem perfil próprio procura também as do pai; as categorias só
+ * sugerem o perfil de um produto novo.
  */
 class CatalogTree(
     products: Collection<ProductNode>,
@@ -71,9 +68,8 @@ class CatalogTree(
     private val categories = categories.associateBy { it.id }
     private val varieties: Map<String, List<String>> = products.filter { it.parentId != null }.groupBy({ it.parentId!! }, { it.id })
 
-    // Os ids são UUIDs, que não se repetem entre produtos e categorias, por isso o dono é só o id.
-    private val dueRules = dueRules.associateBy { (it.productId ?: it.categoryId) to it.event }
-    private val locationRules = locationRules.associateBy { (it.productId ?: it.categoryId) to it.event }
+    private val dueRules = dueRules.associateBy { it.productId to it.event }
+    private val locationRules = locationRules.associateBy { it.productId to it.event }
 
     /** O topo da família: o pai, ou o próprio produto se não tiver pai. */
     fun topOf(productId: String): String = products[productId]?.parentId ?: productId
@@ -116,7 +112,7 @@ class CatalogTree(
     fun suggestedProfileKey(categoryId: String?): String? =
         categoryChain(categoryId).firstNotNullOfOrNull { categories[it]?.profileKey }
 
-    /** Primeiro perfil explícito, mesmo manual. NULL conserva o comportamento das regras antigas. */
+    /** O perfil do código, do produto ou, numa variedade que o segue, do pai. NULL só num produto que não existe. */
     fun profileKey(productId: String, barcodeProfileKey: String? = null): String? =
         barcodeProfileKey ?: products[productId]?.profileKey ?: products[topOf(productId)]?.profileKey
 
@@ -141,51 +137,26 @@ class CatalogTree(
     fun location(productId: String, event: String, barcodeProfileKey: String? = null): Inherited<String?> =
         firstDefined(productOwners(productId, barcodeProfileKey), null) { owner -> locationRules[owner to event]?.let { Defined(it.locationId) } }
 
-    /** O tipo de validade de um produto: `best_before` se ninguém o definir. */
-    fun dueKind(productId: String): Inherited<String> = firstDefined(productOwners(productId), DEFAULT_DUE_KIND, ::dueKindOf)
-
-    /** O mesmo para uma categoria, que herda das de cima. */
-    fun categoryDueDays(categoryId: String, event: String): Inherited<Int?> =
-        firstDefined(categoryOwners(categoryId), null) { owner -> daysOf(owner, event) }
-
-    fun categoryLocation(categoryId: String, event: String): Inherited<String?> =
-        firstDefined(categoryOwners(categoryId), null) { owner -> locationRules[owner to event]?.let { Defined(it.locationId) } }
-
-    fun categoryDueKind(categoryId: String): Inherited<String> = firstDefined(categoryOwners(categoryId), DEFAULT_DUE_KIND, ::dueKindOf)
-
     /**
-     * O que um produto com [parentId] e [categoryId] herdaria, sem as regras dele: o formulário mostra-o
-     * enquanto o campo herda, também antes de gravar. Numa variedade, a categoria é a do pai. Para uma
-     * categoria, [parentId] é NULL e [categoryId] é a de cima.
+     * O que uma variedade de [parentId] herdaria, sem as regras dela: o formulário mostra-o enquanto o campo
+     * herda, também antes de gravar. Sem pai não há de onde herdar.
      */
-    fun inheritedDueDays(parentId: String?, categoryId: String?, event: String): Inherited<Int?> =
-        firstDefined(inheritedOwners(parentId, categoryId), null) { owner -> daysOf(owner, event) }
+    fun inheritedDueDays(parentId: String?, event: String): Inherited<Int?> =
+        firstDefined(inheritedOwners(parentId), null) { owner -> daysOf(owner, event) }
 
-    fun inheritedLocation(parentId: String?, categoryId: String?, event: String): Inherited<String?> =
-        firstDefined(inheritedOwners(parentId, categoryId), null) { owner -> locationRules[owner to event]?.let { Defined(it.locationId) } }
+    fun inheritedLocation(parentId: String?, event: String): Inherited<String?> =
+        firstDefined(inheritedOwners(parentId), null) { owner -> locationRules[owner to event]?.let { Defined(it.locationId) } }
 
-    fun inheritedDueKind(parentId: String?, categoryId: String?): Inherited<String> =
-        firstDefined(inheritedOwners(parentId, categoryId), DEFAULT_DUE_KIND, ::dueKindOf)
-
-    private fun inheritedOwners(parentId: String?, categoryId: String?): List<Pair<String, Origin>> = buildList {
-        parentId?.let { add(it to Origin.Parent(it)) }
-        if (parentId != null && products[parentId]?.profileKey != null) return@buildList
-        categoryChain(parentId?.let { products[it]?.categoryId } ?: categoryId).forEach { add(it to Origin.Category(it)) }
-    }
+    private fun inheritedOwners(parentId: String?): List<Pair<String, Origin>> = listOfNotNull(parentId?.let { it to Origin.Parent(it) })
 
     private fun productOwners(productId: String, barcodeProfileKey: String? = null): List<Pair<String, Origin>> {
         if (barcodeProfileKey != null) return emptyList()
         val product = products[productId] ?: return emptyList()
         return buildList {
             add(productId to Origin.Own)
-            if (product.profileKey == null) addAll(inheritedOwners(product.parentId, product.categoryId))
+            if (product.profileKey == null) addAll(inheritedOwners(product.parentId))
         }
     }
-
-    private fun categoryOwners(categoryId: String): List<Pair<String, Origin>> =
-        categoryChain(categoryId).mapIndexed { i, id -> id to if (i == 0) Origin.Own else Origin.Category(id) }
-
-    private fun dueKindOf(owner: String): Defined<String>? = (products[owner]?.dueKind ?: categories[owner]?.dueKind)?.let { Defined(it) }
 
     /** Um valor definido pode ser NULL, por exemplo para desligar um lembrete herdado. */
     private class Defined<T>(val value: T)
@@ -195,10 +166,6 @@ class CatalogTree(
             lookup(owner)?.let { return Inherited(it.value, origin) }
         }
         return Inherited(fallback, Origin.System)
-    }
-
-    companion object {
-        const val DEFAULT_DUE_KIND = "best_before"
     }
 }
 

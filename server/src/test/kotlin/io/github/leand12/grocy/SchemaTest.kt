@@ -24,18 +24,18 @@ class SchemaTest {
 
     @Test
     fun `nomes de produto são únicos sem distinguir maiúsculas`() {
-        db.rejects("23505", "INSERT INTO product (name, dimension, display_unit_id) VALUES ('leite MEIO-gordo', 'volume', $LITRO)")
+        db.rejects("23505", "INSERT INTO product (name, dimension, display_unit_id, profile_key) VALUES ('leite MEIO-gordo', 'volume', $LITRO, 'chilled')")
     }
 
     @Test
     fun `stock mínimo só em quantity e manter sempre em casa só em presence`() {
         db.rejects(
             "23514",
-            "INSERT INTO product (name, dimension, stock_mode, min_stock, display_unit_id) VALUES ('Sal', 'mass', 'presence', 100, $GRAMA)",
+            "INSERT INTO product (name, dimension, stock_mode, min_stock, display_unit_id, profile_key) VALUES ('Sal', 'mass', 'presence', 100, $GRAMA, 'quiet')",
         )
         db.rejects(
             "23514",
-            "INSERT INTO product (name, dimension, keep_in_stock, display_unit_id) VALUES ('Sal', 'mass', true, $GRAMA)",
+            "INSERT INTO product (name, dimension, keep_in_stock, display_unit_id, profile_key) VALUES ('Sal', 'mass', true, $GRAMA, 'quiet')",
         )
     }
 
@@ -250,7 +250,7 @@ class SchemaTest {
 
     @Test
     fun `uma variedade tem um pai sem pai, com a mesma dimensão e o mesmo modo`() {
-        db.sql("INSERT INTO product (id, name, dimension, display_unit_id) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA)")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA, 'whole')")
         db.sql("INSERT INTO product (id, name, dimension, display_unit_id, parent_id) VALUES ('$BATATA_ROXA', 'Batata roxa', 'mass', $GRAMA, '$BATATA')")
 
         // Um só nível; a mesma dimensão e o mesmo modo
@@ -261,7 +261,7 @@ class SchemaTest {
             "INSERT INTO product (name, dimension, stock_mode, display_unit_id, parent_id) VALUES ('Batata há', 'mass', 'presence', $GRAMA, '$BATATA')",
         )
         // Um pai com variedades não passa a variedade, nem muda sozinho de dimensão
-        db.sql("INSERT INTO product (id, name, dimension, display_unit_id) VALUES ('$TUBERCULO', 'Tubérculo', 'mass', $GRAMA)")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$TUBERCULO', 'Tubérculo', 'mass', $GRAMA, 'whole')")
         db.rejects("23503", "UPDATE product SET parent_id = '$TUBERCULO' WHERE id = '$BATATA'")
         db.rejects("23503", "UPDATE product SET dimension = 'count' WHERE id = '$BATATA'")
         // Pai de si próprio: deixaria de ser uma raiz
@@ -271,15 +271,25 @@ class SchemaTest {
         db.sql("UPDATE product SET dimension = 'count' WHERE id IN ('$BATATA', '$BATATA_ROXA')")
         assertEquals("count", db.value("SELECT dimension::text FROM product WHERE id = '$BATATA_ROXA'"))
 
-        // O pai só se apaga depois de soltar as variedades
+        // O pai só se apaga depois de soltar as variedades, que levam o perfil que seguiam
         db.rejects("23503", "DELETE FROM product WHERE id = '$BATATA'")
-        db.sql("UPDATE product SET parent_id = NULL WHERE id = '$BATATA_ROXA'")
+        db.sql("UPDATE product SET parent_id = NULL, profile_key = 'whole' WHERE id = '$BATATA_ROXA'")
         db.sql("DELETE FROM product WHERE id = '$BATATA'")
     }
 
     @Test
+    fun `um produto sem pai tem sempre perfil e uma variedade pode seguir o do pai`() {
+        db.rejects("23514", "INSERT INTO product (name, dimension, display_unit_id) VALUES ('Batata', 'mass', $GRAMA)")
+        db.rejects("23514", "UPDATE product SET profile_key = NULL WHERE id = '$LEITE'")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA, 'whole')")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, parent_id) VALUES ('$BATATA_ROXA', 'Batata roxa', 'mass', $GRAMA, '$BATATA')")
+        // Ao sair do pai, precisa de um perfil seu
+        db.rejects("23514", "UPDATE product SET parent_id = NULL WHERE id = '$BATATA_ROXA'")
+    }
+
+    @Test
     fun `uma variedade não tem categoria`() {
-        db.sql("INSERT INTO product (id, name, dimension, display_unit_id) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA)")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA, 'whole')")
         db.rejects(
             "23514",
             "INSERT INTO product (name, dimension, display_unit_id, parent_id, category_id) VALUES ('Batata roxa', 'mass', $GRAMA, '$BATATA', '$LATICINIOS')",
@@ -294,20 +304,19 @@ class SchemaTest {
         db.rejects("23503", "DELETE FROM category WHERE id = '$LATICINIOS'")
         // A unidade sugerida precisa da dimensão
         db.rejects("23514", "UPDATE category SET display_unit_id = $GRAMA WHERE id = '$QUEIJOS'")
-        db.sql("UPDATE category SET dimension = 'mass', display_unit_id = $GRAMA, stock_mode = 'quantity', due_kind = 'use_by' WHERE id = '$QUEIJOS'")
+        db.sql("UPDATE category SET dimension = 'mass', display_unit_id = $GRAMA, stock_mode = 'quantity', profile_key = 'chilled' WHERE id = '$QUEIJOS'")
     }
 
     @Test
     fun `regras de validade e de localização`() {
-        db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'open', 4)")
-        db.sql("INSERT INTO due_rule (category_id, event, days) VALUES ('$LATICINIOS', 'open', NULL)")
+        db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'open', 4), ('$OVOS', 'open', NULL)")
         db.sql("INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'open', '$FRIGORIFICO')")
 
-        // Exatamente um dono, e uma regra por dono e evento
-        db.rejects("23514", "INSERT INTO due_rule (event, days) VALUES ('ambient', 7)")
-        db.rejects("23514", "INSERT INTO due_rule (product_id, category_id, event, days) VALUES ('$OVOS', '$LATICINIOS', 'ambient', 7)")
+        // Só os produtos têm regras, e uma por produto e evento
+        db.rejects("23502", "INSERT INTO due_rule (event, days) VALUES ('ambient', 7)")
+        db.rejects("23502", "INSERT INTO location_rule (event) VALUES ('purchase')")
         db.rejects("23505", "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'open', 3)")
-        db.rejects("23505", "INSERT INTO location_rule (category_id, event) VALUES ('$LATICINIOS', 'purchase'), ('$LATICINIOS', 'purchase')")
+        db.rejects("23505", "INSERT INTO location_rule (product_id, event) VALUES ('$OVOS', 'purchase'), ('$OVOS', 'purchase')")
         db.rejects("23514", "INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'ambient', -1)")
 
         // Apagar a localização apaga as regras que a usam; apagar o produto apaga as dele
@@ -354,6 +363,7 @@ class SchemaTest {
         reject("thaw_started_at = now(), thawed_at = now() - interval '1 minute'")
         reject("preservation_issue = 'outro'")
         reject("due_reason = 'outro'")
+        reject("due_reason = 'legacy'")
         reject("profile_key = 'outro'")
         for (field in listOf("after_open_hours", "after_thaw_hours", "opening_qty")) reject("$field = 0")
         for (field in listOf("purchase_review_days", "open_review_days", "freeze_review_days")) reject("$field = -1")
@@ -376,10 +386,6 @@ class SchemaTest {
         db.sql("UPDATE location SET storage = 'fridge' WHERE id = '$FRIGORIFICO'")
         db.rejects("23502", "UPDATE location SET storage = NULL WHERE id = '$FRIGORIFICO'")
         db.rejects("22P02", "UPDATE location SET storage = 'cave' WHERE id = '$FRIGORIFICO'")
-
-        // Um código segue o produto (NULL), ou diz como se arruma
-        assertNull(db.value("SELECT storage::text FROM product_barcode WHERE id = '$MIMOSA'"))
-        db.sql("UPDATE product_barcode SET storage = 'freezer' WHERE id = '$MIMOSA'")
 
         // A validade é por tipo de armazenamento e depois de aberto; a localização, ao comprar e depois de aberto
         db.sql("INSERT INTO due_rule (product_id, event, days) VALUES ('$OVOS', 'ambient', 30), ('$OVOS', 'fridge', 45), ('$OVOS', 'freezer', NULL)")
@@ -431,8 +437,8 @@ class SchemaTest {
             "INSERT INTO location (id, name) VALUES ('$FRIGORIFICO', 'Frigorífico')",
             "INSERT INTO store (id, name) VALUES ('$CONTINENTE', 'Continente')",
             """
-            INSERT INTO product (id, name, dimension, display_unit_id, category_id)
-            VALUES ('$LEITE', 'Leite meio-gordo', 'volume', $LITRO, '$LATICINIOS')
+            INSERT INTO product (id, name, dimension, display_unit_id, category_id, profile_key)
+            VALUES ('$LEITE', 'Leite meio-gordo', 'volume', $LITRO, '$LATICINIOS', 'after_open')
             """,
             "INSERT INTO due_rule (product_id, event, days) VALUES ('$LEITE', 'fridge', 90)",
             "INSERT INTO location_rule (product_id, event, location_id) VALUES ('$LEITE', 'purchase', '$FRIGORIFICO')",
@@ -441,12 +447,12 @@ class SchemaTest {
                 ('$MIMOSA', '$LEITE', '5601234000001', 'Mimosa', 1000),
                 ('$AGROS', '$LEITE', '5601234000002', 'Agros', 1000)
             """,
-            "INSERT INTO product (id, name, dimension, display_unit_id) VALUES ('$OVOS', 'Ovos', 'count', (SELECT id FROM unit WHERE code = 'pc'))",
+            "INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$OVOS', 'Ovos', 'count', (SELECT id FROM unit WHERE code = 'pc'), 'chilled')",
             "INSERT INTO product_barcode (id, product_id, code, pack_qty) VALUES ('$OVOS_DUZIA', '$OVOS', '5609999000006', 12)",
             "INSERT INTO product_unit (product_id, unit_id, unit_qty, base_qty) VALUES ('$OVOS', $GRAMA, 60, 1)",
             """
-            INSERT INTO product (id, name, dimension, stock_mode, keep_in_stock, display_unit_id)
-            VALUES ('$TOMILHO', 'Tomilho seco', 'mass', 'presence', true, $GRAMA)
+            INSERT INTO product (id, name, dimension, stock_mode, keep_in_stock, display_unit_id, profile_key)
+            VALUES ('$TOMILHO', 'Tomilho seco', 'mass', 'presence', true, $GRAMA, 'pantry')
             """,
             """
             INSERT INTO shopping_list (id, name, store_id) VALUES

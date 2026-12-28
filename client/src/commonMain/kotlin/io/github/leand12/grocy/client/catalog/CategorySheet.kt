@@ -28,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.leand12.grocy.catalog.CategoryInput
-import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.House
@@ -58,13 +57,8 @@ import io.github.leand12.grocy.client.resources.new_product_dimension
 import io.github.leand12.grocy.client.resources.product_display_unit
 import io.github.leand12.grocy.client.resources.product_mode
 import io.github.leand12.grocy.client.resources.product_none
-import io.github.leand12.grocy.client.resources.profile_legacy_category
-import io.github.leand12.grocy.client.resources.profile_no_suggestion
-import io.github.leand12.grocy.client.resources.profile_no_suggestion_help
 import io.github.leand12.grocy.client.resources.profile_field
-import io.github.leand12.grocy.client.resources.rule_due_kind
 import io.github.leand12.grocy.client.ui.CategoryField
-import io.github.leand12.grocy.client.ui.Expander
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
@@ -101,50 +95,38 @@ internal fun CategoryTreeList(lines: List<CategoryLine>, editable: Boolean, onEd
 }
 
 /**
- * O que o formulário de uma categoria tira da casa: o que herdaria, as que podem ficar por cima, as
- * unidades e as localizações. Serve ao catálogo e a quem cria uma categoria onde a escolhe (docs/fluxos.md,
+ * O que o formulário de uma categoria tira da casa: a sugestão que herdaria, as que podem ficar por cima e
+ * as unidades. Serve ao catálogo e a quem cria uma categoria onde a escolhe (docs/fluxos.md,
  * Criar onde se escolhe).
  */
 class CategoryOptions(private val house: House) {
     val units: List<UnitDto> = house.units.values.sortedWith(compareBy({ !it.isSystem }, { it.sortOrder }, { it.name.lowercase() }))
-    val locations: List<NamedItemDto> = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
 
-    /** O que uma categoria dentro de [parentId] herdaria. */
-    fun hints(parentId: String?): CategoryHints {
-        return CategoryHints(
-            dueKind = house.hint(house.tree.inheritedDueKind(null, parentId)),
-            rules = house.ruleHints(null, parentId),
-            profile = Hint(house.tree.suggestedProfileKey(parentId), house.profileSuggestedBy(parentId)),
-        )
-    }
+    /** A sugestão de perfil que uma categoria dentro de [parentId] herdaria, e de onde. */
+    fun profileHint(parentId: String?): Hint<String?> = Hint(house.tree.suggestedProfileKey(parentId), house.profileSuggestedBy(parentId))
 
     /** As categorias que podem ficar por cima de [id]: todas menos ela e as que estão dentro dela. */
     fun parents(id: String?): List<CategoryLine> =
         house.categoryTree().filter { line -> id == null || id !in house.tree.categoryChain(line.id) }
 
-    /** A categoria inteira, para gravar; uma nova vai para o fim das irmãs. Null se um número de dias não servir. */
-    fun input(form: CategoryForm): CategoryInput? {
-        val dueRules = form.rules.dueInputs() ?: return null
+    /** A categoria inteira, para gravar; uma nova vai para o fim das irmãs. */
+    fun input(form: CategoryForm): CategoryInput {
         val order = form.id?.let { house.categories[it]?.sortOrder } ?: house.categories.values.count { it.parentId == form.parentId }
         return CategoryInput(
             name = form.name.trim(),
             sortOrder = order,
             parentId = form.parentId,
             profileKey = form.profileKey,
-            updatePreservation = true,
-            dueKind = (form.dueKind as? Own.Value)?.value,
             dimension = form.dimension,
             displayUnitId = form.displayUnitId.takeIf { form.dimension != null },
             stockMode = form.stockMode,
-            dueRules = dueRules,
-            locationRules = form.rules.locationInputs(),
         )
     }
 }
 
 /**
- * O formulário de uma categoria: o nome, a de cima, os valores herdados (com o que se herdaria e de onde)
- * e as sugestões para um produto novo. Guardar fecha o painel e passa a categoria a [onSave].
+ * O formulário de uma categoria: o nome, a de cima e as sugestões para um produto novo, com a sugestão de
+ * perfil que se herdaria e de onde. Guardar fecha o painel e passa a categoria a [onSave].
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -157,10 +139,9 @@ internal fun CategorySheet(
     onDelete: (() -> Unit)? = null,
 ) {
     var form by remember(initial.id) { mutableStateOf(initial) }
-    val hints = remember(form.parentId) { options.hints(form.parentId) }
+    val profileHint = remember(form.parentId) { options.profileHint(form.parentId) }
     val parents = remember(initial.id) { options.parents(initial.id) }
     val units = options.units
-    val places = options.locations.map { it.id to it.name }
     val sheet = rememberFormSheetState(dirty = form != initial, onDismiss)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet.sheet) {
         Column(
@@ -179,28 +160,9 @@ internal fun CategorySheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            if (initial.rules != OwnRules() || initial.dueKind != Own.Inherit) {
-                Expander(stringResource(Res.string.profile_legacy_category), forceOpen = form.rules.invalid) {
-                    InheritedChoiceField(
-                        stringResource(Res.string.rule_due_kind),
-                        form.dueKind,
-                        dueKindOptions(),
-                        null,
-                        Hint(dueKindName(hints.dueKind.value), hints.dueKind.from),
-                    ) { form = form.copy(dueKind = it) }
-                    RuleFields(form.rules, hints.rules, places, onChange = { form = form.copy(rules = it) })
-                }
-            }
-
             Text(stringResource(Res.string.category_suggestions), style = MaterialTheme.typography.titleSmall)
             Text(stringResource(Res.string.category_suggestions_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ProfileField(
-                stringResource(Res.string.profile_field),
-                form.profileKey,
-                hints.profile,
-                noneName = Res.string.profile_no_suggestion,
-                noneHelp = Res.string.profile_no_suggestion_help,
-            ) { form = form.copy(profileKey = it) }
+            ProfileField(stringResource(Res.string.profile_field), form.profileKey, profileHint) { form = form.copy(profileKey = it) }
             Text(stringResource(Res.string.new_product_dimension), style = MaterialTheme.typography.labelLarge)
             val dimensions = listOf(
                 null to stringResource(Res.string.product_none),
@@ -242,7 +204,7 @@ internal fun CategorySheet(
                         },
                         dirty = form != initial,
                         busy = false,
-                        enabled = enabled && form.name.isNotBlank() && !form.rules.invalid,
+                        enabled = enabled && form.name.isNotBlank(),
                     )
                 }
             }

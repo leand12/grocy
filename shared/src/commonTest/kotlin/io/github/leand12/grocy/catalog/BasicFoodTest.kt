@@ -9,7 +9,7 @@ class BasicFoodTest {
     fun `os 38 básicos têm chaves próprias e só 25 começam com avisos ativos`() {
         val foods = BasicFood.entries
         val events = Storage.all + LotEvent.OPEN
-        val products = foods.map { ProductNode(it.key, null, null, null, it.profileKey, it.key) }
+        val products = foods.map { ProductNode(it.key, null, null, it.profileKey, it.key) }
         val tree = CatalogTree(products, emptyList(), emptyList(), emptyList())
         assertEquals(38, foods.map { it.key }.distinct().size)
         assertEquals(25, foods.count { food -> events.any { tree.dueDays(food.key, it).value != null } })
@@ -30,12 +30,12 @@ class BasicFoodTest {
 
     @Test
     fun `a variedade segue o básico salvo escolha própria ou outro perfil`() {
-        val parent = ProductNode("p", null, null, null, Profiles.PANTRY, "olive_oil")
-        val child = ProductNode("c", "p", null, null)
+        val parent = ProductNode("p", null, null, Profiles.PANTRY, "olive_oil")
+        val child = ProductNode("c", "p", null)
         val products = listOf(parent, child, child.copy(id = "outro", profileKey = Profiles.PANTRY))
         fun tree(vararg rules: DueRuleDto) = CatalogTree(products, emptyList(), rules.toList(), emptyList())
-        val custom = DueRuleDto("1", "p", null, "open", 42)
-        val off = DueRuleDto("2", "c", null, "open", null)
+        val custom = DueRuleDto("1", "p", "open", 42)
+        val off = DueRuleDto("2", "c", "open", null)
         assertEquals(Inherited<Int?>(90, Origin.Parent("p")), tree().dueDays("c", "open"))
         assertEquals(42, tree(custom).dueDays("c", "open").value)
         assertNull(tree(custom, off).dueDays("c", "open").value)
