@@ -342,9 +342,8 @@ class PantryTest {
         assertEquals(Recheck.Conditions, recheck(LotPreservation(issue = "verify", requiredStorage = Storage.FRIDGE)))
         // Levado para o Congelador quando já não se podia contar com ele: ainda pede frio, e o servidor recusa confirmar ali.
         assertNull(recheck(LotPreservation(issue = "verify", requiredStorage = Storage.FRIDGE), storage = Storage.FREEZER))
-        // Mudar de sítio, acabar de descongelar ou registar o rótulo fazem-se no lote.
+        // Mudar de sítio ou registar o rótulo fazem-se no lote.
         assertNull(recheck(LotPreservation(issue = "storage", reviewOn = "2026-11-29")))
-        assertNull(recheck(LotPreservation(issue = "thawing")))
         assertNull(recheck(LotPreservation(labelDate = "2026-11-29", labelKind = "unknown")))
 
         val input = home.recheckInput(passed, today)!!

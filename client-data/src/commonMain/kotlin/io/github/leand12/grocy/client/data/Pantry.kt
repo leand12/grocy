@@ -314,8 +314,8 @@ fun LotDto.printedDate(): LabelDate? = preservation.labelDate?.let { LabelDate(i
 
 /**
  * O que "Ainda está bom" faz num lote por verificar (docs/fluxos.md, percurso 4): dispensa o lembrete da casa que já
- * chegou, ou confirma as condições pendentes. Null quando a resposta é outra: registar o rótulo, mudar de sítio ou
- * acabar de descongelar, que se fazem no lote. As condições só se confirmam com o lote no tipo de sítio que a
+ * chegou, ou confirma as condições pendentes. Null quando a resposta é outra: registar o rótulo ou mudar de sítio, que se
+ * fazem no lote. As condições só se confirmam com o lote no tipo de sítio que a
  * conservação pede, como no servidor: um lote levado para o congelador quando já não se podia contar com ele
  * ainda pede frio, e não congelador.
  */

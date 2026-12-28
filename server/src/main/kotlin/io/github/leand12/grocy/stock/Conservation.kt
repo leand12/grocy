@@ -97,7 +97,8 @@ internal fun StockLotRecord.project(zone: ZoneId) {
     val frozen = frozenAt != null && thawStartedAt == null
     val openLimit = openedAt?.takeIf { active || (frozen && it > frozenAt) || (thawStartedAt != null && it >= thawStartedAt) }
         ?.let { at -> afterOpenHours?.let { at.plusHours(it.toLong()) } }
-    val thawLimit = thawedAt?.let { at -> afterThawHours?.let { at.plusHours(it.toLong()) } }
+    // A instrução depois de descongelado conta da saída do Congelador: mais cedo do que o rótulo pede, nunca mais tarde.
+    val thawLimit = thawStartedAt?.let { at -> afterThawHours?.let { at.plusHours(it.toLong()) } }
     instructionUntil = listOfNotNull(openLimit, thawLimit).minOrNull()
     val instruction = instructionUntil?.let {
         AttentionDate(it.atZoneSameInstant(zone).toLocalDate().toString(), if (it == thawLimit) "thaw" else "open")
@@ -152,9 +153,7 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, into: S
     when {
         was == into -> Unit
         preservationIssue == "refreeze" || preservationIssue == "expired" -> Unit
-        requiredStorage == into && preservationIssue == "storage" -> {
-            preservationIssue = if (thawStartedAt != null && thawedAt == null) "thawing" else "verify"
-        }
+        requiredStorage == into && preservationIssue == "storage" -> preservationIssue = "verify"
         into == StorageKind.freezer -> {
             preservationIssue = when {
                 expired -> "expired"
@@ -176,7 +175,7 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, into: S
                     labelActive = false
                     thawStartedAt = now
                     requiredStorage = StorageKind.fridge
-                    preservationIssue = if (into == StorageKind.fridge) "thawing" else "storage"
+                    preservationIssue = if (into == StorageKind.fridge) null else "storage"
                 }
             }
         }
@@ -200,7 +199,7 @@ internal fun StockLotRecord.correct(input: LotInput, date: LocalDate?, clock: Cl
         } else if (input.dateMode == "label" && preservationIssue == "expired") {
             // Uma correção pode justificar rever o lote, nunca inventar uma congelação atempada.
             labelActive = transition == null
-            preservationIssue = if (thawStartedAt != null && thawedAt == null) "thawing" else "verify"
+            preservationIssue = "verify"
         }
     }
     input.skipReview?.let { dateSkipped = it }
@@ -236,12 +235,6 @@ internal fun StockLotRecord.correct(input: LotInput, date: LocalDate?, clock: Cl
         openedOn = openedAt!!.toLocalDate()
         openingUnknown = false
         if (preservationIssue == "unknown_open") preservationIssue = null
-    }
-    if (input.confirmThawed && input.verifyConditions) invalid("Confirma a descongelação antes de verificar as condições")
-    if (input.confirmThawed) {
-        if (preservationIssue != "thawing" || thawStartedAt == null || thawedAt != null) invalid("O lote não está a descongelar")
-        thawedAt = OffsetDateTime.now(clock)
-        preservationIssue = if (afterThawHours == null) "verify" else null
     }
     if (input.verifyConditions && preservationIssue == "verify") {
         preservationIssue = null

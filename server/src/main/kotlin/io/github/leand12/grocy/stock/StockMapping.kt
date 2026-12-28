@@ -32,7 +32,6 @@ internal fun StockLotRecord.toDto() = LotDto(
         openingUnknown = openingUnknown == true,
         frozenAt = frozenAt?.toInstant()?.toString(),
         thawStartedAt = thawStartedAt?.toInstant()?.toString(),
-        thawedAt = thawedAt?.toInstant()?.toString(),
         instructionUntil = instructionUntil?.toInstant()?.toString(),
         issue = preservationIssue,
         requiredStorage = requiredStorage?.literal,

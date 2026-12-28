@@ -337,10 +337,10 @@ class StockTest {
         val opened = post("/stock/open", OpenInput(white, qty = "100", lotId = frozen.id)).batch().lots.single { it.openedOn != null }
         assertEquals(listOf(TODAY.toString(), TODAY.plusDays(180).toString(), freezer), listOf(opened.openedOn, opened.dueDate, opened.storage))
 
-        // Só se conhece o início, não o fim da descongelação
+        // Sair do Congelador para o frio não pede nada; sem instrução depois de descongelado, não há prazo
         val thawed = post("/stock/transfer", TransferInput(white, fridge, qty = "100", lotId = frozen.id)).batch().lots.single { it.storage == fridge }
         assertNull(thawed.dueDate)
-        assertEquals("thawing", thawed.preservation.issue)
+        assertNull(thawed.preservation.issue)
 
         // Entre a despensa e o frigorífico, a validade fica
         val cooled = post("/stock/transfer", TransferInput(white, fridge, lotId = fresh.id)).batch().lots.single { it.storage == fridge }

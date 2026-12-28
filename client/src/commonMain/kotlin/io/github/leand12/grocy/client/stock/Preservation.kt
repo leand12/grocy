@@ -42,6 +42,13 @@ import io.github.leand12.grocy.client.catalog.profileName
 import io.github.leand12.grocy.client.data.LabelDate
 import io.github.leand12.grocy.client.data.parseLabelDate
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.days_count
+import io.github.leand12.grocy.client.resources.lot_after_open
+import io.github.leand12.grocy.client.resources.lot_after_thaw
+import io.github.leand12.grocy.client.resources.lot_house_reminder
+import io.github.leand12.grocy.client.resources.lot_house_reminder_same_day
+import io.github.leand12.grocy.client.resources.lot_label
+import io.github.leand12.grocy.client.resources.lot_profile
 import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.choose
 import io.github.leand12.grocy.client.resources.clear_date
@@ -56,7 +63,6 @@ import io.github.leand12.grocy.client.resources.months_short
 import io.github.leand12.grocy.client.resources.profile_hours
 import io.github.leand12.grocy.client.resources.stock_check
 import io.github.leand12.grocy.client.resources.stock_check_storage
-import io.github.leand12.grocy.client.resources.stock_frozen_at
 import io.github.leand12.grocy.client.resources.stock_hours_invalid
 import io.github.leand12.grocy.client.resources.stock_days_in_hours
 import io.github.leand12.grocy.client.resources.stock_hours_count
@@ -88,7 +94,6 @@ import io.github.leand12.grocy.client.resources.stock_label_unverified
 import io.github.leand12.grocy.client.resources.stock_label_use
 import io.github.leand12.grocy.client.resources.stock_limit_passed
 import io.github.leand12.grocy.client.resources.stock_open_unknown
-import io.github.leand12.grocy.client.resources.stock_opened_at
 import io.github.leand12.grocy.client.resources.stock_open_day
 import io.github.leand12.grocy.client.resources.stock_open_day_invalid
 import io.github.leand12.grocy.client.resources.stock_open_day_pick
@@ -102,9 +107,6 @@ import io.github.leand12.grocy.client.resources.stock_refreeze
 import io.github.leand12.grocy.client.resources.stock_storage_ambient
 import io.github.leand12.grocy.client.resources.stock_storage_freezer
 import io.github.leand12.grocy.client.resources.stock_storage_fridge
-import io.github.leand12.grocy.client.resources.stock_thaw_start
-import io.github.leand12.grocy.client.resources.stock_thawed_at
-import io.github.leand12.grocy.client.resources.stock_thawing
 import io.github.leand12.grocy.client.resources.stock_verify
 import io.github.leand12.grocy.client.resources.today_use_by
 import io.github.leand12.grocy.client.ui.Detail
@@ -181,7 +183,6 @@ private fun issueText(p: LotPreservation?): String? = when (p?.issue) {
     null -> null
     "storage" -> storageHint(p.requiredStorage) ?: stringResource(Res.string.stock_check_storage)
     "unknown_open" -> stringResource(Res.string.stock_open_unknown)
-    "thawing" -> stringResource(Res.string.stock_thawing)
     "refreeze" -> stringResource(Res.string.stock_refreeze)
     "expired" -> stringResource(Res.string.stock_limit_passed)
     else -> stringResource(Res.string.stock_verify)
@@ -270,24 +271,36 @@ internal fun preservationStatus(lot: LotLine): Detail? {
     return Detail(text, icon, dueColor(lot.tone))
 }
 
+/** Uma linha da conservação de um lote: o que é ("Perfil", "Rótulo") e o valor. */
+internal class LotFact(val label: String, val value: String)
+
 /**
- * O resto da conservação de um lote, numa linha à parte: o perfil, o rótulo e a instrução quando não são o que
- * [preservationStatus] já diz, e quando foi aberto, congelado ou descongelado, com o calendário, como a data de compra.
+ * A conservação de um lote, cada coisa com o nome (docs/clientes.md, O painel do lote): o perfil, o rótulo e o que vale
+ * depois de aberto e de descongelado. O prazo que daí resulta diz-se em [preservationStatus].
  */
 @Composable
-internal fun preservationNotes(lot: LotLine): List<Detail> {
+internal fun lotConservation(lot: LotLine): List<LotFact> {
     val p = lot.preservation ?: return emptyList()
-    val status = stockDateText(lot.dueDate, p, lot.tone == DueTone.Past)
     val label = p.printedLabel()?.let { if (!p.labelActive) stringResource(Res.string.stock_label_original, it.description()) else it.description() }
+    // Um prazo do rótulo depois de aberto substitui o lembrete da casa.
+    val afterOpen = p.afterOpenHours?.let { stringResource(Res.string.stock_hours_count, it) } ?: p.openReviewDays?.let { days ->
+        if (days == 0) stringResource(Res.string.lot_house_reminder_same_day)
+        else stringResource(Res.string.lot_house_reminder, pluralStringResource(Res.plurals.days_count, days, days))
+    }
     return listOfNotNull(
-        p.profileKey?.let { Detail(profileName(it)) },
-        label?.takeIf { it != status }?.let { Detail(it) },
-        instructionText(p)?.takeIf { it != status }?.let { Detail(it) },
-        p.openedAt?.let { Detail(stringResource(Res.string.stock_opened_at, whenText(it)), Res.drawable.ic_event) },
-        p.frozenAt?.let { Detail(stringResource(Res.string.stock_frozen_at, whenText(it)), Res.drawable.ic_event) },
-        p.thawStartedAt?.let { Detail(stringResource(Res.string.stock_thaw_start, whenText(it)), Res.drawable.ic_event) },
-        p.thawedAt?.let { Detail(stringResource(Res.string.stock_thawed_at, whenText(it)), Res.drawable.ic_event) },
+        p.profileKey?.let { LotFact(stringResource(Res.string.lot_profile), profileName(it)) },
+        label?.let { LotFact(stringResource(Res.string.lot_label), it) },
+        afterOpen?.let { LotFact(stringResource(Res.string.lot_after_open), it) },
+        p.afterThawHours?.let { LotFact(stringResource(Res.string.lot_after_thaw), stringResource(Res.string.stock_hours_count, it)) },
     )
+}
+
+/** O prazo de uma instrução quando não é o próximo, que [preservationStatus] já diz: vai por baixo dele. */
+@Composable
+internal fun instructionNote(lot: LotLine): Detail? {
+    val p = lot.preservation ?: return null
+    val status = stockDateText(lot.dueDate, p, lot.tone == DueTone.Past)
+    return instructionText(p)?.takeIf { it != status }?.let { Detail(it, dueIcon(null)) }
 }
 
 private val labelSaver = listSaver<LabelDate?, String>(

@@ -19,7 +19,6 @@ data class LotPreservation(
     val openingUnknown: Boolean = false,
     val frozenAt: String? = null,
     val thawStartedAt: String? = null,
-    val thawedAt: String? = null,
     val instructionUntil: String? = null,
     val issue: String? = null,
     val requiredStorage: String? = null,
