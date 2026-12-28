@@ -42,7 +42,6 @@
     <string name="stock_storage_ambient">Pede a Despensa</string>
     <string name="stock_check_storage">Confirma o sítio onde está</string>
     <string name="stock_verify">Falta confirmar como foi guardado</string>
-    <string name="stock_verified">Confirmo que foi bem guardado</string>
     <string name="stock_refreeze">Voltou ao congelador depois de descongelar. Confirma se está bom.</string>
     <string name="stock_open_unknown">Falta dizer quando foi aberto</string>
     <string name="stock_open_time">Quando foi aberto</string>

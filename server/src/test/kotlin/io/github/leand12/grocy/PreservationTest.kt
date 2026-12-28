@@ -252,6 +252,20 @@ class PreservationTest {
     }
 
     @Test
+    fun `mais frio do que o perfil pede não fica por verificar, e as sobras sem data também não`() = loggedInTest {
+        // O leite UHT fechado pede a Despensa, mas no Frigorífico não faz mal, nem ao voltar para a Despensa
+        val cold = buy(PurchaseInput(food("Leite UHT", Profiles.AFTER_OPEN), qty = "1000", storage = Storage.FRIDGE))
+        assertNull(cold.preservation.issue)
+        assertNull(move(cold, Storage.AMBIENT).preservation.issue)
+        // Um refrigerado na Despensa esteve fora do frio: fica por verificar, também depois de ir para o Frigorífico
+        val warm = buy(PurchaseInput(food("Fiambre", Profiles.CHILLED), qty = "200", storage = Storage.AMBIENT))
+        assertEquals("storage", warm.preservation.issue)
+        assertEquals("verify", move(warm, Storage.FRIDGE).preservation.issue)
+        // As sobras sem data acabaram de ser feitas
+        assertNull(buy(PurchaseInput(food("Sopa", Profiles.PREPARED), qty = "500")).preservation.issue)
+    }
+
+    @Test
     fun `descongelado sem instrução tem o lembrete da casa do frigorífico`() = loggedInTest {
         // 2 dias no Frigorífico, e a embalagem sem prazo depois de descongelado
         val food = food("Frango", Profiles.CHILLED, Storage.FRIDGE, 2)

@@ -26,7 +26,7 @@
     <string name="profile_counter_help">Fica refrigerado. Passado o dia do lembrete, só volta a ser escolhido sozinho quando confirmares que está bom.</string>
     <string name="profile_counter_examples">Carne picada do talho, peixe fresco</string>
     <string name="profile_prepared">Preparado em casa</string>
-    <string name="profile_prepared_help">Fica refrigerado. Sem data, pede que confirmes as condições de preparação.</string>
+    <string name="profile_prepared_help">Fica refrigerado. O lembrete vem dos dias de Frigorífico do produto.</string>
     <string name="profile_prepared_examples">Sopa caseira, sobras de uma refeição</string>
     <string name="profile_frozen">Comprado congelado</string>
     <string name="profile_frozen_help">Já vem congelado e fica congelado. Ao comprar, pede a data do rótulo.</string>

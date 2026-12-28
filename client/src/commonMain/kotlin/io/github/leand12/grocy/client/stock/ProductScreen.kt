@@ -218,7 +218,6 @@ import io.github.leand12.grocy.client.resources.purchase_place
 import io.github.leand12.grocy.client.resources.stock_freeze_confirm
 import io.github.leand12.grocy.client.resources.stock_freeze_title
 import io.github.leand12.grocy.client.resources.stock_freeze_text
-import io.github.leand12.grocy.client.resources.stock_verified
 import io.github.leand12.grocy.client.resources.stock_open_hours
 import io.github.leand12.grocy.client.resources.stock_thaw_hours
 import io.github.leand12.grocy.client.resources.stock_label_instructions
@@ -1251,7 +1250,7 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
     val required = if (pack == null) state.requiredStorage else pack.requiredStorage
     val profile = Profiles.get(if (pack == null) state.profileKey else pack.profileKey)
     val review = (pack?.dueByStorage ?: state.dueByStorage)[storage]
-        ?.takeIf { storage == required || required == null }
+        ?.takeIf { !Storage.unsuitable(storage, required) }
     var label by rememberLabel()
     var picking by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
@@ -1323,8 +1322,8 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
                         )
                     }
                 }
-                // Um conselho, e não um erro: a compra faz-se na mesma, mas sem o lembrete do frio recomendado.
-                if (required != null && required != storage) {
+                // Um conselho, e não um erro: a compra faz-se na mesma, mas sem o lembrete do frio recomendado. Mais frio não faz mal.
+                if (Storage.unsuitable(storage, required)) {
                     storageHint(required)?.let { Text(it, color = MaterialTheme.extraColors.onWarnContainer) }
                     if ((pack?.dueByStorage ?: state.dueByStorage)[required] != null) {
                         Text(stringResource(Res.string.stock_storage_no_reminder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1713,7 +1712,6 @@ private fun LotEditSheet(
     // O dia da abertura, num lote que só tem um lembrete em dias depois de aberto; [openedOnInvalid] se passava de hoje.
     var openedOn by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
     var openedOnInvalid by remember { mutableStateOf(false) }
-    var confirm by rememberSaveable(lot.id) { mutableStateOf(false) }
     val editedInstructions = openHours.toIntOrNull() != policy?.afterOpenHours || thawHours.toIntOrNull() != policy?.afterThawHours
     val hoursValid = listOf(openHours, thawHours).all { it.isEmpty() || (it.toIntOrNull() ?: 0) > 0 }
     // Um prazo em horas conta da hora de abertura; sem ele, um lote por abrir sem data ainda pode ter um lembrete em dias.
@@ -1757,11 +1755,6 @@ private fun LotEditSheet(
                     LabelInstructionsHelp(policy?.openReviewDays)
                     InstructionHours(stringResource(Res.string.stock_open_hours), openHours) { openHours = it }
                     InstructionHours(stringResource(Res.string.stock_thaw_hours), thawHours) { thawHours = it }
-                }
-                if (policy?.requiredStorage != null && lot.storage != policy.requiredStorage) {
-                    storageHint(policy.requiredStorage)?.let { Text(it, color = MaterialTheme.extraColors.onWarnContainer) }
-                } else if (policy?.issue == "verify") {
-                    CheckRow(stringResource(Res.string.stock_verified), confirm, { confirm = it })
                 }
                 ListRow(
                     supportingContent = { Text(purchased?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.lot_no_date)) },
@@ -1887,7 +1880,6 @@ private fun LotEditSheet(
                             productId, editedLabel, purchased?.let(LocalDate::parse), storeId, barcodeId, note, price, per,
                             openedAt = openedAt.takeIf { needsTime },
                             openedOn = openedOn.takeIf { needsDay },
-                            verifyConditions = confirm && policy?.issue == "verify",
                             skipReview = skipReview.takeIf { it != (policy?.dateSkipped == true) },
                             updateInstructions = editedInstructions,
                             afterOpenHours = openHours.toIntOrNull().takeIf { editedInstructions },

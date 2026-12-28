@@ -6,6 +6,7 @@ import io.github.leand12.grocy.catalog.CatalogTree
 import io.github.leand12.grocy.catalog.catalogTree
 import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.Profiles
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.db.enums.DueKind
 import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.db.tables.records.ProductBarcodeRecord
@@ -84,8 +85,8 @@ internal fun StoragePlan.capture(lot: StockLotRecord, barcode: ProductBarcodeRec
     afterOpenHours = barcode?.afterOpenHours
     afterThawHours = barcode?.afterThawHours
     openingQty = barcode?.openingQty ?: barcode?.packQty
-    if (required != null && actual != required) preservationIssue = "storage"
-    if (profileKey == Profiles.PREPARED && labelDate == null && preservationIssue == null) preservationIssue = "verify"
+    // Mais frio do que o perfil pede não faz mal; mais quente, ou o Congelador sem se ter congelado, fica por verificar.
+    if (Storage.unsuitable(actual.literal, required?.literal)) preservationIssue = "storage"
 }
 
 /**
@@ -158,7 +159,8 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, into: S
     when {
         was == into -> Unit
         preservationIssue == "refreeze" || preservationIssue == "expired" -> Unit
-        requiredStorage == into && preservationIssue == "storage" -> preservationIssue = "verify"
+        // Saiu de um sítio que não servia: no certo, ou noutro mais frio, ainda fica por verificar, porque esteve fora dele.
+        preservationIssue == "storage" && !Storage.unsuitable(into.literal, requiredStorage?.literal) -> preservationIssue = "verify"
         into == StorageKind.freezer -> {
             preservationIssue = when {
                 expired -> "expired"
@@ -184,7 +186,7 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, into: S
                 }
             }
         }
-        requiredStorage != null && requiredStorage != into -> preservationIssue = "storage"
+        Storage.unsuitable(into.literal, requiredStorage?.literal) -> preservationIssue = "storage"
     }
     storage = into
     project(clock.zone)

@@ -16,7 +16,16 @@ object Storage {
     const val FRIDGE = "fridge"
     const val FREEZER = "freezer"
 
+    /** Do mais quente para o mais frio. */
     val all = listOf(AMBIENT, FRIDGE, FREEZER)
+
+    /**
+     * Se [actual] não serve a um lote que pede [required] (docs/conservacao.md, Operações): mais quente, ou o Congelador
+     * sem se ter congelado, que muda o alimento e tem a confirmação própria. Mais frio não faz mal: o leite UHT fechado
+     * pode estar no Frigorífico.
+     */
+    fun unsuitable(actual: String, required: String?): Boolean =
+        required != null && actual != required && (actual == FREEZER || all.indexOf(actual) < all.indexOf(required))
 }
 
 /** Um produto sem pai tem sempre perfil. Uma variedade sem perfil segue o do pai, e as regras dele. */

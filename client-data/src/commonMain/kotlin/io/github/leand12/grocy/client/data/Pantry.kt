@@ -315,9 +315,9 @@ fun LotDto.printedDate(): LabelDate? = preservation.labelDate?.let { LabelDate(i
 /**
  * O que "Ainda está bom" faz num lote por verificar (docs/fluxos.md, percurso 4): dispensa o lembrete da casa que já
  * chegou, ou confirma as condições pendentes. Null quando a resposta é outra: registar o rótulo ou mudar de sítio, que se
- * fazem no lote. As condições só se confirmam com o lote no tipo de sítio que a
- * conservação pede, como no servidor: um lote levado para o congelador quando já não se podia contar com ele
- * ainda pede frio, e não congelador.
+ * fazem no lote. As condições só se confirmam com o lote num sítio que serve, como no
+ * servidor (Storage.unsuitable): um lote levado para o congelador quando já não se podia contar com ele ainda pede frio,
+ * e não congelador.
  */
 enum class Recheck { Review, Conditions }
 
@@ -325,7 +325,7 @@ fun House.recheck(lot: LotDto, today: LocalDate): Recheck? {
     val p = lot.preservation
     val review = p.reviewOn
     return when {
-        p.issue == "verify" && (p.requiredStorage == null || p.requiredStorage == lot.storage) -> Recheck.Conditions
+        p.issue == "verify" && !Storage.unsuitable(lot.storage, p.requiredStorage) -> Recheck.Conditions
         p.issue == null && review != null && review <= today.toString() -> Recheck.Review
         else -> null
     }

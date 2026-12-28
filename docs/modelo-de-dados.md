@@ -201,7 +201,7 @@ As rotas e as regras das operações estão em [stock.md](stock.md).
 Um lote está num de três sítios (`stock_lot.storage`, do tipo `storage_kind`): `ambient` (a Despensa: um armário, a fruteira), `fridge` (o Frigorífico) ou `freezer` (o Congelador). A casa não tem sítios seus: dois frigoríficos são o mesmo sítio, e quem quiser lembrar-se de que a carne está na arca da garagem escreve-o na nota do lote.
 
 - **Porque não há localizações:** até à V11, a casa criava as suas localizações (Despensa, Despensa 2, Arca), cada uma com o tipo, e o lote apontava para uma. A app serve para o stock e para as datas, e só o tipo mudava alguma coisa nelas: o nome do sítio trazia formulários, preferências por produto e casos sem sítio compatível, para dizer à pessoa o que ela já sabe.
-- **À entrada,** o sítio é o que o perfil pede (`required_storage`). Num perfil sem sítio («Definir no lote»), o pedido diz qual, e sem ele vale a Despensa. Um lote noutro sítio que não o pedido fica por verificar.
+- **À entrada,** o sítio é o que o perfil pede (`required_storage`). Num perfil sem sítio («Definir no lote»), o pedido diz qual, e sem ele vale a Despensa. Um lote num sítio mais quente do que o pedido, ou no Congelador sem se ter congelado, fica por verificar; mais frio não faz mal (ver [conservação](conservacao.md#operações-e-seleção-automática)).
 - **Mudar de sítio** é uma operação, com movimentos `transfer` (ver [stock.md](stock.md#mudar-de-sítio)): congelar, descongelar, pôr no frio ou tirar do frio.
 
 - `label_date`, `label_kind` e `label_precision` guardam a data impressa. `date_skipped` diz que a pessoa dispensou a data, e com ela o lembrete.

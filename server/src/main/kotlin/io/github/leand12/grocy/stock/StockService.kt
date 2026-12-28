@@ -2,6 +2,7 @@ package io.github.leand12.grocy.stock
 
 import io.github.leand12.grocy.ApiException
 import io.github.leand12.grocy.catalog.toBigDecimal
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.toMoney
 import io.github.leand12.grocy.catalog.toProductBase
 import io.github.leand12.grocy.catalog.toQuantity
@@ -138,7 +139,7 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                     if (lot.preservationIssue == "storage") lot.preservationIssue = null
                     plan.capture(lot, barcode, requested = lot.storage)
                 }
-                if (input.verifyConditions && lot.requiredStorage != null && lot.requiredStorage != lot.storage) {
+                if (input.verifyConditions && Storage.unsuitable(lot.storage.literal, lot.requiredStorage?.literal)) {
                     throw ApiException(HttpStatusCode.BadRequest, "invalid_preservation", "O sítio não respeita a conservação indicada")
                 }
                 lot.correct(input, dueDate, clock)
