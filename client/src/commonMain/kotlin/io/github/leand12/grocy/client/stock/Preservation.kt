@@ -287,18 +287,25 @@ internal fun lotConservation(lot: LotLine): List<LotFact> {
         val text = stringResource(Res.string.stock_hours_count, count)
         return if (current && until != null) stringResource(Res.string.lot_until, until, text) else text
     }
-    // Um prazo do rótulo depois de aberto substitui o lembrete da casa.
-    val afterOpen = p.afterOpenHours?.let { hours(it, reason == "open") } ?: p.openReviewDays?.let { days ->
-        if (days == 0) stringResource(Res.string.lot_house_reminder_same_day)
-        else stringResource(Res.string.lot_house_reminder, pluralStringResource(Res.plurals.days_count, days, days))
-    }
     val due = lot.dueDate?.let { dateText(it) }
+    @Composable
+    fun reminder(days: Int, current: Boolean): String {
+        val text = if (days == 0) stringResource(Res.string.lot_house_reminder_same_day)
+        else stringResource(Res.string.lot_house_reminder, pluralStringResource(Res.plurals.days_count, days, days))
+        return if (current && due != null) stringResource(Res.string.lot_until, due, text.replaceFirstChar { it.lowercase() }) else text
+    }
+    // Um prazo do rótulo substitui o lembrete da casa, depois de aberto e depois de descongelado.
+    val afterOpen = p.afterOpenHours?.let { hours(it, reason == "open") } ?: p.openReviewDays?.let { reminder(it, current = false) }
+    // Depois de sair do Congelador, sem prazo do rótulo, o lembrete que conta é o do Frigorífico.
+    val thawReview = reason == "review" && p.thawStartedAt != null && p.afterThawHours == null
+    val afterThaw = p.afterThawHours?.let { hours(it, reason == "thaw") }
+        ?: p.thawReviewDays?.takeIf { lot.storage == Storage.FREEZER || p.thawStartedAt != null }?.let { reminder(it, thawReview) }
     return listOfNotNull(
         p.profileKey?.let { LotFact(stringResource(Res.string.lot_profile), profileName(it)) },
         label?.let { LotFact(stringResource(Res.string.lot_label), it, reason in listOf("use_by", "best_before", "unknown")) },
         afterOpen?.let { LotFact(stringResource(Res.string.lot_after_open), it, reason == "open") },
-        p.afterThawHours?.let { LotFact(stringResource(Res.string.lot_after_thaw), hours(it, reason == "thaw"), reason == "thaw") },
-        due?.takeIf { reason == "review" }?.let { LotFact(stringResource(Res.string.stock_reminder), it, current = true) },
+        afterThaw?.let { LotFact(stringResource(Res.string.lot_after_thaw), it, reason == "thaw" || thawReview) },
+        due?.takeIf { reason == "review" && !thawReview }?.let { LotFact(stringResource(Res.string.stock_reminder), it, current = true) },
         due?.takeIf { reason == "frozen" }?.let { LotFact(stringResource(Res.string.lot_quality_review), it, current = true) },
     )
 }

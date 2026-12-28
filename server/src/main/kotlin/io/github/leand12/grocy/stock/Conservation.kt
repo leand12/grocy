@@ -79,6 +79,7 @@ internal fun StoragePlan.capture(lot: StockLotRecord, barcode: ProductBarcodeRec
     openReviewDays = tree.dueDays(food, LotEvent.OPEN, key).value
     priorityOpenReview = tree.basicFood(food, key) == BasicFood.HAM
     freezeReviewDays = tree.dueDays(food, StorageKind.freezer.literal, key).value
+    thawReviewDays = tree.dueDays(food, StorageKind.fridge.literal, key).value
     openStorage = profile?.afterOpenStorage?.let(StorageKind::valueOf)
     afterOpenHours = barcode?.afterOpenHours
     afterThawHours = barcode?.afterThawHours
@@ -110,7 +111,11 @@ internal fun StockLotRecord.project(zone: ZoneId) {
     val quality = if (frozen && !active) freezeReviewDays?.let {
         frozenAt!!.atZoneSameInstant(zone).toLocalDate().plusDays(it.toLong())
     } else null
-    reviewOn = if (dateSkipped == true || preservationIssue != null) null else listOfNotNull(initial, opened, quality).minOrNull()
+    // Descongelado sem instrução na embalagem: o lembrete da casa do Frigorífico, a contar da saída do Congelador.
+    val thawed = if (thawStartedAt != null && afterThawHours == null) thawReviewDays?.let {
+        thawStartedAt!!.atZoneSameInstant(zone).toLocalDate().plusDays(it.toLong())
+    } else null
+    reviewOn = if (dateSkipped == true || preservationIssue != null) null else listOfNotNull(initial, opened, quality, thawed).minOrNull()
     val review = reviewOn?.let { AttentionDate(it.toString(), if (it == quality) "frozen" else "review") }
     val next = nextAttention(label, instruction, review)
     dueDate = next?.on?.let(LocalDate::parse)

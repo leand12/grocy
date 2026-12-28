@@ -252,6 +252,17 @@ class PreservationTest {
     }
 
     @Test
+    fun `descongelado sem instrução tem o lembrete da casa do frigorífico`() = loggedInTest {
+        // 2 dias no Frigorífico, e a embalagem sem prazo depois de descongelado
+        val food = food("Frango", Profiles.CHILLED, Storage.FRIDGE, 2)
+        val frozen = move(buy(PurchaseInput(food, qty = "500")), Storage.FREEZER, confirmed = true)
+        val thawed = move(frozen, Storage.FRIDGE)
+        assertNull(thawed.preservation.issue)
+        assertEquals(2, thawed.preservation.thawReviewDays)
+        assertEquals(TODAY.plusDays(2).toString() to "review", thawed.dueDate to thawed.preservation.dueReason)
+    }
+
+    @Test
     fun `a instrução da unidade aberta condiciona a lista de amanhã e não a de hoje`() = loggedInTest {
         val food = createProduct(ProductInput("Iogurte", dimension = "mass", displayUnitId = unitId("g"),
             profileKey = Profiles.CHILLED, minStock = "200")).product.id

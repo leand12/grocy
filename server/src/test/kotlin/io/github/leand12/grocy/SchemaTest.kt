@@ -358,7 +358,7 @@ class SchemaTest {
         reject("due_reason = 'legacy'")
         reject("profile_key = 'outro'")
         for (field in listOf("after_open_hours", "after_thaw_hours", "opening_qty")) reject("$field = 0")
-        for (field in listOf("purchase_review_days", "open_review_days", "freeze_review_days")) reject("$field = -1")
+        for (field in listOf("purchase_review_days", "open_review_days", "freeze_review_days", "thaw_review_days")) reject("$field = -1")
         db.sql(
             """
             UPDATE stock_lot SET label_date = DATE '2027-01-31', label_precision = 'month', label_kind = 'best_before',

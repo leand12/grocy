@@ -38,6 +38,7 @@ internal fun StockLotRecord.toDto() = LotDto(
         afterOpenHours = afterOpenHours,
         afterThawHours = afterThawHours,
         openReviewDays = openReviewDays,
+        thawReviewDays = thawReviewDays,
         openingQty = openingQty?.toQuantity()?.toString(),
         openStorage = openStorage?.literal,
     ),
