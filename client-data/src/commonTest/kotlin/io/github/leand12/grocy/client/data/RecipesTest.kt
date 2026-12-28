@@ -80,7 +80,7 @@ class RecipesTest {
 
     @Test
     fun `sem quantidade conta uma embalagem e a variedade só cede o que sobra ao pai`() {
-        val rice = ProductDto("arroz", "Arroz", null, null, null, "mass", "quantity", "g", null, false, null, null, false)
+        val rice = ProductDto("arroz", "Arroz", null, null, null, "mass", "quantity", "g", null, false, null, false)
         val variety = rice.copy(id = "basmati", parentId = rice.id)
         val pack = BarcodeDto("b", variety.id, "560", null, null, "500", null)
         val item = onList(variety.id, "loja").copy(barcodeId = pack.id)

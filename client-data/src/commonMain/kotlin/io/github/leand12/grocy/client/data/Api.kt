@@ -16,7 +16,7 @@ import io.github.leand12.grocy.catalog.ArchivedRequest
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.BarcodeLookupDto
-import io.github.leand12.grocy.catalog.CategoryDetailDto
+import io.github.leand12.grocy.catalog.CategoryDto
 import io.github.leand12.grocy.catalog.CategoryInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
@@ -149,11 +149,11 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
     suspend fun createNamed(path: String, input: NamedItemInput): NamedItemDto =
         call { post(url("/api/v1$path")) { auth(); json(input) } }.body()
 
-    /** Uma categoria: representação completa, com a de cima, as regras e as sugestões (docs/catalogo.md, Categorias). */
-    suspend fun createCategory(input: CategoryInput): CategoryDetailDto =
+    /** Uma categoria: representação completa, com a de cima e as sugestões (docs/catalogo.md, Categorias). */
+    suspend fun createCategory(input: CategoryInput): CategoryDto =
         call { post(url("/api/v1/categories")) { auth(); json(input) } }.body()
 
-    suspend fun updateCategory(id: String, input: CategoryInput): CategoryDetailDto =
+    suspend fun updateCategory(id: String, input: CategoryInput): CategoryDto =
         call { put(url("/api/v1/categories/$id")) { auth(); json(input) } }.body()
 
     suspend fun createShoppingList(name: String): ShoppingListDto = createList(buildJsonObject { put("name", name) })

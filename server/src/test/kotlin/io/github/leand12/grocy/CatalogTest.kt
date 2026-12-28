@@ -4,7 +4,6 @@ import io.github.leand12.grocy.catalog.ArchivedRequest
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.BarcodeLookupDto
-import io.github.leand12.grocy.catalog.CategoryDetailDto
 import io.github.leand12.grocy.catalog.CategoryDto
 import io.github.leand12.grocy.catalog.CategoryInput
 import io.github.leand12.grocy.catalog.DueRuleInput
@@ -62,10 +61,10 @@ class CatalogTest {
     }
 
     @Test
-    fun `categorias em árvore, com regras e sugestões`() = catalogTest {
+    fun `categorias em árvore, com sugestões`() = catalogTest {
         val created = post("/categories", CategoryInput("Legumes e vegetais", sortOrder = 2))
         assertEquals(HttpStatusCode.Created, created.status)
-        val vegetables = created.body<CategoryDetailDto>().category
+        val vegetables = created.body<CategoryDto>()
         val tubers = category(CategoryInput("Tubérculos", parentId = vegetables.id))
         assertEquals(vegetables.id, tubers.parentId)
 
@@ -86,61 +85,60 @@ class CatalogTest {
             put("/categories/${tubers.id}", CategoryInput("Tubérculos", dimension = "volume", displayUnitId = grams)),
         )
 
-        // Uma regra por evento, eventos conhecidos e dias positivos
-        val twice = listOf(DueRuleInput("ambient", 30), DueRuleInput("ambient", 45))
-        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = twice)))
-        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = listOf(DueRuleInput("cook", 2)))))
-        assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/categories/${tubers.id}", CategoryInput("Tubérculos", dueRules = listOf(DueRuleInput("open", -1)))))
-
-        val pantry = post("/locations", NamedItemInput("Despensa")).body<NamedItemDto>().id
         val full = CategoryInput(
             "Tubérculos",
             parentId = vegetables.id,
-            dueKind = "best_before",
             dimension = "mass",
             displayUnitId = grams,
             stockMode = "quantity",
-            dueRules = listOf(DueRuleInput("open", null), DueRuleInput("ambient", 30)),
-            locationRules = listOf(LocationRuleInput("purchase", pantry)),
+            profileKey = Profiles.WHOLE,
         )
-        val saved = put("/categories/${tubers.id}", full).body<CategoryDetailDto>()
-        assertEquals(CategoryDto(tubers.id, "Tubérculos", 0, vegetables.id, "best_before", "mass", grams, "quantity"), saved.category)
-        // Pela ordem dos eventos; "sem validade" ao abrir é uma regra, e não herdar
-        assertEquals(listOf(DueRuleInput("ambient", 30), DueRuleInput("open", null)), saved.dueRules)
-        assertEquals(listOf(LocationRuleInput("purchase", pantry)), saved.locationRules)
-
-        // Um evento que deixa de vir passa a herdar
-        val fewer = put("/categories/${tubers.id}", full.copy(dueRules = listOf(DueRuleInput("ambient", 45)), locationRules = emptyList()))
-        assertEquals(listOf(DueRuleInput("ambient", 45)) to emptyList<LocationRuleInput>(), fewer.body<CategoryDetailDto>().let { it.dueRules to it.locationRules })
-        assertEquals(listOf("Tubérculos", "Legumes e vegetais"), get("/categories").body<List<CategoryDetailDto>>().map { it.category.name })
+        val saved = put("/categories/${tubers.id}", full).body<CategoryDto>()
+        assertEquals(CategoryDto(tubers.id, "Tubérculos", 0, vegetables.id, "mass", grams, "quantity", Profiles.WHOLE), saved)
+        // Editar substitui tudo: sem as sugestões, ficam vazias
+        val bare = put("/categories/${tubers.id}", CategoryInput("Tubérculos", parentId = vegetables.id)).body<CategoryDto>()
+        assertEquals(CategoryDto(tubers.id, "Tubérculos", 0, vegetables.id, null, null, null, null), bare)
+        assertEquals(listOf("Tubérculos", "Legumes e vegetais"), get("/categories").body<List<CategoryDto>>().map { it.name })
     }
 
     @Test
-    fun `a sugestão copia-se só ao criar a raiz e sobrevive à edição num cliente antigo`() = catalogTest {
+    fun `a sugestão copia-se só ao criar a raiz e um produto sem pai tem sempre perfil`() = catalogTest {
         val dairy = category(CategoryInput("Laticínios", profileKey = Profiles.CHILLED))
         val milkCategory = category(CategoryInput("Leite", parentId = dairy.id))
         val input = milk().copy(categoryId = milkCategory.id)
         val product = createProduct(input).product
         assertEquals(Profiles.CHILLED, product.profileKey)
         val path = "/categories/${dairy.id}"
-        val oldInput = CategoryInput("Laticínios e ovos")
-        assertEquals(Profiles.CHILLED, put(path, oldInput).body<CategoryDetailDto>().category.profileKey)
-        put(path, oldInput.copy(profileKey = Profiles.AFTER_OPEN))
-        val newProduct = createProduct(input.copy(name = "Leite magro")).product
-        assertEquals(Profiles.AFTER_OPEN, newProduct.profileKey)
+        put(path, CategoryInput("Laticínios", profileKey = Profiles.AFTER_OPEN))
+        assertEquals(Profiles.AFTER_OPEN, createProduct(input.copy(name = "Leite magro")).product.profileKey)
         assertEquals(Profiles.MANUAL, createProduct(input.copy(name = "Leite em pó", profileKey = Profiles.MANUAL)).product.profileKey)
+        // Sem nenhuma sugestão até à raiz, o produto novo fica "Definir no lote"
+        assertNull(put(path, CategoryInput("Laticínios")).body<CategoryDto>().profileKey)
+        assertEquals(Profiles.MANUAL, createProduct(input.copy(name = "Leite de cabra")).product.profileKey)
+        // O produto guarda o que copiou: mudar a categoria não o muda, e editar sem perfil mantém-no
         val food = "/products/${product.id}"
         assertEquals(Profiles.CHILLED, get(food).body<ProductDetailDto>().product.profileKey)
         assertEquals(Profiles.CHILLED, put(food, input.copy(categoryId = null)).body<ProductDetailDto>().product.profileKey)
-        assertNull(put(food, input.copy(updatePreservation = true)).body<ProductDetailDto>().product.profileKey)
-        assertNull(put(path, oldInput.copy(updatePreservation = true)).body<CategoryDetailDto>().category.profileKey)
-        assertError(HttpStatusCode.BadRequest, "invalid_profile", put(path, oldInput.copy(profileKey = "outro")))
+        assertEquals(Profiles.PANTRY, put(food, input.copy(profileKey = Profiles.PANTRY)).body<ProductDetailDto>().product.profileKey)
+        assertError(HttpStatusCode.BadRequest, "invalid_profile", put(path, CategoryInput("Laticínios", profileKey = "outro")))
         assertError(HttpStatusCode.BadRequest, "invalid_profile", post("/products", cream().copy(profileKey = "outro")))
     }
 
     @Test
+    fun `uma variedade que sai do pai fica com o perfil que seguia`() = catalogTest {
+        val parent = createProduct(milk().copy(profileKey = Profiles.AFTER_OPEN)).product
+        val variety = cream().copy(parentId = parent.id)
+        val created = createProduct(variety).product
+        assertNull(created.profileKey)
+        assertEquals(Profiles.AFTER_OPEN, put("/products/${created.id}", variety.copy(parentId = null)).body<ProductDetailDto>().product.profileKey)
+        // Com perfil próprio, leva o seu
+        val own = createProduct(variety.copy(name = "Natas frescas", profileKey = Profiles.CHILLED)).product
+        assertEquals(Profiles.CHILLED, put("/products/${own.id}", variety.copy(name = "Natas frescas", parentId = null)).body<ProductDetailDto>().product.profileKey)
+    }
+
+    @Test
     fun `ao apagar o pai só seguem as regras de conservação que se herdavam`() = catalogTest {
-        val parent = createProduct(milk().copy(profileKey = Profiles.AFTER_OPEN, dueKind = "best_before")).product
+        val parent = createProduct(milk().copy(profileKey = Profiles.AFTER_OPEN)).product
         val child = cream().copy(parentId = parent.id)
         val inherited = createProduct(child).product
         val own = createProduct(child.copy(name = "Natas frescas", profileKey = Profiles.CHILLED)).product
@@ -151,7 +149,6 @@ class CatalogTest {
         assertEquals(listOf(DueRuleInput("ambient", 90)), released.dueRules)
         val separate = get("/products/${own.id}").body<ProductDetailDto>()
         assertEquals(Profiles.CHILLED, separate.product.profileKey)
-        assertNull(separate.product.dueKind)
         assertTrue(separate.dueRules.isEmpty())
     }
 
@@ -171,8 +168,8 @@ class CatalogTest {
         assertEquals(listOf(dairy), full.categories)
         assertEquals(listOf(product), full.products)
         assertEquals(listOf(code), full.barcodes)
-        assertEquals(code, put("$path/${code.id}", oldInput).body<BarcodeDto>())
-        val cleared = put("$path/${code.id}", oldInput.copy(updatePreservation = true)).body<BarcodeDto>()
+        // Editar substitui tudo: sem os campos de conservação, ficam vazios
+        val cleared = put("$path/${code.id}", oldInput).body<BarcodeDto>()
         assertEquals(code.copy(profileKey = null, afterOpenHours = null, afterThawHours = null, openingQty = null), cleared)
         assertEquals(listOf(cleared), pull(full.head).barcodes)
         assertError(HttpStatusCode.BadRequest, "invalid_profile", post(path, input.copy(profileKey = "outro")))
@@ -187,7 +184,7 @@ class CatalogTest {
     @Test
     fun `apagar uma categoria passa as filhas e os produtos para a de cima`() = catalogTest {
         val vegetables = category(CategoryInput("Legumes e vegetais"))
-        val tubers = category(CategoryInput("Tubérculos", parentId = vegetables.id, dueRules = listOf(DueRuleInput("ambient", 30))))
+        val tubers = category(CategoryInput("Tubérculos", parentId = vegetables.id))
         val potatoes = category(CategoryInput("Batatas", parentId = tubers.id))
         val milk = createProduct(milk().copy(categoryId = tubers.id)).product.id
 
@@ -206,16 +203,13 @@ class CatalogTest {
     fun `as regras do produto substituem-se no PUT`() = catalogTest {
         val fridge = post("/locations", NamedItemInput("Frigorífico")).body<NamedItemDto>().id
         val input = milk().copy(
-            dueKind = "use_by",
             dueRules = listOf(DueRuleInput("ambient", 90), DueRuleInput("open", 3)),
             locationRules = listOf(LocationRuleInput("purchase", fridge), LocationRuleInput("open", null)),
         )
         val created = createProduct(input)
-        assertEquals("use_by", created.product.dueKind)
         assertEquals(input.dueRules to input.locationRules, created.dueRules to created.locationRules)
 
-        val updated = put("/products/${created.product.id}", input.copy(dueKind = null, dueRules = listOf(DueRuleInput("open", 4)))).body<ProductDetailDto>()
-        assertNull(updated.product.dueKind)
+        val updated = put("/products/${created.product.id}", input.copy(dueRules = listOf(DueRuleInput("open", 4)))).body<ProductDetailDto>()
         assertEquals(listOf(DueRuleInput("open", 4)), updated.dueRules)
         assertError(HttpStatusCode.BadRequest, "invalid_rule", put("/products/${created.product.id}", input.copy(locationRules = listOf(LocationRuleInput("cook", fridge)))))
 
@@ -336,11 +330,10 @@ class CatalogTest {
         val edited = put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", packQty = "6000")).body<BarcodeDto>()
         assertEquals("6000" to null, edited.packQty to edited.brand)
 
-        // Uma embalagem que vai para o congelador; editar sem dizer volta a seguir o produto
-        assertNull(agros.storage)
-        assertEquals("freezer", put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", storage = "freezer")).body<BarcodeDto>().storage)
-        assertNull(put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002")).body<BarcodeDto>().storage)
-        assertError(HttpStatusCode.BadRequest, "invalid_value", put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", storage = "cave")))
+        // Uma embalagem que vai para o congelador escolhe o seu perfil; editar sem dizer volta a seguir o produto
+        assertNull(agros.profileKey)
+        assertEquals(Profiles.FROZEN, put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002", profileKey = Profiles.FROZEN)).body<BarcodeDto>().profileKey)
+        assertNull(put("/products/$id/barcodes/${agros.id}", BarcodeInput("5601234000002")).body<BarcodeDto>().profileKey)
         assertError(HttpStatusCode.NotFound, "barcode_not_found", put("/products/$eggs/barcodes/${agros.id}", BarcodeInput("1")))
     }
 
@@ -477,8 +470,8 @@ private suspend fun LoggedInApi.cream(dimension: String = "volume", displayUnitI
 private suspend fun LoggedInApi.category(input: CategoryInput): CategoryDto {
     val response = post("/categories", input)
     assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
-    return response.body<CategoryDetailDto>().category
+    return response.body<CategoryDto>()
 }
 
 private suspend fun LoggedInApi.categories(): Map<String, CategoryDto> =
-    get("/categories").body<List<CategoryDetailDto>>().associate { it.category.id to it.category }
+    get("/categories").body<List<CategoryDto>>().associateBy { it.id }

@@ -53,11 +53,11 @@ import io.github.leand12.grocy.client.resources.profile_counter_help
 import io.github.leand12.grocy.client.resources.profile_frozen
 import io.github.leand12.grocy.client.resources.profile_frozen_examples
 import io.github.leand12.grocy.client.resources.profile_frozen_help
-import io.github.leand12.grocy.client.resources.profile_legacy
-import io.github.leand12.grocy.client.resources.profile_legacy_help
 import io.github.leand12.grocy.client.resources.profile_manual
 import io.github.leand12.grocy.client.resources.profile_manual_examples
 import io.github.leand12.grocy.client.resources.profile_manual_help
+import io.github.leand12.grocy.client.resources.profile_no_suggestion
+import io.github.leand12.grocy.client.resources.profile_no_suggestion_help
 import io.github.leand12.grocy.client.resources.profile_pantry
 import io.github.leand12.grocy.client.resources.profile_pantry_examples
 import io.github.leand12.grocy.client.resources.profile_pantry_help
@@ -103,21 +103,19 @@ internal fun profileName(key: String) = stringResource(descriptions[key]?.name ?
  * O perfil de conservação (docs/conservacao.md, Perfis), com a forma dos valores herdados: o nome, o perfil e de onde
  * vem, numa etiqueta ("de Laticínios", "por omissão", "exceção"), e por baixo o que o perfil faz. Tocar abre o painel
  * dos perfis. [inherited] é o que vale sem escolha (a sugestão da categoria, o perfil do pai ou do produto); null quando
- * o perfil é só do próprio, como num produto já criado, a que a categoria só o sugeriu. Um [inherited] sem perfil
- * chama-se [noneName]: as regras anteriores, ou uma categoria sem sugestão.
+ * o perfil é só do próprio, como num produto já criado, a que a categoria só o sugeriu. Só uma categoria pode ficar
+ * sem perfil: chama-se "Sem sugestão".
  */
 @Composable
 internal fun ProfileField(
     label: String,
     selected: String?,
     inherited: Hint<String?>?,
-    noneName: StringResource = Res.string.profile_legacy,
-    noneHelp: StringResource = Res.string.profile_legacy_help,
     onSelect: (String?) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val effective = selected ?: inherited?.value
-    val name = effective?.let { profileName(it) } ?: stringResource(noneName)
+    val name = effective?.let { profileName(it) } ?: stringResource(Res.string.profile_no_suggestion)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { open = true }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -126,12 +124,12 @@ internal fun ProfileField(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             InheritedValue(name, own = selected != null, from = inherited?.from, inherits = inherited != null)
-            Text(stringResource(descriptions[effective]?.help ?: noneHelp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(descriptions[effective]?.help ?: Res.string.profile_no_suggestion_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // A seta para o lado, como nas linhas que abrem um painel: a de baixo abre ali mesmo.
         Icon(painterResource(Res.drawable.ic_chevron_right), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (open) ProfileSheet(selected, inherited, noneName, noneHelp, onDismiss = { open = false }) { key ->
+    if (open) ProfileSheet(selected, inherited, onDismiss = { open = false }) { key ->
         open = false
         if (key != selected) onSelect(key)
     }
@@ -147,8 +145,6 @@ internal fun ProfileField(
 private fun ProfileSheet(
     selected: String?,
     inherited: Hint<String?>?,
-    noneName: StringResource,
-    noneHelp: StringResource,
     onDismiss: () -> Unit,
     choose: (String?) -> Unit,
 ) {
@@ -158,9 +154,9 @@ private fun ProfileSheet(
                 Text(stringResource(Res.string.profile_question), style = MaterialTheme.typography.headlineSmall)
                 if (inherited != null) {
                     ProfileOption(stringResource(Res.string.inherit), selected == null, { choose(null) }) {
-                        val name = inherited.value?.let { profileName(it) } ?: stringResource(noneName)
+                        val name = inherited.value?.let { profileName(it) } ?: stringResource(Res.string.profile_no_suggestion)
                         InheritedValue(name, own = false, from = inherited.from)
-                        Text(stringResource(descriptions[inherited.value]?.help ?: noneHelp), style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(descriptions[inherited.value]?.help ?: Res.string.profile_no_suggestion_help), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 for (storage in Storage.all) {

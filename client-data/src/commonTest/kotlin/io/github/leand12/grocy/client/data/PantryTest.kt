@@ -34,7 +34,7 @@ class PantryTest {
 
     private fun product(id: String, dimension: String = "volume", unit: String = "l", minStock: String? = null, presence: Boolean = false, keep: Boolean = false, archived: Boolean = false, image: String? = null) =
         ProductDto(
-            id, id, null, null, null, dimension, if (presence) "presence" else "quantity", unit, minStock, keep, null, image, archived,
+            id, id, null, null, null, dimension, if (presence) "presence" else "quantity", unit, minStock, keep, image, archived,
         )
 
     private fun lot(
@@ -166,7 +166,9 @@ class PantryTest {
         assertEquals(Quantity.ONE, house.packOf(eggs, box))
         // O pacote aberto acaba-se; um lote de dois pacotes gasta um.
         assertEquals(Quantity.parse("600"), house.quickAmount(milk, lot("a", qty = "600", barcode = "pacote", opened = "2026-12-10")))
-        assertEquals(Quantity.parse("1000"), house.quickAmount(milk, lot("b", qty = "2000", barcode = "pacote")))
+        // O lote guarda a unidade de abertura do código quando entra.
+        val packs = lot("b", qty = "2000", barcode = "pacote").copy(preservation = LotPreservation(openingQty = "1000"))
+        assertEquals(Quantity.parse("1000"), house.quickAmount(milk, packs))
         // Sem código, gastar e abrir perguntam quanto; um aberto acaba-se inteiro (a meia courgette).
         assertNull(house.quickAmount(jam, lot("c", "doce", qty = "900")))
         assertNull(house.openingUnit(jam, lot("c", "doce", qty = "900")))
@@ -410,7 +412,8 @@ class PantryTest {
         val house = house(listOf(milk), listOf(old), listOf(code))
         assertTrue(old.isOpen)
         assertEquals(Quantity.parse("500"), house.quickAmount(milk, old))
-        assertEquals(Quantity.parse("1000"), house.openingUnit(milk, lot("novo", barcode = code.id)))
+        // Mesmo que o código diga agora outra coisa
+        assertEquals(Quantity.parse("500"), house.openingUnit(milk, old))
         assertTrue(house.openGroups(milk.id).isEmpty())
     }
 

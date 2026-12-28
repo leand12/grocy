@@ -68,7 +68,7 @@ class MissingTest {
 
         // O leite que há expira na terça: serve na segunda, mas o que sobra já não serve na quarta
         purchase(PurchaseInput(flour, qty = "300"))
-        purchase(PurchaseInput(milk, qty = "1500", dueDate = "2026-12-01"))
+        purchase(PurchaseInput(milk, qty = "1500", dateMode = "label", dueDate = "2026-12-01"))
         purchase(PurchaseInput(salt, qty = "1000"))
 
         val result = refresh(RefreshInput(list))
@@ -106,7 +106,7 @@ class MissingTest {
 
         purchase(PurchaseInput(milk, qty = "500"))
         // O azeite que há expira antes da próxima ida às compras: não conta para o stock mínimo
-        purchase(PurchaseInput(oil, qty = "750", dueDate = "2026-12-01"))
+        purchase(PurchaseInput(oil, qty = "750", dateMode = "label", dueDate = "2026-12-01"))
         createItem(fields { put("listId", list); put("productId", milk); put("qty", "1000") })
         createItem(fields { put("listId", list); put("productId", eggs) })
         createItem(fields { put("listId", list); put("productId", pepper) })
@@ -140,8 +140,8 @@ class MissingTest {
         put("/meal-rotations/$rotation/cells/0/3/$dinner", EntriesInput(listOf(MealEntryInput("recipe", recipeId = risotto, servings = "2"))))
 
         // O arbóreo expira primeiro. Se a segunda o gastasse, faltava arbóreo na quarta.
-        purchase(PurchaseInput(arborio, qty = "500", dueDate = "2026-12-03"))
-        purchase(PurchaseInput(basmati, qty = "200", dueDate = "2026-12-10"))
+        purchase(PurchaseInput(arborio, qty = "500", dateMode = "label", dueDate = "2026-12-03"))
+        purchase(PurchaseInput(basmati, qty = "200", dateMode = "label", dueDate = "2026-12-10"))
         // 500 g de basmati na lista: não são precisos para o basmati, por isso cobrem o arroz
         createItem(fields { put("listId", list); put("productId", basmati); put("qty", "500") })
 

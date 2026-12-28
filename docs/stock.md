@@ -80,11 +80,11 @@ Cada operação é um batch, e cada operação sobre um produto bloqueia a linha
 | Campo | Por omissão |
 |---|---|
 | `qty` | uma embalagem (ver [Quantidades](#quantidades)) |
-| `locationId` | preferência compatível ou primeiro sítio do regime indicado pelo código ou perfil. Sem sítio compatível, pedir verificação |
-| `dueDate` | com `dateMode = auto`, o lembrete aplicável conta de `purchasedOn`. `skip` dispensa-o. `label` indica uma data impressa |
+| `locationId` | preferência compatível ou primeiro sítio do regime indicado pelo perfil do código ou do produto. Sem sítio compatível, pedir verificação |
+| `dateMode` | `auto`: sem data, o lembrete aplicável conta de `purchasedOn`. `skip` dispensa-o. `label` indica que `dueDate` é uma data impressa |
 | `purchasedOn` | hoje |
 
-Em `label`, indicar `labelKind` (`use_by`, `best_before` ou `unknown`) e `labelPrecision` (`day`, ou `month` e `year` para preferência). Para mês e ano envia-se o último dia. Uma data vinda de um cliente antigo sem `dateMode` fica por confirmar. A resposta distingue rótulo, instruções e lembrete em `preservation`. Ver [conservação](conservacao.md).
+Em `label`, indicar `labelKind` (`use_by`, `best_before` ou `unknown`) e `labelPrecision` (`day`, ou `month` e `year` para preferência). Para mês e ano envia-se o último dia. Uma `dueDate` só vem com `label` (`400 invalid_preservation`). A resposta distingue rótulo, instruções e lembrete em `preservation`. Ver [conservação](conservacao.md).
 
 O código tem de pertencer ao produto comprado. Com código, arredonda-se para embalagens inteiras. Comprar 1,5 L com um código de 1 L regista 2 L. A loja, o preço e a nota são opcionais. Comprar o pai cria um lote no pai.
 
@@ -112,7 +112,7 @@ O código tem de pertencer ao produto comprado. Com código, arredonda-se para e
 ### Transferir
 
 - **Lotes novos:** tira `qty` dos lotes que ainda não estão no destino, pela ordem de uso, e cria lotes novos em `toLocationId`. Ficam com os mesmos atributos, incluindo a abertura. Os dois movimentos são `transfer`.
-- Para congelar em casa, `freezeConfirmed = true` confirma as condições. Sem essa confirmação ou com um limite já ultrapassado não se concede um novo prazo. A saída da arca inicia a descongelação. Ver [conservação](conservacao.md#operações-e-seleção-automática).
+- Para congelar em casa, `freezeConfirmed = true` confirma as condições. Sem ela, levar para o congelador um lote que está noutro tipo de sítio, ou sem sítio, dá `400 freeze_not_confirmed`; entre arcas não é preciso. Com um limite já ultrapassado não se concede um novo prazo. A saída da arca inicia a descongelação. Ver [conservação](conservacao.md#operações-e-seleção-automática).
 - **Restringir:** com `lotId` e sem `qty`, transfere o lote inteiro; `fromLocationId` restringe a origem.
 - **Parte de uma embalagem:** levar parte de uma embalagem fechada abre-a, dos dois lados (ver [Lotes abertos](#lotes-abertos)).
 - **Por presença:** transfere os lotes inteiros: todos, os da origem ou o indicado.
@@ -123,11 +123,11 @@ O código tem de pertencer ao produto comprado. Com código, arredonda-se para e
 Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`, e os de abrir um resto são `open`. O `unitId` vale para todas as quantidades do pedido.
 - **Do produto:** `qty` é o novo total, que pode ser 0. É o que a receita usa quando falta um ingrediente.
   - Se baixar, tira a diferença pela ordem de uso.
-  - Se subir, cria um lote sem código com a diferença. Aceita `dueDate`, `locationId` e `note`, com os valores por omissão de comprar, mas não tem data de compra. Sem sítio no pedido nem regra, o lote vai para o sítio dos outros lotes do produto, onde está o que se contou.
+  - Se subir, cria um lote sem código com a diferença. Aceita `locationId` e `note`, com os valores por omissão de comprar, mas não tem data de compra. Sem sítio no pedido nem regra, o lote vai para o sítio dos outros lotes do produto, onde está o que se contou.
   - Num pai, o total é o da família, e o lote que sobe fica no pai.
 - **De um lote:** com `lotId`, `qty` é a nova quantidade desse lote. Serve também para reavivar um lote esgotado.
 - **Por partes:** `parts` diz o que passa a haver fechado (`closedQty`) e aberto (`openedQty`) em cada parte, todas num batch. É o painel "Acertar" da ficha (ver [fluxos.md](fluxos.md#3-ler-um-código)). Uma parte é:
-  - os lotes de um código (`barcodeId`, do produto ou, num pai, da família). O que sobe fica com o código, no produto dele, e com o sítio do tipo do código, se ele tiver tipo, como ao comprar;
+  - os lotes de um código (`barcodeId`, do produto ou, num pai, da família). O que sobe fica com o código, no produto dele, e com o sítio que o perfil do código pede, como ao comprar;
   - os lotes sem código (`withoutBarcode: true`). O que sobe fica no produto pedido (num pai, no pai), sem código;
   - sem nenhum dos dois, todos os lotes, como num produto contado à unidade.
 

@@ -21,7 +21,7 @@ data class LotDto(
     val pricePerQty: String?,
     val sourceLotId: String?,
     val note: String?,
-    val preservation: LotPreservation? = null,
+    val preservation: LotPreservation = LotPreservation(),
 )
 
 /** Uma variação num lote. `qtyBefore` e `qtyAfter` NULL querem dizer "há". */
@@ -67,7 +67,7 @@ data class PurchaseInput(
     val price: String? = null,
     val pricePerQty: String? = null,
     val note: String? = null,
-    /** auto usa a sugestão, skip dispensa-a, label indica que dueDate veio do rótulo. */
+    /** auto (ou NULL) usa a sugestão, skip dispensa-a, label indica que dueDate veio do rótulo; uma data só vem com label. */
     val dateMode: String? = null,
     val labelKind: String? = null,
     val labelPrecision: String? = null,
@@ -122,7 +122,6 @@ data class AdjustInput(
     val qty: String? = null,
     val unitId: String? = null,
     val present: Boolean? = null,
-    val dueDate: String? = null,
     val locationId: String? = null,
     val note: String? = null,
     val parts: List<AdjustPart> = emptyList(),

@@ -10,7 +10,7 @@ Abre **Conservação** na ficha do produto para comparar os perfis. O painel mos
 
 Se tens dúvidas entre dois perfis, vê o que muda ao abrir. O leite UHT fica na despensa até abrires o pacote. Para o leite fresco, escolhe «Embalado refrigerado» porque já vem do frio. Na compra, segue as indicações da embalagem.
 
-O perfil sugere um percurso. A categoria sugere um perfil quando se cria um produto. Uma variedade pode seguir o pai. Um código que escolhe outro perfil substitui todo o conjunto de sugestões, incluindo os lembretes do alimento. O código pode ainda precisar o regime de entrada. Ver [catálogo](catalogo.md#conservação).
+O perfil sugere um percurso. A categoria sugere um perfil quando se cria um produto. Uma variedade pode seguir o pai. Um código que escolhe outro perfil substitui todo o conjunto de sugestões, incluindo os lembretes do alimento. Ver [catálogo](catalogo.md#conservação).
 
 | Perfil | Exemplos dos básicos | Comportamento |
 |---|---|---|
@@ -31,7 +31,7 @@ Em **Catálogo → Editar → Conservação**, procura **Lembretes da casa**. Ca
 
 - Para rever as maçãs aos 12 dias, troca 30 por 12 e guarda. **Repor** recupera os 30 dias. Desligar o interruptor deixa as próximas compras sem esse lembrete.
 - Para o café moído, liga o interruptor. Ficam os 21 dias sugeridos, ou escreve outro número. **Repor** volta aos 21, e desligar o interruptor volta a deixá-lo sem lembrete.
-- Para criar um lembrete que o produto não traz, abre **Mais opções de conservação**, liga o interruptor desse acontecimento e escreve os dias, ou 0 para o próprio dia. Um lembrete que vem do pai ou da categoria aparece ligado, com "Herda 30 dias, de Fruta"; desligá-lo grava a exceção.
+- Para criar um lembrete que o produto não traz, abre **Mais opções de conservação**, liga o interruptor desse acontecimento e escreve os dias, ou 0 para o próprio dia. Numa variedade que segue o pai, um lembrete do pai aparece ligado, com "Herda 30 dias, de Maçã"; desligá-lo grava a exceção. A categoria só sugere o perfil quando se cria o produto, e não tem lembretes.
 
 Cada lembrete é independente. Se mudares o lembrete de compra do pão, o de congelação mantém-se. O nome do produto pode mudar. Se escolheres outro perfil, as recomendações de origem ficam suspensas até voltares ao perfil original.
 
@@ -39,7 +39,7 @@ Cada lembrete é independente. Se mudares o lembrete de compra do pão, o de con
 
 - **Consumir até** é uma data-limite de segurança nas condições indicadas. Vale até ao fim do dia. Se já passou, a aplicação exclui o lote das sugestões de consumo.
 - **Consumir de preferência antes de** refere-se à qualidade. A aplicação conserva a precisão do mês ou do ano e usa o último dia para ordenar. Uma preferência ultrapassada pede revisão.
-- **Confirmar data** identifica datas antigas de origem incerta ou datas cujo tipo não se conhece. Para confirmar, abre o lote e regista o que está na embalagem. Depois dessa data, o lote fica fora da seleção automática enquanto houver dúvida.
+- **Confirmar data** identifica datas cujo tipo não se conhece. Para confirmar, abre o lote e regista o que está na embalagem. Depois dessa data, o lote fica fora da seleção automática enquanto houver dúvida.
 - **Rever** é um lembrete da casa. Quando chega, o "Hoje" pergunta «Ainda está bom?», e o painel do lote tem o mesmo botão. Responder que sim dispensa-o, sem apagar o rótulo. O dia da compra é o dia zero. Sem data de compra, um acerto de inventário não inicia uma contagem.
 - **Instruções depois de abrir ou descongelar** escrevem-se em horas ou em dias, como vierem no rótulo ("24 horas", "3 dias"), guardam-se em horas e contam horas completas a partir de um instante conhecido. Em dias, "1 dia" a partir das 23h ia até ao fim do dia seguinte, quase o dobro. Uma instrução de 24 horas às 18h termina 24 horas depois, mesmo numa mudança de hora. Se houver também uma data-limite aplicável, vale o primeiro limite a terminar.
 
@@ -92,7 +92,7 @@ Passado o dia de revisão de um fresco de balcão ou da abertura do fiambre, a a
 
 1. A compra e a arrumação da lista guardam as condições aplicadas. Se faltar um sítio compatível, o lote pede verificação. Mudar o tipo de uma localização ou apagá-la também pede revisão.
 2. O painel **Abrir** mostra onde fica a parte aberta e avisa se faltar uma localização compatível. Mostra o prazo em horas se já estiver registado. Se faltar, podes indicá-lo ao abrir uma embalagem. O prazo só se aplica à parte aberta. Para corrigir uma instrução anterior, edita o lote. Abrir e transferir separam apenas a quantidade afetada. Uma abertura desconhecida num acerto completa-se na edição do lote, e só se pede o que é preciso para contar: a hora, se houver um prazo em horas; só o dia, se houver um lembrete em dias depois de aberto (o fiambre); nada, se a parte aberta só vai para o frio (o leite UHT). Mudar entre duas arcas ou dois frigoríficos conserva os relógios.
-3. Na congelação em casa, a app pede para confirmar a aptidão, as condições e o cumprimento dos prazos ("Confirmar e congelar" ou "Cancelar"). Uma transferência confirmada a tempo conserva o rótulo original como histórico e inicia o eventual lembrete de qualidade. Depois do limite, não há prolongamento. Sem confirmar, o lote não muda: havia "Mover sem confirmar", mas o lote ficava por verificar no congelador, a pedir frio, e não havia como confirmar a congelação ali. O servidor ainda aceita uma transferência sem confirmação (a app 0.1.0 não a envia), com esse resultado.
+3. Na congelação em casa, a app pede para confirmar a aptidão, as condições e o cumprimento dos prazos ("Confirmar e congelar" ou "Cancelar"). Uma transferência confirmada a tempo conserva o rótulo original como histórico e inicia o eventual lembrete de qualidade. Depois do limite, não há prolongamento. Sem confirmar, o lote não muda: havia "Mover sem confirmar", mas o lote ficava por verificar no congelador, a pedir frio, e não havia como confirmar a congelação ali. O servidor também recusa levar um lote para o congelador sem a confirmação.
 4. Ao retirar uma porção para descongelar, deixa de se aplicar o lembrete da arca. No frigorífico, em **Editar**, confirmar quando acabar de descongelar. Só então começa uma instrução após descongelação. Se for para cozinhar diretamente conforme a embalagem, descontar a porção do congelador. Uma possível recongelação exige revisão. Ver [EFSA sobre abertura e descongelação](https://www.efsa.europa.eu/en/news/efsa-advises-food-suppliers-information-consumers).
 5. O inventário inclui tudo o que existe. O cálculo da lista, a disponibilidade e o desconto das receitas usam [a mesma verificação](../shared/src/commonMain/kotlin/io/github/leand12/grocy/stock/Preservation.kt). Um limite ultrapassado ou uma condição pendente excluem o lote. Uma preferência ou um simples lembrete de frescura ultrapassado permitem continuar a contá-lo. Para refeições futuras sem hora, exige-se cobertura até ao fim do dia.
 

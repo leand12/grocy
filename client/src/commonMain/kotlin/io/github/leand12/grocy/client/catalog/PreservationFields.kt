@@ -35,14 +35,12 @@ import io.github.leand12.grocy.client.resources.days_count
 import io.github.leand12.grocy.client.resources.days_count_invalid
 import io.github.leand12.grocy.client.resources.inherited_default
 import io.github.leand12.grocy.client.resources.inherited_from
-import io.github.leand12.grocy.client.resources.product_rules_help
 import io.github.leand12.grocy.client.resources.profile_auto_place
 import io.github.leand12.grocy.client.resources.profile_change
 import io.github.leand12.grocy.client.resources.profile_change_text
 import io.github.leand12.grocy.client.resources.profile_change_title
 import io.github.leand12.grocy.client.resources.profile_changes
 import io.github.leand12.grocy.client.resources.profile_label
-import io.github.leand12.grocy.client.resources.profile_legacy
 import io.github.leand12.grocy.client.resources.profile_more
 import io.github.leand12.grocy.client.resources.profile_no_review
 import io.github.leand12.grocy.client.resources.profile_review_ambient
@@ -71,7 +69,6 @@ import io.github.leand12.grocy.client.resources.review_quiet
 import io.github.leand12.grocy.client.resources.review_recommended
 import io.github.leand12.grocy.client.resources.review_reset
 import io.github.leand12.grocy.client.resources.review_title
-import io.github.leand12.grocy.client.resources.rule_due_kind
 import io.github.leand12.grocy.client.resources.rule_opened_place
 import io.github.leand12.grocy.client.resources.rule_purchase_location
 import io.github.leand12.grocy.client.ui.Expander
@@ -85,13 +82,13 @@ internal fun ProductPreservation(state: ProductEditUi, vm: ProductEditViewModel)
     val form = state.form
     val profile = Profiles.get(form.profileKey ?: state.defaultProfileKey)
     // Uma variedade segue o pai, e um produto novo a sugestão da categoria. Um produto já criado tem o perfil dele.
-    val inherited = if (form.parentId != null || state.isNew || state.savedProfileKey == null) {
+    val inherited = if (form.parentId != null || state.isNew) {
         Hint(state.defaultProfileKey, state.defaultProfileFrom)
     } else null
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var confirm by rememberSaveable { mutableStateOf(false) }
     ProfileField(stringResource(Res.string.profile_label), form.profileKey, inherited) { key ->
-        if (form.rules == OwnRules() && form.dueKind == Own.Inherit) vm.setProfile(key)
+        if (form.rules == OwnRules()) vm.setProfile(key)
         else {
             pending = key
             confirm = true
@@ -104,20 +101,8 @@ internal fun ProductPreservation(state: ProductEditUi, vm: ProductEditViewModel)
         confirmButton = { TextButton({ vm.setProfile(pending); confirm = false }) { Text(stringResource(Res.string.profile_change)) } },
         dismissButton = { TextButton({ confirm = false }) { Text(stringResource(Res.string.cancel)) } },
     )
-    if (profile == null) {
-        Expander(stringResource(Res.string.profile_legacy), forceOpen = form.rules.invalid) {
-            Text(stringResource(Res.string.product_rules_help), style = MaterialTheme.typography.bodySmall)
-            InheritedChoiceField(
-                stringResource(Res.string.rule_due_kind),
-                form.dueKind,
-                dueKindOptions(),
-                null,
-                Hint(dueKindName(state.dueKindHint.value), state.dueKindHint.from),
-            ) { own -> vm.update { it.copy(dueKind = own) } }
-            RuleFields(form.rules, state.ruleHints, state.locations.map { it.id to it.name }, onChange = { rules -> vm.update { it.copy(rules = rules) } })
-        }
-        return
-    }
+    // Um produto sem pai tem sempre perfil, e uma variedade segue o do pai: só falta enquanto a casa carrega.
+    if (profile == null) return
 
     Text(stringResource(Res.string.profile_changes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val basic = state.basicFood
@@ -194,7 +179,7 @@ private fun SuggestedReview(label: StringResource, own: Own<String>, days: Int, 
     val description = if (days == 0) stringResource(Res.string.review_day_zero) else pluralStringResource(Res.plurals.days_count, days, days)
     val on = !(own == Own.None || (optional && own == Own.Inherit))
     val value = (own as? Own.Value)?.value ?: days.toString()
-    // O catálogo anterior gravava algumas recomendações como regras próprias: com os mesmos dias, não é uma exceção.
+    // Uma regra própria com os mesmos dias da recomendação não é uma exceção.
     val original = value == days.toString()
     val support = when {
         !on -> if (optional) Res.string.review_optional else Res.string.review_off
@@ -223,7 +208,7 @@ private fun SuggestedReview(label: StringResource, own: Own<String>, days: Int, 
 }
 
 /**
- * Um lembrete sem sugestão do básico: herda do pai ou da categoria ([hint]), ou não existe. Desligar um herdado grava a
+ * Um lembrete sem sugestão do básico: herda do pai ([hint]), ou não existe. Desligar um herdado grava a
  * exceção sem dias; ligar um que não existe pede os dias. Vazio, o campo volta a herdar.
  */
 @Composable

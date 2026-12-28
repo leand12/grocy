@@ -7,6 +7,7 @@ import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitInput
+import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.AccountState
 import io.github.leand12.grocy.client.data.Amount
@@ -592,66 +593,7 @@ class ClientTest {
     }
 
     @Test
-    fun `preparar a casa cria as categorias, com as regras de localização no primeiro sítio de cada tipo`() = apiTest {
-        setup()
-        val phone = device()
-        phone.account.signIn(server, "leandro", PASSWORD)
-        phone.sync.pull()
-
-        val house = phone.sync.prepare(
-            Preparation(
-                mealSlots = emptyList(),
-                locations = listOf("Frigorífico" to Storage.FRIDGE, "Despensa" to Storage.AMBIENT, "Arrumos" to Storage.AMBIENT),
-                stores = emptyList(),
-                firstList = null,
-                categories = listOf(
-                    CategorySeed(
-                        "Molhos e temperos",
-                        dueRules = listOf(DueRuleInput(Storage.AMBIENT, 365), DueRuleInput(LotEvent.OPEN, 60)),
-                        locationRules = listOf(LotEvent.PURCHASE to Storage.AMBIENT, LotEvent.OPEN to Storage.FRIDGE),
-                        children = listOf(
-                            CategorySeed("Molhos"),
-                            CategorySeed(
-                                "Sal e especiarias",
-                                dueRules = listOf(DueRuleInput(Storage.AMBIENT, null), DueRuleInput(LotEvent.OPEN, null)),
-                                locationRules = listOf(LotEvent.OPEN to null),
-                                stockMode = "presence",
-                            ),
-                        ),
-                    ),
-                    CategorySeed("Congelados", locationRules = listOf(LotEvent.PURCHASE to Storage.FREEZER), dueKind = "use_by", displayUnit = "kg"),
-                ),
-            ),
-        )
-
-        val categories = house.categories.values.sortedBy { it.sortOrder }
-        val byName = categories.associateBy { it.name }
-        val sauces = byName.getValue("Molhos e temperos")
-        assertEquals(listOf("Molhos e temperos", "Congelados"), categories.filter { it.parentId == null }.map { it.name })
-        assertEquals(listOf("Molhos", "Sal e especiarias"), categories.filter { it.parentId == sauces.id }.map { it.name })
-
-        val places = house.locations.values.associate { it.name to it.id }
-        fun locationRules(name: String) =
-            house.locationRules.values.filter { it.categoryId == byName.getValue(name).id }.associate { it.event to it.locationId }
-        fun dueRules(name: String) = house.dueRules.values.filter { it.categoryId == byName.getValue(name).id }.associate { it.event to it.days }
-        // Das duas localizações ambient, vale a primeira
-        assertEquals(mapOf(LotEvent.PURCHASE to places["Despensa"], LotEvent.OPEN to places["Frigorífico"]), locationRules("Molhos e temperos"))
-        assertEquals(mapOf(Storage.AMBIENT to 365, LotEvent.OPEN to 60), dueRules("Molhos e temperos"))
-        // A filha que não diz nada herda; a que contraria a raiz tem regras suas, a NULL
-        assertEquals(emptyMap<String, String?>(), locationRules("Molhos"))
-        assertEquals(mapOf<String, String?>(LotEvent.OPEN to null), locationRules("Sal e especiarias"))
-        assertEquals(mapOf<String, Int?>(Storage.AMBIENT to null, LotEvent.OPEN to null), dueRules("Sal e especiarias"))
-        assertEquals("presence", byName.getValue("Sal e especiarias").stockMode)
-        // Sem congelador, a regra de compra dos Congelados fica de fora; a unidade traz a dimensão
-        val frozen = byName.getValue("Congelados")
-        assertEquals(emptyMap<String, String?>(), locationRules("Congelados"))
-        assertEquals("use_by", frozen.dueKind)
-        assertEquals("mass", frozen.dimension)
-        assertEquals("kg", house.units.getValue(frozen.displayUnitId!!).code)
-    }
-
-    @Test
-    fun `preparar a casa cria os produtos básicos nas suas categorias, com as exceções e a conversão para unidades`() = apiTest {
+    fun `preparar a casa cria as categorias em árvore, com as sugestões`() = apiTest {
         setup()
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
@@ -665,9 +607,48 @@ class ClientTest {
                 firstList = null,
                 categories = listOf(
                     CategorySeed(
+                        "Molhos e temperos",
+                        profileKey = Profiles.PANTRY,
+                        children = listOf(CategorySeed("Molhos"), CategorySeed("Sal e especiarias", profileKey = Profiles.QUIET, stockMode = "presence")),
+                    ),
+                    CategorySeed("Congelados", profileKey = Profiles.FROZEN, displayUnit = "kg"),
+                ),
+            ),
+        )
+
+        val categories = house.categories.values.sortedBy { it.sortOrder }
+        val byName = categories.associateBy { it.name }
+        val sauces = byName.getValue("Molhos e temperos")
+        assertEquals(listOf("Molhos e temperos", "Congelados"), categories.filter { it.parentId == null }.map { it.name })
+        assertEquals(listOf("Molhos", "Sal e especiarias"), categories.filter { it.parentId == sauces.id }.map { it.name })
+        // A filha que não diz nada segue a de cima; a que contraria a raiz tem a sua sugestão
+        assertEquals(Profiles.PANTRY, house.tree.suggestedProfileKey(byName.getValue("Molhos").id))
+        assertEquals(Profiles.QUIET, house.tree.suggestedProfileKey(byName.getValue("Sal e especiarias").id))
+        assertEquals("presence", byName.getValue("Sal e especiarias").stockMode)
+        // A unidade traz a dimensão
+        val frozen = byName.getValue("Congelados")
+        assertEquals(Profiles.FROZEN, frozen.profileKey)
+        assertEquals("mass", frozen.dimension)
+        assertEquals("kg", house.units.getValue(frozen.displayUnitId!!).code)
+    }
+
+    @Test
+    fun `preparar a casa cria os produtos básicos nas suas categorias, com as exceções no primeiro sítio de cada tipo e a conversão para unidades`() = apiTest {
+        setup()
+        val phone = device()
+        phone.account.signIn(server, "leandro", PASSWORD)
+        phone.sync.pull()
+
+        val house = phone.sync.prepare(
+            Preparation(
+                mealSlots = emptyList(),
+                locations = listOf("Frigorífico" to Storage.FRIDGE, "Despensa" to Storage.AMBIENT, "Arrumos" to Storage.AMBIENT),
+                stores = emptyList(),
+                firstList = null,
+                categories = listOf(
+                    CategorySeed(
                         "Fruta e legumes",
                         profileKey = "whole",
-                        locationRules = listOf(LotEvent.PURCHASE to Storage.AMBIENT),
                         displayUnit = "kg",
                         products = listOf(
                             ProductSeed("Batata", displayUnit = "kg", perPiece = "150", basicKey = "potato"),
@@ -676,7 +657,7 @@ class ClientTest {
                                 displayUnit = "g",
                                 profileKey = "produce",
                                 dueRules = listOf(DueRuleInput(Storage.FRIDGE, 1)),
-                                locationRules = listOf(LotEvent.PURCHASE to Storage.FRIDGE),
+                                locationRules = listOf(LotEvent.PURCHASE to Storage.FRIDGE, LotEvent.OPEN to Storage.AMBIENT),
                             ),
                         ),
                         children = listOf(CategorySeed("Ervas aromáticas", products = listOf(ProductSeed("Salsa", displayUnit = "g", stockMode = "presence")))),
@@ -706,11 +687,12 @@ class ClientTest {
         // 1 un = 150 g, na unidade base das contagens
         val conversion = house.productUnits.values.single { it.productId == potato.id }
         assertEquals(Triple("pc", "1", "150"), Triple(house.units.getValue(conversion.unitId).code, conversion.unitQty, conversion.baseQty))
-        // As exceções ficam no produto, com o sítio pelo tipo; o resto herda da categoria
+        // As exceções ficam no produto, no primeiro sítio do tipo (das duas ambient, a Despensa); o resto vem do perfil
         val mushrooms = products.getValue("Cogumelos").id
+        val places = house.locations.values.associate { it.name to it.id }
         assertEquals(mapOf<String, Int?>(Storage.FRIDGE to 1), house.dueRules.values.filter { it.productId == mushrooms }.associate { it.event to it.days })
         assertEquals(
-            mapOf(LotEvent.PURCHASE to house.locations.values.single { it.name == "Frigorífico" }.id),
+            mapOf(LotEvent.PURCHASE to places["Frigorífico"], LotEvent.OPEN to places["Despensa"]),
             house.locationRules.values.filter { it.productId == mushrooms }.associate { it.event to it.locationId },
         )
         assertTrue(house.dueRules.values.none { it.productId == potato.id } && house.locationRules.values.none { it.productId == potato.id })

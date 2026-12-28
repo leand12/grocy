@@ -1,7 +1,6 @@
 package io.github.leand12.grocy.catalog
 
 import io.github.leand12.grocy.ApiException
-import io.github.leand12.grocy.db.enums.DueKind
 import io.github.leand12.grocy.db.enums.StockMode
 import io.github.leand12.grocy.db.enums.UnitDimension
 import io.github.leand12.grocy.db.tables.records.CategoryRecord
@@ -28,32 +27,30 @@ import org.jooq.impl.DSL
 import java.util.UUID
 
 /**
- * As categorias, em árvore (docs/catalogo.md, Categorias): o nome, a de cima, os valores herdados e as
- * sugestões para um produto novo. O serviço recusa os ciclos, e apagar uma passa as filhas e os produtos
+ * As categorias, em árvore (docs/catalogo.md, Categorias): o nome, a de cima e as sugestões para um
+ * produto novo. O serviço recusa os ciclos, e apagar uma passa as filhas e os produtos
  * para a categoria de cima.
  */
 class CategoryService(private val db: DSLContext) {
 
-    suspend fun list(): List<CategoryDetailDto> = db.io { ctx ->
-        ctx.selectFrom(CATEGORY).orderBy(CATEGORY.SORT_ORDER, CATEGORY.NAME).fetch().map { ctx.detail(it) }
+    suspend fun list(): List<CategoryDto> = db.io { ctx ->
+        ctx.selectFrom(CATEGORY).orderBy(CATEGORY.SORT_ORDER, CATEGORY.NAME).fetch { it.toDto() }
     }
 
-    suspend fun create(input: CategoryInput): CategoryDetailDto {
+    suspend fun create(input: CategoryInput): CategoryDto {
         val values = input.toValues()
         val id = db.io { ctx ->
             ctx.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
                 tx.lockTree()
                 tx.requireSuggestedUnit(values)
-                val id = tx.insertInto(CATEGORY).set(values.columns()).returningResult(CATEGORY.ID).fetchSingle().value1()!!
-                tx.replaceRules(RuleOwner.Category(id), values.rules)
-                id
+                tx.insertInto(CATEGORY).set(values.columns()).returningResult(CATEGORY.ID).fetchSingle().value1()!!
             }
         }
         return get(id)
     }
 
-    suspend fun update(id: UUID, input: CategoryInput): CategoryDetailDto {
+    suspend fun update(id: UUID, input: CategoryInput): CategoryDto {
         val values = input.toValues()
         db.io { ctx ->
             ctx.transaction { cfg ->
@@ -70,13 +67,12 @@ class CategoryService(private val db: DSLContext) {
                 }
                 tx.requireSuggestedUnit(values)
                 tx.update(CATEGORY).set(values.columns()).where(CATEGORY.ID.eq(id)).execute()
-                tx.replaceRules(RuleOwner.Category(id), values.rules)
             }
         }
         return get(id)
     }
 
-    /** As subcategorias e os produtos passam para a categoria de cima; as regras dela vão com ela. */
+    /** As subcategorias e os produtos passam para a categoria de cima. */
     suspend fun delete(id: UUID) {
         db.io { ctx ->
             ctx.transaction { cfg ->
@@ -91,8 +87,8 @@ class CategoryService(private val db: DSLContext) {
         }
     }
 
-    private suspend fun get(id: UUID): CategoryDetailDto = db.io { ctx ->
-        ctx.fetchOne(CATEGORY, CATEGORY.ID.eq(id))?.let { ctx.detail(it) }
+    private suspend fun get(id: UUID): CategoryDto = db.io { ctx ->
+        ctx.fetchOne(CATEGORY, CATEGORY.ID.eq(id))?.toDto()
     } ?: throw categoryNotFound()
 
     /**
@@ -118,37 +114,30 @@ private class CategoryValues(
     val name: String,
     val sortOrder: Int,
     val parentId: UUID?,
-    val dueKind: DueKind?,
     val dimension: UnitDimension?,
     val displayUnitId: UUID?,
     val stockMode: StockMode?,
-    val rules: Rules,
     val profileKey: String?,
-    val updatePreservation: Boolean,
 ) {
-    fun columns(): Map<Field<*>, Any?> = buildMap {
-        put(CATEGORY.NAME, name)
-        put(CATEGORY.SORT_ORDER, sortOrder)
-        put(CATEGORY.PARENT_ID, parentId)
-        put(CATEGORY.DUE_KIND, dueKind)
-        put(CATEGORY.DIMENSION, dimension)
-        put(CATEGORY.DISPLAY_UNIT_ID, displayUnitId)
-        put(CATEGORY.STOCK_MODE, stockMode)
-        if (updatePreservation || profileKey != null) put(CATEGORY.PROFILE_KEY, profileKey)
-    }
+    fun columns(): Map<Field<*>, Any?> = mapOf(
+        CATEGORY.NAME to name,
+        CATEGORY.SORT_ORDER to sortOrder,
+        CATEGORY.PARENT_ID to parentId,
+        CATEGORY.DIMENSION to dimension,
+        CATEGORY.DISPLAY_UNIT_ID to displayUnitId,
+        CATEGORY.STOCK_MODE to stockMode,
+        CATEGORY.PROFILE_KEY to profileKey,
+    )
 }
 
 private fun CategoryInput.toValues() = CategoryValues(
     name = validName(name),
     sortOrder = sortOrder,
     parentId = parentId?.let { parseUuid("parentId", it) },
-    dueKind = dueKind?.let { parseLiteral<DueKind>("dueKind", it) },
     dimension = dimension?.let { parseLiteral<UnitDimension>("dimension", it) },
     displayUnitId = displayUnitId?.let { parseUuid("displayUnitId", it) },
     stockMode = stockMode?.let { parseLiteral<StockMode>("stockMode", it) },
-    rules = parseRules(dueRules, locationRules),
     profileKey = validatedProfile(profileKey),
-    updatePreservation = updatePreservation,
 )
 
 internal fun CategoryRecord.toDto() = CategoryDto(
@@ -156,17 +145,11 @@ internal fun CategoryRecord.toDto() = CategoryDto(
     name = name,
     sortOrder = sortOrder!!,
     parentId = parentId?.toString(),
-    dueKind = dueKind?.literal,
     dimension = dimension?.literal,
     displayUnitId = displayUnitId?.toString(),
     stockMode = stockMode?.literal,
     profileKey = profileKey,
 )
-
-private fun DSLContext.detail(category: CategoryRecord): CategoryDetailDto {
-    val owner = RuleOwner.Category(category.id!!)
-    return CategoryDetailDto(category.toDto(), dueRulesOf(owner), locationRulesOf(owner))
-}
 
 fun Route.categoryRoutes(categories: CategoryService) {
     route("/categories") {

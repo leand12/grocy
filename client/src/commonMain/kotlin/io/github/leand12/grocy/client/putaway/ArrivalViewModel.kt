@@ -75,10 +75,10 @@ class ArrivalViewModel(private val putAway: PutAway, store: HouseStore, private 
                 amount = product?.let { p -> lot.qty?.let { house.amount(p, lot, Quantity.parse(it)) } },
                 location = lot.locationId?.let { house.locations[it]?.name },
                 storage = house.storageOf(lot.locationId),
-                needsDate = lot.preservation?.let { p ->
+                needsDate = lot.preservation.let { p ->
                     !p.dateSkipped && p.labelDate == null && (Profiles.get(p.profileKey)?.askForLabel
                         ?: (lot.dueDate == null && product?.stockMode == "quantity"))
-                } ?: (lot.dueDate == null && product?.stockMode == "quantity"),
+                },
             )
         }
         val waiting = house.shoppingListItems.values

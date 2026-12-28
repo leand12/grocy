@@ -22,7 +22,6 @@ import io.github.leand12.grocy.client.resources.catalog_deleted
 import io.github.leand12.grocy.client.resources.catalog_saved
 import io.github.leand12.grocy.client.resources.category_created
 import io.github.leand12.grocy.client.resources.category_saved
-import io.github.leand12.grocy.client.resources.days_count_invalid
 import io.github.leand12.grocy.client.resources.err_barcode_taken
 import io.github.leand12.grocy.client.resources.err_category_cycle
 import io.github.leand12.grocy.client.resources.err_dimension_locked
@@ -90,17 +89,12 @@ data class CategoryForm(
     val id: String? = null,
     val name: String = "",
     val parentId: String? = null,
-    val dueKind: Own<String> = Own.Inherit,
-    val rules: OwnRules = OwnRules(),
     /** As sugestões para um produto novo, que só se copiam ao criá-lo. */
     val dimension: String? = null,
     val displayUnitId: String? = null,
     val stockMode: String? = null,
     val profileKey: String? = null,
 )
-
-/** O que uma categoria herdaria das de cima, e de onde. */
-data class CategoryHints(val dueKind: Hint<String>, val rules: RuleHints, val profile: Hint<String?>)
 
 data class CatalogUi(
     val loaded: Boolean = false,
@@ -221,7 +215,7 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
         act(null, kind) { editor.reorder(kind, list) }
     }
 
-    /** O formulário de uma categoria, com as regras que ela já tem; sem [id], de uma nova. */
+    /** O formulário de uma categoria, com as sugestões que ela já tem; sem [id], de uma nova. */
     fun categoryForm(id: String?): CategoryForm {
         val house = store.house.value ?: return CategoryForm()
         val category = id?.let { house.categories[it] } ?: return CategoryForm()
@@ -230,8 +224,6 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             name = category.name,
             parentId = category.parentId,
             profileKey = category.profileKey,
-            dueKind = category.dueKind?.let { Own.Value(it) } ?: Own.Inherit,
-            rules = house.categoryRules(category.id),
             dimension = category.dimension,
             displayUnitId = category.displayUnitId,
             stockMode = category.stockMode,
@@ -243,7 +235,7 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
 
     /** Grava a categoria inteira; uma nova vai para o fim das irmãs. */
     fun saveCategory(form: CategoryForm) {
-        val input = categoryOptions()?.input(form) ?: return run { messages.trySend(CatalogMessage(Res.string.days_count_invalid)) }
+        val input = categoryOptions()?.input(form) ?: return
         act(if (form.id == null) Res.string.category_created else Res.string.category_saved, name = input.name) { editor.saveCategory(form.id, input) }
     }
 
@@ -302,8 +294,8 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
  * quando abertas. A pesquisa encontra o pai ou uma variedade; uma variedade encontrada abre o pai.
  */
 private fun productSections(house: House, text: String, showArchived: Boolean, expanded: Set<String>): List<ProductSection> {
-    val ownDue = house.dueRules.values.mapNotNull { it.productId }.toSet() + house.products.values.filter { it.dueKind != null }.map { it.id }
-    val ownPlace = house.locationRules.values.mapNotNull { it.productId }.toSet()
+    val ownDue = house.dueRules.values.map { it.productId }.toSet()
+    val ownPlace = house.locationRules.values.map { it.productId }.toSet()
     fun line(product: ProductDto, varieties: Int = 0, open: Boolean = false, variety: Boolean = false) = ProductLine(
         id = product.id,
         name = product.name,

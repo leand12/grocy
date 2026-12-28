@@ -217,8 +217,8 @@ class RecipeTest {
         val rice = api.createProduct(ProductInput("Arroz", dimension = "mass", displayUnitId = grams)).product.id
         val arborio = api.createProduct(ProductInput("Arroz arbóreo", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
         val basmati = api.createProduct(ProductInput("Arroz basmati", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
-        val arborioLot = purchase(PurchaseInput(arborio, qty = "300", dueDate = TODAY.plusDays(30).toString())).body<BatchDto>().lots.single().id
-        purchase(PurchaseInput(basmati, qty = "500", dueDate = TODAY.plusDays(60).toString()))
+        val arborioLot = purchase(PurchaseInput(arborio, qty = "300", dateMode = "label", dueDate = TODAY.plusDays(30).toString())).body<BatchDto>().lots.single().id
+        purchase(PurchaseInput(basmati, qty = "500", dateMode = "label", dueDate = TODAY.plusDays(60).toString()))
 
         // O risotto pede o arbóreo, e o resto da receita qualquer arroz: o arbóreo é servido primeiro
         val recipe = createRecipe(
@@ -246,7 +246,7 @@ class RecipeTest {
         assertEquals(mapOf(arborio to "100", basmati to "100"), left)
 
         // Sem escolha, o "Arroz" tira pela ordem de uso da família, depois de servido o arbóreo
-        purchase(PurchaseInput(basmati, qty = "500", dueDate = TODAY.plusDays(60).toString()))
+        purchase(PurchaseInput(basmati, qty = "500", dateMode = "label", dueDate = TODAY.plusDays(60).toString()))
         val second = cook(recipe, CookInput(servings = "1"))
         assertEquals(emptyList<MissingDto>(), second.missing)
         assertEquals("0", get("/stock/lots?includeEmpty=true").body<List<LotDto>>().single { it.id == arborioLot }.qty)

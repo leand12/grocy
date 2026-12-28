@@ -44,7 +44,7 @@ data class UnitInput(
 
 /**
  * `parentId` torna o produto uma variedade (docs/catalogo.md, Variedades); numa variedade, `categoryId`
- * é NULL, porque usa a do pai. Um perfil explícito limita a herança das regras de conservação.
+ * é NULL, porque usa a do pai. Um produto sem pai tem sempre [profileKey]; numa variedade, NULL segue o pai.
  */
 @Serializable
 data class ProductDto(
@@ -58,7 +58,6 @@ data class ProductDto(
     val displayUnitId: String,
     val minStock: String?,
     val keepInStock: Boolean,
-    val dueKind: String?,
     val imageId: String?,
     val archived: Boolean,
     val profileKey: String? = null,
@@ -76,8 +75,9 @@ data class ProductDetailDto(
 )
 
 /**
- * No PUT, as regras substituem as que havia. Um campo em falta volta ao valor por omissão,
- * salvo o perfil quando [updatePreservation] for falso.
+ * No PUT, as regras substituem as que havia, e um campo em falta volta ao valor por omissão. Só o perfil de
+ * um produto sem pai nunca fica vazio: sem [profileKey], ao criar copia-se a sugestão da categoria, e ao
+ * editar fica o que tinha (docs/catalogo.md, Conservação).
  */
 @Serializable
 data class ProductInput(
@@ -90,12 +90,9 @@ data class ProductInput(
     val displayUnitId: String,
     val minStock: String? = null,
     val keepInStock: Boolean = false,
-    val dueKind: String? = null,
     val dueRules: List<DueRuleInput> = emptyList(),
     val locationRules: List<LocationRuleInput> = emptyList(),
     val profileKey: String? = null,
-    /** Num PUT, permite limpar o perfil sem o perder ao gravar num cliente antigo. */
-    val updatePreservation: Boolean = false,
     /** Apenas na criação. Mudar o nome ou o perfil mantém a referência original. */
     val basicKey: String? = null,
 )
@@ -103,10 +100,7 @@ data class ProductInput(
 @Serializable
 data class ArchivedRequest(val archived: Boolean)
 
-/**
- * Um [storage] explícito indica o tipo de armazenamento à entrada. Se faltar, segue o perfil.
- * Um [profileKey] explícito substitui o perfil e as regras do produto (docs/catalogo.md, Códigos de barras).
- */
+/** Um [profileKey] explícito substitui o perfil e as regras do produto (docs/catalogo.md, Códigos de barras). */
 @Serializable
 data class BarcodeDto(
     val id: String,
@@ -116,7 +110,6 @@ data class BarcodeDto(
     val label: String?,
     val packQty: String?,
     val imageId: String?,
-    val storage: String? = null,
     val profileKey: String? = null,
     val afterOpenHours: Int? = null,
     val afterThawHours: Int? = null,
@@ -124,20 +117,17 @@ data class BarcodeDto(
     val openingQty: String? = null,
 )
 
-/** Substitui os campos do código, incluindo [storage]. Para limpar as instruções usa-se [updatePreservation]. */
+/** Substitui todos os campos do código: um campo em falta fica vazio. */
 @Serializable
 data class BarcodeInput(
     val code: String,
     val brand: String? = null,
     val label: String? = null,
     val packQty: String? = null,
-    val storage: String? = null,
     val profileKey: String? = null,
     val afterOpenHours: Int? = null,
     val afterThawHours: Int? = null,
     val openingQty: String? = null,
-    /** Se for true, os quatro campos de conservação que vierem a NULL ficam vazios. */
-    val updatePreservation: Boolean = false,
 )
 
 @Serializable
@@ -146,7 +136,7 @@ data class BarcodeLookupDto(val barcode: BarcodeDto, val product: ProductDto)
 /**
  * Uma categoria da árvore (docs/catalogo.md, Categorias), tal como vem no pull: `parentId` é NULL numa
  * raiz. `dimension`, `displayUnitId`, `stockMode` e `profileKey` são só sugestões para um
- * produto novo. As regras vêm à parte, como as dos produtos.
+ * produto novo.
  */
 @Serializable
 data class CategoryDto(
@@ -154,31 +144,22 @@ data class CategoryDto(
     val name: String,
     val sortOrder: Int,
     val parentId: String?,
-    val dueKind: String?,
     val dimension: String?,
     val displayUnitId: String?,
     val stockMode: String?,
     val profileKey: String? = null,
 )
 
-/** A categoria com as suas regras, nas respostas da API. */
-@Serializable
-data class CategoryDetailDto(val category: CategoryDto, val dueRules: List<DueRuleInput>, val locationRules: List<LocationRuleInput>)
-
-/** Representação completa: as regras que vêm substituem as que havia, e um evento que não vem herda. */
+/** Representação completa: um campo em falta fica vazio. */
 @Serializable
 data class CategoryInput(
     val name: String,
     val sortOrder: Int = 0,
     val parentId: String? = null,
-    val dueKind: String? = null,
     val dimension: String? = null,
     val displayUnitId: String? = null,
     val stockMode: String? = null,
-    val dueRules: List<DueRuleInput> = emptyList(),
-    val locationRules: List<LocationRuleInput> = emptyList(),
     val profileKey: String? = null,
-    val updatePreservation: Boolean = false,
 )
 
 /** Lembrete em dias. NULL desliga o lembrete herdado (docs/catalogo.md, Valores herdados). */
@@ -189,13 +170,13 @@ data class DueRuleInput(val event: String, val days: Int?)
 @Serializable
 data class LocationRuleInput(val event: String, val locationId: String?)
 
-/** Uma regra de validade no pull: tem um só dono, o produto ou a categoria. */
+/** Uma regra de validade no pull. Só os produtos têm regras. */
 @Serializable
-data class DueRuleDto(val id: String, val productId: String?, val categoryId: String?, val event: String, val days: Int?)
+data class DueRuleDto(val id: String, val productId: String, val event: String, val days: Int?)
 
 /** Uma regra de localização no pull. */
 @Serializable
-data class LocationRuleDto(val id: String, val productId: String?, val categoryId: String?, val event: String, val locationId: String?)
+data class LocationRuleDto(val id: String, val productId: String, val event: String, val locationId: String?)
 
 /** `unitQty × unidade = baseQty × unidade base`: "1 pacote = 500 g" é unitQty "1" e baseQty "500". */
 @Serializable

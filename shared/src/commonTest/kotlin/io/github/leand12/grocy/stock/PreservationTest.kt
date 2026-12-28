@@ -26,8 +26,8 @@ class PreservationTest {
     fun lembreteAnteriorNaoOcultaLimite() {
         val label = AttentionDate(day, "use_by")
         val review = AttentionDate(yesterday, "review")
-        assertEquals(review, nextAttention(label, null, null, review))
-        assertEquals(label, nextAttention(label, null, null, review.copy(on = day)))
+        assertEquals(review, nextAttention(label, null, review))
+        assertEquals(label, nextAttention(label, null, review.copy(on = day)))
         val printed = LotPreservation(labelKind = label.reason, labelDate = label.on, reviewOn = yesterday)
         assertTrue(lot.copy(preservation = printed).isPastLimit("2026-03-11", noon))
         assertFalse(lot.copy(preservation = printed.copy(labelActive = false)).isPastLimit("2026-03-11", noon))
@@ -37,7 +37,7 @@ class PreservationTest {
     fun qualidadeAvisaEIncertezaPedeRevisao() {
         val printed = LotPreservation(labelKind = "best_before", labelDate = yesterday)
         assertTrue(lot.copy(preservation = printed).canUseAutomatically(day, noon))
-        for (p in listOf(null, printed.copy(labelKind = "unknown"), printed.copy(issue = "storage"), LotPreservation(legacyOn = yesterday))) {
+        for (p in listOf(printed.copy(labelKind = "unknown"), printed.copy(issue = "storage"))) {
             val check = lot.copy(preservation = p)
             assertFalse(check.canUseAutomatically(day, noon))
             assertFalse(check.isPastLimit(day, noon))

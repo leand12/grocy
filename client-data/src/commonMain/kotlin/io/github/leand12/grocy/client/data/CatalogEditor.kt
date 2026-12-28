@@ -2,8 +2,6 @@ package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.CategoryInput
-import io.github.leand12.grocy.catalog.DueRuleInput
-import io.github.leand12.grocy.catalog.LocationRuleInput
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
@@ -77,7 +75,7 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
 
     /** Uma categoria inteira (docs/catalogo.md, Categorias); sem [id], cria. Devolve o id. */
     suspend fun saveCategory(id: String?, input: CategoryInput): String =
-        write { api -> if (id == null) api.createCategory(input) else api.updateCategory(id, input) }.category.id
+        write { api -> if (id == null) api.createCategory(input) else api.updateCategory(id, input) }.id
 
     suspend fun deleteNamed(kind: NamedKind, id: String) = write { it.deleteNamed(kind.path, id) }
 
@@ -93,7 +91,7 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
 
     /**
      * Uma categoria é gravada inteira (docs/catalogo.md, Categorias). Mudar só o nome ou a ordem mantém a
-     * categoria de cima, as regras e as sugestões que ela já tem.
+     * categoria de cima e as sugestões que ela já tem.
      */
     private suspend fun saveCategory(api: Api, id: String?, input: NamedItemInput) {
         val house = store.load()
@@ -103,12 +101,9 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
             sortOrder = input.sortOrder,
             parentId = current?.parentId,
             profileKey = current?.profileKey,
-            dueKind = current?.dueKind,
             dimension = current?.dimension,
             displayUnitId = current?.displayUnitId,
             stockMode = current?.stockMode,
-            dueRules = house.dueRules.values.filter { id != null && it.categoryId == id }.map { DueRuleInput(it.event, it.days) },
-            locationRules = house.locationRules.values.filter { id != null && it.categoryId == id }.map { LocationRuleInput(it.event, it.locationId) },
         )
         if (id == null) api.createCategory(category) else api.updateCategory(id, category)
     }

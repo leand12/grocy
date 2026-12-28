@@ -39,7 +39,7 @@ class HouseMigrationsTest {
             // As linhas escrevem-se como eram nessa versão. Uma migração que mude estas tabelas muda também isto.
             helper.createDatabase(version).apply {
                 execSQL("""INSERT INTO synced_row (entity, id, json) VALUES ('location', 'a', '{}')""")
-                execSQL("""INSERT INTO meta (`key`, value) VALUES ('cursor', '40'), ('format', '1')""")
+                execSQL("""INSERT INTO meta (`key`, value) VALUES ('cursor', '40'), ('format', '${RoomRowStore.FORMAT}')""")
                 val json = ApiJson.encodeToString(PendingOp.serializer(), pending).replace("'", "''")
                 execSQL("""INSERT INTO outbox (opId, json) VALUES ('op1', '$json')""")
                 close()

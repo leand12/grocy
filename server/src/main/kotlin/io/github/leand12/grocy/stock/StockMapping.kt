@@ -24,7 +24,6 @@ internal fun StockLotRecord.toDto() = LotDto(
         labelKind = labelKind?.literal ?: labelDate?.let { "unknown" },
         labelPrecision = labelPrecision,
         labelActive = labelActive != false,
-        legacyOn = legacyOn?.toString(),
         dateSkipped = dateSkipped == true,
         reviewOn = reviewOn?.toString(),
         priorityOpenReviewOn = if (priorityOpenReview == true && reviewOn != null) openReviewDate()?.toString() else null,

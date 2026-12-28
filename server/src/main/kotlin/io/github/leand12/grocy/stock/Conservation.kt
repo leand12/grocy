@@ -33,12 +33,11 @@ internal fun StockLotRecord.canUse(clock: Clock, date: LocalDate = LocalDate.now
 
 private fun invalid(message: String): Nothing = throw ApiException(HttpStatusCode.BadRequest, "invalid_preservation", message)
 
-/** A data antiga, sem indicação da origem, não é uma menção do fabricante. */
+/** Uma data só vem do rótulo (`label`); `auto`, ou NULL, usa o lembrete, e `skip` dispensa-o. */
 internal fun StockLotRecord.setDate(mode: String?, date: LocalDate?, kind: String?, precision: String?) {
     if (mode != "label" && (kind != null || precision != null)) invalid("Falta indicar que a data é do rótulo")
-    if (mode != null && mode != "label" && date != null) invalid("Uma data explícita exige o modo de rótulo")
+    if (mode != "label" && date != null) invalid("Uma data explícita exige o modo de rótulo")
     dateSkipped = mode == "skip"
-    legacyOn = if (mode == null) date else null
     labelDate = null
     labelKind = null
     labelPrecision = null
@@ -76,14 +75,14 @@ internal class StoragePlan(tx: DSLContext) {
     fun placeOf(storage: StorageKind): UUID? = locations.firstOrNull { it.second == storage }?.first
 }
 
-/** A preferência de sítio da casa só se aplica se respeitar o regime da embalagem ou do perfil. */
+/** A preferência de sítio da casa só se aplica se respeitar o regime do perfil, do código ou do produto. */
 internal fun StoragePlan.capture(lot: StockLotRecord, barcode: ProductBarcodeRecord?, near: UUID? = null, choosePlace: Boolean = true) = with(lot) {
     val food = productId.toString()
     val key = barcode?.profileKey
     profileKey = tree.profileKey(food, key)
     val profile = Profiles.get(profileKey)
     val preferred = tree.location(food, LotEvent.PURCHASE, key).value?.let(UUID::fromString)
-    requiredStorage = barcode?.storage ?: profile?.defaultStorage?.let(StorageKind::valueOf)
+    requiredStorage = profile?.defaultStorage?.let(StorageKind::valueOf)
     val required = requiredStorage
     if (choosePlace && locationId == null) {
         locationId = if (required == null) preferred ?: near else {
@@ -91,9 +90,7 @@ internal fun StoragePlan.capture(lot: StockLotRecord, barcode: ProductBarcodeRec
         }
     }
     val actual = storageOf(locationId)
-    // O catálogo antigo sem indicação de sítio usava a regra de despensa.
-    val initial = actual ?: StorageKind.ambient.takeIf { profile == null && required == null }
-    purchaseReviewDays = initial?.takeUnless { profile != null && it == StorageKind.freezer }
+    purchaseReviewDays = actual?.takeUnless { it == StorageKind.freezer }
         ?.let { tree.dueDays(food, it.literal, key).value }
     openReviewDays = tree.dueDays(food, LotEvent.OPEN, key).value
     priorityOpenReview = tree.basicFood(food, key) == BasicFood.HAM
@@ -122,7 +119,7 @@ internal fun StockLotRecord.project(zone: ZoneId) {
     val instruction = instructionUntil?.let {
         AttentionDate(it.atZoneSameInstant(zone).toLocalDate().toString(), if (it == thawLimit) "thaw" else "open")
     }
-    val initial = if (active && label == null && legacyOn == null) {
+    val initial = if (active && label == null) {
         purchaseReviewDays?.let { purchasedOn?.plusDays(it.toLong()) }
     } else null
     val opened = openReviewDate()
@@ -131,7 +128,7 @@ internal fun StockLotRecord.project(zone: ZoneId) {
     } else null
     reviewOn = if (dateSkipped == true || preservationIssue != null) null else listOfNotNull(initial, opened, quality).minOrNull()
     val review = reviewOn?.let { AttentionDate(it.toString(), if (it == quality) "frozen" else "review") }
-    val next = nextAttention(label, instruction, legacyOn?.takeIf { active }?.toString(), review)
+    val next = nextAttention(label, instruction, review)
     dueDate = next?.on?.let(LocalDate::parse)
     dueReason = next?.reason
 }
@@ -166,6 +163,10 @@ internal fun Ledger.markOpened(lot: StockLotRecord, known: Boolean, cut: Boolean
 internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, destination: UUID, confirmed: Boolean) = with(lot) {
     val was = storage.storageOf(locationId)
     val into = storage.storageOf(destination)
+    // Congelar em casa pede sempre a confirmação das condições; entre arcas não há nada a confirmar.
+    if (into == StorageKind.freezer && was != StorageKind.freezer && !confirmed) {
+        throw ApiException(HttpStatusCode.BadRequest, "freeze_not_confirmed", "Confirma as condições antes de congelar")
+    }
     val now = OffsetDateTime.now(clock)
     val expired = original.toDto().isPastLimit(today.toString(), clock.instant().toKotlinInstant())
     when {
@@ -178,7 +179,7 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, destina
             preservationIssue = when {
                 expired -> "expired"
                 thawStartedAt != null -> "refreeze"
-                !confirmed || !original.canUse(clock) || was == null -> "verify"
+                !original.canUse(clock) || was == null -> "verify"
                 else -> null
             }
             if (preservationIssue == null) {
@@ -205,11 +206,9 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, destina
     project(clock.zone)
 }
 
-/** Uma correção de preço ou nota não transforma a data projetada numa data do rótulo. */
+/** Sem `dateMode`, a correção conserva o rótulo; a data só se corrige com ele (docs/stock.md, Editar um lote). */
 internal fun StockLotRecord.correct(input: LotInput, date: LocalDate?, clock: Clock) {
-    if (input.dateMode != null || input.labelKind != null || input.labelPrecision != null ||
-        (date != null && date != dueDate && labelDate == null)
-    ) {
+    if (input.dateMode != null || input.labelKind != null || input.labelPrecision != null || date != null) {
         setDate(input.dateMode, date, input.labelKind, input.labelPrecision)
         // Só pode ficar inativo um limite que ainda valia na transição.
         val transition = frozenAt ?: thawStartedAt

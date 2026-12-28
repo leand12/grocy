@@ -39,7 +39,7 @@ fun House.pantryCategories(location: String?, alsoEmpty: Boolean, selected: Stri
     return categoryTree().filter { it.id in visible }
 }
 
-val LotDto.isOpen: Boolean get() = openedOn != null || preservation?.openingUnknown == true || preservation?.openedAt != null
+val LotDto.isOpen: Boolean get() = openedOn != null || preservation.openingUnknown || preservation.openedAt != null
 
 /** O tipo de armazenamento de um sítio (docs/modelo-de-dados.md, Armazenamento); sem sítio, ou sem tipo guardado, `ambient`. */
 fun House.storageOf(locationId: String?): String = locationId?.let { locations[it]?.storage } ?: Storage.AMBIENT
@@ -59,13 +59,13 @@ data class OpeningPreview(
 /** Segue Ledger.markOpened com os dados do lote. Mudar o catálogo não altera uma compra anterior. */
 fun House.openingPreview(lot: LotDto): OpeningPreview {
     val saved = lot.preservation
-    val profile = Profiles.get(saved?.profileKey)
+    val profile = Profiles.get(saved.profileKey)
     val current = locations[lot.locationId]
-    val move = (saved?.openStorage ?: profile?.afterOpenStorage)?.takeUnless {
+    val move = (saved.openStorage ?: profile?.afterOpenStorage)?.takeUnless {
         isFrozen(lot) || (profile?.cutOnly == true && lot.barcodeId != null)
     }
     val destination = if (move == null) current else {
-        locations[saved?.openLocationId]?.takeIf { storageOf(it.id) == move }
+        locations[saved.openLocationId]?.takeIf { storageOf(it.id) == move }
             ?: current?.takeIf { storageOf(it.id) == move }
             ?: placeOf(move)
     }
@@ -73,8 +73,8 @@ fun House.openingPreview(lot: LotDto): OpeningPreview {
         from = current?.name,
         to = destination?.name,
         missingStorage = move.takeIf { destination == null },
-        hours = saved?.afterOpenHours,
-        askHours = saved?.afterOpenHours == null && (lot.barcodeId != null || profile?.askForLabel == true),
+        hours = saved.afterOpenHours,
+        askHours = saved.afterOpenHours == null && (lot.barcodeId != null || profile?.askForLabel == true),
     )
 }
 
@@ -99,7 +99,7 @@ fun House.lotsInUse(productId: String): List<LotDto> {
         .sortedWith(
             compareBy<LotDto> { !it.isOpen }
                 .thenBy(nullsLast()) { it.dueDate }
-                .thenBy(nullsLast()) { it.preservation?.instructionUntil?.let(Instant::parse) }
+                .thenBy(nullsLast()) { it.preservation.instructionUntil?.let(Instant::parse) }
                 .thenBy(nullsLast()) { it.purchasedOn }
                 .thenBy { it.id },
         )
@@ -137,12 +137,7 @@ fun House.openingUnit(product: ProductDto, lot: LotDto): Quantity? =
     if (product.dimension == "count") {
         Quantity.ONE
     } else {
-        val saved = lot.preservation
-        val unit = if (saved != null) saved.openingQty else {
-            val code = lot.barcodeId?.let { barcodes[it] }
-            code?.openingQty ?: code?.packQty
-        }
-        unit?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO }
+        lot.preservation.openingQty?.let(Quantity::parse)?.takeIf { it > Quantity.ZERO }
     }
 
 /**
@@ -285,18 +280,18 @@ fun House.attention(today: LocalDate, now: Instant = Clock.System.now()): Attent
     val checks = mutableListOf<LotDto>()
     val soon = mutableListOf<LotDto>()
     val ordered = lots.values.filter { it.inStock && it.productId in active }
-        .sortedWith(compareBy<LotDto> { it.dueDate }.thenBy { it.preservation?.instructionUntil }.thenBy { active[it.productId]?.name?.lowercase() })
+        .sortedWith(compareBy<LotDto> { it.dueDate }.thenBy { it.preservation.instructionUntil }.thenBy { active[it.productId]?.name?.lowercase() })
     for (lot in ordered) {
         val due = lot.dueDate
         val p = lot.preservation
         when {
             lot.isPastLimit(day, now) -> expired += lot
-            p?.issue != null -> checks += lot
+            p.issue != null -> checks += lot
             due == null || due > limit.toString() -> continue
             due < day -> checks += lot
-            p?.labelActive == true && p.labelKind == "use_by" && p.labelDate?.let { it <= limit.toString() } == true -> soon += lot
-            p?.dueReason == "review" || p?.dueReason == "frozen" -> if (due == day) checks += lot
-            p?.dueReason == null || p.dueReason == "legacy" || p.dueReason == "unknown" -> checks += lot
+            p.labelActive && p.labelKind == "use_by" && p.labelDate?.let { it <= limit.toString() } == true -> soon += lot
+            p.dueReason == "review" || p.dueReason == "frozen" -> if (due == day) checks += lot
+            p.dueReason == null || p.dueReason == "unknown" -> checks += lot
             else -> soon += lot
         }
     }
@@ -333,20 +328,19 @@ data class LabelDate(val date: String? = null, val kind: String? = null, val pre
     }.orEmpty()
 }
 
-fun LotDto.printedDate(): LabelDate? = preservation?.let { p ->
-    p.labelDate?.let { LabelDate(it, p.labelKind, p.labelPrecision) }
-}
+fun LotDto.printedDate(): LabelDate? = preservation.labelDate?.let { LabelDate(it, preservation.labelKind, preservation.labelPrecision) }
 
 /**
  * O que "Ainda está bom" faz num lote por verificar (docs/fluxos.md, percurso 4): dispensa o lembrete da casa que já
  * chegou, ou confirma as condições pendentes. Null quando a resposta é outra: registar o rótulo, mudar de sítio ou
  * acabar de descongelar, que se fazem no lote. As condições só se confirmam com o lote no tipo de sítio que a
- * conservação pede, como no servidor: um lote levado para o congelador sem confirmar ainda pede frio, e não congelador.
+ * conservação pede, como no servidor: um lote levado para o congelador quando já não se podia contar com ele
+ * ainda pede frio, e não congelador.
  */
 enum class Recheck { Review, Conditions }
 
 fun House.recheck(lot: LotDto, today: LocalDate): Recheck? {
-    val p = lot.preservation ?: return null
+    val p = lot.preservation
     val review = p.reviewOn
     // Sem localização, o servidor não sabe o tipo de sítio (StoragePlan.storageOf).
     val storage = lot.locationId?.let { storageOf(it) }

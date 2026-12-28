@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.BasicFood
-import io.github.leand12.grocy.catalog.CatalogTree
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.ProductInput
@@ -69,7 +68,6 @@ data class ProductForm(
     val displayUnitId: String? = null,
     val minStock: String = "",
     val keepInStock: Boolean = false,
-    val dueKind: Own<String> = Own.Inherit,
     val rules: OwnRules = OwnRules(),
     val profileKey: String? = null,
 )
@@ -100,14 +98,14 @@ data class ProductEditUi(
     /** A categoria que uma variedade usa: a do pai. */
     val parentCategory: String? = null,
     val locations: List<NamedItemDto> = emptyList(),
-    /** O que cada campo herdaria, e de onde, com o pai e a categoria do formulário. */
-    val dueKindHint: Hint<String> = Hint(CatalogTree.DEFAULT_DUE_KIND, null),
+    /** O que cada regra herdaria do pai do formulário, e de onde; vazio fora de uma variedade que segue o pai. */
     val ruleHints: RuleHints = RuleHints(),
     val basicFood: BasicFood? = null,
     /** Sugestão só na criação. Uma variedade sem perfil próprio segue o pai. */
     val defaultProfileKey: String? = null,
     /** De onde vem [defaultProfileKey]: o pai, ou a categoria que o sugere; null por omissão. */
     val defaultProfileFrom: String? = null,
+    /** O perfil gravado do produto, o próprio ou o do pai que segue: o que os códigos dele seguem. */
     val savedProfileKey: String? = null,
     /** As unidades em que o produto se pode mostrar: as que convertem para ele. */
     val displayUnits: List<UnitDto> = emptyList(),
@@ -153,7 +151,7 @@ class ProductEditViewModel(
     fun update(change: (ProductForm) -> ProductForm) = form.update(change)
 
     /** Uma escolha explícita delimita todas as regras. Só limpar as exceções depois de confirmar. */
-    fun setProfile(key: String?) = form.update { it.copy(profileKey = key, dueKind = Own.Inherit, rules = OwnRules()) }
+    fun setProfile(key: String?) = form.update { it.copy(profileKey = key, rules = OwnRules()) }
 
     private fun House.defaultProfile(form: ProductForm): String? = when {
         form.parentId != null -> tree.profileKey(form.parentId)
@@ -225,13 +223,11 @@ class ProductEditViewModel(
             categoryId = current.categoryId.takeIf { current.parentId == null },
             parentId = current.parentId,
             profileKey = current.profileKey ?: house.defaultProfile(current).takeIf { current.parentId == null },
-            updatePreservation = true,
             dimension = current.dimension,
             stockMode = current.stockMode,
             displayUnitId = display,
             minStock = minStock?.toString(),
             keepInStock = current.stockMode == "presence" && current.keepInStock,
-            dueKind = (current.dueKind as? Own.Value)?.value,
             dueRules = dueRules,
             locationRules = current.rules.locationInputs(),
         )
@@ -253,7 +249,7 @@ class ProductEditViewModel(
 
     /** Cria a categoria onde se escolhe (docs/fluxos.md, Criar onde se escolhe), e escolhe-a. */
     fun createCategory(category: CategoryForm) {
-        val input = categoryOptions()?.input(category) ?: return message(Res.string.days_count_invalid)
+        val input = categoryOptions()?.input(category) ?: return
         act {
             setCategory(editor.saveCategory(null, input))
             ProductEditEvent.Message(Res.string.category_created, input.name)
@@ -377,7 +373,6 @@ class ProductEditViewModel(
             displayUnitId = product.displayUnitId,
             minStock = minStock?.toString()?.replace('.', ',').orEmpty(),
             keepInStock = product.keepInStock,
-            dueKind = product.dueKind?.let { Own.Value(it) } ?: Own.Inherit,
             rules = house.productRules(product.id),
         )
     }
@@ -400,19 +395,18 @@ class ProductEditViewModel(
             hasVarieties = product != null && tree.varietiesOf(product.id).isNotEmpty(),
             parentCategory = parent?.categoryId?.let { house.categoryTree().firstOrNull { line -> line.id == it }?.path },
             locations = house.locations.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })),
-            dueKindHint = house.hint(tree.inheritedDueKind(form.parentId, form.categoryId)),
             defaultProfileKey = house.defaultProfile(form),
             defaultProfileFrom = if (parent != null) parent.name else house.profileSuggestedBy(form.categoryId).takeIf { route.id == null },
             savedProfileKey = product?.let { tree.profileKey(it.id) },
             basicFood = BasicFood.find(product?.basicKey)?.takeIf { it.profileKey == form.profileKey },
-            ruleHints = if (form.profileKey != null || (form.parentId == null && route.id == null)) RuleHints() else house.ruleHints(form.parentId, form.categoryId),
+            ruleHints = if (form.profileKey != null || form.parentId == null) RuleHints() else house.ruleHints(form.parentId),
             displayUnits = units.filter { converter.isConvertible(it.id) },
             displayUnit = form.displayUnitId?.let { house.units[it] },
             baseUnit = units.firstOrNull { it.isBase && it.dimension == form.dimension },
             barcodes = product?.let { p ->
                 house.barcodes.values.filter { it.productId == p.id }.sortedBy { it.id }.map { barcode ->
                     val pack = barcode.packQty?.let(Quantity::parse)
-                    if ((barcode.storage ?: Profiles.get(tree.profileKey(p.id, barcode.profileKey))?.defaultStorage) == Storage.FREEZER) {
+                    if (Profiles.get(tree.profileKey(p.id, barcode.profileKey))?.defaultStorage == Storage.FREEZER) {
                         BarcodeLine(barcode, pack?.let { house.baseAmount(p, it) }, pack)
                     } else {
                         BarcodeLine(barcode, pack?.let { house.amount(p, it) }, pack?.let { house.converter(p).fromBase(it, p.displayUnitId) })

@@ -1,8 +1,10 @@
 package io.github.leand12.grocy
 
 import io.github.leand12.grocy.catalog.DueRuleInput
+import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductDetailDto
 import io.github.leand12.grocy.catalog.ProductInput
+import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.ClientKind
@@ -154,7 +156,9 @@ class ClientListsTest {
     private suspend fun ApiTest.milk(): String {
         val token = deviceLogin().token
         val ml = client.get("/api/v1/units") { bearer(token) }.body<List<UnitDto>>().single { it.code == "ml" }.id
-        val input = ProductInput(name = "Leite", dimension = "volume", displayUnitId = ml, dueRules = listOf(DueRuleInput("ambient", 90)))
+        // O lembrete de 90 dias é o da despensa, para onde o perfil o manda.
+        client.post("/api/v1/locations") { bearer(token); json(NamedItemInput("Despensa")) }
+        val input = ProductInput(name = "Leite", dimension = "volume", displayUnitId = ml, profileKey = Profiles.AFTER_OPEN, dueRules = listOf(DueRuleInput("ambient", 90)))
         return client.post("/api/v1/products") { bearer(token); json(input) }.body<ProductDetailDto>().product.id
     }
 
@@ -210,8 +214,8 @@ class ClientListsTest {
 
         putAway.setDueDate(lot, LabelDate("2027-01-15", "use_by", "day"))
         val updated = phone.house.lots.values.single()
-        assertEquals("use_by", updated.preservation?.labelKind)
-        assertEquals("2027-01-15", updated.preservation?.labelDate)
+        assertEquals("use_by", updated.preservation.labelKind)
+        assertEquals("2027-01-15", updated.preservation.labelDate)
         assertEquals(lot.copy(dueDate = "2027-01-15", preservation = updated.preservation), updated)
     }
 }

@@ -141,7 +141,6 @@ import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.displayUnitLabel
-import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.rememberLeave
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
@@ -470,7 +469,6 @@ private fun ColumnScope.Codes(state: ProductEditUi, editable: Boolean, onEdit: (
         val name = listOfNotNull(line.barcode.brand, line.barcode.label, line.pack?.text()).joinToString(" · ")
         val details = listOfNotNull(
             name.ifEmpty { null }?.let { Detail(it) },
-            line.barcode.storage?.let { Detail(stringResource(storageNames.getValue(it)), placeIcon(it)) },
             line.barcode.profileKey?.let { Detail(profileName(it)) },
             Detail(stringResource(Res.string.profile_label_rules)).takeIf {
                 line.barcode.afterOpenHours != null || line.barcode.afterThawHours != null || line.barcode.openingQty != null
@@ -525,32 +523,29 @@ private fun BarcodeSheet(
     var brand by rememberSaveable { mutableStateOf(line?.barcode?.brand.orEmpty()) }
     var label by rememberSaveable { mutableStateOf(line?.barcode?.label.orEmpty()) }
     var pack by rememberSaveable { mutableStateOf(line?.packInDisplay?.display().orEmpty()) }
-    var storage by rememberSaveable { mutableStateOf(line?.barcode?.storage) }
     var profileKey by rememberSaveable { mutableStateOf(line?.barcode?.profileKey) }
     var afterOpen by rememberSaveable { mutableStateOf(line?.barcode?.afterOpenHours?.toString().orEmpty()) }
     var afterThaw by rememberSaveable { mutableStateOf(line?.barcode?.afterThawHours?.toString().orEmpty()) }
     var opening by rememberSaveable { mutableStateOf(line?.barcode?.openingQty?.replace('.', ',').orEmpty()) }
-    fun isFrozen(storage: String?, profile: String?) = (storage ?: Profiles.get(profile ?: productProfileKey)?.defaultStorage) == Storage.FREEZER
-    val frozen = isFrozen(storage, profileKey)
+    fun isFrozen(profile: String?) = Profiles.get(profile ?: productProfileKey)?.defaultStorage == Storage.FREEZER
+    val frozen = isFrozen(profileKey)
     // O conteúdo como estava antes de entrar ou sair do congelador: voltar atrás repõe-no, em vez de converter
     // outra vez o que já foi arredondado (400 g → 2,667 un → 400,05 g). Escrever no campo esquece-o.
     var before by rememberSaveable { mutableStateOf<String?>(null) }
-    // Escolher um perfil limpa o tipo de armazenamento que um código antigo tivesse: o perfil já o diz.
     fun setProfile(key: String?) {
-        val nextFrozen = isFrozen(null, key)
+        val nextFrozen = isFrozen(key)
         if (nextFrozen != frozen) {
             val converted = before ?: repack(pack, nextFrozen)?.display()
             before = pack
             if (converted != null) pack = converted
         }
-        storage = null
         profileKey = key
     }
 
     // Uma conversão de visualização pode arredondar. Guardar a marca ou as instruções não deve alterar o conteúdo.
     val packQty = when {
         pack.isBlank() -> null
-        line != null && pack == line.packInDisplay?.display() && frozen == isFrozen(line.barcode.storage, line.barcode.profileKey) ->
+        line != null && pack == line.packInDisplay?.display() && frozen == isFrozen(line.barcode.profileKey) ->
             line.barcode.packQty?.let(Quantity::parse)
         frozen -> parse(pack)
         else -> repack(pack, true)
@@ -617,12 +612,11 @@ private fun BarcodeSheet(
                 SheetButtons(onDismiss, {
                     onSave(
                         BarcodeInput(
-                            code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString(), storage,
+                            code.trim(), brand.trim().ifEmpty { null }, label.trim().ifEmpty { null }, packQty?.toString(),
                             profileKey = profileKey,
                             afterOpenHours = afterOpen.toIntOrNull(),
                             afterThawHours = afterThaw.toIntOrNull(),
                             openingQty = openingQty?.toString(),
-                            updatePreservation = true,
                         ),
                     )
                 }, code.isNotBlank() && !invalidPack && !invalidLabel, onDelete, Res.string.barcode_delete)
