@@ -71,6 +71,7 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.pricePer
 import io.github.leand12.grocy.client.data.OpeningPreview
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.ic_kitchen
 import io.github.leand12.grocy.client.resources.lot_review_reached
 import io.github.leand12.grocy.client.ui.dueIcon
 import io.github.leand12.grocy.client.ui.dueColor
@@ -198,7 +199,6 @@ import io.github.leand12.grocy.client.resources.other_too_much
 import io.github.leand12.grocy.client.resources.other_unit
 import io.github.leand12.grocy.client.resources.product_edit
 import io.github.leand12.grocy.client.resources.product_keep
-import io.github.leand12.grocy.client.resources.product_lots
 import io.github.leand12.grocy.client.resources.product_all_varieties
 import io.github.leand12.grocy.client.resources.product_minimum
 import io.github.leand12.grocy.client.resources.product_more
@@ -250,7 +250,6 @@ import io.github.leand12.grocy.client.ui.MenuOption
 import io.github.leand12.grocy.client.ui.PackLines
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
-import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.dateText
@@ -390,19 +389,10 @@ fun ProductScreen(
                 )
             }
             if (!state.online) item { InfoNote(stringResource(Res.string.product_offline), Res.drawable.ic_cloud_off) }
-            // Os lotes em grupos do que se distingue na mão, em secções por sítio (docs/fluxos.md, percurso 3).
+            // Os lotes em grupos do que se distingue na mão, em secções por sítio (docs/fluxos.md, percurso 3). Os títulos dos
+            // sítios são os dos lotes; sem lotes, não há título, só a nota, como "Nada planeado para hoje." no "Hoje".
             val sections = state.lotSections
-            if (sections.isEmpty()) {
-                item { SectionHeader(stringResource(Res.string.product_lots)) }
-                item {
-                    Text(
-                        stringResource(Res.string.product_no_lots),
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            if (sections.isEmpty()) item { InfoNote(stringResource(Res.string.product_no_lots), Res.drawable.ic_kitchen) }
             sections.forEach { section ->
                 item(key = "s-" + section.storage) { PlaceHeader(section, alone = sections.size == 1) }
                 section.groups.forEach { group ->

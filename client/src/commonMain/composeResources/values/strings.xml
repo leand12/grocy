@@ -347,7 +347,6 @@
     <string name="variety_unknown">Variedade desconhecida</string>
     <string name="product_minimum">mínimo %1$s</string>
     <string name="product_keep">manter sempre em casa</string>
-    <string name="product_lots">Lotes</string>
     <string name="product_all_varieties">Todas</string>
     <string name="product_more">Mais</string>
     <string name="product_no_lots">Não há em casa.</string>
