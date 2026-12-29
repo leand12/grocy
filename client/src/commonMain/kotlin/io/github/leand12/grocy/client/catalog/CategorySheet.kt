@@ -37,6 +37,7 @@ import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.data.treeLines
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.cancel
+import io.github.leand12.grocy.client.resources.catalog_categories_order
 import io.github.leand12.grocy.client.resources.catalog_hide_subcategories
 import io.github.leand12.grocy.client.resources.catalog_nothing
 import io.github.leand12.grocy.client.resources.catalog_root_empty
@@ -54,6 +55,7 @@ import io.github.leand12.grocy.client.resources.dimension_count
 import io.github.leand12.grocy.client.resources.dimension_mass
 import io.github.leand12.grocy.client.resources.dimension_volume
 import io.github.leand12.grocy.client.resources.ic_folder
+import io.github.leand12.grocy.client.resources.ic_info
 import io.github.leand12.grocy.client.resources.ic_inventory_2
 import io.github.leand12.grocy.client.resources.mode_presence
 import io.github.leand12.grocy.client.resources.mode_quantity
@@ -98,7 +100,11 @@ internal fun CategoryTreeList(
     // Numa lista sem subcategorias, não há setas para alinhar.
     val nested = state.categoryBranches.isNotEmpty()
     ReadableList(Modifier.fillMaxSize()) {
-        if (lines.isEmpty()) item { InfoNote(stringResource(Res.string.catalog_nothing), Res.drawable.ic_inventory_2) }
+        if (lines.isEmpty()) {
+            item { InfoNote(stringResource(Res.string.catalog_nothing), Res.drawable.ic_inventory_2) }
+        } else {
+            item { InfoNote(stringResource(Res.string.catalog_categories_order), Res.drawable.ic_info) }
+        }
         itemsIndexed(lines, key = { _, it -> it.id }) { i, line ->
             val count = state.rootCounts[line.id]?.takeIf { line.depth == 0 }
             ListRow(

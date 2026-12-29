@@ -1,15 +1,19 @@
 package io.github.leand12.grocy.client.catalog
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -34,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +67,7 @@ import io.github.leand12.grocy.client.resources.catalog_reorder
 import io.github.leand12.grocy.client.resources.catalog_reorder_done
 import io.github.leand12.grocy.client.resources.catalog_search
 import io.github.leand12.grocy.client.resources.catalog_stores
+import io.github.leand12.grocy.client.resources.catalog_stores_order
 import io.github.leand12.grocy.client.resources.catalog_system_unit
 import io.github.leand12.grocy.client.resources.catalog_unit_factor
 import io.github.leand12.grocy.client.resources.catalog_unit_title
@@ -112,6 +118,7 @@ import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.ExpandSlot
 import io.github.leand12.grocy.client.ui.IconAction
+import io.github.leand12.grocy.client.ui.IconThumb
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
@@ -233,8 +240,17 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
                     reordering,
                     empty = Res.string.catalog_no_stores,
                     emptyIcon = Res.drawable.ic_storefront,
+                    intro = Res.string.catalog_stores_order,
                     onEdit = { editingNamed = NamedKind.Store to it },
                     onMove = { id, up -> vm.move(NamedKind.Store, id, up) },
+                    // Como as raízes das categorias, e sem número: a ordem das lojas só arruma a escolha.
+                    leading = {
+                        IconThumb(
+                            Res.drawable.ic_storefront,
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            content = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    },
                 )
                 CatalogSection.MealSlots -> when {
                     state.mealSlotsLoaded -> NamedList(
@@ -246,6 +262,7 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
                         intro = Res.string.catalog_meal_slots_order,
                         onEdit = { editingNamed = NamedKind.MealSlot to it },
                         onMove = { id, up -> vm.move(NamedKind.MealSlot, id, up) },
+                        leading = { OrderNumber(it + 1) },
                     )
                     // Uma lista vazia, aqui, diria que não há refeições quando só não se leram.
                     !state.online -> ReadableList(Modifier.fillMaxSize()) {
@@ -451,9 +468,9 @@ private fun factorText(factor: String): String {
 }
 
 /**
- * Uma lista com nome, pela ordem dela (docs/clientes.md, Catálogo), com o [intro] por cima, se o tiver; vazia, diz
- * [empty], com o [emptyIcon]. Tocar num item muda-lhe o nome. A ordem muda no modo Reordenar, com as setas, e aí tocar
- * não abre nada.
+ * Uma lista com nome, pela ordem dela (docs/clientes.md, Catálogo), com o [intro] por cima, a dizer para que serve a
+ * ordem; vazia, diz [empty], com o [emptyIcon]. À esquerda de cada item fica o [leading], que recebe a posição. Tocar
+ * num item muda-lhe o nome. A ordem muda no modo Reordenar, com as setas, e aí tocar não abre nada.
  */
 @Composable
 private fun NamedList(
@@ -462,18 +479,20 @@ private fun NamedList(
     reordering: Boolean,
     empty: StringResource,
     emptyIcon: DrawableResource,
+    intro: StringResource,
     onEdit: (NamedItemDto) -> Unit,
     onMove: (String, Boolean) -> Unit,
-    intro: StringResource? = null,
+    leading: @Composable (index: Int) -> Unit,
 ) {
     ReadableList(Modifier.fillMaxSize()) {
         if (items.isEmpty()) {
             item { InfoNote(stringResource(empty), emptyIcon) }
-        } else if (intro != null) {
+        } else {
             item { InfoNote(stringResource(intro), Res.drawable.ic_info) }
         }
         itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
             ListRow(
+                leadingContent = { leading(i) },
                 trailingContent = if (reordering) {
                     { MoveArrows(editable, first = i == 0, last = i == items.lastIndex) { up -> onMove(item.id, up) } }
                 } else {
@@ -484,6 +503,20 @@ private fun NamedList(
                 Text(item.name)
             }
         }
+    }
+}
+
+/**
+ * A posição de uma refeição do dia no plano, num círculo verde do tamanho das imagens, com as cores do ícone das
+ * raízes das categorias e das lojas.
+ */
+@Composable
+private fun OrderNumber(position: Int) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(position.toString(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 

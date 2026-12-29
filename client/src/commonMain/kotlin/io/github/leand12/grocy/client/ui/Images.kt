@@ -109,8 +109,8 @@ fun Thumb(
 }
 
 /**
- * Uma miniatura com um ícone em vez de imagem: um item em texto livre, que ainda não tem produto, ou uma categoria raiz,
- * a verde, para não se confundir com um produto.
+ * Uma miniatura com um ícone em vez de imagem: um item em texto livre, que ainda não tem produto, ou, a verde, para não
+ * se confundir com um produto, uma categoria raiz ou uma loja.
  */
 @Composable
 fun IconThumb(
