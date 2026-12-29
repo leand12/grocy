@@ -182,7 +182,7 @@ Os produtos, as unidades, as categorias, as lojas e as refeições do dia (docs/
   - **Porquê:** as raízes e as subcategorias tinham a mesma letra e só as separavam 24dp de indentação. Uma raiz sem subcategorias, sem a seta, ficava mais baixa e parecia filha da de cima. A primeira tentativa, as raízes a negrito com a árvore, não chegava: o que distingue uma raiz tem de ser a forma da linha, e não um pormenor da letra. A contagem diz o que está dentro antes de abrir o ramo ou de apagar a categoria.
 - **As lojas** são uma lista simples de nomes. Sem nenhuma, a lista diz para que servem: escolhê-las ao registar uma compra.
 - **Os erros do servidor** aparecem em palavras, pelo código (`duplicate`, `dimension_locked`, `barcode_taken`…).
-- **Tocar num produto** abre a ficha, e o "Editar" da ficha abre este formulário. Um produto novo abre o formulário logo a seguir, para lhe juntar os códigos.
+- **Tocar num produto** abre este formulário, como as outras linhas do catálogo abrem o delas. A ficha, com o stock, abre-se pela Despensa (com "Também sem stock" para os que não estão em casa), e o "Editar" da ficha abre o mesmo formulário. Um produto novo abre o formulário logo a seguir, para lhe juntar os códigos.
 
 ## Imagens
 
