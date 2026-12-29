@@ -108,8 +108,12 @@ fun rememberFormSheetState(dirty: Boolean, onDismiss: () -> Unit): FormSheetStat
     return FormSheetState(sheet) { if (current) asking = true else onDismiss() }
 }
 
+/**
+ * "Descartar alterações?": [onDiscard] sai sem guardar, e [onKeep] fica onde estava. Serve também ao modo Reordenar do
+ * catálogo, que guarda como um formulário.
+ */
 @Composable
-private fun DiscardDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
+fun DiscardDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
     AlertDialog(
         onDismissRequest = onKeep,
         title = { Text(stringResource(Res.string.discard_title)) },

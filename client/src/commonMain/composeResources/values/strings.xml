@@ -772,7 +772,7 @@
     <string name="catalog_units_packs">Embalagens</string>
     <string name="catalog_nothing">Ainda não há nada aqui.</string>
     <string name="catalog_reorder">Reordenar</string>
-    <string name="catalog_reorder_done">Concluído</string>
+    <string name="catalog_order_saved">Ordem guardada.</string>
     <string name="catalog_show_subcategories">Mostrar as subcategorias</string>
     <string name="catalog_hide_subcategories">Esconder as subcategorias</string>
     <plurals name="catalog_root_subcategories">
