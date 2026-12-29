@@ -89,28 +89,29 @@ As regras do servidor estão nos outros docs, e este só as refere.
    - se o item estiver noutra lista, passa para esta, porque o lote fica com a loja da lista;
    - se o código for de uma variedade e a lista tiver o pai ("Batata"), risca esse item e passa-o para a variedade;
    - se o produto não estiver em lista nenhuma, é acrescentado já riscado.
-4. Para acrescentar um item, escreve-se o nome. A app sugere produtos e, no fim, "Acrescentar «…» como texto". Sem quantidade, o item conta como uma embalagem, e a lista diz qual: a marca e o conteúdo do código lido ou do preferido ("1 embalagem · Mimosa 1 L"). Um item em texto livre tem um ícone de nota e o atalho "Associar a um produto", que procura pelas palavras do texto e funciona sem rede; também se associa ao arrumar (percurso 2).
+4. Para acrescentar um item, escreve-se o nome. A app sugere produtos e, no fim, "Acrescentar «…» como texto", que acrescenta sempre texto livre, mesmo que haja um produto com esse nome. O Enter é um atalho: acrescenta o produto com exatamente esse nome, sem distinguir maiúsculas, e, se não houver, texto livre. Sem quantidade, o item conta como uma embalagem, e a lista diz qual: a marca e o conteúdo do código lido ou do preferido ("1 embalagem · Mimosa 1 L"). Um item em texto livre tem um ícone de nota e o atalho "Associar a um produto", que procura pelas palavras do texto e funciona sem rede. Associar não é obrigatório: ao arrumar, o texto livre sai da lista sem entrar no stock (percurso 2).
 5. "Não há aqui" passa o item para outra lista.
 6. Em baixo aparece o estado da sincronização: "3 alterações por enviar" ou "Sincronizado às 18:42". Com rede, vê-se também o que outra pessoa riscou, e quem foi.
 
 **Decisões:**
 - **O preço só se pede ao ler o código:** riscar lendo o código abre um painel com a marca, o último preço nessa loja (já preenchido) e o botão "Riscar". Com um toque simples, risca sem perguntar nada. Pedir sempre o preço atrasava quem está com pressa; nunca o pedir deixava o histórico de preços vazio.
-- **Código desconhecido sem rede:** sem rede não se criam produtos. O item entra como texto livre, já riscado, e o código não fica guardado. Em casa, quando se associar o item a um produto, lê-se outra vez a embalagem, que está ali à mão. Guardar o código na nota seria um remendo.
+- **Código desconhecido sem rede:** sem rede não se criam produtos. O item entra como texto livre, já riscado, e o código não fica guardado. Para o pôr no stock, associa-se o item a um produto antes de arrumar, e o aviso de arrumar lembra-o. Guardar o código na nota seria um remendo.
 - **Uma lista de cada vez,** com um seletor no topo. Quem está numa loja só precisa da lista dela, e uma vista com todas só faz ruído.
 - **Os riscados descem:** vão para a secção "No carrinho", que se pode fechar, para a lista do que falta ir encolhendo.
 
 ## 2. Chegar a casa e arrumar
 
 1. Com rede e com itens riscados, a lista mostra o botão "Arrumar 12 itens".
-2. Um toque [aplica](stock.md#aplicar-a-lista) tudo, de todas as listas, com os valores por omissão. Aparece "12 itens arrumados · Desfazer".
-3. Em «O que entrou», os lotes mostram o sítio e o motivo da próxima data. Destacam-se os que pedem rótulo, mesmo que já tenham um lembrete.
-4. Os itens em texto livre ficam em "Por associar". Escolhe-se o produto, ou lê-se o código (percurso 3), e arruma-se outra vez.
-5. Se a lista mudou entretanto (`409 list_changed`), a app sincroniza e tenta outra vez. Só pergunta alguma coisa se os itens riscados já não forem os mesmos.
+2. Se houver itens em texto livre riscados, em qualquer lista, a app avisa primeiro que eles saem da lista sem entrar no stock, e mostra-os. "Arrumar 12 itens" aceita; "Cancelar" volta à lista, onde se podem associar a um produto.
+3. Um toque [aplica](stock.md#aplicar-a-lista) tudo, de todas as listas, com os valores por omissão. Aparece "12 itens arrumados · Desfazer", e a contagem inclui o texto livre.
+4. Em «O que entrou», os lotes mostram o sítio e o motivo da próxima data. Destacam-se os que pedem rótulo, mesmo que já tenham um lembrete. Só com texto livre riscado, diz que não entrou nada.
+5. Se a lista mudou entretanto (`409 list_changed`), a app sincroniza e tenta outra vez. Só pergunta alguma coisa se os itens riscados já não forem os mesmos, ou se houver texto livre riscado que o aviso não mostrou.
 6. Sem rede, o botão fica desligado e diz "Arrumar precisa de rede".
 
 **Decisões:**
 - **Corrigir depois, em vez de rever antes:** a app aplica logo, e as correções fazem-se em "O que entrou". Um ecrã de revisão antes seria passado à frente quase sempre. As correções a um lote não ficam no histórico (ver [Editar um lote](stock.md#editar-um-lote)).
 - A data é opcional. «Sem data», junto ao «Cancelar» do diálogo do rótulo, dispensa também o lembrete da casa desse lote.
+- **O texto livre sai da lista sem associar, mas com aviso:** nem tudo o que se compra se quer no stock (o detergente, as pilhas, um presente), e obrigar a associar tudo era criar produtos só para limpar a lista. Antes, o texto livre ficava em "Por associar" depois de arrumar, e quem só o queria na lista tinha de o apagar à mão. Sair sem dizer nada também não serve: perdia-se sem se dar por isso o que se queria no stock, como o código desconhecido lido sem rede. Por isso a app avisa, e só arruma depois de se aceitar.
 
 ## 3. Ler um código
 

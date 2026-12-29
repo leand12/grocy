@@ -9,7 +9,7 @@ import io.github.leand12.grocy.images.ImageDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.ApplyInput
-import io.github.leand12.grocy.stock.ApplyResultDto
+import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.ItemVersion
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.sync.DeletedDto
@@ -34,7 +34,7 @@ class CleanupTest {
         val milk = createProduct(ProductInput("Leite meio-gordo", dimension = "volume", displayUnitId = unitId("l"))).product.id
         val oldItem = createItem(fields { put("listId", list); put("productId", milk); put("qty", "1000"); put("inCart", true) })
         val old = apply(oldItem)
-        db.sql("UPDATE stock_batch SET created_at = created_at - interval '8 days' WHERE id = '${old.batch.id}'")
+        db.sql("UPDATE stock_batch SET created_at = created_at - interval '8 days' WHERE id = '${old.id}'")
         val recent = createItem(fields { put("listId", list); put("productId", milk); put("qty", "2000"); put("inCart", true) })
         apply(recent)
         val pending = createItem(fields { put("listId", list); put("freeText", "pão") })
@@ -45,7 +45,7 @@ class CleanupTest {
         assertEquals("shopping_list_item", db.value("SELECT entity FROM sync_tombstone WHERE entity_id = '${oldItem.id}'"))
 
         // Desfazer a compra antiga repõe o stock, mas o item já não volta à lista
-        assertEquals(HttpStatusCode.OK, client.post("/api/v1/stock/batches/${old.batch.id}/undo") { bearer(token) }.status)
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/stock/batches/${old.id}/undo") { bearer(token) }.status)
         assertEquals(listOf("2000"), get("/stock/lots?productId=$milk").body<List<LotDto>>().map { it.qty })
         assertEquals(setOf(recent.id, pending.id), get("/shopping-list-items?includeApplied=true").body<List<ShoppingListItemDto>>().map { it.id }.toSet())
     }
@@ -114,7 +114,7 @@ class CleanupTest {
 
 private suspend fun LoggedInApi.cleanup() = CleanupService(Database.dsl(db), Clock.systemUTC(), images).run()
 
-private suspend fun LoggedInApi.apply(item: ShoppingListItemDto): ApplyResultDto {
+private suspend fun LoggedInApi.apply(item: ShoppingListItemDto): BatchDto {
     val response = post("/shopping-lists/apply", ApplyInput(listOf(ItemVersion(item.id, item.version))))
     assertEquals(HttpStatusCode.Created, response.status)
     return response.body()

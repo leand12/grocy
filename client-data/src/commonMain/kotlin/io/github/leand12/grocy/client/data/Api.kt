@@ -43,7 +43,6 @@ import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.ApplyInput
-import io.github.leand12.grocy.stock.ApplyResultDto
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.ConsumeInput
 import io.github.leand12.grocy.stock.CookInput
@@ -181,7 +180,7 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
     }
 
     /** Aplica ao stock os itens riscados de todas as listas, nas versões que a app está a mostrar. */
-    suspend fun apply(input: ApplyInput): ApplyResultDto = call { post(url("/api/v1/shopping-lists/apply")) { auth(); json(input) } }.body()
+    suspend fun apply(input: ApplyInput): BatchDto = call { post(url("/api/v1/shopping-lists/apply")) { auth(); json(input) } }.body()
 
     suspend fun undo(batchId: String): BatchDto = call { post(url("/api/v1/stock/batches/$batchId/undo")) { auth() } }.body()
 

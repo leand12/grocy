@@ -541,11 +541,11 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
     /**
      * Aplica ao stock os itens riscados de todas as listas, desde que sejam exatamente os que a app
      * está a mostrar, nas mesmas versões. Cada item com produto passa a um lote comprado; os itens em
-     * texto livre ficam na lista.
+     * texto livre saem da lista sem entrar no stock. Todos ficam no batch, para desfazer os devolver.
      */
-    suspend fun applyShoppingList(userId: UUID, input: ApplyInput): ApplyResultDto {
+    suspend fun applyShoppingList(userId: UUID, input: ApplyInput): BatchDto {
         val shown = input.items.associate { parseUuid("items.id", it.id) to it.version }
-        val (batchId, pending) = db.io { ctx ->
+        val batchId = db.io { ctx ->
             ctx.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
                 tx.joinWriteQueue()
@@ -557,8 +557,8 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 if (shown.size != input.items.size || carted.associate { it.id!! to it.version } != shown) {
                     throw ApiException(HttpStatusCode.Conflict, "list_changed", "Os itens riscados mudaram entretanto: sincroniza e tenta outra vez")
                 }
+                if (carted.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, "nothing_to_apply", "Não há itens riscados")
                 val items = carted.filter { it.productId != null }
-                if (items.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, "nothing_to_apply", "Não há itens riscados com produto")
 
                 val products = tx.lockFamilies(items.map { it.productId!! })
                 val stores = tx.select(SHOPPING_LIST.ID, SHOPPING_LIST.STORE_ID)
@@ -588,12 +588,12 @@ class StockService(private val db: DSLContext, private val clock: Clock) {
                 }
                 tx.update(SHOPPING_LIST_ITEM)
                     .set(SHOPPING_LIST_ITEM.APPLIED_BATCH_ID, batchId)
-                    .where(SHOPPING_LIST_ITEM.ID.`in`(items.map { it.id }))
+                    .where(SHOPPING_LIST_ITEM.ID.`in`(carted.map { it.id }))
                     .execute()
-                batchId to carted.filter { it.productId == null }.map { it.id.toString() }
+                batchId
             }
         }
-        return ApplyResultDto(batch(batchId), pending)
+        return batch(batchId)
     }
 
     /** Uma operação sobre um produto: bloqueia a família dele, abre um batch e devolve-o no fim. */

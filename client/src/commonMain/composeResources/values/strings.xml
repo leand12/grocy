@@ -158,7 +158,7 @@
     <!-- Lista (docs/fluxos.md, percurso 1) -->
     <string name="list_add_hint">Acrescentar a %1$s</string>
     <string name="list_add_text">Acrescentar «%1$s» como texto</string>
-    <string name="list_add_text_help">Sem produto; associa-se depois</string>
+    <string name="list_add_text_help">Sem produto; não entra no stock</string>
     <string name="list_already_on">Já na lista %1$s</string>
     <string name="list_no_category">Sem categoria</string>
     <string name="list_cart">No carrinho · %1$d</string>
@@ -192,7 +192,7 @@
     <string name="item_note">Nota</string>
     <string name="item_note_hint">Ex.: a marca branca serve</string>
     <string name="item_auto_note">Veio do cálculo do que falta. Mudar a quantidade passa-o a manual.</string>
-    <string name="item_free_text_note">Texto livre, sem produto. Associa-se aqui ou ao arrumar.</string>
+    <string name="item_free_text_note">Texto livre, sem produto. Ao arrumar, sai da lista sem entrar no stock. Para o guardares no stock, associa-o a um produto.</string>
     <string name="item_not_here">Não há aqui?</string>
     <string name="item_move_to">Passar para %1$s</string>
     <string name="save">Guardar</string>
@@ -206,6 +206,14 @@
     <string name="put_away_needs_network">Arrumar precisa de rede</string>
     <string name="put_away_list_changed">A lista mudou entretanto. Vê o que está riscado e arruma outra vez.</string>
     <string name="put_away_failed">Não consegui arrumar. Confirma a ligação ao servidor.</string>
+    <plurals name="put_away_text_title">
+        <item quantity="one">%1$d item sem produto</item>
+        <item quantity="other">%1$d itens sem produto</item>
+    </plurals>
+    <plurals name="put_away_text_body">
+        <item quantity="one">Sai da lista sem entrar no stock. Para o guardares no stock, cancela e associa-o a um produto.</item>
+        <item quantity="other">Saem da lista sem entrar no stock. Para os guardares no stock, cancela e associa-os a um produto.</item>
+    </plurals>
     <plurals name="put_away_done">
         <item quantity="one">%1$d item arrumado</item>
         <item quantity="other">%1$d itens arrumados</item>
@@ -218,15 +226,8 @@
         <item quantity="one">%1$d lote novo</item>
         <item quantity="other">%1$d lotes novos</item>
     </plurals>
-    <string name="arrival_pending">Por associar</string>
-    <string name="arrival_pending_text">Texto livre não entra no stock. Escolhe o produto e arruma outra vez.</string>
-    <string name="arrival_associate">Associar</string>
-    <string name="arrival_ready">pronto para arrumar</string>
     <string name="arrival_history_note">As correções de validade não ficam no histórico.</string>
     <string name="arrival_nothing">Não entrou nada: só havia texto livre riscado.</string>
-    <string name="associate_title">Associar «%1$s»</string>
-    <string name="associate_search">Procurar produto</string>
-    <string name="associate_none">Nenhum produto com esse nome. Os produtos novos criam-se ao ler o código, ou na web.</string>
     <string name="choose">Escolher</string>
     <string name="cancel">Cancelar</string>
     <string name="clear_date">Limpar data</string>
@@ -273,7 +274,6 @@
     <string name="already_in_cart">%1$s já está no carrinho.</string>
     <string name="scan_failed">Não consegui procurar o código. Confirma a ligação ao servidor.</string>
     <string name="scan_needs_network">A casa ainda não conhece este código, e para criar um produto novo é preciso rede. Tenta outra vez quando houver.</string>
-    <string name="associate_scan">Ler a embalagem</string>
 
     <!-- Código desconhecido (docs/fluxos.md, percurso 3; docs/open-food-facts.md) -->
     <string name="identify_title">Código novo</string>

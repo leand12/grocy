@@ -238,7 +238,7 @@ Diferenças em relação ao Grocy:
   - **Ao riscar:** `in_cart` e `carted_at` andam juntos, e opcionalmente regista-se o código lido (a marca) e o preço.
   - **Mover:** mudar `list_id` move o item para outra lista, por exemplo quando o produto não existe na primeira loja.
   - **`source = 'auto'`:** o item foi gerado pelo cálculo do que falta. Há no máximo um item automático por produto, considerando todas as listas, para que mover um item não o duplique. Se o utilizador editar um item automático, ele passa a `manual`.
-  - **`applied_batch_id`:** o item já foi aplicado ao stock. Fica escondido da lista e, ao desfazer o batch, volta a aparecer. Os itens aplicados são apagados ao fim de 7 dias.
+  - **`applied_batch_id`:** o item já foi arrumado, com ou sem lote (o texto livre não entra no stock). Fica escondido da lista e, ao desfazer o batch, volta a aparecer. Os itens aplicados são apagados ao fim de 7 dias.
   - **`field_clock`:** o HLC da última alteração de cada grupo de campos (ver [Grupos de campos](lista-de-compras.md#grupos-de-campos)).
 
 ### O que falta
@@ -269,7 +269,7 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
    - cria um lote como na compra direta, com a embalagem indicada e as [condições de conservação](conservacao.md) resolvidas,
    - grava um movimento `purchase` e preenche `applied_batch_id` no item.
 4. **Sem quantidade:** o item conta como 1 embalagem do código lido; se não houver, do preferido; se não houver, 1 unidade de visualização.
-5. **Texto livre:** os itens em texto livre ficam na lista, assinalados, até serem associados a um produto.
+5. **Texto livre:** os itens em texto livre saem da lista sem entrar no stock: o servidor só lhes preenche `applied_batch_id`. Associar a um produto não é obrigatório, porque nem tudo o que se compra se quer no stock. A app avisa antes de arrumar.
 
 ## Receitas
 
