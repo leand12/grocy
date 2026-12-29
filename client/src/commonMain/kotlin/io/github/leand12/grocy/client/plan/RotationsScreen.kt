@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -43,7 +41,6 @@ import io.github.leand12.grocy.client.resources.rotation_weeks
 import io.github.leand12.grocy.client.resources.rotations_empty_text
 import io.github.leand12.grocy.client.resources.rotations_empty_title
 import io.github.leand12.grocy.client.ui.EmptyState
-import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
@@ -56,7 +53,6 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import org.jetbrains.compose.resources.getString
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -87,21 +83,13 @@ fun RotationsScreen(onBack: () -> Unit, onRotation: (RotationRoute) -> Unit, vm:
             TopAppBar(
                 title = { Text(stringResource(Res.string.plan_rotations)) },
                 navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack) },
+                actions = { IconAction(Res.drawable.ic_add, Res.string.rotation_new, { creating = true }, enabled = state.online) },
             )
-        },
-        floatingActionButton = {
-            if (state.online) {
-                ExtendedFloatingActionButton(
-                    onClick = { creating = true },
-                    icon = { Icon(painterResource(Res.drawable.ic_add), null) },
-                    text = { Text(stringResource(Res.string.rotation_new)) },
-                )
-            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        ReadableList(Modifier.fillMaxSize().padding(padding), bottom = FAB_CLEARANCE) {
+        ReadableList(Modifier.fillMaxSize().padding(padding)) {
             when {
                 !state.online -> item {
                     EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.plan_needs_network_title), stringResource(Res.string.plan_needs_network_text))

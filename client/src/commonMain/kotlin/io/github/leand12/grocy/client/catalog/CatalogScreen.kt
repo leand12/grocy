@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -50,16 +49,25 @@ import io.github.leand12.grocy.client.resources.catalog_archived
 import io.github.leand12.grocy.client.resources.catalog_archived_tag
 import io.github.leand12.grocy.client.resources.catalog_categories
 import io.github.leand12.grocy.client.resources.catalog_meal_slots
+import io.github.leand12.grocy.client.resources.catalog_meal_slots_failed
+import io.github.leand12.grocy.client.resources.catalog_meal_slots_need_network
+import io.github.leand12.grocy.client.resources.catalog_meal_slots_order
+import io.github.leand12.grocy.client.resources.catalog_no_meal_slots
+import io.github.leand12.grocy.client.resources.catalog_no_stores
 import io.github.leand12.grocy.client.resources.catalog_nothing
 import io.github.leand12.grocy.client.resources.catalog_offline
-import io.github.leand12.grocy.client.resources.catalog_pack_unit
 import io.github.leand12.grocy.client.resources.catalog_presence
 import io.github.leand12.grocy.client.resources.catalog_products
+import io.github.leand12.grocy.client.resources.catalog_reorder
+import io.github.leand12.grocy.client.resources.catalog_reorder_done
 import io.github.leand12.grocy.client.resources.catalog_search
 import io.github.leand12.grocy.client.resources.catalog_stores
 import io.github.leand12.grocy.client.resources.catalog_system_unit
 import io.github.leand12.grocy.client.resources.catalog_unit_factor
+import io.github.leand12.grocy.client.resources.catalog_unit_title
 import io.github.leand12.grocy.client.resources.catalog_units
+import io.github.leand12.grocy.client.resources.catalog_units_count
+import io.github.leand12.grocy.client.resources.catalog_units_packs
 import io.github.leand12.grocy.client.resources.delete
 import io.github.leand12.grocy.client.resources.dimension_count
 import io.github.leand12.grocy.client.resources.dimension_mass
@@ -68,8 +76,14 @@ import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_arrow_downward
 import io.github.leand12.grocy.client.resources.ic_arrow_upward
+import io.github.leand12.grocy.client.resources.ic_check
 import io.github.leand12.grocy.client.resources.ic_cloud_off
+import io.github.leand12.grocy.client.resources.ic_event
+import io.github.leand12.grocy.client.resources.ic_info
+import io.github.leand12.grocy.client.resources.ic_inventory_2
 import io.github.leand12.grocy.client.resources.ic_search
+import io.github.leand12.grocy.client.resources.ic_storefront
+import io.github.leand12.grocy.client.resources.ic_swap_vert
 import io.github.leand12.grocy.client.resources.list_no_category
 import io.github.leand12.grocy.client.resources.named_delete_note
 import io.github.leand12.grocy.client.resources.named_down
@@ -82,6 +96,7 @@ import io.github.leand12.grocy.client.resources.named_up
 import io.github.leand12.grocy.client.resources.product_keep
 import io.github.leand12.grocy.client.resources.product_minimum
 import io.github.leand12.grocy.client.resources.product_new
+import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.resources.unit_abbreviation
 import io.github.leand12.grocy.client.resources.unit_delete
@@ -96,7 +111,6 @@ import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.ExpandSlot
-import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
@@ -114,6 +128,7 @@ import io.github.leand12.grocy.client.ui.rememberTreeAnchor
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.treeThumb
 import io.github.leand12.grocy.client.ui.unitLabel
+import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
@@ -158,6 +173,13 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     var editingCategory by remember { mutableStateOf<CategoryForm?>(null) }
     var editingUnit by remember { mutableStateOf<UnitDto?>(null) }
     var creatingUnit by remember { mutableStateOf(false) }
+    // O modo Reordenar é de um separador: mudar de separador sai dele.
+    var reordering by rememberSaveable(section) { mutableStateOf(false) }
+    val reorderable = when (section) {
+        CatalogSection.Categories -> state.categoryTree.size > 1 || state.categoryBranches.isNotEmpty()
+        CatalogSection.Stores, CatalogSection.MealSlots -> section.kind?.let { state.named[it] }.orEmpty().size > 1
+        else -> false
+    }
     LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(it.name?.let { name -> getString(it.text, name) } ?: getString(it.text)) } }
 
     Scaffold(
@@ -165,18 +187,24 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
             TopAppBar(
                 title = { Text(stringResource(Res.string.catalog)) },
                 navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack) },
+                // Os botões do topo são só ícones, como nas Receitas (docs/fluxos.md, Navegação).
+                actions = {
+                    // Sem rede não se muda nada, mas quem já está a reordenar pode sempre sair.
+                    if (reordering) {
+                        IconAction(Res.drawable.ic_check, Res.string.catalog_reorder_done, { reordering = false })
+                    } else {
+                        if (reorderable) IconAction(Res.drawable.ic_swap_vert, Res.string.catalog_reorder, { reordering = true }, enabled = state.online)
+                        val (label, onClick) = when (section) {
+                            CatalogSection.Products -> Res.string.product_new to { onProduct(null) }
+                            CatalogSection.Units -> Res.string.unit_new to { creatingUnit = true }
+                            CatalogSection.Categories -> Res.string.named_new_category to { editingCategory = CategoryForm() }
+                            else -> section.kind!!.let { kind -> kind.newLabel to { editingNamed = kind to null } }
+                        }
+                        // As refeições do dia só se juntam depois de lidas: a nova vai para o fim delas.
+                        IconAction(Res.drawable.ic_add, label, onClick, enabled = state.online && (section != CatalogSection.MealSlots || state.mealSlotsLoaded))
+                    }
+                },
             )
-        },
-        floatingActionButton = {
-            if (state.online) {
-                val (label, onClick) = when (section) {
-                    CatalogSection.Products -> Res.string.product_new to { onProduct(null) }
-                    CatalogSection.Units -> Res.string.unit_new to { creatingUnit = true }
-                    CatalogSection.Categories -> Res.string.named_new_category to { editingCategory = CategoryForm() }
-                    else -> section.kind!!.let { kind -> kind.newLabel to { editingNamed = kind to null } }
-                }
-                ExtendedFloatingActionButton(onClick = onClick, icon = { Icon(painterResource(Res.drawable.ic_add), null) }, text = { Text(stringResource(label)) })
-            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0),
@@ -187,18 +215,50 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
             }
             if (!state.online) InfoNote(stringResource(Res.string.catalog_offline), Res.drawable.ic_cloud_off)
             if (!state.loaded) return@Column
+            val editable = state.online && !state.busy
             when (section) {
                 CatalogSection.Products -> Products(state, vm, onProduct)
-                CatalogSection.Units -> Units(state.units, onUnit = { if (!it.isSystem && state.online) editingUnit = it })
+                CatalogSection.Units -> Units(state.units, editable = state.online, onUnit = { editingUnit = it })
                 CatalogSection.Categories -> CategoryTreeList(
-                    state.categoryTree,
-                    state.online && !state.busy,
+                    state,
+                    editable,
+                    reordering,
                     onEdit = { editingCategory = vm.categoryForm(it) },
+                    onToggle = vm::toggleCategory,
                     onMove = vm::moveCategory,
                 )
-                else -> {
-                    val kind = section.kind!!
-                    NamedList(state.named[kind].orEmpty(), state.online && !state.busy, onEdit = { editingNamed = kind to it }, onMove = { id, up -> vm.move(kind, id, up) })
+                CatalogSection.Stores -> NamedList(
+                    state.named[NamedKind.Store].orEmpty(),
+                    editable,
+                    reordering,
+                    empty = Res.string.catalog_no_stores,
+                    emptyIcon = Res.drawable.ic_storefront,
+                    onEdit = { editingNamed = NamedKind.Store to it },
+                    onMove = { id, up -> vm.move(NamedKind.Store, id, up) },
+                )
+                CatalogSection.MealSlots -> when {
+                    state.mealSlotsLoaded -> NamedList(
+                        state.named[NamedKind.MealSlot].orEmpty(),
+                        editable,
+                        reordering,
+                        empty = Res.string.catalog_no_meal_slots,
+                        emptyIcon = Res.drawable.ic_event,
+                        intro = Res.string.catalog_meal_slots_order,
+                        onEdit = { editingNamed = NamedKind.MealSlot to it },
+                        onMove = { id, up -> vm.move(NamedKind.MealSlot, id, up) },
+                    )
+                    // Uma lista vazia, aqui, diria que não há refeições quando só não se leram.
+                    !state.online -> ReadableList(Modifier.fillMaxSize()) {
+                        item { InfoNote(stringResource(Res.string.catalog_meal_slots_need_network), Res.drawable.ic_cloud_off) }
+                    }
+                    state.mealSlotsFailed -> ReadableList(Modifier.fillMaxSize()) {
+                        item {
+                            InfoNote(stringResource(Res.string.catalog_meal_slots_failed), Res.drawable.ic_cloud_off) {
+                                TextButton(vm::loadMealSlots) { Text(stringResource(Res.string.retry)) }
+                            }
+                        }
+                    }
+                    else -> Unit
                 }
             }
         }
@@ -262,7 +322,7 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
 
 @Composable
 private fun Products(state: CatalogUi, vm: CatalogViewModel, onProduct: (String?) -> Unit) {
-    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
+    ReadableList(Modifier.fillMaxSize()) {
         item {
             OutlinedTextField(
                 value = state.query,
@@ -279,7 +339,7 @@ private fun Products(state: CatalogUi, vm: CatalogViewModel, onProduct: (String?
                 ToggleChip(state.showArchived, vm::toggleArchived, stringResource(Res.string.catalog_archived))
             }
         }
-        if (state.products.isEmpty()) item { Nothing() }
+        if (state.products.isEmpty()) item { InfoNote(stringResource(Res.string.catalog_nothing), Res.drawable.ic_inventory_2) }
         // Por categoria, como a Despensa: a categoria já não se repete em cada linha.
         for (section in state.products) {
             item(key = "c-" + section.title) { SectionHeader(section.title ?: stringResource(Res.string.list_no_category)) }
@@ -333,44 +393,93 @@ private fun ProductRow(product: ProductLine, tree: TreeNode?, vm: CatalogViewMod
     ) { Text(product.name) }
 }
 
+/** Os grupos das unidades, por esta ordem; as embalagens não têm dimensão. */
+private val UNIT_GROUPS = listOf(
+    "mass" to Res.string.dimension_mass,
+    "volume" to Res.string.dimension_volume,
+    "count" to Res.string.catalog_units_count,
+    null to Res.string.catalog_units_packs,
+)
+
+/**
+ * As unidades por grupos (docs/clientes.md, Catálogo): o nome com a abreviatura e, por baixo, quanto vale na unidade
+ * base ("1 kg = 1 000 g"). Só as da casa se mudam, e só com rede; as outras linhas só se leem, por isso não respondem
+ * ao toque.
+ */
 @Composable
-private fun Units(units: List<UnitDto>, onUnit: (UnitDto) -> Unit) {
+private fun Units(units: List<UnitDto>, editable: Boolean, onUnit: (UnitDto) -> Unit) {
     val bases = units.filter { it.isBase }.associateBy { it.dimension }
-    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
-        items(units, key = { it.id }) { unit ->
-            val base = bases[unit.dimension]
-            val details = when {
-                unit.dimension == null -> stringResource(Res.string.catalog_pack_unit)
-                unit.isBase || base == null -> null
-                else -> stringResource(Res.string.catalog_unit_factor, "1 ${unitLabel(unit)}", "${unit.toBase?.replace('.', ',')} ${unitLabel(base)}")
+    ReadableList(Modifier.fillMaxSize()) {
+        for ((dimension, title) in UNIT_GROUPS) {
+            val group = units.filter { it.dimension == dimension }
+            if (group.isEmpty()) continue
+            item(key = "g-$dimension") { SectionHeader(stringResource(title)) }
+            items(group, key = { it.id }) { unit ->
+                val base = bases[unit.dimension]?.takeUnless { unit.isBase }
+                val factor = unit.toBase
+                ListRow(
+                    supportingContent = if (base != null && factor != null) {
+                        { Text(stringResource(Res.string.catalog_unit_factor, "1 ${unitLabel(unit)}", "${factorText(factor)} ${unitLabel(base)}")) }
+                    } else {
+                        null
+                    },
+                    trailingContent = if (unit.isSystem) {
+                        { Tag(stringResource(Res.string.catalog_system_unit), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant) }
+                    } else {
+                        null
+                    },
+                    modifier = if (editable && !unit.isSystem) Modifier.clickable { onUnit(unit) } else Modifier,
+                ) { Text(unitTitle(unit)) }
             }
-            ListRow(
-                supportingContent = details?.let { { Text(it) } },
-                trailingContent = if (unit.isSystem) {
-                    { Tag(stringResource(Res.string.catalog_system_unit), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant) }
-                } else {
-                    null
-                },
-                modifier = Modifier.clickable { onUnit(unit) },
-            ) { Text(unit.name) }
         }
     }
 }
 
-/** Uma lista com nome, pela ordem dela; as setas mudam a ordem. */
+/** "Quilograma (kg)": o nome e, se for outra coisa, a abreviatura. */
 @Composable
-private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (NamedItemDto) -> Unit, onMove: (String, Boolean) -> Unit) {
-    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
-        if (items.isEmpty()) item { Nothing() }
+private fun unitTitle(unit: UnitDto): String {
+    val name = unit.name.replaceFirstChar { it.uppercaseChar() }
+    val short = unitLabel(unit)
+    return if (short.equals(unit.name, ignoreCase = true)) name else stringResource(Res.string.catalog_unit_title, name, short)
+}
+
+/** Um fator em pt-PT: a vírgula decimal e os milhares separados por um espaço que não parte a linha ("1 000", "0,5"). */
+private fun factorText(factor: String): String {
+    val whole = factor.substringBefore('.').reversed().chunked(3).joinToString("\u00A0").reversed()
+    val fraction = factor.substringAfter('.', "")
+    return if (fraction.isEmpty()) whole else "$whole,$fraction"
+}
+
+/**
+ * Uma lista com nome, pela ordem dela (docs/clientes.md, Catálogo), com o [intro] por cima, se o tiver; vazia, diz
+ * [empty], com o [emptyIcon]. Tocar num item muda-lhe o nome. A ordem muda no modo Reordenar, com as setas, e aí tocar
+ * não abre nada.
+ */
+@Composable
+private fun NamedList(
+    items: List<NamedItemDto>,
+    editable: Boolean,
+    reordering: Boolean,
+    empty: StringResource,
+    emptyIcon: DrawableResource,
+    onEdit: (NamedItemDto) -> Unit,
+    onMove: (String, Boolean) -> Unit,
+    intro: StringResource? = null,
+) {
+    ReadableList(Modifier.fillMaxSize()) {
+        if (items.isEmpty()) {
+            item { InfoNote(stringResource(empty), emptyIcon) }
+        } else if (intro != null) {
+            item { InfoNote(stringResource(intro), Res.drawable.ic_info) }
+        }
         itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
             ListRow(
-                trailingContent = {
-                    Row {
-                        IconAction(Res.drawable.ic_arrow_upward, Res.string.named_up, { onMove(item.id, true) }, enabled = editable && i > 0)
-                        IconAction(Res.drawable.ic_arrow_downward, Res.string.named_down, { onMove(item.id, false) }, enabled = editable && i < items.lastIndex)
-                    }
+                trailingContent = if (reordering) {
+                    { MoveArrows(editable, first = i == 0, last = i == items.lastIndex) { up -> onMove(item.id, up) } }
+                } else {
+                    null
                 },
-                modifier = Modifier.clickable(enabled = editable) { onEdit(item) },
+                modifier = if (editable && !reordering) Modifier.clickable { onEdit(item) } else Modifier,
             ) {
                 Text(item.name)
             }
@@ -378,9 +487,13 @@ private fun NamedList(items: List<NamedItemDto>, editable: Boolean, onEdit: (Nam
     }
 }
 
+/** As setas do modo Reordenar: sobem ou descem um item uma posição, entre os irmãos dele. */
 @Composable
-private fun Nothing() {
-    Text(stringResource(Res.string.catalog_nothing), Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun MoveArrows(enabled: Boolean, first: Boolean, last: Boolean, onMove: (up: Boolean) -> Unit) {
+    Row {
+        IconAction(Res.drawable.ic_arrow_upward, Res.string.named_up, { onMove(true) }, enabled = enabled && !first)
+        IconAction(Res.drawable.ic_arrow_downward, Res.string.named_down, { onMove(false) }, enabled = enabled && !last)
+    }
 }
 
 /** Uma loja ou uma refeição do dia. */

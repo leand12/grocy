@@ -757,9 +757,20 @@
     <string name="catalog_presence">só se há ou não</string>
     <string name="catalog_offline">Sem rede, o catálogo só se vê.</string>
     <string name="catalog_system_unit">do sistema</string>
-    <string name="catalog_pack_unit">embalagem</string>
+    <string name="catalog_unit_title">%1$s (%2$s)</string>
     <string name="catalog_unit_factor">%1$s = %2$s</string>
+    <string name="catalog_units_count">Contagem</string>
+    <string name="catalog_units_packs">Embalagens</string>
     <string name="catalog_nothing">Ainda não há nada aqui.</string>
+    <string name="catalog_reorder">Reordenar</string>
+    <string name="catalog_reorder_done">Concluído</string>
+    <string name="catalog_show_subcategories">Mostrar as subcategorias</string>
+    <string name="catalog_hide_subcategories">Esconder as subcategorias</string>
+    <string name="catalog_no_stores">Ainda não há lojas. Adiciona uma para a poderes escolher ao registar uma compra.</string>
+    <string name="catalog_meal_slots_order">Esta é a ordem das refeições no plano.</string>
+    <string name="catalog_no_meal_slots">Ainda não há refeições.</string>
+    <string name="catalog_meal_slots_failed">Não consegui ler as refeições.</string>
+    <string name="catalog_meal_slots_need_network">As refeições do dia veem-se com rede.</string>
     <string name="catalog_saved">Guardado.</string>
     <string name="catalog_deleted">Apagado.</string>
     <!-- Guardar um formulário (docs/fluxos.md, Regras comuns) -->

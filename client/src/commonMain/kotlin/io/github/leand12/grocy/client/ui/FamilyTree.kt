@@ -27,6 +27,7 @@ import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
 import io.github.leand12.grocy.client.resources.pantry_hide_varieties
 import io.github.leand12.grocy.client.resources.pantry_show_varieties
+import org.jetbrains.compose.resources.StringResource
 
 /**
  * O lugar da seta de um pai, à direita, guardado também nos produtos sem variedades, e a indentação das
@@ -77,15 +78,21 @@ fun Modifier.familyTree(node: TreeNode?, anchor: TreeAnchor): Modifier {
 
 /**
  * A seta de um pai, que abre e fecha as variedades, no lugar guardado à direita; sem [onExpand], o lugar fica
- * vazio, para a coluna da direita ser a mesma em todos.
+ * vazio, para a coluna da direita ser a mesma em todos. As categorias usam-na para as subcategorias, com [show] e
+ * [hide] delas.
  */
 @Composable
-fun ExpandSlot(expanded: Boolean, onExpand: (() -> Unit)?) {
+fun ExpandSlot(
+    expanded: Boolean,
+    onExpand: (() -> Unit)?,
+    show: StringResource = Res.string.pantry_show_varieties,
+    hide: StringResource = Res.string.pantry_hide_varieties,
+) {
     Box(Modifier.width(NEST), contentAlignment = Alignment.Center) {
         if (onExpand != null) {
             IconAction(
                 if (expanded) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more,
-                if (expanded) Res.string.pantry_hide_varieties else Res.string.pantry_show_varieties,
+                if (expanded) hide else show,
                 onExpand,
             )
         }

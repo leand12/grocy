@@ -161,6 +161,7 @@ import io.github.leand12.grocy.client.scan.NewProductSheet
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.ScanFab
 import io.github.leand12.grocy.client.scan.canScanBarcodes
+import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.IconThumb
@@ -347,7 +348,7 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
         if (state.query.isBlank()) item(key = "refresh") { RefreshRow(state, onRefresh) }
         state.refreshed?.let { refreshed -> item(key = "refreshed") { RefreshedCard(refreshed, vm::dismissRefresh) } }
         if (state.groups.isEmpty() && state.cart.isEmpty() && state.query.isBlank()) {
-            item { Empty(stringResource(Res.string.list_empty_title), stringResource(Res.string.list_empty_text)) }
+            item { EmptyState(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_empty_title), stringResource(Res.string.list_empty_text)) }
         }
         for (group in state.groups) {
             item(key = "g-" + group.category) { Section(group.category ?: stringResource(Res.string.list_no_category)) }
@@ -647,17 +648,8 @@ private fun ItemSheet(item: ItemRow, state: ListUi, vm: ListViewModel, onDismiss
 @Composable
 private fun NoLists(vm: ListViewModel) {
     val name = stringResource(Res.string.prepare_list_default)
-    Empty(stringResource(Res.string.list_none_title), stringResource(Res.string.list_none_text)) {
+    EmptyState(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_none_title), stringResource(Res.string.list_none_text)) {
         Button({ vm.createList(name) }) { Text(stringResource(Res.string.list_create_default, name)) }
-    }
-}
-
-@Composable
-private fun Empty(title: String, text: String, action: @Composable () -> Unit = {}) {
-    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        action()
     }
 }
 
