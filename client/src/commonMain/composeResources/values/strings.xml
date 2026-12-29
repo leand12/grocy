@@ -772,11 +772,22 @@
     <string name="catalog_units_packs">Embalagens</string>
     <string name="catalog_nothing">Ainda não há nada aqui.</string>
     <string name="catalog_reorder">Reordenar</string>
-    <string name="catalog_reorder_done">Concluído</string>
+    <string name="catalog_order_saved">Ordem guardada.</string>
     <string name="catalog_show_subcategories">Mostrar as subcategorias</string>
     <string name="catalog_hide_subcategories">Esconder as subcategorias</string>
+    <plurals name="catalog_root_subcategories">
+        <item quantity="one">%1$d subcategoria</item>
+        <item quantity="other">%1$d subcategorias</item>
+    </plurals>
+    <plurals name="catalog_root_products">
+        <item quantity="one">%1$d produto</item>
+        <item quantity="other">%1$d produtos</item>
+    </plurals>
+    <string name="catalog_root_empty">Sem produtos</string>
     <string name="catalog_no_stores">Ainda não há lojas. Adiciona uma para a poderes escolher ao registar uma compra.</string>
     <string name="catalog_meal_slots_order">Esta é a ordem das refeições no plano.</string>
+    <string name="catalog_categories_order">As raízes são as secções da Lista e da Despensa, por esta ordem.</string>
+    <string name="catalog_stores_order">Esta é a ordem das lojas ao registar uma compra.</string>
     <string name="catalog_no_meal_slots">Ainda não há refeições.</string>
     <string name="catalog_meal_slots_failed">Não consegui ler as refeições.</string>
     <string name="catalog_meal_slots_need_network">As refeições do dia veem-se com rede.</string>

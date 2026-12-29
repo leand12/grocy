@@ -1,15 +1,19 @@
 package io.github.leand12.grocy.client.catalog
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -34,9 +38,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.catalog.UnitInput
@@ -59,9 +67,9 @@ import io.github.leand12.grocy.client.resources.catalog_offline
 import io.github.leand12.grocy.client.resources.catalog_presence
 import io.github.leand12.grocy.client.resources.catalog_products
 import io.github.leand12.grocy.client.resources.catalog_reorder
-import io.github.leand12.grocy.client.resources.catalog_reorder_done
 import io.github.leand12.grocy.client.resources.catalog_search
 import io.github.leand12.grocy.client.resources.catalog_stores
+import io.github.leand12.grocy.client.resources.catalog_stores_order
 import io.github.leand12.grocy.client.resources.catalog_system_unit
 import io.github.leand12.grocy.client.resources.catalog_unit_factor
 import io.github.leand12.grocy.client.resources.catalog_unit_title
@@ -76,7 +84,7 @@ import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_arrow_downward
 import io.github.leand12.grocy.client.resources.ic_arrow_upward
-import io.github.leand12.grocy.client.resources.ic_check
+import io.github.leand12.grocy.client.resources.ic_close
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_info
@@ -110,14 +118,17 @@ import io.github.leand12.grocy.client.resources.unit_new
 import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.ui.ChipChoices
+import io.github.leand12.grocy.client.ui.DiscardDialog
 import io.github.leand12.grocy.client.ui.ExpandSlot
 import io.github.leand12.grocy.client.ui.IconAction
+import io.github.leand12.grocy.client.ui.IconThumb
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.NEST
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
+import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.ToggleChip
@@ -173,8 +184,20 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     var editingCategory by remember { mutableStateOf<CategoryForm?>(null) }
     var editingUnit by remember { mutableStateOf<UnitDto?>(null) }
     var creatingUnit by remember { mutableStateOf(false) }
-    // O modo Reordenar é de um separador: mudar de separador sai dele.
+    // O modo Reordenar é de um separador. A ordem muda só no ecrã até ao "Guardar", como num formulário, e sair dele
+    // com a ordem por guardar (o X, o voltar ou outro separador) pergunta antes (docs/clientes.md, Catálogo).
     var reordering by rememberSaveable(section) { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun leaveReordering(then: () -> Unit = {}) {
+        val exit = {
+            vm.discardOrder()
+            reordering = false
+            then()
+        }
+        if (state.orderDirty) leaving = exit else exit()
+    }
+    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), isBackEnabled = reordering, onBackCompleted = { leaveReordering() })
+    leaving?.let { exit -> DiscardDialog(onDiscard = { leaving = null; exit() }, onKeep = { leaving = null }) }
     val reorderable = when (section) {
         CatalogSection.Categories -> state.categoryTree.size > 1 || state.categoryBranches.isNotEmpty()
         CatalogSection.Stores, CatalogSection.MealSlots -> section.kind?.let { state.named[it] }.orEmpty().size > 1
@@ -185,13 +208,26 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(Res.string.catalog)) },
-                navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack) },
-                // Os botões do topo são só ícones, como nas Receitas (docs/fluxos.md, Navegação).
-                actions = {
-                    // Sem rede não se muda nada, mas quem já está a reordenar pode sempre sair.
+                title = { Text(stringResource(if (reordering) Res.string.catalog_reorder else Res.string.catalog)) },
+                navigationIcon = {
                     if (reordering) {
-                        IconAction(Res.drawable.ic_check, Res.string.catalog_reorder_done, { reordering = false })
+                        IconAction(Res.drawable.ic_close, Res.string.cancel, { leaveReordering() }, enabled = !state.busy)
+                    } else {
+                        IconAction(Res.drawable.ic_arrow_back, Res.string.back, onBack)
+                    }
+                },
+                // Os botões do topo são só ícones, como nas Receitas (docs/fluxos.md, Navegação); a reordenar, o
+                // "Guardar" é o dos formulários.
+                actions = {
+                    if (reordering) {
+                        // Sem rede não se guarda, mas quem está a reordenar pode sempre sair, pelo X.
+                        SaveButton(
+                            { vm.saveOrder { reordering = false } },
+                            dirty = state.orderDirty,
+                            busy = state.busy,
+                            modifier = Modifier.padding(end = 8.dp),
+                            enabled = state.online,
+                        )
                     } else {
                         if (reorderable) IconAction(Res.drawable.ic_swap_vert, Res.string.catalog_reorder, { reordering = true }, enabled = state.online)
                         val (label, onClick) = when (section) {
@@ -211,7 +247,13 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             PrimaryScrollableTabRow(selectedTabIndex = SECTIONS.indexOfFirst { it.first == section }, edgePadding = 8.dp) {
-                SECTIONS.forEach { (value, label) -> Tab(selected = value == section, onClick = { section = value }, text = { Text(stringResource(label)) }) }
+                SECTIONS.forEach { (value, label) ->
+                    Tab(
+                        selected = value == section,
+                        onClick = { if (reordering && value != section) leaveReordering { section = value } else section = value },
+                        text = { Text(stringResource(label)) },
+                    )
+                }
             }
             if (!state.online) InfoNote(stringResource(Res.string.catalog_offline), Res.drawable.ic_cloud_off)
             if (!state.loaded) return@Column
@@ -233,8 +275,17 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
                     reordering,
                     empty = Res.string.catalog_no_stores,
                     emptyIcon = Res.drawable.ic_storefront,
+                    intro = Res.string.catalog_stores_order,
                     onEdit = { editingNamed = NamedKind.Store to it },
                     onMove = { id, up -> vm.move(NamedKind.Store, id, up) },
+                    // Como as raízes das categorias, e sem número: a ordem das lojas só arruma a escolha.
+                    leading = {
+                        IconThumb(
+                            Res.drawable.ic_storefront,
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            content = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    },
                 )
                 CatalogSection.MealSlots -> when {
                     state.mealSlotsLoaded -> NamedList(
@@ -246,6 +297,7 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
                         intro = Res.string.catalog_meal_slots_order,
                         onEdit = { editingNamed = NamedKind.MealSlot to it },
                         onMove = { id, up -> vm.move(NamedKind.MealSlot, id, up) },
+                        leading = { OrderNumber(it + 1) },
                     )
                     // Uma lista vazia, aqui, diria que não há refeições quando só não se leram.
                     !state.online -> ReadableList(Modifier.fillMaxSize()) {
@@ -451,9 +503,9 @@ private fun factorText(factor: String): String {
 }
 
 /**
- * Uma lista com nome, pela ordem dela (docs/clientes.md, Catálogo), com o [intro] por cima, se o tiver; vazia, diz
- * [empty], com o [emptyIcon]. Tocar num item muda-lhe o nome. A ordem muda no modo Reordenar, com as setas, e aí tocar
- * não abre nada.
+ * Uma lista com nome, pela ordem dela (docs/clientes.md, Catálogo), com o [intro] por cima, a dizer para que serve a
+ * ordem; vazia, diz [empty], com o [emptyIcon]. À esquerda de cada item fica o [leading], que recebe a posição. Tocar
+ * num item muda-lhe o nome. A ordem muda no modo Reordenar, com as setas, e aí tocar não abre nada.
  */
 @Composable
 private fun NamedList(
@@ -462,18 +514,20 @@ private fun NamedList(
     reordering: Boolean,
     empty: StringResource,
     emptyIcon: DrawableResource,
+    intro: StringResource,
     onEdit: (NamedItemDto) -> Unit,
     onMove: (String, Boolean) -> Unit,
-    intro: StringResource? = null,
+    leading: @Composable (index: Int) -> Unit,
 ) {
     ReadableList(Modifier.fillMaxSize()) {
         if (items.isEmpty()) {
             item { InfoNote(stringResource(empty), emptyIcon) }
-        } else if (intro != null) {
+        } else {
             item { InfoNote(stringResource(intro), Res.drawable.ic_info) }
         }
         itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
             ListRow(
+                leadingContent = { leading(i) },
                 trailingContent = if (reordering) {
                     { MoveArrows(editable, first = i == 0, last = i == items.lastIndex) { up -> onMove(item.id, up) } }
                 } else {
@@ -484,6 +538,20 @@ private fun NamedList(
                 Text(item.name)
             }
         }
+    }
+}
+
+/**
+ * A posição de uma refeição do dia no plano, num círculo verde do tamanho das imagens, com as cores do ícone das
+ * raízes das categorias e das lojas.
+ */
+@Composable
+private fun OrderNumber(position: Int) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(position.toString(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
     }
 }
 
