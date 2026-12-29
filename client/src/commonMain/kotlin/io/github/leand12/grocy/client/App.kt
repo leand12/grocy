@@ -248,8 +248,8 @@ private fun Screens(navController: NavHostController, fab: @Composable () -> Uni
             ProductScreen(entry.toRoute<ProductRoute>(), onBack = back, onEdit = { navController.navigate(ProductEditRoute(it)) }, fab = fab)
         }
         composable<CatalogRoute> {
-            // Um produto abre a ficha, que tem "Editar"; "Novo produto" abre o formulário.
-            CatalogScreen(onBack = back, onProduct = { id -> navController.navigate(if (id == null) ProductEditRoute() else ProductRoute(id)) })
+            // Um produto abre o formulário, como as outras linhas do catálogo; "Novo produto" abre-o vazio.
+            CatalogScreen(onBack = back, onProduct = { id -> navController.navigate(ProductEditRoute(id)) })
         }
         composable<ProductEditRoute> { entry ->
             ProductEditScreen(

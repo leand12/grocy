@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,16 +26,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.leand12.grocy.catalog.CategoryInput
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.House
+import io.github.leand12.grocy.client.data.RootCount
 import io.github.leand12.grocy.client.data.categoryTree
+import io.github.leand12.grocy.client.data.treeLines
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.cancel
+import io.github.leand12.grocy.client.resources.catalog_categories_order
 import io.github.leand12.grocy.client.resources.catalog_hide_subcategories
 import io.github.leand12.grocy.client.resources.catalog_nothing
+import io.github.leand12.grocy.client.resources.catalog_root_empty
+import io.github.leand12.grocy.client.resources.catalog_root_products
+import io.github.leand12.grocy.client.resources.catalog_root_subcategories
 import io.github.leand12.grocy.client.resources.catalog_show_subcategories
 import io.github.leand12.grocy.client.resources.category_delete_note
 import io.github.leand12.grocy.client.resources.category_edit
@@ -47,6 +54,8 @@ import io.github.leand12.grocy.client.resources.delete
 import io.github.leand12.grocy.client.resources.dimension_count
 import io.github.leand12.grocy.client.resources.dimension_mass
 import io.github.leand12.grocy.client.resources.dimension_volume
+import io.github.leand12.grocy.client.resources.ic_folder
+import io.github.leand12.grocy.client.resources.ic_info
 import io.github.leand12.grocy.client.resources.ic_inventory_2
 import io.github.leand12.grocy.client.resources.mode_presence
 import io.github.leand12.grocy.client.resources.mode_quantity
@@ -59,18 +68,23 @@ import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.profile_field
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ExpandSlot
+import io.github.leand12.grocy.client.ui.IconThumb
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SaveButton
+import io.github.leand12.grocy.client.ui.categoryBranch
+import io.github.leand12.grocy.client.ui.categoryIndent
 import io.github.leand12.grocy.client.ui.displayUnitLabel
 import io.github.leand12.grocy.client.ui.rememberFormSheetState
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * As categorias em árvore (docs/clientes.md, Catálogo): as de dentro indentadas, debaixo de um ramo que se abre com a
- * seta à direita, como as famílias dos produtos. Os ramos começam fechados, para a lista se ler de uma vez. Tocar no
- * nome abre o formulário; no modo Reordenar, as setas mudam a ordem entre irmãs, e tocar não abre nada.
+ * As categorias em árvore (docs/clientes.md, Catálogo). As raízes, que são as secções da Lista e da Despensa, têm o
+ * ícone e, por baixo, quantas subcategorias e quantos produtos têm. As de dentro, só com o nome, ficam indentadas e
+ * ligadas à de cima pela árvore das famílias dos produtos, debaixo de um ramo que se abre com a seta à direita. Os ramos começam fechados, para a lista se ler de uma vez. Tocar no nome abre o
+ * formulário; no modo Reordenar, as setas mudam a ordem entre irmãs, e tocar não abre nada.
  */
 @Composable
 internal fun CategoryTreeList(
@@ -82,10 +96,22 @@ internal fun CategoryTreeList(
     onMove: (String, Boolean) -> Unit,
 ) {
     val lines = state.categoryTree
+    val tree = remember(lines) { lines.treeLines() }
+    // Numa lista sem subcategorias, não há setas para alinhar.
+    val nested = state.categoryBranches.isNotEmpty()
     ReadableList(Modifier.fillMaxSize()) {
-        if (lines.isEmpty()) item { InfoNote(stringResource(Res.string.catalog_nothing), Res.drawable.ic_inventory_2) }
-        items(lines, key = { it.id }) { line ->
+        if (lines.isEmpty()) {
+            item { InfoNote(stringResource(Res.string.catalog_nothing), Res.drawable.ic_inventory_2) }
+        } else {
+            item { InfoNote(stringResource(Res.string.catalog_categories_order), Res.drawable.ic_info) }
+        }
+        itemsIndexed(lines, key = { _, it -> it.id }) { i, line ->
+            val count = state.rootCounts[line.id]?.takeIf { line.depth == 0 }
             ListRow(
+                leadingContent = count?.let {
+                    { IconThumb(Res.drawable.ic_folder, container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer) }
+                },
+                supportingContent = count?.let { { Text(rootCountText(it)) } },
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (reordering) {
@@ -93,8 +119,7 @@ internal fun CategoryTreeList(
                             val siblings = lines.filter { it.parentId == line.parentId }
                             MoveArrows(editable, first = siblings.first() == line, last = siblings.last() == line) { up -> onMove(line.id, up) }
                         }
-                        // Numa lista sem subcategorias, não há setas para alinhar.
-                        if (state.categoryBranches.isNotEmpty()) {
+                        if (nested) {
                             ExpandSlot(
                                 line.id in state.openCategories,
                                 { onToggle(line.id) }.takeIf { line.id in state.categoryBranches },
@@ -104,11 +129,20 @@ internal fun CategoryTreeList(
                         }
                     }
                 },
-                modifier = (if (editable && !reordering) Modifier.clickable { onEdit(line.id) } else Modifier).padding(start = (24 * line.depth).dp),
-            ) { Text(line.name) }
+                modifier = Modifier.categoryBranch(line.depth, tree[i])
+                    .then(if (editable && !reordering) Modifier.clickable { onEdit(line.id) } else Modifier)
+                    .padding(start = categoryIndent(line.depth)),
+            ) { Text(line.name, color = if (count != null) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
+
+/** "2 subcategorias · 14 produtos", sem o que for zero; sem nada, "Sem produtos". */
+@Composable
+private fun rootCountText(count: RootCount): String = listOfNotNull(
+    count.subcategories.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.catalog_root_subcategories, it, it) },
+    count.products.takeIf { it > 0 }?.let { pluralStringResource(Res.plurals.catalog_root_products, it, it) },
+).joinToString(" · ").ifEmpty { stringResource(Res.string.catalog_root_empty) }
 
 /**
  * O que o formulário de uma categoria tira da casa: a sugestão que herdaria, as que podem ficar por cima e

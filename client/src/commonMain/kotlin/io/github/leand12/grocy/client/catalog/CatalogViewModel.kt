@@ -11,15 +11,22 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.CategoryLine
+import io.github.leand12.grocy.client.data.RootCount
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.NamedKind
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.categoryTree
+import io.github.leand12.grocy.client.data.inOrder
+import io.github.leand12.grocy.client.data.movedBy
+import io.github.leand12.grocy.client.data.reorderedBy
+import io.github.leand12.grocy.client.data.rootCounts
+import io.github.leand12.grocy.client.data.withCategoryOrder
 import io.github.leand12.grocy.client.data.withOpenBranches
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
+import io.github.leand12.grocy.client.resources.catalog_order_saved
 import io.github.leand12.grocy.client.resources.catalog_saved
 import io.github.leand12.grocy.client.resources.category_created
 import io.github.leand12.grocy.client.resources.category_saved
@@ -110,12 +117,22 @@ data class CatalogUi(
     /** As categorias com subcategorias, e as que estão abertas. */
     val categoryBranches: Set<String> = emptySet(),
     val openCategories: Set<String> = emptySet(),
+    /** O que cada raiz tem: as subcategorias e os produtos. */
+    val rootCounts: Map<String, RootCount> = emptyMap(),
+    /** Se o modo Reordenar mudou a ordem e ainda não a guardou: as listas e a árvore já se mostram com ela. */
+    val orderDirty: Boolean = false,
     val online: Boolean = true,
     val busy: Boolean = false,
 )
 
 /** O que a lista do catálogo tem aberto ou filtrado. */
 private data class Opened(val query: String, val showArchived: Boolean, val expanded: Set<String>, val openCategories: Set<String>)
+
+/**
+ * A ordem por guardar do modo Reordenar (docs/clientes.md, Catálogo): os ids pela ordem nova, a de uma lista com nome
+ * e, nas categorias, a de cada grupo de irmãs, pela de cima (null nas raízes).
+ */
+private data class OrderDraft(val named: Map<NamedKind, List<String>> = emptyMap(), val categories: Map<String?, List<String>> = emptyMap())
 
 /** Um aviso do catálogo; [name] entra no texto, se ele o pedir. */
 data class CatalogMessage(val text: StringResource, val name: String? = null)
@@ -157,6 +174,7 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     private val mealSlots = MutableStateFlow<List<NamedItemDto>?>(null)
     private val mealSlotsFailed = MutableStateFlow(false)
     private val busy = MutableStateFlow(false)
+    private val order = MutableStateFlow(OrderDraft())
     private val messages = Channel<CatalogMessage>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
 
@@ -165,12 +183,15 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
         combine(query, showArchived, expanded, openCategories, ::Opened),
         combine(mealSlots, mealSlotsFailed, ::Pair),
         connectivity.online,
-        busy,
-    ) { house, (query, showArchived, expanded, openCategories), (mealSlots, mealSlotsFailed), online, busy ->
+        combine(busy, order, ::Pair),
+    ) { house, (query, showArchived, expanded, openCategories), (mealSlots, mealSlotsFailed), online, (busy, order) ->
         if (house == null) return@combine CatalogUi()
-        val tree = house.categoryTree()
+        val saved = house.categoryTree()
+        val tree = house.withCategoryOrder(order.categories).categoryTree()
         val text = query.trim().lowercase()
         fun ordered(items: Collection<NamedItemDto>) = items.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+        val stores = ordered(house.stores.values)
+        val slots = mealSlots.orEmpty()
         CatalogUi(
             loaded = true,
             query = query,
@@ -179,14 +200,18 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             units = house.units.values.sortedWith(compareBy({ !it.isSystem }, { it.sortOrder }, { it.name.lowercase() })),
             named = mapOf(
                 NamedKind.Category to ordered(house.categories.values.map { NamedItemDto(it.id, it.name, it.sortOrder) }),
-                NamedKind.Store to ordered(house.stores.values),
-                NamedKind.MealSlot to mealSlots.orEmpty(),
+                NamedKind.Store to stores.inOrder(order.named[NamedKind.Store]) { it.id },
+                NamedKind.MealSlot to slots.inOrder(order.named[NamedKind.MealSlot]) { it.id },
             ),
             mealSlotsLoaded = mealSlots != null,
             mealSlotsFailed = mealSlotsFailed,
             categoryTree = tree.withOpenBranches(openCategories),
             categoryBranches = tree.mapNotNullTo(mutableSetOf()) { it.parentId },
             openCategories = openCategories,
+            rootCounts = house.rootCounts(),
+            orderDirty = stores.reorderedBy(order.named[NamedKind.Store]) { it.id } ||
+                slots.reorderedBy(order.named[NamedKind.MealSlot]) { it.id } ||
+                order.categories.any { (parent, ids) -> saved.filter { it.parentId == parent }.reorderedBy(ids) { it.id } },
             online = online,
             busy = busy,
         )
@@ -224,14 +249,10 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
 
     fun deleteNamed(kind: NamedKind, id: String) = act(Res.string.catalog_deleted, kind) { editor.deleteNamed(kind, id) }
 
-    /** Sobe ou desce um item uma posição. */
+    /** Sobe ou desce um item uma posição, só no ecrã: a ordem grava-se no "Guardar" ([saveOrder]). */
     fun move(kind: NamedKind, id: String, up: Boolean) {
-        val list = state.value.named[kind].orEmpty().toMutableList()
-        val from = list.indexOfFirst { it.id == id }
-        val to = if (up) from - 1 else from + 1
-        if (from < 0 || to !in list.indices) return
-        list.add(to, list.removeAt(from))
-        act(null, kind) { editor.reorder(kind, list) }
+        val ids = state.value.named[kind].orEmpty().map { it.id }.movedBy(id, up) ?: return
+        order.value = order.value.copy(named = order.value.named + (kind to ids))
     }
 
     /** O formulário de uma categoria, com as sugestões que ela já tem; sem [id], de uma nova. */
@@ -262,17 +283,39 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
         }
     }
 
-    /** Sobe ou desce uma categoria uma posição, entre as irmãs. */
+    /** Sobe ou desce uma categoria uma posição entre as irmãs, só no ecrã, como [move]. */
     fun moveCategory(id: String, up: Boolean) {
-        val house = store.house.value ?: return
-        val tree = house.categoryTree()
+        // As irmãs de uma linha à vista estão todas à vista, e já pela ordem por guardar.
+        val tree = state.value.categoryTree
         val parentId = tree.firstOrNull { it.id == id }?.parentId
-        val siblings = tree.filter { it.parentId == parentId }.map { NamedItemDto(it.id, it.name, house.categories[it.id]?.sortOrder ?: 0) }.toMutableList()
-        val from = siblings.indexOfFirst { it.id == id }
-        val to = if (up) from - 1 else from + 1
-        if (from < 0 || to !in siblings.indices) return
-        siblings.add(to, siblings.removeAt(from))
-        act(null, NamedKind.Category) { editor.reorder(NamedKind.Category, siblings) }
+        val ids = tree.filter { it.parentId == parentId }.map { it.id }.movedBy(id, up) ?: return
+        order.value = order.value.copy(categories = order.value.categories + (parentId to ids))
+    }
+
+    /**
+     * Grava a ordem do modo Reordenar de uma vez: só as posições que mudaram (`CatalogEditor.reorder`). Correndo bem,
+     * deixa de haver ordem por guardar, e [onSaved] sai do modo; correndo mal, a ordem fica no ecrã para tentar outra vez.
+     */
+    fun saveOrder(onSaved: () -> Unit) {
+        val house = store.house.value ?: return
+        val draft = order.value
+        val saved = house.categoryTree()
+        // As listas com nome já estão pela ordem nova, com a posição que cada item tem gravada.
+        val named = draft.named.keys.associateWith { state.value.named[it].orEmpty() }
+        val kind = if (NamedKind.MealSlot in named) NamedKind.MealSlot else null
+        act(Res.string.catalog_order_saved, kind, onDone = { order.value = OrderDraft(); onSaved() }) {
+            for ((namedKind, items) in named) editor.reorder(namedKind, items)
+            // Numa categoria, o ramo pode ter fechado depois de se mexer nele: as irmãs tiram-se da árvore inteira.
+            for ((parentId, ids) in draft.categories) {
+                val siblings = saved.filter { it.parentId == parentId }.map { NamedItemDto(it.id, it.name, house.categories[it.id]?.sortOrder ?: 0) }
+                editor.reorder(NamedKind.Category, siblings.inOrder(ids) { it.id })
+            }
+        }
+    }
+
+    /** Esquece a ordem por guardar: o modo Reordenar sai sem gravar. */
+    fun discardOrder() {
+        order.value = OrderDraft()
     }
 
     fun saveUnit(id: String?, input: UnitInput) = act(Res.string.catalog_saved) { editor.saveUnit(id, input) }
@@ -293,14 +336,15 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
         }
     }
 
-    /** [name] entra no aviso: "Categoria «Fruta» guardada.". */
-    private fun act(done: StringResource?, kind: NamedKind? = null, name: String? = null, block: suspend () -> Unit) {
+    /** [name] entra no aviso: "Categoria «Fruta» guardada."; [onDone] corre só se tudo correr bem. */
+    private fun act(done: StringResource?, kind: NamedKind? = null, name: String? = null, onDone: () -> Unit = {}, block: suspend () -> Unit) {
         if (busy.value) return
         busy.value = true
         viewModelScope.launch {
             val message = try {
                 block()
                 if (kind == NamedKind.MealSlot) mealSlots.value = editor.mealSlots()
+                onDone()
                 done?.let { CatalogMessage(it, name) }
             } catch (e: CancellationException) {
                 throw e
