@@ -173,8 +173,9 @@ O histórico (`GET /stock/batches`) não mostra os batches que ficaram sem movim
 O fluxo está em [Aplicar ao stock](modelo-de-dados.md#aplicar-ao-stock); aqui ficam os pormenores:
 - **Conferir:** os itens têm de ser exatamente os do servidor, nas mesmas versões. Se faltar um, sobrar um ou uma versão for diferente, a resposta é `409 list_changed`, e a app sincroniza antes de tentar outra vez.
 - **Lotes:** cria um lote por item com produto, como numa compra. Leva a loja da lista do item, o código lido e o preço do item, e um item sem quantidade conta como uma embalagem. Com o código lido, a quantidade do item sobe para embalagens inteiras dele, como ao comprar. O sítio e a validade são os de uma compra: o perfil do código lido, se tiver um, escolhe o sítio.
-- **Texto livre:** os itens sem produto ficam na lista, e a resposta traz os ids deles em `pendingItemIds`.
-- **Nada para aplicar:** sem itens riscados com produto, a resposta é `400 nothing_to_apply`.
+- **Texto livre:** os itens sem produto saem da lista sem entrar no stock. O batch marca-os como aos outros, e por isso desfazer devolve-os à lista, riscados. Associar um item a um produto não é obrigatório: serve para o que se quer no stock, e não para o que só se quer comprar, como o detergente ou as pilhas. A app avisa antes de arrumar (ver [fluxos.md](fluxos.md#2-chegar-a-casa-e-arrumar)).
+- **Só texto livre:** o batch fica sem movimentos. O histórico não o mostra, como acontece com uma compra desfeita, mas o "Desfazer" do aviso funciona.
+- **Nada para aplicar:** sem itens riscados, a resposta é `400 nothing_to_apply`.
 
 ## "Hoje"
 
@@ -190,7 +191,7 @@ As datas civis seguem o fuso da casa (`TIME_ZONE`, por omissão `Europe/Lisbon`)
 | `undo_conflict` | 409 | um lote do batch mudou depois dele |
 | `already_undone` | 409 | o batch já foi desfeito |
 | `list_changed` | 409 | os itens riscados não batem com os do servidor |
-| `nothing_to_apply` | 400 | não há itens riscados com produto |
+| `nothing_to_apply` | 400 | não há itens riscados |
 | `no_change` | 400 | acertar para o valor que já está |
 | `not_whole_packs` | 400 | trocar o código de um lote fechado por um de que ele não tenha embalagens inteiras |
 | `same_place` | 400 | mudar um lote para o sítio onde ele já está |

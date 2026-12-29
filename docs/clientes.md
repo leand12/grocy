@@ -92,20 +92,20 @@ As regras de guardar estão em [fluxos.md](fluxos.md#regras-comuns). No código:
 - **Escrever o código:** o ecrã de ler tem também um campo para o escrever à mão, para um código estragado. Sem a permissão da câmara, fica só o campo.
 - **Em casa** (`Catalog.lookup`), o botão aparece em todos os ecrãs menos na Lista, que tem o seu. Com rede, a app pergunta ao servidor (`GET /barcodes/{code}`), que pode conhecer um código que o telemóvel ainda não recebeu; sem rede, ou se a rede falhar a meio, procura no telemóvel. Um código conhecido abre a ficha do produto, e "Comprar" compra a embalagem lida.
 - **Na Lista,** procura primeiro no telemóvel, que é instantâneo, e só um código desconhecido vai ao servidor. Um código conhecido abre o painel do preço, já com o último preço nessa loja, calculado no telemóvel a partir dos lotes (`House.lastPrice`). O preço vai por embalagem da marca lida. Se o código for de uma variedade e a lista só tiver o pai, o item do pai passa para a variedade (ver [Grupos de campos](lista-de-compras.md#grupos-de-campos)). Os itens agrupam-se pela categoria raiz.
-- **Em "O que entrou",** "Associar" também lê a embalagem.
 - **Código desconhecido, com rede** (`IdentifySheet`): a app mostra a sugestão do [Open Food Facts](open-food-facts.md) e pergunta "Que produto é?".
   - A pesquisa começa no nome sugerido e mostra os produtos com mais palavras dele (de 3 letras ou mais).
   - Escolher um produto junta-lhe o código, com a marca e o `packQty` sugeridos; o `packQty` só fica se a dimensão do produto for a da embalagem, porque vem em g ou ml.
   - Criar pede o nome genérico, a categoria ou o pai e a dimensão. A conservação começa na sugestão da categoria ou no perfil do pai. A unidade de visualização segue a embalagem. A ficha completa permite editar os lembretes e as instruções por código.
   - A imagem da embalagem importa-se se o Open Food Facts a tiver e se não se desmarcar. Se a importação falhar, o código fica na mesma.
   - Se outra pessoa juntou o mesmo código entretanto (`409 barcode_taken`), fica o produto dela.
-  - Depois, em casa abre a ficha; na Lista, o painel do preço; em "O que entrou", associa o item.
+  - Depois, em casa abre a ficha; na Lista, o painel do preço.
 - **Código desconhecido, sem rede:** na Lista, fica como texto livre riscado (ver [fluxos.md](fluxos.md#1-na-loja-sem-rede)); em casa, a app diz que é preciso rede.
 - **Na web** não há câmara (ver [fluxos.md](fluxos.md#3-ler-um-código)): escreve-se o código no campo da barra lateral, ou no que o botão de ler abre num ecrã estreito (`CodeField`), e segue-se como em casa.
 
 ## Arrumar
 
 - **Antes de aplicar,** envia a outbox e faz um pull, para o servidor ver os mesmos itens nas mesmas versões. Com `409 list_changed`, sincroniza e tenta outra vez; só avisa se os itens riscados já não forem os mesmos (`PutAway`).
+- **O aviso do texto livre** mostra os itens em texto livre riscados de todas as listas, e "Arrumar" leva os ids deles. Se, depois do pull, houver texto livre riscado fora desses (outra pessoa riscou-o entretanto), não se arruma, e a app diz que a lista mudou: o aviso seguinte já o mostra.
 - **"Desfazer"** está no aviso que aparece ao arrumar. Para desfazer mais tarde, há o histórico (ver [Stock](#stock)).
 
 ## Hoje

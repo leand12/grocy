@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -132,6 +133,8 @@ import io.github.leand12.grocy.client.resources.put_away_action
 import io.github.leand12.grocy.client.resources.put_away_failed
 import io.github.leand12.grocy.client.resources.put_away_list_changed
 import io.github.leand12.grocy.client.resources.put_away_needs_network
+import io.github.leand12.grocy.client.resources.put_away_text_body
+import io.github.leand12.grocy.client.resources.put_away_text_title
 import io.github.leand12.grocy.client.resources.refresh_action
 import io.github.leand12.grocy.client.resources.refresh_created
 import io.github.leand12.grocy.client.resources.refresh_deleted
@@ -211,6 +214,8 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     var creating by remember { mutableStateOf<Pair<ItemRow, String>?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var askingUntil by remember { mutableStateOf(false) }
+    // O texto livre riscado que "Arrumar" vai tirar da lista sem o pôr no stock, enquanto o aviso está aberto.
+    var warning by remember { mutableStateOf<List<TickedText>?>(null) }
     val scan by vm.scan.collectAsStateWithLifecycle()
 
     // Enquanto a lista está aberta, vê-se o que os outros riscaram.
@@ -235,7 +240,11 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(Res.string.tab_list)) }, actions = { MoreMenu(menu) }) },
-        bottomBar = { if (state.tabs.isNotEmpty()) BottomBar(state, vm) },
+        bottomBar = {
+            if (state.tabs.isNotEmpty()) {
+                BottomBar(state, onPutAway = { if (state.tickedText.isEmpty()) vm.putAway(emptySet()) else warning = state.tickedText })
+            }
+        },
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             if (canScanBarcodes && state.tabs.isNotEmpty()) {
@@ -277,6 +286,18 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
             askingUntil = false
             vm.refreshMissing(it)
         }
+    }
+
+    warning?.let { items ->
+        FreeTextWarning(
+            items,
+            ticked = state.tickedEverywhere,
+            onPutAway = {
+                warning = null
+                vm.putAway(items.map { it.id }.toSet())
+            },
+            onDismiss = { warning = null },
+        )
     }
 
     associating?.let { item ->
@@ -388,7 +409,7 @@ private fun AddField(state: ListUi, vm: ListViewModel) {
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { vm.addText() }),
+        keyboardActions = KeyboardActions(onDone = { vm.addTyped() }),
     )
 }
 
@@ -461,7 +482,7 @@ private val ITEM_TEXT_START = 112.dp
  * riscados, "Arrumar", que precisa de rede.
  */
 @Composable
-private fun BottomBar(state: ListUi, vm: ListViewModel) {
+private fun BottomBar(state: ListUi, onPutAway: () -> Unit) {
     val lastPull = state.sync.lastPullMillis
     val (icon, text) = when {
         state.sync.syncing -> Res.drawable.ic_sync to stringResource(Res.string.list_syncing)
@@ -485,7 +506,7 @@ private fun BottomBar(state: ListUi, vm: ListViewModel) {
             }
             if (state.tickedEverywhere > 0) {
                 if (state.online) {
-                    Button(vm::putAway, enabled = !state.putting) {
+                    Button(onPutAway, enabled = !state.putting) {
                         Icon(painterResource(Res.drawable.ic_inventory), null, Modifier.size(18.dp))
                         Spacer(Modifier.size(8.dp))
                         Text(pluralStringResource(Res.plurals.put_away_action, state.tickedEverywhere, state.tickedEverywhere))
@@ -496,6 +517,34 @@ private fun BottomBar(state: ListUi, vm: ListViewModel) {
             }
         }
     }
+}
+
+/**
+ * Antes de arrumar com texto livre riscado (docs/fluxos.md, percurso 2): esses itens saem da lista sem
+ * entrar no stock, por isso mostram-se e só se arruma depois de a pessoa aceitar. "Cancelar" volta à
+ * lista, onde se podem associar a um produto.
+ */
+@Composable
+private fun FreeTextWarning(items: List<TickedText>, ticked: Int, onPutAway: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(pluralStringResource(Res.plurals.put_away_text_title, items.size, items.size)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.forEach { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(Res.drawable.ic_edit_note), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.size(8.dp))
+                        Text(item.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                Spacer(Modifier.size(4.dp))
+                Text(pluralStringResource(Res.plurals.put_away_text_body, items.size))
+            }
+        },
+        confirmButton = { TextButton(onPutAway) { Text(pluralStringResource(Res.plurals.put_away_action, ticked, ticked)) } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) } },
+    )
 }
 
 /** Riscar lendo o código: a marca, a embalagem e o preço, já com o último preço nesta loja. */

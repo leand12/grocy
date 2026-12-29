@@ -12,12 +12,12 @@ import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.AdjustPart
 import io.github.leand12.grocy.stock.ApplyInput
-import io.github.leand12.grocy.stock.ApplyResultDto
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.ConsumeInput
 import io.github.leand12.grocy.stock.ItemVersion
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.LotInput
+import io.github.leand12.grocy.stock.MovementDto
 import io.github.leand12.grocy.stock.OpenInput
 import io.github.leand12.grocy.stock.PurchaseInput
 import io.github.leand12.grocy.stock.StockSummaryDto
@@ -386,8 +386,8 @@ class StockTest {
         // Aplicar a lista com o código do saco também o manda para o congelador
         db.sql("INSERT INTO shopping_list (id, name) VALUES ('$LIST', 'Continente')")
         db.sql("INSERT INTO shopping_list_item (id, list_id, product_id, barcode_id, in_cart, carted_at) VALUES ('$ONION_ITEM', '$LIST', '$onion', '$bag', true, now())")
-        val applied = post("/shopping-lists/apply", ApplyInput(listOf(ItemVersion(ONION_ITEM, version(ONION_ITEM))))).body<ApplyResultDto>()
-        val bagLot = applied.batch.lots.single()
+        val applied = post("/shopping-lists/apply", ApplyInput(listOf(ItemVersion(ONION_ITEM, version(ONION_ITEM))))).body<BatchDto>()
+        val bagLot = applied.lots.single()
         assertEquals(Triple("400", null, freezer), Triple(bagLot.qty, bagLot.dueDate, bagLot.storage))
     }
 
@@ -642,12 +642,9 @@ class StockTest {
         val stale = shown.map { if (it.id == MILK_ITEM) it.copy(version = it.version - 1) else it }
         assertError(HttpStatusCode.Conflict, "list_changed", post("/shopping-lists/apply", ApplyInput(stale)))
 
-        val response = post("/shopping-lists/apply", ApplyInput(shown))
-        assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
-        val result = response.body<ApplyResultDto>()
-        assertEquals(listOf(BATTERIES_ITEM), result.pendingItemIds)
-        assertEquals(List(3) { "purchase" }, result.batch.movements.map { it.kind })
-        val byProduct = result.batch.lots.associateBy { it.productId }
+        val batch = post("/shopping-lists/apply", ApplyInput(shown)).batch()
+        assertEquals(List(3) { "purchase" }, batch.movements.map { it.kind })
+        val byProduct = batch.lots.associateBy { it.productId }
         val milkLot = byProduct.getValue(milk)
         // 1,5 L com o código de 1 L: arruma-se em embalagens inteiras
         assertEquals(listOf("2000", "1.78", "2000"), listOf(milkLot.qty, milkLot.price, milkLot.pricePerQty))
@@ -655,18 +652,30 @@ class StockTest {
         assertEquals(TODAY.plusDays(90).toString() to TODAY.toString(), milkLot.dueDate to milkLot.purchasedOn)
         assertEquals("12", byProduct.getValue(eggs).qty)   // sem quantidade: uma embalagem do único código
         assertNull(byProduct.getValue(thyme).qty)
-        assertEquals(3L, db.long("SELECT count(*) FROM shopping_list_item WHERE applied_batch_id = '${result.batch.id}'"))
+        // As pilhas, em texto livre, também saem da lista, mas sem lote
+        assertEquals(4L, db.long("SELECT count(*) FROM shopping_list_item WHERE applied_batch_id = '${batch.id}'"))
 
-        // Só ficam os itens em texto livre
-        assertError(
-            HttpStatusCode.BadRequest,
-            "nothing_to_apply",
-            post("/shopping-lists/apply", ApplyInput(listOf(ItemVersion(BATTERIES_ITEM, version(BATTERIES_ITEM))))),
-        )
+        // Já não há nada riscado
+        assertError(HttpStatusCode.BadRequest, "nothing_to_apply", post("/shopping-lists/apply", ApplyInput(emptyList())))
 
-        undo(result.batch.id)
+        assertEquals(HttpStatusCode.OK, undo(batch.id).status)
         assertEquals(0L, db.long("SELECT count(*) FROM shopping_list_item WHERE applied_batch_id IS NOT NULL"))
         assertEquals(emptyList<StockSummaryDto>(), summary())
+    }
+
+    @Test
+    fun `arrumar só texto livre tira-o da lista num batch sem movimentos, que se desfaz`() = loggedInTest {
+        db.sql("INSERT INTO shopping_list (id, name) VALUES ('$LIST', 'Drogaria')")
+        db.sql("INSERT INTO shopping_list_item (id, list_id, free_text, in_cart, carted_at) VALUES ('$BATTERIES_ITEM', '$LIST', 'Pilhas', true, now())")
+
+        val batch = post("/shopping-lists/apply", ApplyInput(listOf(ItemVersion(BATTERIES_ITEM, version(BATTERIES_ITEM))))).batch()
+        assertEquals(emptyList<MovementDto>(), batch.movements)
+        assertEquals(UUID.fromString(batch.id), db.value("SELECT applied_batch_id FROM shopping_list_item WHERE id = '$BATTERIES_ITEM'"))
+        // Não mexeu no stock, por isso o histórico não o mostra
+        assertEquals(emptyList<BatchDto>(), get("/stock/batches").body<List<BatchDto>>())
+
+        assertEquals(HttpStatusCode.OK, undo(batch.id).status)
+        assertNull(db.value("SELECT applied_batch_id FROM shopping_list_item WHERE id = '$BATTERIES_ITEM'"))
     }
 
     @Test

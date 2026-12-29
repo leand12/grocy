@@ -86,6 +86,9 @@ data class ItemGroup(val category: String?, val items: List<ItemRow>)
 
 data class Suggestion(val productId: String, val name: String, val family: String?, val onList: String?)
 
+/** Um item em texto livre riscado, numa lista qualquer: ao arrumar, sai da lista sem entrar no stock. */
+data class TickedText(val id: String, val text: String)
+
 data class ListUi(
     val loaded: Boolean = false,
     val tabs: List<ListTab> = emptyList(),
@@ -100,6 +103,8 @@ data class ListUi(
     val sync: SyncStatus = SyncStatus(),
     /** Os riscados de todas as listas: é o que "Arrumar" aplica (docs/fluxos.md, percurso 2). */
     val tickedEverywhere: Int = 0,
+    /** Os riscados em texto livre, que "Arrumar" mostra num aviso antes de os tirar da lista. */
+    val tickedText: List<TickedText> = emptyList(),
     /** "Arrumar" está a correr. */
     val putting: Boolean = false,
     /** "Atualizar com o que falta" está a correr. */
@@ -204,10 +209,18 @@ class ListViewModel(
         query.value = ""
     }
 
+    /** "Acrescentar «…» como texto": texto livre, mesmo que haja um produto com esse nome. */
     fun addText() = write {
         val text = query.value.trim()
         if (text.isEmpty()) return@write
-        // Se o nome for exatamente o de um produto, acrescenta o produto.
+        lists.addItem(selectedId(), freeText = text)
+        query.value = ""
+    }
+
+    /** O Enter no campo: o produto com exatamente esse nome, se houver; senão, texto livre. */
+    fun addTyped() = write {
+        val text = query.value.trim()
+        if (text.isEmpty()) return@write
         val product = store.house.value?.products?.values?.firstOrNull { !it.archived && it.name.equals(text, ignoreCase = true) }
         if (product != null) lists.addItem(selectedId(), productId = product.id) else lists.addItem(selectedId(), freeText = text)
         query.value = ""
@@ -338,14 +351,17 @@ class ListViewModel(
         scanState.value = null
     }
 
-    /** "Arrumar": aplica os riscados de todas as listas e abre "O que entrou" (docs/fluxos.md, percurso 2). */
-    fun putAway() {
+    /**
+     * "Arrumar": aplica os riscados de todas as listas e abre "O que entrou" (docs/fluxos.md, percurso 2).
+     * [accepted] são os itens em texto livre que a pessoa viu no aviso e aceitou tirar da lista.
+     */
+    fun putAway(accepted: Set<String>) {
         if (putting.value) return
         putting.value = true
         viewModelScope.launch {
             val event = try {
                 putAway.start()
-                when (putAway.apply()) {
+                when (putAway.apply(accepted)) {
                     is PutAwayResult.Applied -> ListEvent.Arrived
                     PutAwayResult.ListChanged -> ListEvent.ListChanged
                 }
@@ -439,6 +455,9 @@ class ListViewModel(
             pending = inputs.pending,
             sync = inputs.sync,
             tickedEverywhere = live.count { it.inCart },
+            tickedText = live.filter { it.inCart && it.productId == null }
+                .map { TickedText(it.id, it.freeText.orEmpty()) }
+                .sortedBy { it.text.lowercase() },
             refreshing = refresh.running,
             refreshed = refresh.result?.takeIf { refresh.showCard }?.let { Refreshed(it.until, it.created, it.updated, it.deleted) },
             products = house.products.values.filter { !it.archived }.sortedBy { it.name.lowercase() },

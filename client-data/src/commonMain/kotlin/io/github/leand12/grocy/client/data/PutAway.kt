@@ -10,11 +10,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** O resultado de "Arrumar": o batch criado (null se só havia texto livre riscado). */
+/** O resultado de "Arrumar": o batch criado, que também leva os itens em texto livre. */
 sealed interface PutAwayResult {
-    data class Applied(val batch: BatchDto?) : PutAwayResult
+    data class Applied(val batch: BatchDto) : PutAwayResult
 
-    /** Os itens riscados mudaram enquanto se sincronizava: a pessoa confirma o que está riscado e arruma outra vez. */
+    /**
+     * Os itens riscados mudaram enquanto se sincronizava, ou há texto livre riscado que o aviso não mostrou:
+     * a pessoa confirma o que está riscado e arruma outra vez.
+     */
     data object ListChanged : PutAwayResult
 }
 
@@ -31,16 +34,20 @@ class PutAway(private val account: Account, private val store: HouseStore, priva
     /** Começa um "O que entrou" novo; o anterior esquece-se. */
     fun start() = batchesState.update { emptyList() }
 
-    suspend fun apply(): PutAwayResult {
+    /**
+     * [accepted]: os itens em texto livre que o aviso mostrou. Saem da lista sem entrar no stock, por isso
+     * um que a pessoa não viu (outra pessoa riscou-o entretanto) não se arruma sem perguntar outra vez.
+     */
+    suspend fun apply(accepted: Set<String>): PutAwayResult {
         // Primeiro a outbox e um pull: o servidor tem de ver os mesmos itens, nas mesmas versões.
         var ticked = ticked(sync.sync())
+        if (ticked.isEmpty() || ticked.any { !it.hasProduct && it.id !in accepted }) return PutAwayResult.ListChanged
         repeat(2) { attempt ->
-            if (ticked.none { it.hasProduct }) return PutAwayResult.Applied(null)
             try {
-                val result = account.api().apply(ApplyInput(ticked.map { ItemVersion(it.id, it.version) }))
-                batchesState.update { it + result.batch }
+                val batch = account.api().apply(ApplyInput(ticked.map { ItemVersion(it.id, it.version) }))
+                batchesState.update { it + batch }
                 sync.pull()
-                return PutAwayResult.Applied(result.batch)
+                return PutAwayResult.Applied(batch)
             } catch (e: ApiFailure) {
                 if (e.code != "list_changed" || attempt > 0) throw e
                 val again = ticked(sync.sync())

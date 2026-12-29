@@ -172,31 +172,37 @@ class ClientListsTest {
         val putAway = PutAway(phone.account, phone.store, phone.sync)
 
         // A outbox ainda não foi enviada: arrumar envia-a primeiro.
-        val batch = (putAway.apply() as PutAwayResult.Applied).batch!!
+        val batch = (putAway.apply(setOf(phone.item("Guardanapos").id)) as PutAwayResult.Applied).batch
         val lot = phone.house.lots.values.single()
         assertEquals(batch.lots.single().id, lot.id)
         assertEquals("2000", lot.qty)
         assertEquals(TODAY.plusDays(90).toString(), lot.dueDate)
-        assertTrue(phone.house.shoppingListItems.values.single { it.productId == milk }.appliedBatchId != null)
-        // O texto livre fica na lista, riscado, até ser associado a um produto.
-        assertTrue(phone.item("Guardanapos").inCart)
+        assertEquals(batch.id, phone.house.shoppingListItems.values.single { it.productId == milk }.appliedBatchId)
+        // O texto livre sai da lista no mesmo batch, sem lote.
+        assertEquals(batch.id, phone.item("Guardanapos").appliedBatchId)
         assertEquals(listOf(batch.id), putAway.batches.value.map { it.id })
 
         putAway.undo(batch.id)
         assertTrue(phone.house.lots.isEmpty())
-        val back = phone.house.shoppingListItems.values.single { it.productId == milk }
-        assertTrue(back.inCart && back.appliedBatchId == null)
+        assertTrue(phone.house.shoppingListItems.values.all { it.inCart && it.appliedBatchId == null })
         assertTrue(putAway.batches.value.isEmpty())
     }
 
     @Test
-    fun `só com texto livre riscado não há nada para aplicar`() = apiTest {
+    fun `o texto livre só sai da lista se o aviso o mostrou`() = apiTest {
         setup()
         val phone = phone()
         phone.lists.createList("Supermercado")
         phone.lists.addItem(phone.house.shoppingLists.values.single().id, freeText = "Guardanapos", inCart = true)
+        val putAway = PutAway(phone.account, phone.store, phone.sync)
 
-        assertEquals(PutAwayResult.Applied(null), PutAway(phone.account, phone.store, phone.sync).apply())
+        // Riscado depois de o aviso abrir, por exemplo por outra pessoa: pergunta-se outra vez.
+        assertEquals(PutAwayResult.ListChanged, putAway.apply(emptySet()))
+        assertEquals(null, phone.item("Guardanapos").appliedBatchId)
+
+        val batch = (putAway.apply(setOf(phone.item("Guardanapos").id)) as PutAwayResult.Applied).batch
+        assertTrue(batch.lots.isEmpty())
+        assertEquals(batch.id, phone.item("Guardanapos").appliedBatchId)
     }
 
     @Test
@@ -207,7 +213,7 @@ class ClientListsTest {
         phone.lists.createList("Supermercado")
         phone.lists.addItem(phone.house.shoppingLists.values.single().id, productId = milk, inCart = true)
         val putAway = PutAway(phone.account, phone.store, phone.sync)
-        putAway.apply()
+        putAway.apply(emptySet())
         val lot = phone.house.lots.values.single()
 
         putAway.setDueDate(lot, LabelDate("2027-01-15", "use_by", "day"))

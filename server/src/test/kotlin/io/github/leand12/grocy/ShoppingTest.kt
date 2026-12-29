@@ -116,10 +116,12 @@ class ShoppingTest {
 
         val applied = post("/shopping-lists/apply", ApplyInput(listOf(ItemVersion(item.id, item.version), ItemVersion(note.id, note.version))))
         assertEquals(HttpStatusCode.Created, applied.status, applied.bodyAsText())
-        assertEquals(listOf(note.id), items().map { it.id })
+        // O texto livre também sai, sem lote
+        assertEquals(emptyList<ShoppingListItemDto>(), items())
         assertEquals(2, get("/shopping-list-items?includeApplied=true").body<List<ShoppingListItemDto>>().size)
 
         assertError(HttpStatusCode.Conflict, "item_applied", updateItemResponse(item.id, fields { put("inCart", false) }))
+        assertError(HttpStatusCode.Conflict, "item_applied", updateItemResponse(note.id, fields { put("productId", milk) }))
         assertEquals(HttpStatusCode.NoContent, delete("/shopping-list-items/${item.id}").status)
     }
 

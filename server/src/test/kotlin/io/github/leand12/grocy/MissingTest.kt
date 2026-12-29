@@ -19,7 +19,7 @@ import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.shopping.ShoppingListDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.stock.ApplyInput
-import io.github.leand12.grocy.stock.ApplyResultDto
+import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.stock.CookInput
 import io.github.leand12.grocy.stock.CookResultDto
 import io.github.leand12.grocy.stock.ItemVersion
@@ -289,7 +289,7 @@ private suspend fun LoggedInApi.applyCarted(): String {
     val carted = get("/shopping-list-items").body<List<ShoppingListItemDto>>().filter { it.inCart }
     val response = post("/shopping-lists/apply", ApplyInput(carted.map { ItemVersion(it.id, it.version) }))
     assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
-    return response.body<ApplyResultDto>().batch.id
+    return response.body<BatchDto>().id
 }
 
 private suspend fun LoggedInApi.undo(batchId: String) {
