@@ -17,6 +17,7 @@ import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.NamedKind
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.categoryTree
+import io.github.leand12.grocy.client.data.withOpenBranches
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
 import io.github.leand12.grocy.client.resources.catalog_saved
@@ -101,11 +102,20 @@ data class CatalogUi(
     /** As do sistema primeiro, pela ordem delas; depois as da casa. */
     val units: List<UnitDto> = emptyList(),
     val named: Map<NamedKind, List<NamedItemDto>> = emptyMap(),
-    /** As categorias em árvore, cada uma logo a seguir à de cima. */
+    /** As refeições do dia vêm da API, e não do pull: [mealSlotsLoaded] quando já se leram, [mealSlotsFailed] quando não deu. */
+    val mealSlotsLoaded: Boolean = false,
+    val mealSlotsFailed: Boolean = false,
+    /** As categorias em árvore que se veem, cada uma logo a seguir à de cima: as dos ramos fechados ficam de fora. */
     val categoryTree: List<CategoryLine> = emptyList(),
+    /** As categorias com subcategorias, e as que estão abertas. */
+    val categoryBranches: Set<String> = emptySet(),
+    val openCategories: Set<String> = emptySet(),
     val online: Boolean = true,
     val busy: Boolean = false,
 )
+
+/** O que a lista do catálogo tem aberto ou filtrado. */
+private data class Opened(val query: String, val showArchived: Boolean, val expanded: Set<String>, val openCategories: Set<String>)
 
 /** Um aviso do catálogo; [name] entra no texto, se ele o pedir. */
 data class CatalogMessage(val text: StringResource, val name: String? = null)
@@ -142,19 +152,23 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     private val query = MutableStateFlow("")
     private val showArchived = MutableStateFlow(false)
     private val expanded = MutableStateFlow(emptySet<String>())
-    private val mealSlots = MutableStateFlow<List<NamedItemDto>>(emptyList())
+    private val openCategories = MutableStateFlow(emptySet<String>())
+    /** null até se lerem. */
+    private val mealSlots = MutableStateFlow<List<NamedItemDto>?>(null)
+    private val mealSlotsFailed = MutableStateFlow(false)
     private val busy = MutableStateFlow(false)
     private val messages = Channel<CatalogMessage>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
 
     val state: StateFlow<CatalogUi> = combine(
         store.house,
-        combine(query, showArchived, expanded) { q, a, e -> Triple(q, a, e) },
-        mealSlots,
+        combine(query, showArchived, expanded, openCategories, ::Opened),
+        combine(mealSlots, mealSlotsFailed, ::Pair),
         connectivity.online,
         busy,
-    ) { house, (query, showArchived, expanded), mealSlots, online, busy ->
+    ) { house, (query, showArchived, expanded, openCategories), (mealSlots, mealSlotsFailed), online, busy ->
         if (house == null) return@combine CatalogUi()
+        val tree = house.categoryTree()
         val text = query.trim().lowercase()
         fun ordered(items: Collection<NamedItemDto>) = items.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
         CatalogUi(
@@ -166,9 +180,13 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             named = mapOf(
                 NamedKind.Category to ordered(house.categories.values.map { NamedItemDto(it.id, it.name, it.sortOrder) }),
                 NamedKind.Store to ordered(house.stores.values),
-                NamedKind.MealSlot to mealSlots,
+                NamedKind.MealSlot to mealSlots.orEmpty(),
             ),
-            categoryTree = house.categoryTree(),
+            mealSlotsLoaded = mealSlots != null,
+            mealSlotsFailed = mealSlotsFailed,
+            categoryTree = tree.withOpenBranches(openCategories),
+            categoryBranches = tree.mapNotNullTo(mutableSetOf()) { it.parentId },
+            openCategories = openCategories,
             online = online,
             busy = busy,
         )
@@ -190,6 +208,11 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     /** Abre ou fecha as variedades de um pai. */
     fun toggleExpanded(productId: String) {
         expanded.value = if (productId in expanded.value) expanded.value - productId else expanded.value + productId
+    }
+
+    /** Abre ou fecha as subcategorias de uma categoria. */
+    fun toggleCategory(id: String) {
+        openCategories.value = if (id in openCategories.value) openCategories.value - id else openCategories.value + id
     }
 
     /** Sem [id], acrescenta no fim da lista. */
@@ -229,18 +252,22 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     /** O que o formulário de uma categoria tira da casa. */
     fun categoryOptions(): CategoryOptions? = store.house.value?.let(::CategoryOptions)
 
-    /** Grava a categoria inteira; uma nova vai para o fim das irmãs. */
+    /** Grava a categoria inteira; uma nova vai para o fim das irmãs. Os ramos por cima dela abrem-se, para se ver onde ficou. */
     fun saveCategory(form: CategoryForm) {
-        val input = categoryOptions()?.input(form) ?: return
-        act(if (form.id == null) Res.string.category_created else Res.string.category_saved, name = input.name) { editor.saveCategory(form.id, input) }
+        val house = store.house.value ?: return
+        val input = CategoryOptions(house).input(form)
+        act(if (form.id == null) Res.string.category_created else Res.string.category_saved, name = input.name) {
+            editor.saveCategory(form.id, input)
+            openCategories.value += house.tree.categoryChain(form.parentId)
+        }
     }
 
     /** Sobe ou desce uma categoria uma posição, entre as irmãs. */
     fun moveCategory(id: String, up: Boolean) {
-        val tree = state.value.categoryTree
+        val house = store.house.value ?: return
+        val tree = house.categoryTree()
         val parentId = tree.firstOrNull { it.id == id }?.parentId
-        val sortOrders = store.house.value?.categories.orEmpty()
-        val siblings = tree.filter { it.parentId == parentId }.map { NamedItemDto(it.id, it.name, sortOrders[it.id]?.sortOrder ?: 0) }.toMutableList()
+        val siblings = tree.filter { it.parentId == parentId }.map { NamedItemDto(it.id, it.name, house.categories[it.id]?.sortOrder ?: 0) }.toMutableList()
         val from = siblings.indexOfFirst { it.id == id }
         val to = if (up) from - 1 else from + 1
         if (from < 0 || to !in siblings.indices) return
@@ -252,13 +279,16 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
 
     fun deleteUnit(id: String) = act(Res.string.catalog_deleted) { editor.deleteUnit(id) }
 
-    private fun loadMealSlots() {
+    /** Lê as refeições do dia. Se falhar depois de já se terem lido, fica a lista que havia. */
+    fun loadMealSlots() {
+        mealSlotsFailed.value = false
         viewModelScope.launch {
             try {
                 mealSlots.value = editor.mealSlots()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
+                mealSlotsFailed.value = mealSlots.value == null
             }
         }
     }

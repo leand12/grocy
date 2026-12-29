@@ -340,7 +340,7 @@ class SchemaTest {
     }
 
     @Test
-    fun `o lote distingue a precisão da data e conserva instantes de abertura e descongelação coerentes`() {
+    fun `o lote distingue a precisão da data e conserva instantes de abertura coerentes`() {
         db.sql("INSERT INTO stock_lot (id, product_id, stock_mode, storage, qty) VALUES ('$LOTE', '$LEITE', 'quantity', 'ambient', 1000)")
         fun reject(change: String) = db.rejects("23514", "UPDATE stock_lot SET $change WHERE id = '$LOTE'")
 
@@ -351,19 +351,19 @@ class SchemaTest {
         reject("label_date = current_date, label_precision = 'week', label_kind = 'best_before'")
         reject("opened_at = now()")
         reject("opening_unknown = true, opened_on = current_date")
-        reject("thawed_at = now()")
-        reject("thaw_started_at = now(), thawed_at = now() - interval '1 minute'")
         reject("preservation_issue = 'outro'")
+        // A descongelação já não se confirma (V12)
+        reject("preservation_issue = 'thawing'")
         reject("due_reason = 'outro'")
         reject("due_reason = 'legacy'")
         reject("profile_key = 'outro'")
         for (field in listOf("after_open_hours", "after_thaw_hours", "opening_qty")) reject("$field = 0")
-        for (field in listOf("purchase_review_days", "open_review_days", "freeze_review_days")) reject("$field = -1")
+        for (field in listOf("purchase_review_days", "open_review_days", "freeze_review_days", "thaw_review_days")) reject("$field = -1")
         db.sql(
             """
             UPDATE stock_lot SET label_date = DATE '2027-01-31', label_precision = 'month', label_kind = 'best_before',
                 opened_on = current_date, opened_at = now(),
-                thaw_started_at = now() - interval '1 minute', thawed_at = now(), open_review_days = 0
+                thaw_started_at = now() - interval '1 minute', open_review_days = 0
             WHERE id = '$LOTE'
             """,
         )

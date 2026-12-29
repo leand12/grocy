@@ -6,6 +6,7 @@ import io.github.leand12.grocy.catalog.CatalogTree
 import io.github.leand12.grocy.catalog.catalogTree
 import io.github.leand12.grocy.catalog.LotEvent
 import io.github.leand12.grocy.catalog.Profiles
+import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.db.enums.DueKind
 import io.github.leand12.grocy.db.enums.StorageKind
 import io.github.leand12.grocy.db.tables.records.ProductBarcodeRecord
@@ -79,12 +80,13 @@ internal fun StoragePlan.capture(lot: StockLotRecord, barcode: ProductBarcodeRec
     openReviewDays = tree.dueDays(food, LotEvent.OPEN, key).value
     priorityOpenReview = tree.basicFood(food, key) == BasicFood.HAM
     freezeReviewDays = tree.dueDays(food, StorageKind.freezer.literal, key).value
+    thawReviewDays = tree.dueDays(food, StorageKind.fridge.literal, key).value
     openStorage = profile?.afterOpenStorage?.let(StorageKind::valueOf)
     afterOpenHours = barcode?.afterOpenHours
     afterThawHours = barcode?.afterThawHours
     openingQty = barcode?.openingQty ?: barcode?.packQty
-    if (required != null && actual != required) preservationIssue = "storage"
-    if (profileKey == Profiles.PREPARED && labelDate == null && preservationIssue == null) preservationIssue = "verify"
+    // Mais frio do que o perfil pede não faz mal; mais quente, ou o Congelador sem se ter congelado, fica por verificar.
+    if (Storage.unsuitable(actual.literal, required?.literal)) preservationIssue = "storage"
 }
 
 /**
@@ -97,7 +99,8 @@ internal fun StockLotRecord.project(zone: ZoneId) {
     val frozen = frozenAt != null && thawStartedAt == null
     val openLimit = openedAt?.takeIf { active || (frozen && it > frozenAt) || (thawStartedAt != null && it >= thawStartedAt) }
         ?.let { at -> afterOpenHours?.let { at.plusHours(it.toLong()) } }
-    val thawLimit = thawedAt?.let { at -> afterThawHours?.let { at.plusHours(it.toLong()) } }
+    // A instrução depois de descongelado conta da saída do Congelador: mais cedo do que o rótulo pede, nunca mais tarde.
+    val thawLimit = thawStartedAt?.let { at -> afterThawHours?.let { at.plusHours(it.toLong()) } }
     instructionUntil = listOfNotNull(openLimit, thawLimit).minOrNull()
     val instruction = instructionUntil?.let {
         AttentionDate(it.atZoneSameInstant(zone).toLocalDate().toString(), if (it == thawLimit) "thaw" else "open")
@@ -109,7 +112,11 @@ internal fun StockLotRecord.project(zone: ZoneId) {
     val quality = if (frozen && !active) freezeReviewDays?.let {
         frozenAt!!.atZoneSameInstant(zone).toLocalDate().plusDays(it.toLong())
     } else null
-    reviewOn = if (dateSkipped == true || preservationIssue != null) null else listOfNotNull(initial, opened, quality).minOrNull()
+    // Descongelado sem instrução na embalagem: o lembrete da casa do Frigorífico, a contar da saída do Congelador.
+    val thawed = if (thawStartedAt != null && afterThawHours == null) thawReviewDays?.let {
+        thawStartedAt!!.atZoneSameInstant(zone).toLocalDate().plusDays(it.toLong())
+    } else null
+    reviewOn = if (dateSkipped == true || preservationIssue != null) null else listOfNotNull(initial, opened, quality, thawed).minOrNull()
     val review = reviewOn?.let { AttentionDate(it.toString(), if (it == quality) "frozen" else "review") }
     val next = nextAttention(label, instruction, review)
     dueDate = next?.on?.let(LocalDate::parse)
@@ -152,9 +159,8 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, into: S
     when {
         was == into -> Unit
         preservationIssue == "refreeze" || preservationIssue == "expired" -> Unit
-        requiredStorage == into && preservationIssue == "storage" -> {
-            preservationIssue = if (thawStartedAt != null && thawedAt == null) "thawing" else "verify"
-        }
+        // Saiu de um sítio que não servia: no certo, ou noutro mais frio, ainda fica por verificar, porque esteve fora dele.
+        preservationIssue == "storage" && !Storage.unsuitable(into.literal, requiredStorage?.literal) -> preservationIssue = "verify"
         into == StorageKind.freezer -> {
             preservationIssue = when {
                 expired -> "expired"
@@ -176,11 +182,11 @@ internal fun Ledger.moved(lot: StockLotRecord, original: StockLotRecord, into: S
                     labelActive = false
                     thawStartedAt = now
                     requiredStorage = StorageKind.fridge
-                    preservationIssue = if (into == StorageKind.fridge) "thawing" else "storage"
+                    preservationIssue = if (into == StorageKind.fridge) null else "storage"
                 }
             }
         }
-        requiredStorage != null && requiredStorage != into -> preservationIssue = "storage"
+        Storage.unsuitable(into.literal, requiredStorage?.literal) -> preservationIssue = "storage"
     }
     storage = into
     project(clock.zone)
@@ -200,7 +206,7 @@ internal fun StockLotRecord.correct(input: LotInput, date: LocalDate?, clock: Cl
         } else if (input.dateMode == "label" && preservationIssue == "expired") {
             // Uma correção pode justificar rever o lote, nunca inventar uma congelação atempada.
             labelActive = transition == null
-            preservationIssue = if (thawStartedAt != null && thawedAt == null) "thawing" else "verify"
+            preservationIssue = "verify"
         }
     }
     input.skipReview?.let { dateSkipped = it }
@@ -236,12 +242,6 @@ internal fun StockLotRecord.correct(input: LotInput, date: LocalDate?, clock: Cl
         openedOn = openedAt!!.toLocalDate()
         openingUnknown = false
         if (preservationIssue == "unknown_open") preservationIssue = null
-    }
-    if (input.confirmThawed && input.verifyConditions) invalid("Confirma a descongelação antes de verificar as condições")
-    if (input.confirmThawed) {
-        if (preservationIssue != "thawing" || thawStartedAt == null || thawedAt != null) invalid("O lote não está a descongelar")
-        thawedAt = OffsetDateTime.now(clock)
-        preservationIssue = if (afterThawHours == null) "verify" else null
     }
     if (input.verifyConditions && preservationIssue == "verify") {
         preservationIssue = null

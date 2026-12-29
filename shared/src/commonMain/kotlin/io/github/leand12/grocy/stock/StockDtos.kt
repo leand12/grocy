@@ -159,7 +159,6 @@ data class LotInput(
     val dateMode: String? = null,
     val labelKind: String? = null,
     val labelPrecision: String? = null,
-    val confirmThawed: Boolean = false,
     val openedAt: String? = null,
     /** Só o dia da abertura, num lote aberto sem hora que só tem um lembrete em dias depois de aberto. */
     val openedOn: String? = null,

@@ -311,8 +311,8 @@ fun whenText(instant: String): String {
  * omissão é um retângulo: dentro de um recorte arredondado, perdia os cantos. [shape] tem de ser sempre a mesma
  * instância, como pede o ripple: uma constante.
  */
-fun Modifier.shapedClickable(shape: Shape, enabled: Boolean = true, onClick: () -> Unit): Modifier =
-    clip(shape).clickable(interactionSource = null, indication = ripple(focusRingShape = shape), enabled = enabled, onClick = onClick)
+fun Modifier.shapedClickable(shape: Shape, enabled: Boolean = true, onClickLabel: String? = null, onClick: () -> Unit): Modifier =
+    clip(shape).clickable(interactionSource = null, indication = ripple(focusRingShape = shape), enabled = enabled, onClickLabel = onClickLabel, onClick = onClick)
 
 /** O título de uma secção, a verde, com um texto opcional à direita. */
 @Composable
@@ -328,18 +328,30 @@ fun SectionHeader(title: String, trailing: String? = null) {
     }
 }
 
-/** Uma nota cinzenta, com um ícone opcional. */
+/**
+ * Uma nota cinzenta, num cartão, com um ícone opcional: um aviso, ou o que diz uma parte de um ecrã sem nada ("Nada
+ * planeado para hoje."). Com [action] (um "Tentar outra vez"), o botão fica à direita do texto.
+ */
 @Composable
-fun InfoNote(text: String, icon: DrawableResource? = null, modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+fun InfoNote(
+    text: String,
+    icon: DrawableResource? = null,
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    action: (@Composable () -> Unit)? = null,
+) {
     Row(
         modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp)).padding(12.dp),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = if (action == null) Alignment.Top else Alignment.CenterVertically,
     ) {
         if (icon != null) {
             Icon(painterResource(icon), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(10.dp))
         }
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (action != null) {
+            Spacer(Modifier.size(8.dp))
+            action()
+        }
     }
 }
 

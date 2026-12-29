@@ -83,7 +83,6 @@ import io.github.leand12.grocy.client.resources.recipe_failed
 import io.github.leand12.grocy.client.resources.recipe_image
 import io.github.leand12.grocy.client.resources.recipe_image_new
 import io.github.leand12.grocy.client.resources.recipe_ingredients
-import io.github.leand12.grocy.client.resources.recipe_instructions_help
 import io.github.leand12.grocy.client.resources.recipe_minutes_field
 import io.github.leand12.grocy.client.resources.recipe_minutes_suffix
 import io.github.leand12.grocy.client.resources.recipe_name
@@ -100,6 +99,7 @@ import io.github.leand12.grocy.client.resources.rule_check_label
 import io.github.leand12.grocy.client.resources.rule_consume_label
 import io.github.leand12.grocy.client.resources.rule_ignore_label
 import io.github.leand12.grocy.client.scan.NewProductSheet
+import io.github.leand12.grocy.client.ui.MarkdownField
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.IconAction
@@ -242,11 +242,10 @@ fun RecipeEditScreen(
                     Text(stringResource(Res.string.recipe_add_ingredient), Modifier.padding(start = 8.dp))
                 }
                 SectionHeader(stringResource(Res.string.recipe_steps))
-                OutlinedTextField(
+                MarkdownField(
                     form.instructions,
                     { value -> vm.update { it.copy(instructions = value) } },
-                    Modifier.fillMaxWidth().heightIn(min = 200.dp),
-                    supportingText = { Text(stringResource(Res.string.recipe_instructions_help)) },
+                    Modifier.fillMaxWidth(),
                     minLines = 8,
                 )
                 if (!state.isNew) {

@@ -237,18 +237,43 @@ class PreservationTest {
         assertNull(corrected.preservation.reviewOn)
         val defrost = split.single { it.id != frozen.id }
         assertEquals("250", defrost.qty)
-        assertNull(defrost.dueDate)
-        assertEquals("thawing", defrost.preservation.issue)
-        assertNull(defrost.preservation.thawedAt)
-        val edit = LotInput(barcodeId = code, confirmThawed = true)
-        val thawed = put("/stock/lots/${defrost.id}", edit).body<LotDto>()
-        assertEquals("2026-11-30T00:00:00Z", thawed.preservation.instructionUntil)
-        assertEquals("thaw", thawed.preservation.dueReason)
-        assertError(HttpStatusCode.BadRequest, "invalid_preservation", put("/stock/lots/${defrost.id}", edit))
-        assertEquals("refreeze", move(thawed, freezer, confirmed = true).preservation.issue)
+        // A instrução depois de descongelado conta logo da saída do Congelador, sem confirmar o fim
+        assertNull(defrost.preservation.issue)
+        assertEquals("2026-11-30T00:00:00Z", defrost.preservation.instructionUntil)
+        assertEquals("thaw" to "2026-11-30", defrost.preservation.dueReason to defrost.dueDate)
+        assertEquals("refreeze", move(defrost, freezer, confirmed = true).preservation.issue)
+        // Descongelar fora do frio fica por verificar, também depois de ir para o Frigorífico
+        val outside = move(move(buy(input.copy(qty = "250")), freezer, confirmed = true), Storage.AMBIENT)
+        assertEquals("storage", outside.preservation.issue)
+        assertEquals("verify", move(outside, fridge).preservation.issue)
         val expired = move(buy(input.copy(dueDate = "2026-11-28")), freezer, confirmed = true)
         assertEquals("expired", expired.preservation.issue)
         assertEquals("2026-11-28", expired.dueDate)
+    }
+
+    @Test
+    fun `mais frio do que o perfil pede não fica por verificar, e as sobras sem data também não`() = loggedInTest {
+        // O leite UHT fechado pede a Despensa, mas no Frigorífico não faz mal, nem ao voltar para a Despensa
+        val cold = buy(PurchaseInput(food("Leite UHT", Profiles.AFTER_OPEN), qty = "1000", storage = Storage.FRIDGE))
+        assertNull(cold.preservation.issue)
+        assertNull(move(cold, Storage.AMBIENT).preservation.issue)
+        // Um refrigerado na Despensa esteve fora do frio: fica por verificar, também depois de ir para o Frigorífico
+        val warm = buy(PurchaseInput(food("Fiambre", Profiles.CHILLED), qty = "200", storage = Storage.AMBIENT))
+        assertEquals("storage", warm.preservation.issue)
+        assertEquals("verify", move(warm, Storage.FRIDGE).preservation.issue)
+        // As sobras sem data acabaram de ser feitas
+        assertNull(buy(PurchaseInput(food("Sopa", Profiles.PREPARED), qty = "500")).preservation.issue)
+    }
+
+    @Test
+    fun `descongelado sem instrução tem o lembrete da casa do frigorífico`() = loggedInTest {
+        // 2 dias no Frigorífico, e a embalagem sem prazo depois de descongelado
+        val food = food("Frango", Profiles.CHILLED, Storage.FRIDGE, 2)
+        val frozen = move(buy(PurchaseInput(food, qty = "500")), Storage.FREEZER, confirmed = true)
+        val thawed = move(frozen, Storage.FRIDGE)
+        assertNull(thawed.preservation.issue)
+        assertEquals(2, thawed.preservation.thawReviewDays)
+        assertEquals(TODAY.plusDays(2).toString() to "review", thawed.dueDate to thawed.preservation.dueReason)
     }
 
     @Test

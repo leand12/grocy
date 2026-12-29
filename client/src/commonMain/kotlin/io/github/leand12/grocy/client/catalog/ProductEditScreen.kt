@@ -127,6 +127,7 @@ import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.MarkdownField
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.Detail
@@ -241,12 +242,6 @@ fun ProductEditScreen(
                             supportingText = { Text(stringResource(Res.string.product_name_help)) },
                             singleLine = true,
                         )
-                        OutlinedTextField(
-                            form.description,
-                            { value -> vm.update { it.copy(description = value) } },
-                            Modifier.fillMaxWidth(),
-                            label = { Text(stringResource(Res.string.product_description)) },
-                        )
                         // A variedade de um pai (docs/catalogo.md, Variedades): usa a categoria, a dimensão e a maneira de contar dele.
                         Label(Res.string.product_parent)
                         if (state.hasVarieties) {
@@ -272,6 +267,15 @@ fun ProductEditScreen(
                         } else {
                             val category = state.parentCategory ?: stringResource(Res.string.product_none).lowercase()
                             Text(stringResource(Res.string.product_parent_fixed, category), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        // Raramente se usa: fica escondida, a não ser que o produto já tenha uma (docs/clientes.md, Catálogo).
+                        Expander(stringResource(Res.string.product_description), initiallyOpen = form.description.isNotBlank()) {
+                            MarkdownField(
+                                form.description,
+                                { value -> vm.update { it.copy(description = value) } },
+                                Modifier.fillMaxWidth(),
+                                minLines = 3,
+                            )
                         }
                     }
                 }

@@ -71,6 +71,33 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.pricePer
 import io.github.leand12.grocy.client.data.OpeningPreview
 import io.github.leand12.grocy.client.resources.Res
+import io.github.leand12.grocy.client.resources.ic_kitchen
+import io.github.leand12.grocy.client.resources.lot_review_reached
+import io.github.leand12.grocy.client.ui.dueIcon
+import io.github.leand12.grocy.client.ui.dueColor
+import androidx.compose.ui.graphics.takeOrElse
+import io.github.leand12.grocy.client.ui.DueTone
+import io.github.leand12.grocy.client.ui.whenText
+import io.github.leand12.grocy.client.resources.ic_error
+import io.github.leand12.grocy.client.resources.stock_verify
+import io.github.leand12.grocy.client.resources.stock_recheck_yes
+import io.github.leand12.grocy.client.resources.today_still_good
+import io.github.leand12.grocy.client.resources.lot_tell_opening
+import io.github.leand12.grocy.client.resources.lot_event_thaw
+import io.github.leand12.grocy.client.resources.lot_event_frozen
+import io.github.leand12.grocy.client.resources.lot_event_opened
+import io.github.leand12.grocy.client.resources.lot_event_purchased
+import io.github.leand12.grocy.client.resources.lot_history
+import io.github.leand12.grocy.client.resources.lot_conservation
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.BorderStroke
 import io.github.leand12.grocy.client.resources.stock_open_add
 import io.github.leand12.grocy.client.resources.stock_open_hours_saved
 import io.github.leand12.grocy.client.resources.stock_open_move
@@ -128,7 +155,6 @@ import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_delete
 import io.github.leand12.grocy.client.resources.ic_subdirectory_arrow_right
 import io.github.leand12.grocy.client.resources.ic_edit
-import io.github.leand12.grocy.client.resources.ic_euro
 import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_expand_less
 import io.github.leand12.grocy.client.resources.ic_expand_more
@@ -173,7 +199,6 @@ import io.github.leand12.grocy.client.resources.other_too_much
 import io.github.leand12.grocy.client.resources.other_unit
 import io.github.leand12.grocy.client.resources.product_edit
 import io.github.leand12.grocy.client.resources.product_keep
-import io.github.leand12.grocy.client.resources.product_lots
 import io.github.leand12.grocy.client.resources.product_all_varieties
 import io.github.leand12.grocy.client.resources.product_minimum
 import io.github.leand12.grocy.client.resources.product_more
@@ -193,14 +218,11 @@ import io.github.leand12.grocy.client.resources.purchase_place
 import io.github.leand12.grocy.client.resources.stock_freeze_confirm
 import io.github.leand12.grocy.client.resources.stock_freeze_title
 import io.github.leand12.grocy.client.resources.stock_freeze_text
-import io.github.leand12.grocy.client.resources.stock_verified
-import io.github.leand12.grocy.client.resources.stock_thawed_now
 import io.github.leand12.grocy.client.resources.stock_open_hours
 import io.github.leand12.grocy.client.resources.stock_thaw_hours
 import io.github.leand12.grocy.client.resources.stock_label_instructions
 import io.github.leand12.grocy.client.resources.stock_skip_review
 import io.github.leand12.grocy.client.resources.stock_storage_no_reminder
-import io.github.leand12.grocy.client.resources.stock_recheck
 import io.github.leand12.grocy.client.resources.purchase_text
 import io.github.leand12.grocy.client.resources.purchase_title
 import io.github.leand12.grocy.client.resources.put_list_none
@@ -227,7 +249,6 @@ import io.github.leand12.grocy.client.ui.MenuOption
 import io.github.leand12.grocy.client.ui.PackLines
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
-import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.dateText
@@ -367,19 +388,10 @@ fun ProductScreen(
                 )
             }
             if (!state.online) item { InfoNote(stringResource(Res.string.product_offline), Res.drawable.ic_cloud_off) }
-            // Os lotes em grupos do que se distingue na mão, em secções por sítio (docs/fluxos.md, percurso 3).
+            // Os lotes em grupos do que se distingue na mão, em secções por sítio (docs/fluxos.md, percurso 3). Os títulos dos
+            // sítios são os dos lotes; sem lotes, não há título, só a nota, como "Nada planeado para hoje." no "Hoje".
             val sections = state.lotSections
-            if (sections.isEmpty()) {
-                item { SectionHeader(stringResource(Res.string.product_lots)) }
-                item {
-                    Text(
-                        stringResource(Res.string.product_no_lots),
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            if (sections.isEmpty()) item { InfoNote(stringResource(Res.string.product_no_lots), Res.drawable.ic_kitchen) }
             sections.forEach { section ->
                 item(key = "s-" + section.storage) { PlaceHeader(section, alone = sections.size == 1) }
                 section.groups.forEach { group ->
@@ -528,7 +540,7 @@ private fun Header(state: ProductUi) {
     // Mais espaço em cima: logo por baixo dos separadores, 8 dp colava o cabeçalho a eles.
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         // A imagem da embalagem, inteira (as fotografias das embalagens não se cortam); sem ela, a inicial, como nas listas.
-        Thumb(state.imageId, state.name, size = 56.dp, contentScale = ContentScale.Fit)
+        Thumb(state.imageId, state.name, size = 56.dp, contentScale = ContentScale.Fit, peek = true)
         Column(Modifier.weight(1f)) {
             // As embalagens, como na Despensa (docs/fluxos.md, Em embalagens); uma quantidade só é o próprio total.
             val packs = state.packs?.takeIf { state.inStock }
@@ -1238,7 +1250,7 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
     val required = if (pack == null) state.requiredStorage else pack.requiredStorage
     val profile = Profiles.get(if (pack == null) state.profileKey else pack.profileKey)
     val review = (pack?.dueByStorage ?: state.dueByStorage)[storage]
-        ?.takeIf { storage == required || required == null }
+        ?.takeIf { !Storage.unsuitable(storage, required) }
     var label by rememberLabel()
     var picking by remember { mutableStateOf(false) }
     var invalid by remember { mutableStateOf(false) }
@@ -1310,8 +1322,8 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
                         )
                     }
                 }
-                // Um conselho, e não um erro: a compra faz-se na mesma, mas sem o lembrete do frio recomendado.
-                if (required != null && required != storage) {
+                // Um conselho, e não um erro: a compra faz-se na mesma, mas sem o lembrete do frio recomendado. Mais frio não faz mal.
+                if (Storage.unsuitable(storage, required)) {
                     storageHint(required)?.let { Text(it, color = MaterialTheme.extraColors.onWarnContainer) }
                     if ((pack?.dueByStorage ?: state.dueByStorage)[required] != null) {
                         Text(stringResource(Res.string.stock_storage_no_reminder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1430,10 +1442,11 @@ private fun LotChoiceSheet(title: String, action: ProductAction, choices: List<L
 }
 
 /**
- * O painel de um lote (docs/fluxos.md, percurso 3): de onde veio e as ações só sobre ele. Gastar tira o
- * que o botão rápido tiraria; deitar fora e mudar de sítio levam o lote inteiro.
+ * O painel de um lote (docs/fluxos.md, percurso 3, e docs/clientes.md, O painel do lote): o que conta agora, a
+ * conservação, o percurso e as ações só sobre ele. Gastar tira o que o botão rápido tiraria; deitar fora e mudar de
+ * sítio levam o lote inteiro.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LotActionsSheet(
     state: ProductUi,
@@ -1449,63 +1462,229 @@ private fun LotActionsSheet(
             SheetColumn {
                 // A embalagem do lote, para distinguir a Super Bock mini da de 33 cl.
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Thumb(lot.imageId, lot.variety ?: state.name, size = 64.dp, contentScale = ContentScale.Fit)
+                    Thumb(lot.imageId, lot.variety ?: state.name, size = 64.dp, contentScale = ContentScale.Fit, peek = true)
                     Column {
                         Text(lotVariety(lot) ?: state.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(lotAmount(lot), style = MaterialTheme.typography.headlineSmall)
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
-                        Details(lotState(lot) + listOfNotNull(preservationStatus(lot)))
-                        preservationNotes(lot).takeIf { it.isNotEmpty() }?.let { Details(it) }
-                        val origin = listOfNotNull(
-                            lot.store?.let { Detail(it, Res.drawable.ic_storefront) },
-                            lot.purchasedOn?.let { Detail(stringResource(Res.string.lot_purchased, dateText(it)), Res.drawable.ic_event) },
-                            lot.brand?.let { Detail(it, Res.drawable.ic_sell) },
-                            // "0,89 € por 1 L": por embalagem, ou pelo que o lote tem.
-                            lot.price?.let { price ->
-                                val money = moneyText(price.toString())
-                                Detail(lot.priceBasis?.let { stringResource(Res.string.lot_price, money, it.text()) } ?: money, Res.drawable.ic_euro)
-                            },
-                        )
-                        if (origin.isNotEmpty()) Details(origin)
-                    }
-                    lot.note?.let { Text(it) }
-                }
                 val enabled = state.online && !state.busy
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Um lote por verificar responde-se aqui, sem ir ao "Editar".
-                    if (lot.recheck != null) LotButton(Res.drawable.ic_check, stringResource(Res.string.stock_recheck), enabled) { onAction(LotAction.Recheck) }
-                    // Este lote foi escolhido à mão, por isso gastar e abrir não dependem da escolha automática.
-                    if (state.presence) {
-                        LotButton(Res.drawable.ic_remove_shopping_cart, stringResource(Res.string.action_finished), enabled) { onAction(LotAction.Consume) }
-                    } else {
-                        // Num lote solto fechado, gastar pergunta quanto, por isso o botão não diz.
-                        val consume = lot.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) } ?: stringResource(Res.string.action_consume)
-                        val asks = lot.asksAmount && !lot.opened
-                        LotButton(Res.drawable.ic_remove, consume, enabled && (lot.quick != null || asks)) { onAction(LotAction.Consume) }
-                    }
-                    if (!lot.opened) {
-                        // Num lote solto ao peso, abrir pergunta quanto, por isso o botão não diz.
-                        val open = lot.opens?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
-                        LotButton(Res.drawable.ic_lock_open, open, enabled) { onAction(LotAction.Open) }
-                    }
-                    val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
-                    LotButton(Res.drawable.ic_delete, spoil, enabled) { onAction(LotAction.Spoil) }
-                    LotButton(Res.drawable.ic_swap_horiz, stringResource(Res.string.action_move), enabled, onMove)
-                    if (!state.presence) LotButton(Res.drawable.ic_tune, stringResource(Res.string.action_adjust), enabled, onAdjust)
-                    LotButton(Res.drawable.ic_edit, stringResource(Res.string.lot_edit), enabled, onEdit)
+                LotNow(lot, enabled, onAction, onMove, onEdit)
+                lotConservation(lot).takeIf { it.isNotEmpty() }?.let { facts ->
+                    LotBlock(stringResource(Res.string.lot_conservation)) { facts.forEach { LotFactRow(it, lot.tone) } }
                 }
+                lotHistory(lot).takeIf { it.isNotEmpty() }?.let { steps ->
+                    LotBlock(stringResource(Res.string.lot_history)) { LotTimeline(steps) }
+                }
+                lot.note?.let { Text(it) }
+                LotButtons(state, lot, enabled, onAction, onMove, onAdjust, onEdit)
                 if (!state.online) Text(stringResource(Res.string.lot_offline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
+/** Como se responde ao aviso de um lote, no próprio painel. */
+private enum class LotAnswer { Recheck, Move, Opening, Spoil }
+
+/**
+ * O que conta agora: aberto e o sítio. Um aviso vai numa caixa com o botão que o resolve, para não se ter de o procurar
+ * em "Editar". O prazo fica na linha dele da conservação, para não se repetir.
+ */
 @Composable
-private fun LotButton(icon: DrawableResource, label: String, enabled: Boolean, onClick: () -> Unit) {
-    FilledTonalButton(onClick, enabled = enabled) { ButtonContent(icon, label) }
+private fun LotNow(lot: LotLine, enabled: Boolean, onAction: (LotAction) -> Unit, onMove: () -> Unit, onEdit: () -> Unit) {
+    val issue = lot.preservation?.issue
+    val answer = when {
+        lot.tone == DueTone.Past || issue == "expired" || issue == "refreeze" -> LotAnswer.Spoil
+        lot.recheck != null -> LotAnswer.Recheck
+        issue == "unknown_open" -> LotAnswer.Opening
+        // A condição só se confirma no sítio que a conservação pede: até lá, a resposta é mudar o lote.
+        issue != null -> LotAnswer.Move
+        else -> null
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { Details(lotState(lot)) }
+        if (answer != null) LotAlert(lot, answer, enabled, onAction, onMove, onEdit)
+    }
+}
+
+/**
+ * O aviso de um lote, com a resposta: o que se passa e o que fazer, sem a data, que está na conservação. Um limite
+ * ultrapassado vai a vermelho, o resto com a cor do "Verificar".
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LotAlert(lot: LotLine, answer: LotAnswer, enabled: Boolean, onAction: (LotAction) -> Unit, onMove: () -> Unit, onEdit: () -> Unit) {
+    val danger = answer == LotAnswer.Spoil
+    val container = if (danger) MaterialTheme.colorScheme.errorContainer else MaterialTheme.extraColors.warnContainer
+    val content = if (danger) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.extraColors.onWarnContainer
+    val status = lotAlertText(lot)
+    // "Ainda está bom?" pergunta-se como no "Hoje", com o que se passa por baixo: a condição, ou o lembrete que chegou.
+    val title = if (answer == LotAnswer.Recheck) stringResource(Res.string.today_still_good) else status ?: stringResource(Res.string.stock_verify)
+    val detail = if (answer == LotAnswer.Recheck) status ?: stringResource(Res.string.lot_review_reached) else null
+    val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
+    val colors = ButtonDefaults.buttonColors(containerColor = content, contentColor = container)
+    Column(
+        Modifier.fillMaxWidth().background(container, RoundedCornerShape(16.dp)).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(Res.drawable.ic_error), null, Modifier.size(20.dp), tint = content)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = content)
+                detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = content) }
+            }
+        }
+        FlowRow(Modifier.padding(start = 32.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (answer) {
+                LotAnswer.Recheck -> {
+                    Button({ onAction(LotAction.Recheck) }, enabled = enabled, colors = colors) { ButtonContent(Res.drawable.ic_check, stringResource(Res.string.stock_recheck_yes)) }
+                    TextButton({ onAction(LotAction.Spoil) }, enabled = enabled, colors = ButtonDefaults.textButtonColors(contentColor = content)) { Text(spoil) }
+                }
+                LotAnswer.Move -> Button(onMove, enabled = enabled, colors = colors) { ButtonContent(Res.drawable.ic_swap_horiz, stringResource(Res.string.action_move)) }
+                LotAnswer.Opening -> Button(onEdit, enabled = enabled, colors = colors) { ButtonContent(Res.drawable.ic_edit, stringResource(Res.string.lot_tell_opening)) }
+                LotAnswer.Spoil -> Button({ onAction(LotAction.Spoil) }, enabled = enabled, colors = colors) { ButtonContent(Res.drawable.ic_delete, spoil) }
+            }
+        }
+    }
+}
+
+/** Um bloco do painel do lote, com o título pequeno: "Conservação", "Percurso". */
+@Composable
+private fun LotBlock(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        content()
+    }
+}
+
+/** Uma linha da conservação. A do prazo que conta agora leva a ampulheta e a cor do tom, como as etiquetas da ficha. */
+@Composable
+private fun LotFactRow(fact: LotFact, tone: DueTone?) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(fact.label, Modifier.width(168.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val color = if (fact.current) dueColor(tone).takeOrElse { LocalContentColor.current } else LocalContentColor.current
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (fact.current) Icon(painterResource(dueIcon(tone)), null, Modifier.padding(top = 2.dp).size(16.dp), tint = color)
+            Text(fact.value, style = MaterialTheme.typography.bodyMedium, color = color)
+        }
+    }
+}
+
+/** Um passo do percurso de um lote; [at] ordena-os, um dia ISO ou um instante. */
+private class LotStep(val at: String, val title: String, val detail: String? = null)
+
+/**
+ * O percurso de um lote, por ordem: a compra, com a loja, o preço e a embalagem, e quando foi aberto, congelado ou tirado
+ * do Congelador. Escrevem-se todos igual, "Comprado · 20 dez".
+ */
+@Composable
+private fun lotHistory(lot: LotLine): List<LotStep> {
+    val p = lot.preservation
+    // "0,89 € por 1 L": por embalagem, ou pelo que o lote tem.
+    val price = lot.price?.let { price ->
+        val money = moneyText(price.toString())
+        lot.priceBasis?.let { stringResource(Res.string.lot_price, money, it.text()) } ?: money
+    }
+    val bought = listOfNotNull(lot.store, price, lot.brand).joinToString(" · ").ifEmpty { null }
+    return listOfNotNull(
+        lot.purchasedOn?.let { LotStep(it, stringResource(Res.string.lot_event_purchased, dateText(it)), bought) },
+        // Sem data de compra (um acerto), a loja e o preço ficam à mesma.
+        bought?.takeIf { lot.purchasedOn == null }?.let { LotStep("", it) },
+        p?.openedAt?.let { LotStep(it, stringResource(Res.string.lot_event_opened, whenText(it))) },
+        p?.frozenAt?.let { LotStep(it, stringResource(Res.string.lot_event_frozen, whenText(it))) },
+        p?.thawStartedAt?.let { LotStep(it, stringResource(Res.string.lot_event_thaw, whenText(it))) },
+    ).sortedBy { it.at }
+}
+
+/** Os passos ligados por uma linha, com o último marcado. */
+@Composable
+private fun LotTimeline(steps: List<LotStep>) {
+    Column {
+        steps.forEachIndexed { i, step ->
+            val last = i == steps.lastIndex
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.width(12.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val dot = if (last) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    Box(Modifier.padding(top = 6.dp).size(8.dp).background(dot, CircleShape))
+                    if (!last) Box(Modifier.padding(top = 4.dp).width(2.dp).weight(1f).background(MaterialTheme.colorScheme.outlineVariant))
+                }
+                Column(Modifier.padding(bottom = if (last) 0.dp else 12.dp)) {
+                    Text(step.title, style = MaterialTheme.typography.bodyMedium)
+                    step.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+        }
+    }
+}
+
+private enum class LotButtonStyle { Primary, Tonal, Outlined, Danger }
+
+private class LotButtonSpec(val icon: DrawableResource, val label: String, val enabled: Boolean, val style: LotButtonStyle, val onClick: () -> Unit)
+
+/**
+ * As ações do lote em duas colunas: gastar e abrir em destaque, as outras em contorno, e "Deitar fora" no fim, a vermelho.
+ * Este lote foi escolhido à mão, por isso gastar e abrir não dependem da escolha automática.
+ */
+@Composable
+private fun LotButtons(
+    state: ProductUi,
+    lot: LotLine,
+    enabled: Boolean,
+    onAction: (LotAction) -> Unit,
+    onMove: () -> Unit,
+    onAdjust: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    val consume = if (state.presence) {
+        LotButtonSpec(Res.drawable.ic_remove_shopping_cart, stringResource(Res.string.action_finished), enabled, LotButtonStyle.Primary) { onAction(LotAction.Consume) }
+    } else {
+        // Num lote solto fechado, gastar pergunta quanto, por isso o botão não diz.
+        val label = lot.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) } ?: stringResource(Res.string.action_consume)
+        val asks = lot.asksAmount && !lot.opened
+        LotButtonSpec(Res.drawable.ic_remove, label, enabled && (lot.quick != null || asks), LotButtonStyle.Primary) { onAction(LotAction.Consume) }
+    }
+    // Num lote solto ao peso, abrir pergunta quanto, por isso o botão não diz.
+    val open = if (lot.opened) null else {
+        val label = lot.opens?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
+        LotButtonSpec(Res.drawable.ic_lock_open, label, enabled, LotButtonStyle.Tonal) { onAction(LotAction.Open) }
+    }
+    val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
+    val others = listOfNotNull(
+        LotButtonSpec(Res.drawable.ic_swap_horiz, stringResource(Res.string.action_move), enabled, LotButtonStyle.Outlined, onMove),
+        if (state.presence) null else LotButtonSpec(Res.drawable.ic_tune, stringResource(Res.string.action_adjust), enabled, LotButtonStyle.Outlined, onAdjust),
+        LotButtonSpec(Res.drawable.ic_edit, stringResource(Res.string.lot_edit), enabled, LotButtonStyle.Outlined, onEdit),
+        LotButtonSpec(Res.drawable.ic_delete, spoil, enabled, LotButtonStyle.Danger) { onAction(LotAction.Spoil) },
+    )
+    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        (listOf(listOfNotNull(consume, open)) + others.chunked(2)).forEachIndexed { i, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { LotPanelButton(it, Modifier.weight(1f)) }
+                // Um botão sozinho numa fila de baixo fica na sua coluna; só gastar, sem abrir, ocupa a fila toda.
+                if (i > 0 && row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LotPanelButton(spec: LotButtonSpec, modifier: Modifier) {
+    val padding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    val content: @Composable RowScope.() -> Unit = { ButtonContent(spec.icon, spec.label) }
+    when (spec.style) {
+        LotButtonStyle.Primary -> Button(spec.onClick, modifier, enabled = spec.enabled, contentPadding = padding, content = content)
+        LotButtonStyle.Tonal -> FilledTonalButton(spec.onClick, modifier, enabled = spec.enabled, contentPadding = padding, content = content)
+        LotButtonStyle.Outlined -> OutlinedButton(spec.onClick, modifier, enabled = spec.enabled, contentPadding = padding, content = content)
+        LotButtonStyle.Danger -> OutlinedButton(
+            spec.onClick,
+            modifier,
+            enabled = spec.enabled,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = if (spec.enabled) 0.5f else 0.12f)),
+            contentPadding = padding,
+            content = content,
+        )
+    }
 }
 
 /**
@@ -1533,7 +1712,6 @@ private fun LotEditSheet(
     // O dia da abertura, num lote que só tem um lembrete em dias depois de aberto; [openedOnInvalid] se passava de hoje.
     var openedOn by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
     var openedOnInvalid by remember { mutableStateOf(false) }
-    var confirm by rememberSaveable(lot.id) { mutableStateOf(false) }
     val editedInstructions = openHours.toIntOrNull() != policy?.afterOpenHours || thawHours.toIntOrNull() != policy?.afterThawHours
     val hoursValid = listOf(openHours, thawHours).all { it.isEmpty() || (it.toIntOrNull() ?: 0) > 0 }
     // Um prazo em horas conta da hora de abertura; sem ele, um lote por abrir sem data ainda pode ter um lembrete em dias.
@@ -1573,15 +1751,10 @@ private fun LotEditSheet(
                         openedOn = day.toString().takeUnless { openedOnInvalid }
                     }
                 }
-                Expander(stringResource(Res.string.stock_label_instructions), forceOpen = !hoursValid, initiallyOpen = policy?.issue == "thawing") {
+                Expander(stringResource(Res.string.stock_label_instructions), forceOpen = !hoursValid, initiallyOpen = policy?.thawStartedAt != null) {
                     LabelInstructionsHelp(policy?.openReviewDays)
                     InstructionHours(stringResource(Res.string.stock_open_hours), openHours) { openHours = it }
                     InstructionHours(stringResource(Res.string.stock_thaw_hours), thawHours) { thawHours = it }
-                }
-                if (policy?.requiredStorage != null && lot.storage != policy.requiredStorage) {
-                    storageHint(policy.requiredStorage)?.let { Text(it, color = MaterialTheme.extraColors.onWarnContainer) }
-                } else if (policy?.issue == "thawing" || policy?.issue == "verify") {
-                    CheckRow(stringResource(if (policy.issue == "thawing") Res.string.stock_thawed_now else Res.string.stock_verified), confirm, { confirm = it })
                 }
                 ListRow(
                     supportingContent = { Text(purchased?.let { longDateText(LocalDate.parse(it)) } ?: stringResource(Res.string.lot_no_date)) },
@@ -1707,8 +1880,6 @@ private fun LotEditSheet(
                             productId, editedLabel, purchased?.let(LocalDate::parse), storeId, barcodeId, note, price, per,
                             openedAt = openedAt.takeIf { needsTime },
                             openedOn = openedOn.takeIf { needsDay },
-                            confirmThawed = confirm && policy?.issue == "thawing",
-                            verifyConditions = confirm && policy?.issue == "verify",
                             skipReview = skipReview.takeIf { it != (policy?.dateSkipped == true) },
                             updateInstructions = editedInstructions,
                             afterOpenHours = openHours.toIntOrNull().takeIf { editedInstructions },

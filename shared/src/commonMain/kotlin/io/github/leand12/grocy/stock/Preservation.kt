@@ -19,7 +19,6 @@ data class LotPreservation(
     val openingUnknown: Boolean = false,
     val frozenAt: String? = null,
     val thawStartedAt: String? = null,
-    val thawedAt: String? = null,
     val instructionUntil: String? = null,
     val issue: String? = null,
     val requiredStorage: String? = null,
@@ -27,6 +26,8 @@ data class LotPreservation(
     val afterThawHours: Int? = null,
     /** O lembrete da casa depois de aberto, em dias, copiado à entrada; um prazo do rótulo depois de aberto substitui-o. */
     val openReviewDays: Int? = null,
+    /** O lembrete da casa depois de descongelado, em dias: o do Frigorífico, copiado à entrada; um prazo do rótulo substitui-o. */
+    val thawReviewDays: Int? = null,
     val openingQty: String? = null,
     /** O sítio para onde vai a parte aberta, guardado à entrada do lote. */
     val openStorage: String? = null,

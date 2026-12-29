@@ -14,6 +14,7 @@
     <string name="stock_label_calendar">Escolher no calendário</string>
     <string name="stock_label_invalid">Não percebi a data. Escreve-a como DD/MM/AAAA.</string>
     <string name="stock_label_original">Antes de congelar: %1$s</string>
+    <string name="stock_label_before_thaw">Antes de descongelar: %1$s</string>
     <string name="stock_label_unverified">Data por confirmar: %1$s</string>
     <string name="stock_label_review">Lembrete da casa para %1$s</string>
     <string name="stock_reminder">Lembrete da casa</string>
@@ -24,7 +25,6 @@
     <string name="stock_limit_passed">Passou o prazo</string>
     <string name="stock_check">Verificar</string>
     <string name="stock_check_lot">Ver lote</string>
-    <string name="stock_recheck">Ainda está bom</string>
     <string name="stock_recheck_yes">Sim, está bom</string>
     <string name="stock_rechecked">Lote revisto.</string>
     <string name="stock_label_add">Registar data</string>
@@ -41,10 +41,7 @@
     <string name="stock_storage_freezer">Pede o Congelador</string>
     <string name="stock_storage_ambient">Pede a Despensa</string>
     <string name="stock_check_storage">Confirma o sítio onde está</string>
-    <string name="stock_thawing">A descongelar. Confirma quando terminar.</string>
-    <string name="stock_thawed_now">Acabou de descongelar por completo</string>
     <string name="stock_verify">Falta confirmar como foi guardado</string>
-    <string name="stock_verified">Confirmo que foi bem guardado</string>
     <string name="stock_refreeze">Voltou ao congelador depois de descongelar. Confirma se está bom.</string>
     <string name="stock_open_unknown">Falta dizer quando foi aberto</string>
     <string name="stock_open_time">Quando foi aberto</string>
@@ -71,10 +68,6 @@
     <string name="stock_open_hours">Prazo depois de aberto</string>
     <string name="stock_thaw_hours">Prazo depois de descongelado</string>
     <string name="stock_hours_invalid">Escreve um número inteiro, ou deixa vazio.</string>
-    <string name="stock_opened_at">Aberto: %1$s</string>
-    <string name="stock_frozen_at">Congelado: %1$s</string>
-    <string name="stock_thaw_start">Começou a descongelar: %1$s</string>
-    <string name="stock_thawed_at">Descongelado: %1$s</string>
     <string name="stock_freeze_title">Congelar em casa?</string>
     <string name="stock_freeze_text">Confirma que o alimento pode ser congelado, que foi bem conservado e que ainda está dentro do prazo.</string>
     <string name="stock_freeze_confirm">Confirmar e congelar</string>

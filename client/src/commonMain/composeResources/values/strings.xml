@@ -347,7 +347,6 @@
     <string name="variety_unknown">Variedade desconhecida</string>
     <string name="product_minimum">mínimo %1$s</string>
     <string name="product_keep">manter sempre em casa</string>
-    <string name="product_lots">Lotes</string>
     <string name="product_all_varieties">Todas</string>
     <string name="product_more">Mais</string>
     <string name="product_no_lots">Não há em casa.</string>
@@ -432,6 +431,22 @@
     <string name="lot_create_store">Criar</string>
     <string name="lot_edit_history">As correções a um lote não ficam no histórico nem se desfazem. A quantidade, o sítio e a abertura mudam pelas ações do lote.</string>
     <string name="lot_saved">Lote corrigido.</string>
+    <string name="lot_conservation">Conservação</string>
+    <string name="lot_history">Percurso</string>
+    <string name="lot_profile">Perfil</string>
+    <string name="lot_label">Rótulo</string>
+    <string name="lot_after_open">Depois de aberto</string>
+    <string name="lot_after_thaw">Depois de descongelado</string>
+    <string name="lot_house_reminder">%1$s, lembrete da casa</string>
+    <string name="lot_house_reminder_same_day">No próprio dia, lembrete da casa</string>
+    <string name="lot_event_purchased">Comprado · %1$s</string>
+    <string name="lot_event_opened">Aberto · %1$s</string>
+    <string name="lot_event_frozen">Congelado · %1$s</string>
+    <string name="lot_event_thaw">Saiu do Congelador · %1$s</string>
+    <string name="lot_tell_opening">Dizer quando foi aberto</string>
+    <string name="lot_until">até %1$s · %2$s</string>
+    <string name="lot_quality_review">Rever a qualidade</string>
+    <string name="lot_review_reached">Chegou o lembrete da casa.</string>
     <string name="stock_failed">Não consegui. Confirma a ligação ao servidor.</string>
     <string name="stock_not_enough">O stock mudou entretanto: já não há tanto.</string>
     <string name="stock_no_change">Já estava assim.</string>
@@ -592,7 +607,6 @@
     <string name="recipe_minutes_field">Tempo</string>
     <string name="recipe_minutes_suffix">min</string>
     <string name="recipe_source">Endereço de onde veio</string>
-    <string name="recipe_instructions_help">Em markdown: **negrito**, listas com - ou 1., títulos com #.</string>
     <string name="recipe_add_ingredient">Acrescentar ingrediente</string>
     <string name="recipe_pick_product">Que produto?</string>
     <string name="recipe_no_ingredients">Ainda não há ingredientes. Cada um é um produto do catálogo.</string>
@@ -729,6 +743,16 @@
     <string name="item_auto_presence">Automático: não há em casa, e é para haver. Mudar a quantidade passa-o a manual.</string>
     <string name="nothing">nada</string>
 
+    <!-- A barra dos campos em markdown (docs/clientes.md, Formulários) -->
+    <string name="markdown_heading">Título</string>
+    <string name="markdown_bold">Negrito</string>
+    <string name="markdown_italic">Itálico</string>
+    <string name="markdown_bullets">Lista com pontos</string>
+    <string name="markdown_numbered">Lista numerada</string>
+    <string name="markdown_preview">Ver como fica</string>
+    <string name="markdown_preview_empty">Ainda não há nada escrito.</string>
+    <string name="markdown_write">Voltar a escrever</string>
+
     <!-- Catálogo (docs/catalogo.md) -->
     <string name="catalog">Catálogo</string>
     <string name="catalog_products">Produtos</string>
@@ -742,9 +766,20 @@
     <string name="catalog_presence">só se há ou não</string>
     <string name="catalog_offline">Sem rede, o catálogo só se vê.</string>
     <string name="catalog_system_unit">do sistema</string>
-    <string name="catalog_pack_unit">embalagem</string>
+    <string name="catalog_unit_title">%1$s (%2$s)</string>
     <string name="catalog_unit_factor">%1$s = %2$s</string>
+    <string name="catalog_units_count">Contagem</string>
+    <string name="catalog_units_packs">Embalagens</string>
     <string name="catalog_nothing">Ainda não há nada aqui.</string>
+    <string name="catalog_reorder">Reordenar</string>
+    <string name="catalog_reorder_done">Concluído</string>
+    <string name="catalog_show_subcategories">Mostrar as subcategorias</string>
+    <string name="catalog_hide_subcategories">Esconder as subcategorias</string>
+    <string name="catalog_no_stores">Ainda não há lojas. Adiciona uma para a poderes escolher ao registar uma compra.</string>
+    <string name="catalog_meal_slots_order">Esta é a ordem das refeições no plano.</string>
+    <string name="catalog_no_meal_slots">Ainda não há refeições.</string>
+    <string name="catalog_meal_slots_failed">Não consegui ler as refeições.</string>
+    <string name="catalog_meal_slots_need_network">As refeições do dia veem-se com rede.</string>
     <string name="catalog_saved">Guardado.</string>
     <string name="catalog_deleted">Apagado.</string>
     <!-- Guardar um formulário (docs/fluxos.md, Regras comuns) -->

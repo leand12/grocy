@@ -34,7 +34,9 @@ import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.cancel
+import io.github.leand12.grocy.client.resources.catalog_hide_subcategories
 import io.github.leand12.grocy.client.resources.catalog_nothing
+import io.github.leand12.grocy.client.resources.catalog_show_subcategories
 import io.github.leand12.grocy.client.resources.category_delete_note
 import io.github.leand12.grocy.client.resources.category_edit
 import io.github.leand12.grocy.client.resources.category_parent
@@ -45,22 +47,19 @@ import io.github.leand12.grocy.client.resources.delete
 import io.github.leand12.grocy.client.resources.dimension_count
 import io.github.leand12.grocy.client.resources.dimension_mass
 import io.github.leand12.grocy.client.resources.dimension_volume
-import io.github.leand12.grocy.client.resources.ic_arrow_downward
-import io.github.leand12.grocy.client.resources.ic_arrow_upward
+import io.github.leand12.grocy.client.resources.ic_inventory_2
 import io.github.leand12.grocy.client.resources.mode_presence
 import io.github.leand12.grocy.client.resources.mode_quantity
-import io.github.leand12.grocy.client.resources.named_down
 import io.github.leand12.grocy.client.resources.named_name
 import io.github.leand12.grocy.client.resources.named_new_category
-import io.github.leand12.grocy.client.resources.named_up
 import io.github.leand12.grocy.client.resources.new_product_dimension
 import io.github.leand12.grocy.client.resources.product_display_unit
 import io.github.leand12.grocy.client.resources.product_mode
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.profile_field
 import io.github.leand12.grocy.client.ui.CategoryField
-import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
-import io.github.leand12.grocy.client.ui.IconAction
+import io.github.leand12.grocy.client.ui.ExpandSlot
+import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SaveButton
@@ -69,26 +68,43 @@ import io.github.leand12.grocy.client.ui.rememberFormSheetState
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * As categorias em árvore (docs/catalogo.md, Categorias): as de dentro indentadas, e as setas mudam a
- * ordem entre irmãs. O catálogo é sobretudo para a web, onde há largura.
+ * As categorias em árvore (docs/clientes.md, Catálogo): as de dentro indentadas, debaixo de um ramo que se abre com a
+ * seta à direita, como as famílias dos produtos. Os ramos começam fechados, para a lista se ler de uma vez. Tocar no
+ * nome abre o formulário; no modo Reordenar, as setas mudam a ordem entre irmãs, e tocar não abre nada.
  */
 @Composable
-internal fun CategoryTreeList(lines: List<CategoryLine>, editable: Boolean, onEdit: (String) -> Unit, onMove: (String, Boolean) -> Unit) {
-    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
-        if (lines.isEmpty()) {
-            item { Text(stringResource(Res.string.catalog_nothing), Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
+internal fun CategoryTreeList(
+    state: CatalogUi,
+    editable: Boolean,
+    reordering: Boolean,
+    onEdit: (String) -> Unit,
+    onToggle: (String) -> Unit,
+    onMove: (String, Boolean) -> Unit,
+) {
+    val lines = state.categoryTree
+    ReadableList(Modifier.fillMaxSize()) {
+        if (lines.isEmpty()) item { InfoNote(stringResource(Res.string.catalog_nothing), Res.drawable.ic_inventory_2) }
         items(lines, key = { it.id }) { line ->
-            val siblings = lines.filter { it.parentId == line.parentId }
-            val index = siblings.indexOfFirst { it.id == line.id }
             ListRow(
                 trailingContent = {
-                    Row {
-                        IconAction(Res.drawable.ic_arrow_upward, Res.string.named_up, { onMove(line.id, true) }, enabled = editable && index > 0)
-                        IconAction(Res.drawable.ic_arrow_downward, Res.string.named_down, { onMove(line.id, false) }, enabled = editable && index < siblings.lastIndex)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (reordering) {
+                            // As irmãs de uma linha à vista estão todas à vista: o ramo delas está aberto.
+                            val siblings = lines.filter { it.parentId == line.parentId }
+                            MoveArrows(editable, first = siblings.first() == line, last = siblings.last() == line) { up -> onMove(line.id, up) }
+                        }
+                        // Numa lista sem subcategorias, não há setas para alinhar.
+                        if (state.categoryBranches.isNotEmpty()) {
+                            ExpandSlot(
+                                line.id in state.openCategories,
+                                { onToggle(line.id) }.takeIf { line.id in state.categoryBranches },
+                                show = Res.string.catalog_show_subcategories,
+                                hide = Res.string.catalog_hide_subcategories,
+                            )
+                        }
                     }
                 },
-                modifier = Modifier.clickable(enabled = editable) { onEdit(line.id) }.padding(start = (24 * line.depth).dp),
+                modifier = (if (editable && !reordering) Modifier.clickable { onEdit(line.id) } else Modifier).padding(start = (24 * line.depth).dp),
             ) { Text(line.name) }
         }
     }

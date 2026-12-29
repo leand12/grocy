@@ -23,3 +23,15 @@ fun House.categoryTree(): List<CategoryLine> {
     visit(null, 0, null)
     return lines
 }
+
+/**
+ * As linhas da árvore que se veem com os ramos de [open] abertos: uma subcategoria só aparece com todas as de cima
+ * abertas. A árvore vem com cada uma logo a seguir à de cima, por isso a de cima já foi vista.
+ */
+fun List<CategoryLine>.withOpenBranches(open: Set<String>): List<CategoryLine> {
+    val shown = mutableSetOf<String>()
+    return filter { line ->
+        val parent = line.parentId
+        (parent == null || (parent in shown && parent in open)).also { if (it) shown += line.id }
+    }
+}
