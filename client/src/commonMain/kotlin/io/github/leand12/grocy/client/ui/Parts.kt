@@ -311,8 +311,8 @@ fun whenText(instant: String): String {
  * omissão é um retângulo: dentro de um recorte arredondado, perdia os cantos. [shape] tem de ser sempre a mesma
  * instância, como pede o ripple: uma constante.
  */
-fun Modifier.shapedClickable(shape: Shape, enabled: Boolean = true, onClick: () -> Unit): Modifier =
-    clip(shape).clickable(interactionSource = null, indication = ripple(focusRingShape = shape), enabled = enabled, onClick = onClick)
+fun Modifier.shapedClickable(shape: Shape, enabled: Boolean = true, onClickLabel: String? = null, onClick: () -> Unit): Modifier =
+    clip(shape).clickable(interactionSource = null, indication = ripple(focusRingShape = shape), enabled = enabled, onClickLabel = onClickLabel, onClick = onClick)
 
 /** O título de uma secção, a verde, com um texto opcional à direita. */
 @Composable

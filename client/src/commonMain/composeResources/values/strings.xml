@@ -607,7 +607,6 @@
     <string name="recipe_minutes_field">Tempo</string>
     <string name="recipe_minutes_suffix">min</string>
     <string name="recipe_source">Endereço de onde veio</string>
-    <string name="recipe_instructions_help">Em markdown: **negrito**, listas com - ou 1., títulos com #.</string>
     <string name="recipe_add_ingredient">Acrescentar ingrediente</string>
     <string name="recipe_pick_product">Que produto?</string>
     <string name="recipe_no_ingredients">Ainda não há ingredientes. Cada um é um produto do catálogo.</string>
@@ -743,6 +742,16 @@
     <string name="item_auto_why">Automático: falta %1$s, a lista já cobre %2$s, a comprar %3$s. Mudar a quantidade passa-o a manual.</string>
     <string name="item_auto_presence">Automático: não há em casa, e é para haver. Mudar a quantidade passa-o a manual.</string>
     <string name="nothing">nada</string>
+
+    <!-- A barra dos campos em markdown (docs/clientes.md, Formulários) -->
+    <string name="markdown_heading">Título</string>
+    <string name="markdown_bold">Negrito</string>
+    <string name="markdown_italic">Itálico</string>
+    <string name="markdown_bullets">Lista com pontos</string>
+    <string name="markdown_numbered">Lista numerada</string>
+    <string name="markdown_preview">Ver como fica</string>
+    <string name="markdown_preview_empty">Ainda não há nada escrito.</string>
+    <string name="markdown_write">Voltar a escrever</string>
 
     <!-- Catálogo (docs/catalogo.md) -->
     <string name="catalog">Catálogo</string>
