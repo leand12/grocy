@@ -108,13 +108,22 @@ fun Thumb(
     }
 }
 
-/** Uma miniatura com um ícone em vez de imagem: um item em texto livre, que ainda não tem produto. */
+/**
+ * Uma miniatura com um ícone em vez de imagem: um item em texto livre, que ainda não tem produto, ou uma categoria raiz,
+ * a verde, para não se confundir com um produto.
+ */
 @Composable
-fun IconThumb(icon: DrawableResource, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+fun IconThumb(
+    icon: DrawableResource,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    content: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
     Box(
-        modifier.size(size).clip(RoundedCornerShape(size / 5)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier.size(size).clip(RoundedCornerShape(size / 5)).background(container),
         contentAlignment = Alignment.Center,
-    ) { Icon(painterResource(icon), null, Modifier.size(size * 0.55f), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    ) { Icon(painterResource(icon), null, Modifier.size(size * 0.55f), tint = content) }
 }
 
 /** A miniatura de um produto, com a imagem mostrada dele (docs/modelo-de-dados.md, Produtos). */

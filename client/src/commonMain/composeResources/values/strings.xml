@@ -775,6 +775,15 @@
     <string name="catalog_reorder_done">Concluído</string>
     <string name="catalog_show_subcategories">Mostrar as subcategorias</string>
     <string name="catalog_hide_subcategories">Esconder as subcategorias</string>
+    <plurals name="catalog_root_subcategories">
+        <item quantity="one">%1$d subcategoria</item>
+        <item quantity="other">%1$d subcategorias</item>
+    </plurals>
+    <plurals name="catalog_root_products">
+        <item quantity="one">%1$d produto</item>
+        <item quantity="other">%1$d produtos</item>
+    </plurals>
+    <string name="catalog_root_empty">Sem produtos</string>
     <string name="catalog_no_stores">Ainda não há lojas. Adiciona uma para a poderes escolher ao registar uma compra.</string>
     <string name="catalog_meal_slots_order">Esta é a ordem das refeições no plano.</string>
     <string name="catalog_no_meal_slots">Ainda não há refeições.</string>

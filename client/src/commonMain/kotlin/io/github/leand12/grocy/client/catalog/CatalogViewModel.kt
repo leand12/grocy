@@ -11,12 +11,14 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.CategoryLine
+import io.github.leand12.grocy.client.data.RootCount
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.NamedKind
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.categoryTree
+import io.github.leand12.grocy.client.data.rootCounts
 import io.github.leand12.grocy.client.data.withOpenBranches
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_deleted
@@ -110,6 +112,8 @@ data class CatalogUi(
     /** As categorias com subcategorias, e as que estão abertas. */
     val categoryBranches: Set<String> = emptySet(),
     val openCategories: Set<String> = emptySet(),
+    /** O que cada raiz tem: as subcategorias e os produtos. */
+    val rootCounts: Map<String, RootCount> = emptyMap(),
     val online: Boolean = true,
     val busy: Boolean = false,
 )
@@ -187,6 +191,7 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             categoryTree = tree.withOpenBranches(openCategories),
             categoryBranches = tree.mapNotNullTo(mutableSetOf()) { it.parentId },
             openCategories = openCategories,
+            rootCounts = house.rootCounts(),
             online = online,
             busy = busy,
         )
