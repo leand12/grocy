@@ -27,6 +27,7 @@ import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.lotsInUse
 import io.github.leand12.grocy.client.data.onePack
 import io.github.leand12.grocy.client.data.openInput
+import io.github.leand12.grocy.client.data.openUnit
 import io.github.leand12.grocy.client.data.opens
 import io.github.leand12.grocy.client.data.openGroups
 import io.github.leand12.grocy.client.data.openingUnit
@@ -158,6 +159,8 @@ data class LotLine(
     val cutsInUnits: Boolean = false,
     /** O que "Abrir" abre, fixo (uma embalagem, 1 un); null num lote solto ao peso, em que se diz quanto (House.opens). */
     val opens: Amount? = null,
+    /** A unidade em que se escreve "Abri" e "Gastei" (House.openUnit). */
+    val openUnit: UnitDto? = null,
     val openingPreview: OpeningPreview,
 ) {
     val frozen: Boolean get() = storage == Storage.FREEZER
@@ -896,6 +899,7 @@ class ProductViewModel(
                 cutsInUnits = !presence && house.cutsInUnits(product, lot),
                 openingPreview = lot.openingPreview(),
                 opens = if (presence) null else house.opens(product, lot)?.let { house.amount(product, lot, it) },
+                openUnit = house.openUnit(product, lot),
             )
         }
         // Os lotes em grupos do que se distingue na mão, e os grupos em secções por sítio (docs/fluxos.md, percurso 3).

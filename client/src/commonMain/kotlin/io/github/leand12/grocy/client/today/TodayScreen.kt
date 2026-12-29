@@ -210,7 +210,7 @@ fun TodayScreen(
     }
     opening?.let { alert ->
         OpenSheet(
-            spokenName(alert.name, alert.family), alert.opens, alert.askUnit, alert.openingPreview,
+            spokenName(alert.name, alert.family), alert.opens, alert.openUnit, alert.openingPreview,
             onOpen = { opened, used, hours -> vm.openWith(alert, opened, used, hours) },
             onDismiss = { opening = null },
         )

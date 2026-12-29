@@ -25,6 +25,7 @@ import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.openInput
+import io.github.leand12.grocy.client.data.openUnit
 import io.github.leand12.grocy.client.data.opens
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
@@ -86,6 +87,8 @@ data class LotAlert(
      */
     val canOpen: Boolean = false,
     val opens: Amount? = null,
+    /** A unidade em que se escreve "Abri" e "Gastei" (House.openUnit). */
+    val openUnit: UnitDto? = null,
     val openingPreview: OpeningPreview,
     /**
      * Gastar pergunta quanto, num lote sem código fechado: em [askUnit], a unidade em que o lote se mostra, a começar em
@@ -257,6 +260,7 @@ class TodayViewModel(
                 canOpen = !lot.isOpen,
                 openingPreview = lot.openingPreview(),
                 opens = house.opens(product, lot)?.let { house.amount(product, lot, it) },
+                openUnit = house.openUnit(product, lot),
                 asksAmount = !product.byPresence && house.quickAmount(product, lot) == null,
                 askUnit = if (lot.isFrozen) baseOf(product) else house.units[product.displayUnitId],
                 askInitial = "1".takeIf { house.cutsInUnits(product, lot) },

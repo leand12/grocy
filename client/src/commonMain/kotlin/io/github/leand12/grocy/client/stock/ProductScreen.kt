@@ -505,7 +505,7 @@ fun ProductScreen(
             is LotSheet.Open -> OpenSheet(
                 state.name,
                 opens = lot.opens,
-                unit = if (lot.frozen) state.baseUnit else state.displayUnit,
+                unit = lot.openUnit,
                 preview = lot.openingPreview,
                 onOpen = { opened, used, hours -> vm.openWith(lot.id, opened, used, hours) },
                 onDismiss = close,
