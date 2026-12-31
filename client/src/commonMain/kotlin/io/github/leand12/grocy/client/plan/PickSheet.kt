@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -62,6 +61,8 @@ import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.BusyButton
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.ProductName
@@ -78,7 +79,7 @@ private const val SEARCH_FROM = 8
 /**
  * O que comer numa refeição: uma receita (por categoria, como nas Receitas), com as porções (começam nas da
  * receita), um produto, com a quantidade, ou uma nota. Com [onClear], a refeição pode ficar vazia (numa célula da
- * rotação). [onPick] recebe as entradas novas.
+ * rotação). [onPick] recebe as entradas novas. Enquanto se gravam ([busy]), a roda fica no botão em que se tocou.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,11 +90,19 @@ fun PickSheet(
     onPick: (List<MealEntryInput>) -> Unit,
     onDismiss: () -> Unit,
     onClear: (() -> Unit)? = null,
+    busy: Boolean = false,
 ) {
     var chosen by remember { mutableStateOf<RecipeSummaryDto?>(null) }
     var servings by remember { mutableStateOf(Quantity.ONE) }
     var note by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
+    // O botão em que se tocou, para a roda ficar nele enquanto se grava.
+    var sent by remember { mutableStateOf<PickKind?>(null) }
+    val pick = { kind: PickKind, entries: List<MealEntryInput> ->
+        sent = kind
+        onPick(entries)
+    }
+    val spinning = { kind: PickKind -> busy && sent == kind }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
@@ -138,12 +147,16 @@ fun PickSheet(
                     Text(servingsText(servings), Modifier.padding(horizontal = 16.dp).weight(1f), style = MaterialTheme.typography.titleMedium)
                     IconAction(Res.drawable.ic_add, Res.string.recipe_more, { servings += Quantity.ONE }, outlined = true)
                 }
-                Button({ onPick(listOf(MealEntryInput("recipe", recipeId = recipe.id, servings = servings.toString()))) }, Modifier.fillMaxWidth()) {
-                    Text(stringResource(Res.string.save))
-                }
+                BusyButton(
+                    { pick(PickKind.Recipe, listOf(MealEntryInput("recipe", recipeId = recipe.id, servings = servings.toString()))) },
+                    spinning(PickKind.Recipe),
+                    stringResource(Res.string.save),
+                    Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                )
             }
-            ProductPick(onPick)
-            val saveNote = { if (note.isNotBlank()) onPick(listOf(MealEntryInput("note", note = note.trim()))) }
+            ProductPick(busy, spinning(PickKind.Product)) { pick(PickKind.Product, it) }
+            val saveNote = { if (note.isNotBlank() && !busy) pick(PickKind.Note, listOf(MealEntryInput("note", note = note.trim()))) }
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
@@ -155,12 +168,20 @@ fun PickSheet(
                 keyboardActions = KeyboardActions(onDone = { saveNote() }),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                if (onClear != null) TextButton(onClear) { Text(stringResource(Res.string.pick_clear), color = MaterialTheme.colorScheme.error) }
-                FilledTonalButton(saveNote, enabled = note.isNotBlank()) { Text(stringResource(Res.string.pick_save_note)) }
+                if (onClear != null) {
+                    TextButton({
+                        sent = PickKind.Clear
+                        onClear()
+                    }, enabled = !busy) { BusyContent(spinning(PickKind.Clear)) { Text(stringResource(Res.string.pick_clear), color = MaterialTheme.colorScheme.error) } }
+                }
+                FilledTonalButton(saveNote, enabled = note.isNotBlank() && !busy) { BusyContent(spinning(PickKind.Note)) { Text(stringResource(Res.string.pick_save_note)) } }
             }
         }
     }
 }
+
+/** O que se gravou no painel: a receita, o produto, a nota, ou a refeição vazia. */
+private enum class PickKind { Recipe, Product, Note, Clear }
 
 /**
  * Um produto como refeição (o iogurte ao lanche): procura-se pelo nome e escreve-se a quantidade, numa
@@ -168,7 +189,7 @@ fun PickSheet(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProductPick(onPick: (List<MealEntryInput>) -> Unit) {
+private fun ProductPick(busy: Boolean, spinning: Boolean, onPick: (List<MealEntryInput>) -> Unit) {
     val house by koinInject<HouseStore>().house.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
@@ -217,9 +238,11 @@ private fun ProductPick(onPick: (List<MealEntryInput>) -> Unit) {
         }
     }
     val amount = parse(qty)?.takeIf { it > Quantity.ZERO }
-    Button(
+    BusyButton(
         { amount?.let { onPick(listOf(MealEntryInput("product", productId = product.id, qty = it.toString(), unitId = unitId))) } },
+        spinning,
+        stringResource(Res.string.save),
         Modifier.fillMaxWidth(),
-        enabled = amount != null,
-    ) { Text(stringResource(Res.string.save)) }
+        enabled = amount != null && !busy,
+    )
 }

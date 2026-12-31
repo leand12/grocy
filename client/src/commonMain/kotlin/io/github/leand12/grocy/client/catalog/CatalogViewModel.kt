@@ -57,6 +57,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -182,7 +183,10 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     /** As listas que não vêm no pull, depois de lidas. */
     private val fetched = MutableStateFlow(emptyMap<NamedKind, List<NamedItemDto>>())
     private val fetchFailed = MutableStateFlow(emptySet<NamedKind>())
-    private val busy = MutableStateFlow(false)
+    private val busyState = MutableStateFlow(false)
+
+    /** Um pedido a correr, lido sem atraso: os painéis que o mandaram fecham quando acaba (docs/fluxos.md, Esperar pela rede). */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
     private val order = MutableStateFlow(OrderDraft())
     private val messages = Channel<CatalogMessage>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
@@ -352,8 +356,8 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
 
     /** [name] entra no aviso: "Categoria «Fruta» guardada."; [onDone] corre só se tudo correr bem. */
     private fun act(done: StringResource?, kind: NamedKind? = null, name: String? = null, onDone: () -> Unit = {}, block: suspend () -> Unit) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         viewModelScope.launch {
             val message = try {
                 block()
@@ -365,7 +369,7 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             } catch (e: Exception) {
                 CatalogMessage(catalogError(e))
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             message?.let { messages.send(it) }
         }

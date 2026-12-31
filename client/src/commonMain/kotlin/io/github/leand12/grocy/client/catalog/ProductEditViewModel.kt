@@ -42,6 +42,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -155,7 +156,10 @@ class ProductEditViewModel(
 
     /** O que está gravado: o formulário tem alterações quando é diferente. */
     private val saved = MutableStateFlow(form.value)
-    private val busy = MutableStateFlow(false)
+    private val busyState = MutableStateFlow(false)
+
+    /** Um pedido a correr, lido sem atraso: os painéis que o mandaram fecham quando acaba (docs/fluxos.md, Esperar pela rede). */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
     private val eventChannel = Channel<ProductEditEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -375,8 +379,8 @@ class ProductEditViewModel(
     }
 
     private fun act(block: suspend () -> ProductEditEvent) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         viewModelScope.launch {
             val event = try {
                 block()
@@ -385,7 +389,7 @@ class ProductEditViewModel(
             } catch (e: Exception) {
                 ProductEditEvent.Message(catalogError(e))
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             eventChannel.send(event)
         }

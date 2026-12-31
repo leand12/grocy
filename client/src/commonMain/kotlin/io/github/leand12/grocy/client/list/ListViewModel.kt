@@ -36,6 +36,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -163,7 +164,6 @@ private class Inputs(val house: House?, val pending: Int, val sync: SyncStatus, 
 
 /** O último "Atualizar com o que falta": a resposta (para dizer porquê de cada item automático) e o que mudou. */
 private data class RefreshState(
-    val running: Boolean = false,
     val result: RefreshResultDto? = null,
     val highlights: Map<String, Highlight> = emptyMap(),
     val showCard: Boolean = false,
@@ -182,7 +182,12 @@ class ListViewModel(
 ) : ViewModel() {
     private val selected = MutableStateFlow<String?>(null)
     private val query = MutableStateFlow("")
-    private val putting = MutableStateFlow(false)
+    private val puttingState = MutableStateFlow(false)
+    private val refreshingState = MutableStateFlow(false)
+
+    /** "Arrumar" e "Atualizar com o que falta" a correr, lidos sem atraso: os painéis deles fecham quando acabam (docs/fluxos.md, Esperar pela rede). */
+    val putting: StateFlow<Boolean> = puttingState.asStateFlow()
+    val refreshing: StateFlow<Boolean> = refreshingState.asStateFlow()
     private val scanState = MutableStateFlow<ScanResult?>(null)
     private val refreshState = MutableStateFlow(RefreshState())
     val pullRefresh = PullRefresh(sync, viewModelScope)
@@ -196,8 +201,8 @@ class ListViewModel(
         Inputs(house, pending, status, online)
     }
 
-    val state: StateFlow<ListUi> = combine(inputs, selected, query, putting, refreshState) { inputs, selected, query, putting, refresh ->
-        build(inputs, selected, query, refresh).copy(putting = putting)
+    val state: StateFlow<ListUi> = combine(inputs, selected, query, combine(puttingState, refreshingState, ::Pair), refreshState) { inputs, selected, query, (putting, refreshing), refresh ->
+        build(inputs, selected, query, refresh).copy(putting = putting, refreshing = refreshing)
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListUi())
 
@@ -370,8 +375,8 @@ class ListViewModel(
      * [accepted] são os itens em texto livre que a pessoa viu no aviso e aceitou tirar da lista.
      */
     fun putAway(accepted: Set<String>) {
-        if (putting.value) return
-        putting.value = true
+        if (puttingState.value) return
+        puttingState.value = true
         viewModelScope.launch {
             val event = try {
                 putAway.start()
@@ -384,7 +389,7 @@ class ListViewModel(
             } catch (_: Exception) {
                 ListEvent.PutAwayFailed
             } finally {
-                putting.value = false
+                puttingState.value = false
             }
             eventChannel.send(event)
         }
@@ -395,9 +400,9 @@ class ListViewModel(
      * lista; os que são novos ou mudaram ficam assinalados até se fechar o resumo.
      */
     fun refreshMissing(until: LocalDate) {
-        if (refreshState.value.running) return
+        if (refreshingState.value) return
         val listId = selectedId()
-        refreshState.update { it.copy(running = true) }
+        refreshingState.value = true
         viewModelScope.launch {
             val before = autoItems().associate { it.id to it.qty }
             try {
@@ -413,8 +418,9 @@ class ListViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                refreshState.update { it.copy(running = false) }
                 eventChannel.send(ListEvent.RefreshFailed)
+            } finally {
+                refreshingState.value = false
             }
         }
     }
@@ -472,7 +478,6 @@ class ListViewModel(
             tickedText = live.filter { it.inCart && it.productId == null }
                 .map { TickedText(it.id, it.freeText.orEmpty()) }
                 .sortedBy { it.text.lowercase() },
-            refreshing = refresh.running,
             refreshed = refresh.result?.takeIf { refresh.showCard }?.let { Refreshed(it.until, it.created, it.updated, it.deleted) },
             products = house.products.values.filter { !it.archived }.sortedBy { it.name.lowercase() },
         )

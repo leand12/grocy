@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -142,12 +143,23 @@ fun RemoteImage(imageId: String, modifier: Modifier = Modifier, contentScale: Co
 
 /**
  * A imagem de um registo num formulário: a atual e os botões para escolher outra, tirar uma fotografia
- * (no Android) e removê-la. O recorte confirmado e a remoção gravam à parte do "Guardar" do formulário.
+ * (no Android) e removê-la. O recorte confirmado e a remoção gravam à parte do "Guardar" do formulário; enquanto gravam
+ * ([busy]), a roda fica por cima da imagem.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ImageField(imageId: String?, enabled: Boolean, onPicked: (ByteArray) -> Unit, onRemove: () -> Unit, onFailed: () -> Unit, modifier: Modifier = Modifier) {
+fun ImageField(
+    imageId: String?,
+    enabled: Boolean,
+    onPicked: (ByteArray) -> Unit,
+    onRemove: () -> Unit,
+    onFailed: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+) {
     var pending by remember { mutableStateOf<ImageBitmap?>(null) }
+    // O [busy] é o do formulário todo: a roda só aparece se foi a imagem que mandou o pedido.
+    var sent by rememberTapped<Unit>(busy)
     val picker = rememberImagePicker({ pending = it }, onFailed)
     pending?.let { image ->
         key(image) {
@@ -155,6 +167,7 @@ fun ImageField(imageId: String?, enabled: Boolean, onPicked: (ByteArray) -> Unit
                 image = image,
                 onConfirm = {
                     pending = null
+                    sent = Unit
                     onPicked(it)
                 },
                 onDismiss = { pending = null },
@@ -175,17 +188,21 @@ fun ImageField(imageId: String?, enabled: Boolean, onPicked: (ByteArray) -> Unit
             } else {
                 PeekableImage(imageId, stringResource(Res.string.product_image)) { peek -> RemoteImage(imageId, Modifier.fillMaxSize().then(peek)) }
             }
+            if (busy && sent != null) CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp)
         }
         FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            OutlinedButton(picker::pick, enabled = enabled) { Text(stringResource(Res.string.image_pick)) }
+            OutlinedButton(picker::pick, enabled = enabled && !busy) { Text(stringResource(Res.string.image_pick)) }
             if (picker.canTakePhoto) {
-                OutlinedButton(picker::takePhoto, enabled = enabled) {
+                OutlinedButton(picker::takePhoto, enabled = enabled && !busy) {
                     Icon(painterResource(Res.drawable.ic_photo_camera), null)
                     Text(stringResource(Res.string.image_photo), Modifier.padding(start = 8.dp))
                 }
             }
             if (imageId != null) {
-                TextButton(onRemove, enabled = enabled) { Text(stringResource(Res.string.image_remove), color = MaterialTheme.colorScheme.error) }
+                TextButton({
+                    sent = Unit
+                    onRemove()
+                }, enabled = enabled && !busy) { Text(stringResource(Res.string.image_remove), color = MaterialTheme.colorScheme.error) }
             }
         }
     }

@@ -66,6 +66,7 @@ import io.github.leand12.grocy.client.resources.product_display_unit
 import io.github.leand12.grocy.client.resources.product_mode
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.profile_field
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ExpandSlot
 import io.github.leand12.grocy.client.ui.IconThumb
@@ -176,7 +177,8 @@ class CategoryOptions(private val house: House) {
 
 /**
  * O formulário de uma categoria: o nome, a de cima e as sugestões para um produto novo, com a sugestão de
- * perfil que se herdaria e de onde. Guardar fecha o painel e passa a categoria a [onSave].
+ * perfil que se herdaria e de onde. Guardar passa a categoria a [onSave] e pede para fechar ([onDismiss]); enquanto o
+ * pedido corre ([busy]), a roda fica no botão em que se tocou.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -187,8 +189,11 @@ internal fun CategorySheet(
     onSave: (CategoryForm) -> Unit,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
+    busy: Boolean = false,
 ) {
     var form by remember(initial.id) { mutableStateOf(initial) }
+    // Apagar ou guardar: a roda fica no botão em que se tocou.
+    var deleting by remember { mutableStateOf(false) }
     val profileHint = remember(form.parentId) { options.profileHint(form.parentId) }
     val parents = remember(initial.id) { options.parents(initial.id) }
     val units = options.units
@@ -244,16 +249,22 @@ internal fun CategorySheet(
                 Text(stringResource(Res.string.category_delete_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (onDelete != null) TextButton(onDelete, enabled = enabled) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
+                if (onDelete != null) {
+                    TextButton({
+                        deleting = true
+                        onDelete()
+                    }, enabled = enabled) { BusyContent(busy && deleting) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) } }
+                }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(sheet.leave) { Text(stringResource(Res.string.cancel)) }
                     SaveButton(
                         {
+                            deleting = false
                             onSave(form)
                             onDismiss()
                         },
                         dirty = form != initial,
-                        busy = false,
+                        busy = busy && !deleting,
                         enabled = enabled && form.name.isNotBlank(),
                     )
                 }

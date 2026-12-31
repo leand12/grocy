@@ -164,6 +164,9 @@ import io.github.leand12.grocy.client.scan.NewProductSheet
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.ScanFab
 import io.github.leand12.grocy.client.scan.canScanBarcodes
+import io.github.leand12.grocy.client.ui.BusyButton
+import io.github.leand12.grocy.client.ui.BusyContent
+import io.github.leand12.grocy.client.ui.BusyIcon
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconAction
@@ -184,6 +187,7 @@ import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.rowAnimation
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.timeText
@@ -219,6 +223,9 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     var creating by remember { mutableStateOf<Pair<ItemRow, String>?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var askingUntil by remember { mutableStateOf(false) }
+    // A folha "Até quando?" e o aviso do texto livre ficam abertos, com a roda no botão, até o pedido acabar.
+    val closeRefresh = rememberCloseWhenDone(vm.refreshing)
+    val closePutAway = rememberCloseWhenDone(vm.putting)
     // O texto livre riscado que "Arrumar" vai tirar da lista sem o pôr no stock, enquanto o aviso está aberto.
     var warning by remember { mutableStateOf<List<TickedText>?>(null) }
     val scan by vm.scan.collectAsStateWithLifecycle()
@@ -286,10 +293,11 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     if (askingUntil) {
         RefreshSheet(
             state.selected?.name.orEmpty(),
-            onDismiss = { askingUntil = false },
+            busy = state.refreshing,
+            onDismiss = { closeRefresh { askingUntil = false } },
         ) {
-            askingUntil = false
             vm.refreshMissing(it)
+            closeRefresh { askingUntil = false }
         }
     }
 
@@ -297,11 +305,12 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
         FreeTextWarning(
             items,
             ticked = state.tickedEverywhere,
+            busy = state.putting,
             onPutAway = {
-                warning = null
                 vm.putAway(items.map { it.id }.toSet())
+                closePutAway { warning = null }
             },
-            onDismiss = { warning = null },
+            onDismiss = { closePutAway { warning = null } },
         )
     }
 
@@ -514,9 +523,11 @@ private fun BottomBar(state: ListUi, onPutAway: () -> Unit) {
             if (state.tickedEverywhere > 0) {
                 if (state.online) {
                     Button(onPutAway, enabled = !state.putting) {
-                        Icon(painterResource(Res.drawable.ic_inventory), null, Modifier.size(18.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text(pluralStringResource(Res.plurals.put_away_action, state.tickedEverywhere, state.tickedEverywhere))
+                        BusyContent(state.putting) {
+                            Icon(painterResource(Res.drawable.ic_inventory), null, Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text(pluralStringResource(Res.plurals.put_away_action, state.tickedEverywhere, state.tickedEverywhere))
+                        }
                     }
                 } else {
                     Button({}, enabled = false) { Text(stringResource(Res.string.put_away_needs_network)) }
@@ -532,7 +543,7 @@ private fun BottomBar(state: ListUi, onPutAway: () -> Unit) {
  * lista, onde se podem associar a um produto.
  */
 @Composable
-private fun FreeTextWarning(items: List<TickedText>, ticked: Int, onPutAway: () -> Unit, onDismiss: () -> Unit) {
+private fun FreeTextWarning(items: List<TickedText>, ticked: Int, busy: Boolean, onPutAway: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(pluralStringResource(Res.plurals.put_away_text_title, items.size, items.size)) },
@@ -549,7 +560,7 @@ private fun FreeTextWarning(items: List<TickedText>, ticked: Int, onPutAway: () 
                 Text(pluralStringResource(Res.plurals.put_away_text_body, items.size))
             }
         },
-        confirmButton = { TextButton(onPutAway) { Text(pluralStringResource(Res.plurals.put_away_action, ticked, ticked)) } },
+        confirmButton = { TextButton(onPutAway, enabled = !busy) { BusyContent(busy) { Text(pluralStringResource(Res.plurals.put_away_action, ticked, ticked)) } } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
@@ -752,7 +763,8 @@ private fun RefreshRow(state: ListUi, onRefresh: () -> Unit) {
         AssistChip(
             onClick = onRefresh,
             label = { Text(stringResource(Res.string.refresh_action)) },
-            leadingIcon = { Icon(painterResource(Res.drawable.ic_event_upcoming), null, Modifier.size(18.dp)) },
+            // Enquanto atualiza, a roda fica no lugar do ícone.
+            leadingIcon = { if (state.refreshing) BusyIcon(18.dp) else Icon(painterResource(Res.drawable.ic_event_upcoming), null, Modifier.size(18.dp)) },
             enabled = state.online && !state.refreshing,
         )
     }
@@ -810,7 +822,7 @@ private fun Highlighted(text: String) {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalTime::class)
 @Composable
-private fun RefreshSheet(listName: String, onDismiss: () -> Unit, onRefresh: (LocalDate) -> Unit) {
+private fun RefreshSheet(listName: String, busy: Boolean, onDismiss: () -> Unit, onRefresh: (LocalDate) -> Unit) {
     val today = today()
     val oneWeek = today.shoppingThrough(1)
     val twoWeeks = today.shoppingThrough(2)
@@ -830,7 +842,7 @@ private fun RefreshSheet(listName: String, onDismiss: () -> Unit, onRefresh: (Lo
             Text(stringResource(Res.string.refresh_where, listName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                Button({ onRefresh(until) }) { Text(stringResource(Res.string.refresh_go)) }
+                BusyButton({ onRefresh(until) }, busy, stringResource(Res.string.refresh_go))
             }
         }
     }

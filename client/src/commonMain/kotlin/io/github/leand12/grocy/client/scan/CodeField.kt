@@ -33,6 +33,7 @@ import io.github.leand12.grocy.client.resources.code_field
 import io.github.leand12.grocy.client.resources.code_field_hint
 import io.github.leand12.grocy.client.resources.ic_barcode_scanner
 import io.github.leand12.grocy.client.resources.scan_action
+import io.github.leand12.grocy.client.ui.BusyIcon
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -41,7 +42,7 @@ import org.jetbrains.compose.resources.stringResource
  * escreve como um teclado e acaba com Enter. Depois de procurar, o campo fica vazio para o seguinte.
  */
 @Composable
-fun CodeField(onCode: (String) -> Unit, modifier: Modifier = Modifier, focus: FocusRequester? = null) {
+fun CodeField(onCode: (String) -> Unit, modifier: Modifier = Modifier, focus: FocusRequester? = null, searching: Boolean = false) {
     var code by remember { mutableStateOf("") }
     val submit = {
         val clean = code.trim()
@@ -63,7 +64,8 @@ fun CodeField(onCode: (String) -> Unit, modifier: Modifier = Modifier, focus: Fo
                 }
             },
         placeholder = { Text(stringResource(Res.string.code_field)) },
-        leadingIcon = { Icon(painterResource(Res.drawable.ic_barcode_scanner), null) },
+        // Enquanto o servidor procura o código lido, a roda fica no lugar do ícone.
+        leadingIcon = { if (searching) BusyIcon() else Icon(painterResource(Res.drawable.ic_barcode_scanner), null) },
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

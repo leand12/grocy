@@ -67,15 +67,23 @@ sealed interface StockEvent {
 class StockActions(private val stock: Stock, private val scope: CoroutineScope, private val afterChange: suspend (StockEvent) -> Unit = {}) {
     private val busyState = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = busyState.asStateFlow()
+    private val runningState = MutableStateFlow<Any?>(null)
+
+    /**
+     * Em que se tocou, enquanto a operação corre: a chave dada a [run] ou a [save] (a ação de um botão, o lote de uma
+     * linha), para a roda aparecer só aí (docs/fluxos.md, Esperar pela rede). Null sem chave ou sem nada a correr.
+     */
+    val running: StateFlow<Any?> = runningState.asStateFlow()
     private val channel = Channel<StockEvent>(Channel.BUFFERED)
     val events: Flow<StockEvent> = channel.receiveAsFlow()
 
-    fun run(operation: suspend Stock.() -> BatchDto) = launch { StockEvent.Done(stock.operation()).also { afterChange(it) } }
+    fun run(key: Any? = null, operation: suspend Stock.() -> BatchDto) = launch(key) { StockEvent.Done(stock.operation()).also { afterChange(it) } }
 
-    fun undo(batchId: String) = launch { StockEvent.Undone(stock.undo(batchId)).also { afterChange(it) } }
+    /** A chave é o próprio batch, para a roda aparecer na linha dele no histórico. */
+    fun undo(batchId: String) = launch(batchId) { StockEvent.Undone(stock.undo(batchId)).also { afterChange(it) } }
 
     /** Uma alteração que não é um batch (corrigir um lote): sem "Desfazer", só o aviso [done]. */
-    fun save(done: StringResource, change: suspend Stock.() -> Unit) = launch {
+    fun save(done: StringResource, key: Any? = null, change: suspend Stock.() -> Unit) = launch(key) {
         stock.change()
         StockEvent.Notice(done)
     }
@@ -84,9 +92,10 @@ class StockActions(private val stock: Stock, private val scope: CoroutineScope, 
         channel.trySend(event)
     }
 
-    private fun launch(block: suspend () -> StockEvent) {
+    private fun launch(key: Any?, block: suspend () -> StockEvent) {
         if (busyState.value) return
         busyState.value = true
+        runningState.value = key
         scope.launch {
             val event = try {
                 block()
@@ -97,6 +106,7 @@ class StockActions(private val stock: Stock, private val scope: CoroutineScope, 
             } catch (_: Exception) {
                 StockEvent.Failed(Res.string.stock_failed)
             } finally {
+                runningState.value = null
                 busyState.value = false
             }
             channel.send(event)

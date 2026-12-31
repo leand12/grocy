@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -124,6 +123,8 @@ import io.github.leand12.grocy.client.resources.unit_name
 import io.github.leand12.grocy.client.resources.unit_new
 import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
+import io.github.leand12.grocy.client.ui.BusyButton
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.DiscardDialog
 import io.github.leand12.grocy.client.ui.ExpandSlot
@@ -142,6 +143,7 @@ import io.github.leand12.grocy.client.ui.ToggleChip
 import io.github.leand12.grocy.client.ui.TreeNode
 import io.github.leand12.grocy.client.ui.displayUnitLabel
 import io.github.leand12.grocy.client.ui.familyTree
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.rememberTreeAnchor
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.treeThumb
@@ -192,6 +194,8 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     var section by rememberSaveable { mutableStateOf(CatalogSection.Products) }
     var editingNamed by remember { mutableStateOf<Pair<NamedKind, NamedItemDto?>?>(null) }
     var editingCategory by remember { mutableStateOf<CategoryForm?>(null) }
+    // Os painéis ficam abertos, com a roda no botão, até o pedido acabar (docs/fluxos.md, Esperar pela rede).
+    val closeWhenDone = rememberCloseWhenDone(vm.busy)
     var editingUnit by remember { mutableStateOf<UnitDto?>(null) }
     var creatingUnit by remember { mutableStateOf(false) }
     // O modo Reordenar é de um separador. A ordem muda só no ecrã até ao "Guardar", como num formulário, e sair dele
@@ -354,28 +358,30 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
             options,
             enabled = state.online && !state.busy,
             onSave = vm::saveCategory,
-            onDismiss = { editingCategory = null },
+            onDismiss = { closeWhenDone { editingCategory = null } },
             onDelete = form.id?.let { id ->
                 {
-                    editingCategory = null
                     vm.deleteNamed(NamedKind.Category, id)
+                    closeWhenDone { editingCategory = null }
                 }
             },
+            busy = state.busy,
         )
     }
     editingNamed?.let { (kind, item) ->
         NamedSheet(
             title = stringResource(if (item == null) kind.newLabel else Res.string.named_edit),
             item = item,
-            onDismiss = { editingNamed = null },
+            busy = state.busy,
+            onDismiss = { closeWhenDone { editingNamed = null } },
             onSave = { name ->
-                editingNamed = null
                 vm.saveNamed(kind, item?.id, name)
+                closeWhenDone { editingNamed = null }
             },
             onDelete = item?.let {
                 {
-                    editingNamed = null
                     vm.deleteNamed(kind, it.id)
+                    closeWhenDone { editingNamed = null }
                 }
             },
         )
@@ -384,19 +390,24 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
         val unit = editingUnit
         UnitSheet(
             unit = unit,
+            busy = state.busy,
             onDismiss = {
-                creatingUnit = false
-                editingUnit = null
+                closeWhenDone {
+                    creatingUnit = false
+                    editingUnit = null
+                }
             },
             onSave = {
-                creatingUnit = false
-                editingUnit = null
                 vm.saveUnit(unit?.id, it)
+                closeWhenDone {
+                    creatingUnit = false
+                    editingUnit = null
+                }
             },
             onDelete = unit?.let {
                 {
-                    editingUnit = null
                     vm.deleteUnit(it.id)
+                    closeWhenDone { editingUnit = null }
                 }
             },
         )
@@ -627,21 +638,32 @@ internal fun MoveArrows(enabled: Boolean, first: Boolean, last: Boolean, onMove:
 private fun NamedSheet(
     title: String,
     item: NamedItemDto?,
+    busy: Boolean,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     var name by rememberSaveable { mutableStateOf(item?.name.orEmpty()) }
+    // Apagar ou guardar: a roda fica no botão em que se tocou.
+    var deleting by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.named_name)) }, singleLine = true)
             if (onDelete != null) Text(stringResource(Res.string.named_delete_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (onDelete != null) TextButton(onDelete) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
+                if (onDelete != null) {
+                    TextButton({
+                        deleting = true
+                        onDelete()
+                    }, enabled = !busy) { BusyContent(busy && deleting) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) } }
+                }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                    Button({ onSave(name) }, enabled = name.isNotBlank()) { Text(stringResource(Res.string.save)) }
+                    BusyButton({
+                        deleting = false
+                        onSave(name)
+                    }, busy && !deleting, stringResource(Res.string.save), enabled = name.isNotBlank() && !busy)
                 }
             }
         }
@@ -654,8 +676,10 @@ private fun NamedSheet(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UnitSheet(unit: UnitDto?, onDismiss: () -> Unit, onSave: (UnitInput) -> Unit, onDelete: (() -> Unit)?) {
+private fun UnitSheet(unit: UnitDto?, busy: Boolean, onDismiss: () -> Unit, onSave: (UnitInput) -> Unit, onDelete: (() -> Unit)?) {
     var name by rememberSaveable { mutableStateOf(unit?.name.orEmpty()) }
+    // Apagar ou guardar: a roda fica no botão em que se tocou.
+    var deleting by remember { mutableStateOf(false) }
     var plural by rememberSaveable { mutableStateOf(unit?.namePlural.orEmpty()) }
     var abbreviation by rememberSaveable { mutableStateOf(unit?.abbreviation.orEmpty()) }
     var dimension by rememberSaveable { mutableStateOf(unit?.dimension) }
@@ -690,11 +714,17 @@ private fun UnitSheet(unit: UnitDto?, onDismiss: () -> Unit, onSave: (UnitInput)
                 )
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (onDelete != null) TextButton(onDelete) { Text(stringResource(Res.string.unit_delete), color = MaterialTheme.colorScheme.error) }
+                if (onDelete != null) {
+                    TextButton({
+                        deleting = true
+                        onDelete()
+                    }, enabled = !busy) { BusyContent(busy && deleting) { Text(stringResource(Res.string.unit_delete), color = MaterialTheme.colorScheme.error) } }
+                }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                    Button(
+                    BusyButton(
                         {
+                            deleting = false
                             onSave(
                                 UnitInput(
                                     name = name.trim(),
@@ -706,8 +736,10 @@ private fun UnitSheet(unit: UnitDto?, onDismiss: () -> Unit, onSave: (UnitInput)
                                 ),
                             )
                         },
-                        enabled = name.isNotBlank() && (dimension == null || factor.isNotBlank()),
-                    ) { Text(stringResource(Res.string.save)) }
+                        busy && !deleting,
+                        stringResource(Res.string.save),
+                        enabled = name.isNotBlank() && (dimension == null || factor.isNotBlank()) && !busy,
+                    )
                 }
             }
         }

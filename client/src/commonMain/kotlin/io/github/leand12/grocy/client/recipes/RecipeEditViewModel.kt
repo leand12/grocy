@@ -31,6 +31,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -113,7 +114,10 @@ class RecipeEditViewModel(
 
     /** O que está gravado: o formulário tem alterações quando é diferente. */
     private val saved = MutableStateFlow(RecipeForm())
-    private val busy = MutableStateFlow(false)
+    private val busyState = MutableStateFlow(false)
+
+    /** Um pedido a correr, lido sem atraso: a pergunta de apagar fecha quando ele acaba (docs/fluxos.md, Esperar pela rede). */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
 
     /** null até se lerem. */
     private val categories = MutableStateFlow<List<NamedItemDto>?>(null)
@@ -184,8 +188,8 @@ class RecipeEditViewModel(
 
     /** Cria uma categoria no fim das que há, e fica escolhida (docs/fluxos.md, Criar onde se escolhe). */
     fun createCategory(name: String, onCreated: () -> Unit) {
-        if (busy.value || name.isBlank()) return
-        busy.value = true
+        if (busyState.value || name.isBlank()) return
+        busyState.value = true
         viewModelScope.launch {
             try {
                 val created = recipes.createCategory(name, categories.value.orEmpty())
@@ -197,7 +201,7 @@ class RecipeEditViewModel(
             } catch (e: Exception) {
                 eventChannel.send(RecipeEditEvent.Message(recipeError(e)))
             } finally {
-                busy.value = false
+                busyState.value = false
             }
         }
     }
@@ -291,8 +295,8 @@ class RecipeEditViewModel(
     }
 
     private fun act(block: suspend () -> RecipeEditEvent) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         viewModelScope.launch {
             val event = try {
                 block()
@@ -301,7 +305,7 @@ class RecipeEditViewModel(
             } catch (e: Exception) {
                 RecipeEditEvent.Message(recipeError(e))
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             eventChannel.send(event)
         }

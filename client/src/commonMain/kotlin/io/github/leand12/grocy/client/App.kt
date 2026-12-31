@@ -71,6 +71,7 @@ import io.github.leand12.grocy.client.resources.ic_settings
 import io.github.leand12.grocy.client.resources.settings
 import io.github.leand12.grocy.client.scan.CodeField
 import io.github.leand12.grocy.client.scan.HomeScan
+import io.github.leand12.grocy.client.scan.HomeScanState
 import io.github.leand12.grocy.client.scan.HomeScanViewModel
 import io.github.leand12.grocy.client.scan.ScanFab
 import io.github.leand12.grocy.client.scan.canScanBarcodes
@@ -104,6 +105,9 @@ fun App() {
     val backStack by navController.currentBackStack.collectAsState()
     var scanning by remember { mutableStateOf(false) }
     val homeScan = koinViewModel<HomeScanViewModel>()
+    // Enquanto o servidor procura o código lido, a roda fica no botão de ler ou no campo da barra lateral.
+    val homeScanState by homeScan.state.collectAsState()
+    val searching = homeScanState == HomeScanState.Searching
     val account = koinInject<Account>()
     // As imagens da casa vão com a sessão de quem entrou (docs/imagens.md).
     setSingletonImageLoaderFactory { context -> imageLoader(context, account) }
@@ -131,7 +135,7 @@ fun App() {
             val wide = maxWidth >= WIDE
             // O botão de ler aparece em todos os ecrãs do Android; na web, só num ecrã estreito, porque num
             // largo o campo está na barra lateral. A Lista tem o seu, que risca.
-            val fab = @Composable { if (canScanBarcodes || !wide) ScanFab { scanning = true } }
+            val fab = @Composable { if (canScanBarcodes || !wide) ScanFab(searching) { scanning = true } }
             // A navegação mantém-se montada ao mudar a largura da janela.
             CompositionLocalProvider(LocalHasSidebar provides wide) {
                 Scaffold(
@@ -154,7 +158,7 @@ fun App() {
                     // ecrãs acabam acima dele, para não tapar o campo onde se escreve. A barra de baixo fica por baixo
                     // do teclado, por isso só conta a parte do teclado que passa dela.
                     Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
-                        if (wide) Sidebar(isAt, goTo, onCode = homeScan::read)
+                        if (wide) Sidebar(isAt, goTo, searching, onCode = homeScan::read)
                         Screens(navController, fab, Modifier.weight(1f))
                     }
                 }
@@ -166,13 +170,13 @@ fun App() {
 
 /** A barra lateral: o campo do código, os cinco separadores e, em baixo, o Histórico, o Catálogo e as Definições. */
 @Composable
-private fun Sidebar(isAt: (Any) -> Boolean, goTo: (Any) -> Unit, onCode: (String) -> Unit) {
+private fun Sidebar(isAt: (Any) -> Boolean, goTo: (Any) -> Unit, searching: Boolean, onCode: (String) -> Unit) {
     PermanentDrawerSheet(Modifier.width(280.dp)) {
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             // Numa janela baixa, a barra inteira pode rolar, incluindo as opções do fim.
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 12.dp)) {
                 Text(stringResource(Res.string.app_name), Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
-                CodeField(onCode, Modifier.fillMaxWidth().padding(bottom = 12.dp))
+                CodeField(onCode, Modifier.fillMaxWidth().padding(bottom = 12.dp), searching = searching)
                 Tab.entries.forEach { tab ->
                     val selected = isAt(tab.route)
                     NavigationDrawerItem(

@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -96,12 +98,17 @@ class HomeScanViewModel(private val catalog: Catalog, private val connectivity: 
     }
 }
 
-/** O botão de ler códigos (docs/fluxos.md, Navegação). */
+/**
+ * O botão de ler códigos (docs/fluxos.md, Navegação). Enquanto o servidor procura o código lido ([searching]), a roda fica
+ * no lugar do ícone, e outro toque não faz nada.
+ */
 @Composable
-fun ScanFab(onClick: () -> Unit) {
+fun ScanFab(searching: Boolean = false, onClick: () -> Unit) {
     val label = stringResource(Res.string.scan_action)
     ActionTooltip(label) {
-        FloatingActionButton(onClick) { Icon(painterResource(Res.drawable.ic_barcode_scanner), label) }
+        FloatingActionButton({ if (!searching) onClick() }) {
+            if (searching) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) else Icon(painterResource(Res.drawable.ic_barcode_scanner), label)
+        }
     }
 }
 

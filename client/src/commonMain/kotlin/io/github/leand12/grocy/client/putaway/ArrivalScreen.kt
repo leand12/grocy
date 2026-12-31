@@ -47,6 +47,7 @@ import io.github.leand12.grocy.client.resources.put_away_failed
 import io.github.leand12.grocy.client.resources.undo
 import io.github.leand12.grocy.client.resources.undo_conflict
 import io.github.leand12.grocy.client.resources.undo_done
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.IconAction
@@ -56,6 +57,7 @@ import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.placeName
+import io.github.leand12.grocy.client.ui.rememberTapped
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.stock.LotDto
 import org.jetbrains.compose.resources.getPluralString
@@ -72,6 +74,8 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = LocalMessages.current.host
     var dating by remember { mutableStateOf<LotDto?>(null) }
+    // O lote cuja data se está a gravar: a roda fica no botão da linha dele.
+    var saving by rememberTapped<String>(state.busy)
 
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
@@ -113,25 +117,32 @@ fun ArrivalScreen(onBack: () -> Unit, vm: ArrivalViewModel = koinViewModel()) {
             }
             val noDate = state.lots.count { it.needsDate }
             if (noDate > 0) item { Note(pluralStringResource(Res.plurals.stock_arrival_dates, noDate, noDate)) }
-            items(state.lots, key = { it.lot.id }) { LotLine(it, onDate = { dating = it.lot }) }
+            items(state.lots, key = { it.lot.id }) { LotLine(it, saving = state.busy && saving == it.lot.id, enabled = !state.busy, onDate = { dating = it.lot }) }
             if (state.lots.isNotEmpty()) item { Note(stringResource(Res.string.arrival_history_note)) }
         }
     }
 
-    dating?.let { lot -> LabelDialog(lot.printedDate(), onDismiss = { dating = null }, onPick = { vm.setDueDate(lot, it) }) }
+    dating?.let { lot ->
+        LabelDialog(lot.printedDate(), onDismiss = { dating = null }, onPick = {
+            saving = lot.id
+            vm.setDueDate(lot, it)
+        })
+    }
 }
 
 @Composable
-private fun LotLine(item: ArrivalLot, onDate: () -> Unit) {
+private fun LotLine(item: ArrivalLot, saving: Boolean, enabled: Boolean, onDate: () -> Unit) {
     val details = listOfNotNull(item.amount?.let { Detail(it.text()) }, Detail(placeName(item.storage), placeIcon(item.storage)))
     val due = stockDateText(item.lot.dueDate, item.lot.preservation)
     ListRow(
         supportingContent = { Details(details + listOfNotNull(due?.let { Detail(it) })) },
         trailingContent = {
-            TextButton(onDate) {
-                Icon(painterResource(Res.drawable.ic_hourglass_top), null, Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(stringResource(if (item.lot.printedDate() == null) Res.string.stock_label_add else Res.string.stock_label_change))
+            TextButton(onDate, enabled = enabled) {
+                BusyContent(saving) {
+                    Icon(painterResource(Res.drawable.ic_hourglass_top), null, Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(stringResource(if (item.lot.printedDate() == null) Res.string.stock_label_add else Res.string.stock_label_change))
+                }
             }
         },
         colors = if (item.needsDate) {
@@ -139,7 +150,7 @@ private fun LotLine(item: ArrivalLot, onDate: () -> Unit) {
         } else {
             ListItemDefaults.colors()
         },
-        modifier = Modifier.clickable(onClick = onDate),
+        modifier = Modifier.clickable(enabled = enabled, onClick = onDate),
     ) { ProductName(item.name, item.family) }
 }
 

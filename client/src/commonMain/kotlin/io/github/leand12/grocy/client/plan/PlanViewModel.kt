@@ -29,6 +29,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -90,7 +91,10 @@ class PlanViewModel(private val plan: Plan, store: HouseStore, private val conne
     private val rotations = MutableStateFlow<List<RotationSummaryDto>>(emptyList())
     private val recipes = MutableStateFlow<List<RecipeSection>>(emptyList())
     private val slots = MutableStateFlow<List<NamedItemDto>?>(null)
-    private val busy = MutableStateFlow(false)
+    private val busyState = MutableStateFlow(false)
+
+    /** Um pedido a correr, lido sem atraso: os painéis que o mandaram fecham quando acaba (docs/fluxos.md, Esperar pela rede). */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
     private val messages = Channel<StringResource>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
     val pullRefresh = PullRefresh(sync, viewModelScope) { reloadAll() }
@@ -193,8 +197,8 @@ class PlanViewModel(private val plan: Plan, store: HouseStore, private val conne
     fun backToRotation(date: LocalDate, slotId: String) = save(date, Res.string.plan_reverted) { plan.backToRotation(date, slotId) }
 
     private fun save(date: LocalDate, done: StringResource, block: suspend () -> Unit) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         viewModelScope.launch {
             val message = try {
                 block()
@@ -205,7 +209,7 @@ class PlanViewModel(private val plan: Plan, store: HouseStore, private val conne
             } catch (_: Exception) {
                 Res.string.plan_save_failed
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             messages.send(message)
         }

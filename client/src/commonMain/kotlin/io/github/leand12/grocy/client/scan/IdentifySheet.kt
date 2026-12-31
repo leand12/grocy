@@ -87,6 +87,7 @@ import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ProductName
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -251,6 +252,8 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel, onDismiss: () -> Un
     if (state.parentId == null) {
         // Uma categoria que ainda não existe cria-se aqui (docs/fluxos.md, Criar onde se escolhe).
         var creatingCategory by remember { mutableStateOf(false) }
+        // O painel da categoria fica aberto, com a roda no "Guardar", até ela ser criada.
+        val closeCategory = rememberCloseWhenDone(vm.state) { it.busy }
         CategoryField(
             stringResource(Res.string.product_category),
             state.categories,
@@ -263,7 +266,7 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel, onDismiss: () -> Un
         )
         if (creatingCategory) {
             remember { vm.categoryOptions() }?.let { options ->
-                CategorySheet(CategoryForm(), options, enabled = !state.busy, onSave = vm::createCategory, onDismiss = { creatingCategory = false })
+                CategorySheet(CategoryForm(), options, enabled = !state.busy, onSave = vm::createCategory, onDismiss = { closeCategory { creatingCategory = false } }, busy = state.busy)
             }
         }
         Text(stringResource(Res.string.new_product_dimension), style = MaterialTheme.typography.labelLarge)

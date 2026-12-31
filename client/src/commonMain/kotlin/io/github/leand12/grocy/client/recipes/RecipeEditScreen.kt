@@ -108,6 +108,7 @@ import io.github.leand12.grocy.client.resources.rule_check_label
 import io.github.leand12.grocy.client.resources.rule_consume_label
 import io.github.leand12.grocy.client.resources.rule_ignore_label
 import io.github.leand12.grocy.client.scan.NewProductSheet
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.IconAction
@@ -120,7 +121,9 @@ import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.familyName
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.rememberLeave
+import io.github.leand12.grocy.client.ui.rememberTapped
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
@@ -151,6 +154,9 @@ fun RecipeEditScreen(
     var picking by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    // A pergunta de apagar fica aberta, com a roda no botão, até a receita ser apagada (docs/fluxos.md, Esperar pela rede).
+    val closeWhenDone = rememberCloseWhenDone(vm.busy)
+    var archiving by rememberTapped<Unit>(state.busy)
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
@@ -239,7 +245,7 @@ fun RecipeEditScreen(
                 if (state.isNew) {
                     Text(stringResource(Res.string.recipe_image_new), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    ImageField(state.imageId, editable, onPicked = vm::setImage, onRemove = { vm.setImage(null) }, onFailed = vm::imageFailed)
+                    ImageField(state.imageId, editable, onPicked = vm::setImage, onRemove = { vm.setImage(null) }, onFailed = vm::imageFailed, busy = state.busy)
                 }
                 SectionHeader(stringResource(Res.string.recipe_ingredients))
                 if (state.ingredients.isEmpty()) {
@@ -261,8 +267,13 @@ fun RecipeEditScreen(
                 )
                 if (!state.isNew) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(vm::toggleArchived, enabled = editable) {
-                            Text(stringResource(if (state.archived) Res.string.recipe_unarchive else Res.string.recipe_archive))
+                        OutlinedButton({
+                            archiving = Unit
+                            vm.toggleArchived()
+                        }, enabled = editable) {
+                            BusyContent(state.busy && archiving != null) {
+                                Text(stringResource(if (state.archived) Res.string.recipe_unarchive else Res.string.recipe_archive))
+                            }
                         }
                         TextButton({ deleting = true }, enabled = editable) { Text(stringResource(Res.string.recipe_delete), color = MaterialTheme.colorScheme.error) }
                     }
@@ -274,16 +285,16 @@ fun RecipeEditScreen(
     if (deleting) {
         // Apagar não se desfaz, ao contrário do stock: pergunta-se antes.
         AlertDialog(
-            onDismissRequest = { deleting = false },
+            onDismissRequest = { closeWhenDone { deleting = false } },
             title = { Text(stringResource(Res.string.recipe_delete_title, form.name)) },
             text = { Text(stringResource(Res.string.recipe_delete_text)) },
             confirmButton = {
                 TextButton({
-                    deleting = false
                     vm.delete()
-                }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
+                    closeWhenDone { deleting = false }
+                }, enabled = !state.busy) { BusyContent(state.busy) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) } }
             },
-            dismissButton = { TextButton({ deleting = false }) { Text(stringResource(Res.string.cancel)) } },
+            dismissButton = { TextButton({ deleting = false }, enabled = !state.busy) { Text(stringResource(Res.string.cancel)) } },
         )
     }
     if (picking) {
@@ -313,6 +324,8 @@ fun RecipeEditScreen(
 @Composable
 private fun CategoryField(state: RecipeEditUi, editable: Boolean, vm: RecipeEditViewModel) {
     var newCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    // A categoria nova a ser criada: a roda fica no "Criar".
+    var adding by rememberTapped<Unit>(state.busy)
     val selected = state.form.categoryId
     Text(stringResource(Res.string.recipe_category), style = MaterialTheme.typography.labelLarge)
     if (state.categoriesFailed) {
@@ -342,8 +355,11 @@ private fun CategoryField(state: RecipeEditUi, editable: Boolean, vm: RecipeEdit
             label = { Text(stringResource(Res.string.recipe_category_new_name)) },
             singleLine = true,
             trailingIcon = {
-                TextButton({ vm.createCategory(name.trim()) { newCategory = null } }, enabled = name.isNotBlank() && editable) {
-                    Text(stringResource(Res.string.recipe_category_create))
+                TextButton({
+                    adding = Unit
+                    vm.createCategory(name.trim()) { newCategory = null }
+                }, enabled = name.isNotBlank() && editable) {
+                    BusyContent(state.busy && adding != null) { Text(stringResource(Res.string.recipe_category_create)) }
                 }
             },
         )

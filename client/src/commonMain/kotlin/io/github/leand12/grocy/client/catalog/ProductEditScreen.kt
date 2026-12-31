@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -141,6 +140,8 @@ import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
 import io.github.leand12.grocy.client.ui.MarkdownField
+import io.github.leand12.grocy.client.ui.BusyButton
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.Detail
@@ -155,7 +156,9 @@ import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.displayUnitLabel
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.rememberLeave
+import io.github.leand12.grocy.client.ui.rememberTapped
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
 import io.github.leand12.grocy.units.Quantity
@@ -195,6 +198,10 @@ fun ProductEditScreen(
     var newConversion by remember { mutableStateOf(false) }
     var choosingParent by remember { mutableStateOf(false) }
     var creatingCategory by remember { mutableStateOf(false) }
+    // Os painéis ficam abertos, com a roda no botão, até o pedido acabar (docs/fluxos.md, Esperar pela rede).
+    val closeWhenDone = rememberCloseWhenDone(vm.busy)
+    // Arquivar ou apagar o produto: a roda fica no botão em que se tocou.
+    var ending by rememberTapped<ProductEnd>(state.busy)
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
@@ -355,6 +362,7 @@ fun ProductEditScreen(
                                     onPicked = { vm.setImage(null, it) },
                                     onRemove = { vm.setImage(null, null) },
                                     onFailed = vm::imageFailed,
+                                    busy = state.busy,
                                 )
                                 Text(stringResource(Res.string.product_image_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -390,10 +398,20 @@ fun ProductEditScreen(
                     }
                     if (!state.isNew) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(vm::toggleArchived, enabled = editable) {
-                                Text(stringResource(if (state.archived) Res.string.product_unarchive else Res.string.product_archive))
+                            OutlinedButton({
+                                ending = ProductEnd.Archive
+                                vm.toggleArchived()
+                            }, enabled = editable) {
+                                BusyContent(state.busy && ending == ProductEnd.Archive) {
+                                    Text(stringResource(if (state.archived) Res.string.product_unarchive else Res.string.product_archive))
+                                }
                             }
-                            TextButton(vm::delete, enabled = editable) { Text(stringResource(Res.string.product_delete), color = MaterialTheme.colorScheme.error) }
+                            TextButton({
+                                ending = ProductEnd.Delete
+                                vm.delete()
+                            }, enabled = editable) {
+                                BusyContent(state.busy && ending == ProductEnd.Delete) { Text(stringResource(Res.string.product_delete), color = MaterialTheme.colorScheme.error) }
+                            }
                         }
                     }
                 }
@@ -409,7 +427,7 @@ fun ProductEditScreen(
     }
     if (creatingCategory) {
         remember { vm.categoryOptions() }?.let { options ->
-            CategorySheet(CategoryForm(), options, enabled = editable, onSave = vm::createCategory, onDismiss = { creatingCategory = false })
+            CategorySheet(CategoryForm(), options, enabled = editable, onSave = vm::createCategory, onDismiss = { closeWhenDone { creatingCategory = false } }, busy = state.busy)
         }
     }
     if (newBarcode || barcode != null) {
@@ -428,20 +446,25 @@ fun ProductEditScreen(
             onImage = { bytes -> line?.let { vm.setImage(it.barcode.id, bytes) } },
             onImageFailed = vm::imageFailed,
             onDismiss = {
-                barcode = null
-                newBarcode = false
+                closeWhenDone {
+                    barcode = null
+                    newBarcode = false
+                }
             },
             onSave = { input, importImage ->
-                barcode = null
-                newBarcode = false
                 vm.saveBarcode(line?.barcode?.id, input, importImage)
+                closeWhenDone {
+                    barcode = null
+                    newBarcode = false
+                }
             },
             onDelete = line?.let {
                 {
-                    barcode = null
                     vm.deleteBarcode(it.barcode.id)
+                    closeWhenDone { barcode = null }
                 }
             },
+            busy = state.busy,
         )
     }
     if (newConversion || conversion != null) {
@@ -451,20 +474,25 @@ fun ProductEditScreen(
             if (line != null) listOf(line.unit) else state.conversionUnits,
             state.baseUnit,
             onDismiss = {
-                conversion = null
-                newConversion = false
+                closeWhenDone {
+                    conversion = null
+                    newConversion = false
+                }
             },
             onSave = { unitId, unitQty, baseQty ->
-                conversion = null
-                newConversion = false
                 vm.saveConversion(unitId, unitQty, baseQty)
+                closeWhenDone {
+                    conversion = null
+                    newConversion = false
+                }
             },
             onDelete = line?.let {
                 {
-                    conversion = null
                     vm.deleteConversion(it.unit.id)
+                    closeWhenDone { conversion = null }
                 }
             },
+            busy = state.busy,
         )
     }
 }
@@ -545,6 +573,7 @@ private fun BarcodeSheet(
     /** O código e, num código novo, se se importa a imagem do Open Food Facts. */
     onSave: (BarcodeInput, Boolean) -> Unit,
     onDelete: (() -> Unit)?,
+    busy: Boolean,
 ) {
     var code by rememberSaveable { mutableStateOf(line?.barcode?.code.orEmpty()) }
     var brand by rememberSaveable { mutableStateOf(line?.barcode?.brand.orEmpty()) }
@@ -683,7 +712,7 @@ private fun BarcodeSheet(
                 // Só num código que já existe: a imagem grava-se logo, à parte do "Guardar".
                 if (line != null) {
                     Label(Res.string.barcode_image)
-                    ImageField(imageId, imageEnabled, onPicked = onImage, onRemove = { onImage(null) }, onFailed = onImageFailed)
+                    ImageField(imageId, imageEnabled, onPicked = onImage, onRemove = { onImage(null) }, onFailed = onImageFailed, busy = busy)
                 } else if (offImage) {
                     // Num código novo, a imagem do Open Food Facts importa-se depois de guardar, porque precisa do código.
                     Row(Modifier.fillMaxWidth().clickable { importImage = !importImage }, verticalAlignment = Alignment.CenterVertically) {
@@ -702,7 +731,7 @@ private fun BarcodeSheet(
                         ),
                         offImage && importImage,
                     )
-                }, code.isNotBlank() && !invalidPack && !invalidLabel, onDelete, Res.string.barcode_delete)
+                }, code.isNotBlank() && !invalidPack && !invalidLabel, onDelete, Res.string.barcode_delete, busy)
             }
         }
     }
@@ -736,6 +765,7 @@ private fun ConversionSheet(
     onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit,
     onDelete: (() -> Unit)?,
+    busy: Boolean,
 ) {
     var unitId by rememberSaveable { mutableStateOf(line?.unit?.id ?: units.firstOrNull()?.id) }
     var unitQty by rememberSaveable { mutableStateOf(line?.unitQty?.display() ?: "1") }
@@ -765,18 +795,32 @@ private fun ConversionSheet(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             )
-            SheetButtons(onDismiss, { unitId?.let { onSave(it, unitQty, baseQty) } }, unitId != null && baseQty.isNotBlank(), onDelete, Res.string.conversion_delete)
+            SheetButtons(onDismiss, { unitId?.let { onSave(it, unitQty, baseQty) } }, unitId != null && baseQty.isNotBlank(), onDelete, Res.string.conversion_delete, busy)
         }
     }
 }
 
+/** O que acaba com o produto, nos botões do fim do formulário. */
+private enum class ProductEnd { Archive, Delete }
+
+/** Apagar, Cancelar e Guardar de um painel; enquanto o pedido corre ([busy]), a roda fica no botão em que se tocou. */
 @Composable
-private fun SheetButtons(onDismiss: () -> Unit, onSave: () -> Unit, canSave: Boolean, onDelete: (() -> Unit)?, deleteLabel: StringResource) {
+private fun SheetButtons(onDismiss: () -> Unit, onSave: () -> Unit, canSave: Boolean, onDelete: (() -> Unit)?, deleteLabel: StringResource, busy: Boolean) {
+    // true é apagar, false é guardar. O [busy] também é o da imagem do código, que não põe a roda aqui.
+    var tapped by rememberTapped<Boolean>(busy)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (onDelete != null) TextButton(onDelete) { Text(stringResource(deleteLabel), color = MaterialTheme.colorScheme.error) }
+        if (onDelete != null) {
+            TextButton({
+                tapped = true
+                onDelete()
+            }, enabled = !busy) { BusyContent(busy && tapped == true) { Text(stringResource(deleteLabel), color = MaterialTheme.colorScheme.error) } }
+        }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
             TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-            Button(onSave, enabled = canSave) { Text(stringResource(Res.string.save)) }
+            BusyButton({
+                tapped = false
+                onSave()
+            }, busy && tapped == false, stringResource(Res.string.save), enabled = canSave && !busy)
         }
     }
 }

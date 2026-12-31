@@ -45,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
@@ -153,8 +154,13 @@ class RecipeViewModel(
     private val servings = MutableStateFlow(route.servings?.let(Quantity::parse))
     private val availability = MutableStateFlow<RecipeAvailabilityDto?>(null)
     private val cooked = MutableStateFlow<List<MissingDto>?>(null)
-    private val cooking = MutableStateFlow(false)
-    private val listing = MutableStateFlow(false)
+    private val cookingState = MutableStateFlow(false)
+    private val listingState = MutableStateFlow(false)
+
+    /** "Cozinhei" e "Pôr na lista" a correr, lidos sem atraso: os painéis deles fecham quando acabam (docs/fluxos.md, Esperar pela rede). */
+    val cooking: StateFlow<Boolean> = cookingState.asStateFlow()
+    val listing: StateFlow<Boolean> = listingState.asStateFlow()
+
     /** De que produto da família tira cada ingrediente genérico, pelo id do pai (docs/receitas.md, Cozinhar). */
     private val choices = MutableStateFlow(emptyMap<String, String>())
 
@@ -230,8 +236,8 @@ class RecipeViewModel(
     fun cook(forMeal: Boolean) {
         val current = recipe.value ?: return
         val portions = servings.value ?: return
-        if (cooking.value) return
-        cooking.value = true
+        if (cookingState.value) return
+        cookingState.value = true
         val ref = if (forMeal) meal.value?.ref else null
         viewModelScope.launch {
             try {
@@ -254,7 +260,7 @@ class RecipeViewModel(
             } catch (_: Exception) {
                 actions.send(StockEvent.Failed(Res.string.stock_failed))
             } finally {
-                cooking.value = false
+                cookingState.value = false
             }
         }
     }
@@ -297,8 +303,8 @@ class RecipeViewModel(
         val current = availability.value ?: return
         val items: List<MissingItem> = house.shortfall(current).add
         val name = house.shoppingLists[listId]?.name ?: return
-        if (items.isEmpty() || listing.value) return
-        listing.value = true
+        if (items.isEmpty() || listingState.value) return
+        listingState.value = true
         viewModelScope.launch {
             val event = try {
                 recipes.putOnList(listId, items)
@@ -308,7 +314,7 @@ class RecipeViewModel(
             } catch (_: Exception) {
                 StockEvent.Failed(Res.string.stock_failed)
             } finally {
-                listing.value = false
+                listingState.value = false
             }
             actions.send(event)
         }

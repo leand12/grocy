@@ -110,6 +110,7 @@ import io.github.leand12.grocy.client.stock.OpenSheet
 import io.github.leand12.grocy.client.stock.PutOnListSheet
 import io.github.leand12.grocy.client.stock.StockDueTag
 import io.github.leand12.grocy.client.stock.StockSnackbars
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.Details
 import io.github.leand12.grocy.client.ui.DueTone
@@ -130,6 +131,7 @@ import io.github.leand12.grocy.client.ui.WhileVisible
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.placeName
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.rowAnimation
 import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.text
@@ -153,6 +155,9 @@ fun TodayScreen(
     vm: TodayViewModel = koinViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val running by vm.actions.running.collectAsStateWithLifecycle()
+    // As folhas de abrir e de gastar quanto ficam abertas, com a roda no botão, até a operação acabar.
+    val closeWhenDone = rememberCloseWhenDone(vm.actions.busy)
     val snackbar = LocalMessages.current.host
     var listing by remember { mutableStateOf<MissingAlert?>(null) }
     // O lote sem código fechado de que se está a dizer quanto se gastou.
@@ -179,7 +184,7 @@ fun TodayScreen(
                     if (state.empty) {
                         item { EmptyState(Res.drawable.ic_today, stringResource(Res.string.today_empty_title), stringResource(Res.string.today_empty_text)) }
                     } else {
-                        attention(state, split, actionsOn, vm, onProduct, { onLot(it.productId, it.lotId) }, consume, open)
+                        attention(state, split, actionsOn, running, vm, onProduct, { onLot(it.productId, it.lotId) }, consume, open)
                     }
                 }
                 val meals: LazyListScope.() -> Unit = {
@@ -215,7 +220,8 @@ fun TodayScreen(
         OpenSheet(
             spokenName(alert.name, alert.family), alert.opens, alert.openUnit, alert.openingPreview,
             onOpen = { opened, used, hours -> vm.openWith(alert, opened, used, hours) },
-            onDismiss = { opening = null },
+            onDismiss = { closeWhenDone { opening = null } },
+            busy = state.busy,
         )
     }
     consuming?.let { alert ->
@@ -227,7 +233,8 @@ fun TodayScreen(
             unit = alert.askUnit,
             initial = alert.askInitial,
             onDone = { vm.consumeAmount(alert, it) },
-            onDismiss = { consuming = null },
+            onDismiss = { closeWhenDone { consuming = null } },
+            busy = state.busy,
         )
     }
 }
@@ -243,6 +250,7 @@ private fun LazyListScope.attention(
     state: TodayUi,
     split: Boolean,
     actionsOn: Boolean,
+    running: Any?,
     vm: TodayViewModel,
     onProduct: (String) -> Unit,
     onLot: (LotAlert) -> Unit,
@@ -262,18 +270,18 @@ private fun LazyListScope.attention(
     }
     if (state.expired.isNotEmpty()) {
         item { GroupTitle(Res.drawable.ic_hourglass_empty, stringResource(Res.string.stock_limit_passed), MaterialTheme.colorScheme.error) }
-        alertGroup(state.expired, { it.lotId }) { AttentionRow(it, state.today, actionsOn, vm, onProduct, onLot, onConsume, onOpen, expired = true) }
+        alertGroup(state.expired, { it.lotId }) { AttentionRow(it, state.today, actionsOn, running, vm, onProduct, onLot, onConsume, onOpen, expired = true) }
     }
     if (state.checks.isNotEmpty()) {
         item { GroupTitle(Res.drawable.ic_error, stringResource(Res.string.stock_check), MaterialTheme.extraColors.onWarnContainer) }
-        alertGroup(state.checks, { it.lotId }) { AttentionRow(it, state.today, actionsOn, vm, onProduct, onLot, onConsume, onOpen, check = true) }
+        alertGroup(state.checks, { it.lotId }) { AttentionRow(it, state.today, actionsOn, running, vm, onProduct, onLot, onConsume, onOpen, check = true) }
     }
     if (state.dueSoon.isNotEmpty()) {
         item {
             val title = pluralStringResource(Res.plurals.today_due_soon, state.dueSoonDays, state.dueSoonDays)
             GroupTitle(Res.drawable.ic_hourglass_bottom, title, MaterialTheme.extraColors.onWarnContainer)
         }
-        alertGroup(state.dueSoon, { it.lotId }) { AttentionRow(it, state.today, actionsOn, vm, onProduct, onLot, onConsume, onOpen) }
+        alertGroup(state.dueSoon, { it.lotId }) { AttentionRow(it, state.today, actionsOn, running, vm, onProduct, onLot, onConsume, onOpen) }
     }
 }
 
@@ -411,6 +419,7 @@ private fun AttentionRow(
     alert: LotAlert,
     today: LocalDate?,
     on: Boolean,
+    running: Any?,
     vm: TodayViewModel,
     onProduct: (String) -> Unit,
     onLot: (LotAlert) -> Unit,
@@ -428,32 +437,40 @@ private fun AttentionRow(
     val passed = today != null && alert.dueDate?.let { LocalDate.parse(it) < today } == true
     AlertRow(alert.productId, alert.name, alert.family, lotDetails(alert), kind, onProduct = { onProduct(alert.productId) }, due = due) {
         val consume = consumeLabel(alert)
+        // A roda fica no botão em que se tocou, enquanto a operação dele corre.
+        val busy = { action: AlertAction -> running == AlertTap(alert.lotId, action) }
         when {
             expired -> {
-                Button({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(spoilLabel(alert)) }
-                TextButton({ onConsume(alert) }, enabled = on) { Text(consume) }
+                Button({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { BusyContent(busy(AlertAction.Spoil)) { Text(spoilLabel(alert)) } }
+                TextButton({ onConsume(alert) }, enabled = on) { BusyContent(busy(AlertAction.Consume)) { Text(consume) } }
             }
             check && (alert.recheck != null || (issue == null && passed)) -> {
                 Text(stringResource(Res.string.today_still_good), Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelLarge)
                 if (alert.recheck != null) {
-                    Button({ vm.recheck(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(stringResource(Res.string.stock_recheck_yes)) }
+                    Button({ vm.recheck(alert) }, enabled = on, contentPadding = AlertButtonPadding) {
+                        BusyContent(busy(AlertAction.Recheck)) { Text(stringResource(Res.string.stock_recheck_yes)) }
+                    }
                 } else {
                     val yes = if (alert.presence) consume else alert.quick?.let { stringResource(Res.string.today_yes_consume, it.text()) } ?: stringResource(Res.string.today_yes_consume_ask)
-                    Button({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(yes) }
+                    Button({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { BusyContent(busy(AlertAction.Consume)) { Text(yes) } }
                 }
-                FilledTonalButton({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(spoilLabel(alert, answer = true)) }
+                FilledTonalButton({ vm.spoil(alert) }, enabled = on, contentPadding = AlertButtonPadding) {
+                    BusyContent(busy(AlertAction.Spoil)) { Text(spoilLabel(alert, answer = true)) }
+                }
             }
             check && issue != null -> {
                 // Ver o lote não precisa de rede: as ações do painel é que ficam desligadas.
                 FilledTonalButton({ onLot(alert) }, contentPadding = AlertButtonPadding) { Text(stringResource(Res.string.stock_check_lot)) }
-                TextButton({ vm.spoil(alert) }, enabled = on) { Text(spoilLabel(alert)) }
+                TextButton({ vm.spoil(alert) }, enabled = on) { BusyContent(busy(AlertAction.Spoil)) { Text(spoilLabel(alert)) } }
             }
             else -> {
-                FilledTonalButton({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { Text(consume) }
+                FilledTonalButton({ onConsume(alert) }, enabled = on, contentPadding = AlertButtonPadding) { BusyContent(busy(AlertAction.Consume)) { Text(consume) } }
                 if (alert.canOpen) OutlinedButton({ onOpen(alert) }, enabled = on, contentPadding = AlertButtonPadding) {
-                    Text(alert.opens?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open))
+                    BusyContent(busy(AlertAction.Open)) {
+                        Text(alert.opens?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open))
+                    }
                 }
-                TextButton({ vm.spoil(alert) }, enabled = on) { Text(spoilLabel(alert)) }
+                TextButton({ vm.spoil(alert) }, enabled = on) { BusyContent(busy(AlertAction.Spoil)) { Text(spoilLabel(alert)) } }
             }
         }
     }

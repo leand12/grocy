@@ -1,6 +1,8 @@
 package io.github.leand12.grocy.client.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -13,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +27,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -34,6 +39,8 @@ import io.github.leand12.grocy.client.resources.discard_title
 import io.github.leand12.grocy.client.resources.keep_editing
 import io.github.leand12.grocy.client.resources.save
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -57,17 +64,22 @@ fun rememberMessages(): Messages {
 }
 
 /**
- * Um botão que espera pela rede: enquanto o pedido corre ([busy]), fica desativado e mostra a roda por cima
- * do texto. O texto fica lá, invisível, por isso o botão não muda de largura nem empurra o que está ao lado.
+ * O que está dentro de um botão que espera pela rede (docs/fluxos.md, Esperar pela rede): enquanto o pedido corre
+ * ([busy]), a roda por cima. O conteúdo fica lá, invisível, por isso o botão não muda de largura nem empurra o que
+ * está ao lado. Serve qualquer botão; quem o usa desliga-o enquanto [busy].
  */
 @Composable
-fun BusyButton(onClick: () -> Unit, busy: Boolean, label: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Button(onClick, modifier, enabled = enabled && !busy) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(label, Modifier.alpha(if (busy) 0f else 1f))
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        }
+fun BusyContent(busy: Boolean, content: @Composable RowScope.() -> Unit) {
+    Box(contentAlignment = Alignment.Center) {
+        Row(Modifier.alpha(if (busy) 0f else 1f), verticalAlignment = Alignment.CenterVertically, content = content)
+        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
     }
+}
+
+/** Um botão que espera pela rede: desativado e com a roda enquanto [busy] (ver [BusyContent]). */
+@Composable
+fun BusyButton(onClick: () -> Unit, busy: Boolean, label: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick, modifier, enabled = enabled && !busy) { BusyContent(busy) { Text(label) } }
 }
 
 /** O "Guardar" de um formulário: só fica ativo com [dirty]. */
@@ -75,12 +87,49 @@ fun BusyButton(onClick: () -> Unit, busy: Boolean, label: String, modifier: Modi
 fun SaveButton(onClick: () -> Unit, dirty: Boolean, busy: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, label: String = stringResource(Res.string.save)) =
     BusyButton(onClick, busy, label, modifier, enabled = enabled && dirty)
 
-/** A roda no lugar do ícone de uma linha (24 dp), enquanto o que se tocou espera pela rede. */
+/**
+ * A roda no lugar de um ícone, enquanto o que se tocou espera pela rede. Ocupa o mesmo que o ícone ([size]: 24 dp numa
+ * linha, 40 dp no lugar de uma imagem, 18 dp num chip), para nada mudar de sítio.
+ */
 @Composable
-fun BusyIcon() {
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+fun BusyIcon(size: Dp = 24.dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size((size - 4.dp).coerceAtMost(20.dp)), strokeWidth = 2.dp)
     }
+}
+
+/**
+ * Em que se tocou num ecrã onde vários botões mandam pedidos com o mesmo [busy], para a roda ficar só nesse. Esquece-se
+ * quando o pedido acaba, para o pedido seguinte, de outro botão, não pôr a roda no sítio errado.
+ */
+@Composable
+fun <T : Any> rememberTapped(busy: Boolean): MutableState<T?> {
+    val tapped = remember { mutableStateOf<T?>(null) }
+    LaunchedEffect(busy) { if (!busy) tapped.value = null }
+    return tapped
+}
+
+/**
+ * Fecha um painel ou um diálogo só quando o pedido que ele mandou acaba (docs/fluxos.md, Esperar pela rede): até lá,
+ * fica aberto, com a roda onde se tocou. Devolve o que se chama em vez de fechar; sem nada a correr, fecha logo.
+ * [busy] é o de quem corre o pedido, lido sem atraso: o estado do ecrã só vê o pedido começar um frame depois, e o
+ * painel fechava antes de tempo.
+ */
+@Composable
+fun rememberCloseWhenDone(busy: StateFlow<Boolean>): (close: () -> Unit) -> Unit = rememberCloseWhenDone(busy) { it }
+
+/** O mesmo, quando o pedido a correr é uma parte de um estado que muda sem atraso ([running] diz qual). */
+@Composable
+fun <T> rememberCloseWhenDone(state: StateFlow<T>, running: (T) -> Boolean): (close: () -> Unit) -> Unit {
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val isRunning by rememberUpdatedState(running)
+    LaunchedEffect(pending) {
+        val close = pending ?: return@LaunchedEffect
+        state.first { !isRunning(it) }
+        pending = null
+        close()
+    }
+    return remember(state) { { close -> if (isRunning(state.value)) pending = close else close() } }
 }
 
 /**

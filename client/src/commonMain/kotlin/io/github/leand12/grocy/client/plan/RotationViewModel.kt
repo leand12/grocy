@@ -18,6 +18,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -61,7 +62,10 @@ class RotationViewModel(private val route: RotationRoute, private val plan: Plan
     private val failed = MutableStateFlow(false)
     private val position = MutableStateFlow(route.week to route.weekday)
     private val recipes = MutableStateFlow<List<RecipeSection>>(emptyList())
-    private val busy = MutableStateFlow(false)
+    private val busyState = MutableStateFlow(false)
+
+    /** Um pedido a correr, lido sem atraso: os painéis que o mandaram fecham quando acaba (docs/fluxos.md, Esperar pela rede). */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
     private val eventChannel = Channel<RotationEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -145,8 +149,8 @@ class RotationViewModel(private val route: RotationRoute, private val plan: Plan
     }
 
     private fun act(block: suspend () -> RotationEvent?) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         viewModelScope.launch {
             val event = try {
                 block()
@@ -155,7 +159,7 @@ class RotationViewModel(private val route: RotationRoute, private val plan: Plan
             } catch (e: Exception) {
                 RotationEvent.Message(rotationError(e))
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             event?.let { eventChannel.send(it) }
         }

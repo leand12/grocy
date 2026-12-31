@@ -48,6 +48,7 @@ import io.github.leand12.grocy.client.resources.rotation_weeks
 import io.github.leand12.grocy.client.resources.rotation_weeks_label
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.longDateText
@@ -83,6 +84,8 @@ fun RotationFormSheet(rotation: RotationDto?, busy: Boolean, onSave: (RotationIn
     var starts by remember { mutableStateOf(rotation?.startsOn?.let(LocalDate::parse) ?: mondayOf(today())) }
     var lastDay by remember { mutableStateOf(rotation?.endsOn?.let { LocalDate.parse(it).minus(DatePeriod(days = 1)) }) }
     var picking by remember { mutableStateOf<String?>(null) }
+    // Apagar ou guardar: a roda fica no botão em que se tocou.
+    var deleting by remember { mutableStateOf(false) }
     val initial = remember { listOf(name, weeks, starts, lastDay) }
     val dirty = listOf(name, weeks, starts, lastDay) != initial
     val sheet = rememberFormSheetState(dirty, onDismiss)
@@ -119,17 +122,23 @@ fun RotationFormSheet(rotation: RotationDto?, busy: Boolean, onSave: (RotationIn
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onDelete != null) TextButton(onDelete, enabled = !busy) { Text(stringResource(Res.string.rotation_delete), color = MaterialTheme.colorScheme.error) }
+                if (onDelete != null) {
+                    TextButton({
+                        deleting = true
+                        onDelete()
+                    }, enabled = !busy) { BusyContent(busy && deleting) { Text(stringResource(Res.string.rotation_delete), color = MaterialTheme.colorScheme.error) } }
+                }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(sheet.leave) { Text(stringResource(Res.string.cancel)) }
                     SaveButton(
                         {
+                            deleting = false
                             val ends = lastDay?.plus(DatePeriod(days = 1))?.toString()
                             onSave(RotationInput(name.trim(), weeks, starts.toString(), ends))
                         },
                         dirty = dirty,
-                        busy = busy,
-                        enabled = name.isNotBlank(),
+                        busy = busy && !deleting,
+                        enabled = name.isNotBlank() && !busy,
                         label = stringResource(if (rotation == null) Res.string.rotation_create else Res.string.save),
                     )
                 }

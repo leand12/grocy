@@ -111,6 +111,7 @@ import io.github.leand12.grocy.client.resources.stock_amount_of
 import io.github.leand12.grocy.client.stock.AdjustSheet
 import io.github.leand12.grocy.client.stock.ListPickerSheet
 import io.github.leand12.grocy.client.stock.StockSnackbars
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
@@ -122,6 +123,7 @@ import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.text
 import org.jetbrains.compose.resources.painterResource
@@ -143,11 +145,21 @@ fun RecipeScreen(
     vm: RecipeViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val cooking by vm.cooking.collectAsStateWithLifecycle()
+    val sendingToList by vm.listing.collectAsStateWithLifecycle()
     val snackbar = LocalMessages.current.host
     var adjusting by remember { mutableStateOf<CookedMissing?>(null) }
     var listing by remember { mutableStateOf(false) }
+    // A lista escolhida, enquanto se lhe juntam os itens: a roda fica na linha dela.
+    var listingTo by remember { mutableStateOf<String?>(null) }
     // As perguntas antes de cozinhar: se é para a refeição de hoje, ou se é para cozinhar outra vez.
     var asking by remember { mutableStateOf<RecipeMeal?>(null) }
+    // Na pergunta, qual das respostas se tocou: true é para a refeição.
+    var cookingForMeal by remember { mutableStateOf<Boolean?>(null) }
+    // Os painéis e as perguntas ficam abertos, com a roda onde se tocou, até o pedido acabar (docs/fluxos.md, Esperar pela rede).
+    val closeAdjust = rememberCloseWhenDone(vm.actions.busy)
+    val closeListing = rememberCloseWhenDone(vm.listing)
+    val closeAsking = rememberCloseWhenDone(vm.cooking)
     StockSnackbars(vm.actions, snackbar, recipes = mapOf(route.id to state.name))
     KeepScreenOn()
 
@@ -212,9 +224,11 @@ fun RecipeScreen(
                                 }
                             }
                             Button(cook, enabled = !state.busy) {
-                                Icon(painterResource(Res.drawable.ic_skillet), null, Modifier.size(18.dp))
-                                Spacer(Modifier.size(8.dp))
-                                Text(stringResource(Res.string.recipe_cook))
+                                BusyContent(cooking) {
+                                    Icon(painterResource(Res.drawable.ic_skillet), null, Modifier.size(18.dp))
+                                    Spacer(Modifier.size(8.dp))
+                                    Text(stringResource(Res.string.recipe_cook))
+                                }
                             }
                             if (state.toBuy.isNotEmpty()) {
                                 FilledTonalButton({ listing = true }, enabled = !state.busy) {
@@ -237,7 +251,12 @@ fun RecipeScreen(
     }
 
     adjusting?.let { missing ->
-        AdjustSheet(missing.name, missing.current, missing.unit, onAdjust = { vm.adjust(missing.productId, it) }, onDismiss = { adjusting = null })
+        AdjustSheet(
+            missing.name, missing.current, missing.unit,
+            onAdjust = { vm.adjust(missing.productId, it) },
+            onDismiss = { closeAdjust { adjusting = null } },
+            busy = state.busy,
+        )
     }
     if (listing) {
         ListPickerSheet(
@@ -246,46 +265,49 @@ fun RecipeScreen(
                 if (amount == null) name else "$name (${amount.text()})"
             }.joinToString(", ")),
             state.lists,
-            onDismiss = { listing = false },
+            onDismiss = { closeListing { listing = false } },
+            pending = listingTo.takeIf { sendingToList },
         ) {
+            listingTo = it
             vm.putOnList(it)
-            listing = false
+            closeListing { listing = false }
         }
     }
     asking?.let { meal ->
         val label = mealLabel(meal.slot, meal.date)
         val done = meal.done
+        val cook = { forMeal: Boolean ->
+            cookingForMeal = forMeal
+            vm.cook(forMeal)
+            closeAsking { asking = null }
+        }
+        val close = { closeAsking { asking = null } }
         if (done != null) {
             // Já feita: cozinhar outra vez desconta, mas não conta para a refeição.
             AlertDialog(
-                onDismissRequest = { asking = null },
+                onDismissRequest = close,
                 title = { Text(stringResource(Res.string.cook_again_title)) },
                 text = { Text(stringResource(Res.string.cook_again_text, stringResource(Res.string.recipe_meal_done, label, doneText(done)))) },
                 confirmButton = {
-                    TextButton({
-                        asking = null
-                        vm.cook(forMeal = false)
-                    }) { Text(stringResource(Res.string.cook_again)) }
+                    TextButton({ cook(false) }, enabled = !cooking) { BusyContent(cooking) { Text(stringResource(Res.string.cook_again)) } }
                 },
-                dismissButton = { TextButton({ asking = null }) { Text(stringResource(Res.string.cancel)) } },
+                dismissButton = { TextButton(close, enabled = !cooking) { Text(stringResource(Res.string.cancel)) } },
             )
         } else {
             // Aberta pela lista, mas está no plano de hoje: é para essa refeição?
             AlertDialog(
-                onDismissRequest = { asking = null },
+                onDismissRequest = close,
                 title = { Text(stringResource(Res.string.cook_which_title)) },
                 text = { Text(stringResource(Res.string.cook_which_text, label)) },
                 confirmButton = {
-                    TextButton({
-                        asking = null
-                        vm.cook(forMeal = true)
-                    }) { Text(stringResource(Res.string.cook_for_meal)) }
+                    TextButton({ cook(true) }, enabled = !cooking) {
+                        BusyContent(cooking && cookingForMeal == true) { Text(stringResource(Res.string.cook_for_meal)) }
+                    }
                 },
                 dismissButton = {
-                    TextButton({
-                        asking = null
-                        vm.cook(forMeal = false)
-                    }) { Text(stringResource(Res.string.cook_apart)) }
+                    TextButton({ cook(false) }, enabled = !cooking) {
+                        BusyContent(cooking && cookingForMeal == false) { Text(stringResource(Res.string.cook_apart)) }
+                    }
                 },
             )
         }
