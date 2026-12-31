@@ -69,7 +69,6 @@ import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_light_mode
 import io.github.leand12.grocy.client.resources.ic_link
 import io.github.leand12.grocy.client.resources.ic_remove
-import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_skillet
 import io.github.leand12.grocy.client.resources.recipe_all
 import io.github.leand12.grocy.client.resources.recipe_cook
@@ -81,7 +80,7 @@ import io.github.leand12.grocy.client.resources.recipe_failed
 import io.github.leand12.grocy.client.resources.recipe_fewer
 import io.github.leand12.grocy.client.resources.recipe_for
 import io.github.leand12.grocy.client.resources.recipe_ingredients
-import io.github.leand12.grocy.client.resources.recipe_listed
+import io.github.leand12.grocy.client.resources.recipe_on_list
 import io.github.leand12.grocy.client.resources.recipe_meal_done
 import io.github.leand12.grocy.client.resources.recipe_meal_pending
 import io.github.leand12.grocy.client.resources.recipe_minutes
@@ -224,12 +223,6 @@ fun RecipeScreen(
                                     Text(stringResource(Res.string.recipe_to_list, state.toBuy.size))
                                 }
                             }
-                        }
-                    }
-                    if (state.listed.isNotEmpty()) {
-                        item {
-                            val text = state.listed.map { (product, list) -> stringResource(Res.string.recipe_listed, product, list) }.joinToString(" ")
-                            InfoNote(text, Res.drawable.ic_shopping_cart)
                         }
                     }
                     state.meal?.let { meal -> item { MealNote(meal) } }
@@ -377,6 +370,7 @@ private fun IngredientRow(ingredient: IngredientLine, onChoose: (String) -> Unit
                     null -> null
                 },
                 ingredient.note,
+                ingredient.lists.takeIf { it.isNotEmpty() }?.let { pluralStringResource(Res.plurals.recipe_on_list, it.size, it.joinToString(", ")) },
             )
             if (details.isNotEmpty()) {
                 Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

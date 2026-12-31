@@ -99,6 +99,8 @@ data class IngredientLine(
     val varieties: List<VarietyOption> = emptyList(),
     /** A variedade escolhida; sem ela, tira-se pela ordem de uso, a começar na primeira. */
     val chosen: String? = null,
+    /** Se falta, as listas onde já está (ele ou uma variedade dele), pelo nome. */
+    val lists: List<String> = emptyList(),
 )
 
 /** Um produto da família com stock, para escolher de onde tirar ("Arroz basmati · 500 g"). */
@@ -120,8 +122,6 @@ data class RecipeUi(
     val missing: Int? = null,
     /** O produto e a quantidade que ainda falta, depois de contar o que já está nas listas. */
     val toBuy: List<Pair<String, Amount?>> = emptyList(),
-    /** Os produtos em falta que já estão numa lista: o nome e a lista. */
-    val listed: List<Pair<String, String>> = emptyList(),
     val instructions: String? = null,
     val imageId: String? = null,
     /** De onde veio a receita, pronto a abrir no browser ([sourceLink]). */
@@ -345,6 +345,7 @@ class RecipeViewModel(
         // A disponibilidade só vale para as porções com que foi pedida.
         val current = availability?.takeIf { Quantity.parse(it.servings) == servings }
         val lines = current?.ingredients?.associateBy { it.ingredientId }.orEmpty()
+        val shortfall = current?.let { house.shortfall(it) }
         val ingredients = recipe.ingredients.map { ingredient ->
             val product = house.products[ingredient.productId]
             val needed = ingredient.qty?.let { Quantity.parse(it).scale(servings, base) }
@@ -369,9 +370,9 @@ class RecipeViewModel(
                     VarietyOption(member.id, member.name, variety.inStock?.let { house.amount(member, Quantity.parse(it)) })
                 },
                 chosen = choices[ingredient.productId],
+                lists = shortfall?.listed?.get(ingredient.productId).orEmpty().mapNotNull { house.shoppingLists[it]?.name },
             )
         }
-        val shortfall = current?.let { house.shortfall(it) }
         return RecipeUi(
             loading = false,
             online = inputs.online,
@@ -385,7 +386,6 @@ class RecipeViewModel(
                 val product = house.products[item.productId] ?: return@mapNotNull null
                 spokenName(product.name, house.familyName(product)) to item.qty?.let { house.amount(product, it) }
             }.orEmpty(),
-            listed = shortfall?.listed?.map { (id, list) -> house.products[id]?.let { spokenName(it.name, house.familyName(it)) }.orEmpty() to house.shoppingLists[list]?.name.orEmpty() }.orEmpty(),
             instructions = recipe.instructions,
             imageId = recipe.imageId,
             sourceUrl = sourceLink(recipe.sourceUrl),

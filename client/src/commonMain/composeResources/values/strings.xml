@@ -588,7 +588,6 @@
     <string name="status_ignored">não conta</string>
     <string name="recipe_cook">Cozinhei</string>
     <string name="recipe_to_list">Pôr na lista o que falta (%1$d)</string>
-    <string name="recipe_listed">%1$s já está na lista %2$s.</string>
     <string name="recipe_screen_on">O ecrã fica ligado enquanto a receita está aberta.</string>
     <string name="recipe_steps">Preparação</string>
     <string name="recipe_cooked_ok">Descontado do stock. Se te enganaste, desfaz no histórico.</string>
@@ -598,6 +597,10 @@
     <string name="recipe_nothing">Não havia nada a descontar.</string>
     <string name="recipe_to_list_title">Pôr na lista o que falta</string>
     <string name="recipe_to_list_text">%1$s. Entram como itens manuais.</string>
+    <plurals name="recipe_on_list">
+        <item quantity="one">na lista %1$s</item>
+        <item quantity="other">nas listas %1$s</item>
+    </plurals>
     <plurals name="recipe_listed_done">
         <item quantity="one">%1$d item acrescentado à lista %2$s</item>
         <item quantity="other">%1$d itens acrescentados à lista %2$s</item>

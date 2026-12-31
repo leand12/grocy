@@ -17,8 +17,11 @@ import kotlinx.coroutines.flow.update
 /** Um item que "Pôr na lista o que falta" acrescenta; sem [qty], conta como uma embalagem. [qty] está na unidade base. */
 data class MissingItem(val productId: String, val qty: Quantity?)
 
-/** O que falta para cozinhar: o que vai para a lista, e os produtos que já estão numa (o produto e a lista). */
-data class Shortfall(val add: List<MissingItem>, val listed: List<Pair<String, String>>)
+/**
+ * O que falta para cozinhar: o que vai para a lista e, por cada produto em falta, as listas onde já está.
+ * Um item de uma variedade também conta para o ingrediente que pede o pai.
+ */
+data class Shortfall(val add: List<MissingItem>, val listed: Map<String, List<String>>)
 
 /**
  * O que falta para estas porções, descontando o que há em casa e o que já está em qualquer lista,
@@ -33,11 +36,11 @@ fun House.shortfall(availability: RecipeAvailabilityDto): Shortfall {
     }
     val live = shoppingListItems.values.filter { it.appliedBatchId == null && it.productId != null }.groupBy { it.productId }
     val add = mutableListOf<MissingItem>()
-    val listed = linkedSetOf<Pair<String, String>>()
+    val listed = linkedMapOf<String, List<String>>()
     for ((id, short) in missing) {
         val family = tree.servedBy(id)
         val items = family.flatMap { live[it].orEmpty() }
-        items.forEach { item -> item.productId?.let { listed += it to item.listId } }
+        if (items.isNotEmpty()) listed[id] = items.map { it.listId }.distinct()
         if (short == null) {
             if (items.isEmpty()) add += MissingItem(id, null)
             continue
@@ -54,7 +57,7 @@ fun House.shortfall(availability: RecipeAvailabilityDto): Shortfall {
         }
         if (short > covered) add += MissingItem(id, short - covered)
     }
-    return Shortfall(add, listed.toList())
+    return Shortfall(add, listed)
 }
 
 /**

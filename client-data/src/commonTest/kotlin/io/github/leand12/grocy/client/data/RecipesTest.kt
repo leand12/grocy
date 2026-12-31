@@ -54,7 +54,7 @@ class RecipesTest {
             shortfall.add,
         )
         // O açúcar já está na lista; o leite aplicado ao stock já não conta.
-        assertEquals(listOf("açúcar" to "sup"), shortfall.listed)
+        assertEquals(mapOf("açúcar" to listOf("sup")), shortfall.listed)
     }
 
     @Test
@@ -73,7 +73,7 @@ class RecipesTest {
         val house = House(shoppingListItems = items.associateBy { it.id })
         val result = house.shortfall(recipe)
         assertEquals(listOf(MissingItem("farinha", Quantity.parse("300"))), result.add)
-        assertEquals(listOf("farinha" to "loja", "farinha" to "mercado", "sal" to "loja"), result.listed)
+        assertEquals(mapOf("farinha" to listOf("loja", "mercado"), "sal" to listOf("loja")), result.listed)
         for (qty in listOf("300", "500")) {
             val extra = onList("farinha", "loja").copy(id = "novo", qty = qty, unitId = "g")
             assertEquals(emptyList(), house.copy(shoppingListItems = house.shoppingListItems + (extra.id to extra)).shortfall(recipe).add)
@@ -98,7 +98,8 @@ class RecipesTest {
         ))
         val result = house.shortfall(recipe)
         assertEquals(listOf(MissingItem(rice.id, Quantity.parse("200"))), result.add)
-        assertEquals(listOf(variety.id to "loja"), result.listed)
+        // O basmati na lista conta para o arroz que a receita pede e para ele próprio.
+        assertEquals(mapOf(rice.id to listOf("loja"), variety.id to listOf("loja")), result.listed)
         val withoutBarcode = house.copy(shoppingListItems = mapOf(item.id to item.copy(barcodeId = null)))
         assertEquals(result, withoutBarcode.shortfall(recipe))
     }

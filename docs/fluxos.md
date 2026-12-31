@@ -218,7 +218,7 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por sítio e por
    - **em lista,** cada receita é uma linha, com a fotografia pequena, o nome, o tempo e as porções e, à direita, o que falta. O botão no topo muda de uma vista para a outra, e mostra a vista para onde muda.
 2. Os ingredientes aparecem [escalados](receitas.md#escalar), cada um com o seu estado: chega, não chega (com quanto há), q.b. ou "só ver se há". Mudar as porções recalcula tudo.
 3. Enquanto a receita está aberta, o ecrã não se apaga.
-4. Se faltar algum ingrediente, "Pôr na lista o que falta" acrescenta-o à lista que se escolher.
+4. Se faltar algum ingrediente, "Pôr na lista o que falta" acrescenta-o à lista que se escolher. Um ingrediente em falta que já está numa lista, ele ou uma variedade dele, di-lo na própria linha ("na lista Compras"), em vez de uma nota à parte que repetia a frase por cada um.
 5. Um ingrediente genérico ("Arroz") diz de que variedade vai tirar, pela ordem de uso ("do agulha"), e deixa escolher outra com stock.
 6. "Cozinhei" desconta logo e mostra "Descontado · Desfazer". Aberta a partir de uma refeição, a receita fica ligada a ela, que passa a estar [feita](plano.md#refeições-feitas). Aberta pela lista, se estiver no plano de hoje numa refeição por fazer, a app pergunta "É o almoço de hoje?".
 7. Se o servidor responder que faltava stock (`missing`), a app avisa ("O stock dizia que não havia 200 g de farinha") e mostra "Acertar" em cada produto, sem obrigar.
