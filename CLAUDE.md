@@ -36,7 +36,8 @@ O shell do Claude já tem o ambiente do flake: um hook `SessionStart` (`.claude/
 
 ## Convenções
 
-- **Língua:** docs, comentários, mensagens de erro, nomes de testes e commits em pt-PT. Os identificadores (Kotlin, tabelas e colunas SQL) ficam em inglês.
+- **Língua:** docs, comentários, mensagens de erro e nomes de testes em pt-PT. Os identificadores (Kotlin, tabelas e colunas SQL) ficam em inglês.
+- **Commits:** em inglês, no formato [Conventional Commits](https://www.conventionalcommits.org): `tipo(âmbito opcional): descrição`, com o tipo `feat`, `fix`, `docs`, `refactor`, `test`, `build` ou `chore` (por exemplo, `feat(client): look up new barcodes in Open Food Facts`). Os nomes das branches também ficam em inglês, em kebab-case.
 - **Base de dados:**
   - a integridade é garantida por FKs, CHECKs e restrições;
   - os triggers são só para metadados de sincronização, e não há lógica de negócio em triggers nem em vistas;
