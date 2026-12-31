@@ -35,6 +35,8 @@ import io.github.leand12.grocy.client.data.packOf
 import io.github.leand12.grocy.client.data.packs
 import io.github.leand12.grocy.client.data.packsToBuy
 import io.github.leand12.grocy.client.data.pricePer
+import io.github.leand12.grocy.client.data.unitPrice
+import io.github.leand12.grocy.client.data.unitPriceQty
 import io.github.leand12.grocy.client.data.preferredBarcode
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
@@ -142,6 +144,8 @@ data class LotLine(
     /** O preço por [priceBasis]: uma embalagem do código do lote ou, sem ela, o que o lote tem agora. */
     val price: Money? = null,
     val priceBasis: Amount? = null,
+    /** O mesmo por kg, litro ou unidade, quando a base não é já 1 kg, 1 L ou 1 un. */
+    val unitPrice: Money? = null,
     /** O preço como está guardado, para voltar igual se não se mexer nele no Editar. */
     val storedPrice: String? = null,
     val storedPricePerQty: String? = null,
@@ -322,6 +326,8 @@ data class ProductUi(
     val familyName: String? = null,
     val members: List<FamilyMember> = emptyList(),
     val familyTotal: Amount? = null,
+    /** A dimensão do produto (`mass`, `volume` ou `count`), para os preços por kg, litro ou unidade. */
+    val dimension: String = "count",
     val presence: Boolean = false,
     val inStock: Boolean = false,
     /** O total de tudo, na unidade de visualização, com o congelado: o frio vê-se nas secções por sítio, e não no cabeçalho. */
@@ -890,6 +896,7 @@ class ProductViewModel(
                 imageId = barcode?.imageId ?: house.products[lot.productId]?.let { house.shownImageId(it) },
                 price = lot.price?.let { pricePer(it, lot.pricePerQty, basis) },
                 priceBasis = basis?.let { house.amount(product, lot, it) },
+                unitPrice = lot.price?.takeIf { basis != null && basis != unitPriceQty(product.dimension) }?.let { unitPrice(it, lot.pricePerQty, product.dimension) },
                 storedPrice = lot.price,
                 storedPricePerQty = lot.pricePerQty,
                 qty = lot.quantity,
@@ -938,6 +945,7 @@ class ProductViewModel(
             familyName = top.name.takeIf { family.isNotEmpty() },
             members = members,
             familyTotal = familyTotal?.let { house.amount(top, it) },
+            dimension = product.dimension,
             presence = presence,
             inStock = stocked,
             total = if (presence || total == Quantity.ZERO) null else house.amount(product, total),

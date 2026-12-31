@@ -262,6 +262,19 @@
     <string name="price_last_no_date">Último preço nesta loja: %1$s</string>
     <string name="price_none">Ainda não há preço desta loja.</string>
     <string name="price_invalid">Escreve o preço com vírgula, por exemplo 0,89.</string>
+    <!-- O preço por kg, litro ou unidade, como nas etiquetas (docs/fluxos.md, Regras comuns): "2,65 €/kg", e "€/kg" no sufixo -->
+    <string name="price_per_kg">%1$s/kg</string>
+    <string name="price_per_l">%1$s/L</string>
+    <string name="price_per_un">%1$s/un</string>
+    <string name="price_mode_pack">Por embalagem</string>
+    <string name="price_mode_lot">Pelo lote</string>
+    <string name="price_mode_kg">Por kg</string>
+    <string name="price_mode_l">Por litro</string>
+    <string name="price_mode_un">Por unidade</string>
+    <string name="price_field_kg">Preço por kg</string>
+    <string name="price_field_l">Preço por litro</string>
+    <string name="price_field_un">Preço por unidade</string>
+    <string name="price_equals">%1$s = %2$s</string>
     <string name="price_moved">Estava na lista %1$s. Passa para esta, porque o lote fica com a loja da lista.</string>
     <string name="price_variety">Na lista estava %1$s: passa a %2$s.</string>
     <string name="price_new_item">Não estava na lista. Fica acrescentado e já riscado.</string>
@@ -427,6 +440,7 @@
     <string name="lot_no_pack">Sem embalagem</string>
     <string name="lot_note">Nota</string>
     <string name="lot_price">%1$s por %2$s</string>
+    <string name="lot_price_unit">%1$s por %2$s (%3$s)</string>
     <string name="lot_price_pack">Preço da embalagem (%1$s)</string>
     <string name="lot_price_lot">Preço do lote (%1$s)</string>
     <string name="lot_price_field">Preço</string>

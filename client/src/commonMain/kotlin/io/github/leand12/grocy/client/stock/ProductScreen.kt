@@ -68,7 +68,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.parsePrice
 import io.github.leand12.grocy.client.data.pricePer
+import io.github.leand12.grocy.client.data.priceQty
+import io.github.leand12.grocy.client.data.unitPriceQty
 import io.github.leand12.grocy.client.data.OpeningPreview
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.ic_kitchen
@@ -184,6 +187,7 @@ import io.github.leand12.grocy.client.resources.lot_price
 import io.github.leand12.grocy.client.resources.lot_price_field
 import io.github.leand12.grocy.client.resources.lot_price_lot
 import io.github.leand12.grocy.client.resources.lot_price_pack
+import io.github.leand12.grocy.client.resources.lot_price_unit
 import io.github.leand12.grocy.client.resources.lot_offline
 import io.github.leand12.grocy.client.resources.lot_product
 import io.github.leand12.grocy.client.resources.lot_purchased
@@ -203,7 +207,6 @@ import io.github.leand12.grocy.client.resources.product_all_varieties
 import io.github.leand12.grocy.client.resources.product_minimum
 import io.github.leand12.grocy.client.resources.product_more
 import io.github.leand12.grocy.client.resources.product_no_lots
-import io.github.leand12.grocy.client.resources.price_invalid
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_offline
 import io.github.leand12.grocy.client.resources.product_choose_variety
@@ -247,6 +250,8 @@ import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MarkdownText
 import io.github.leand12.grocy.client.ui.MenuOption
 import io.github.leand12.grocy.client.ui.PackLines
+import io.github.leand12.grocy.client.ui.PriceBasis
+import io.github.leand12.grocy.client.ui.PriceField
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
@@ -254,7 +259,6 @@ import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.longDateText
-import io.github.leand12.grocy.client.ui.moneyText
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.placeName
 import io.github.leand12.grocy.client.ui.shapedClickable
@@ -262,7 +266,7 @@ import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
-import io.github.leand12.grocy.money.Money
+import io.github.leand12.grocy.client.ui.unitPriceText
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -1473,7 +1477,7 @@ private fun LotActionsSheet(
                 lotConservation(lot).takeIf { it.isNotEmpty() }?.let { facts ->
                     LotBlock(stringResource(Res.string.lot_conservation)) { facts.forEach { LotFactRow(it, lot.tone) } }
                 }
-                lotHistory(lot).takeIf { it.isNotEmpty() }?.let { steps ->
+                lotHistory(lot, state.dimension).takeIf { it.isNotEmpty() }?.let { steps ->
                     LotBlock(stringResource(Res.string.lot_history)) { LotTimeline(steps) }
                 }
                 lot.note?.let { Text(it) }
@@ -1579,12 +1583,18 @@ private class LotStep(val at: String, val title: String, val detail: String? = n
  * do Congelador. Escrevem-se todos igual, "Comprado · 20 dez".
  */
 @Composable
-private fun lotHistory(lot: LotLine): List<LotStep> {
+private fun lotHistory(lot: LotLine, dimension: String): List<LotStep> {
     val p = lot.preservation
-    // "0,89 € por 1 L": por embalagem, ou pelo que o lote tem.
+    // "1,99 € por 750 g (2,65 €/kg)": por embalagem, ou pelo que o lote tem, e por kg, litro ou unidade, como nas etiquetas.
     val price = lot.price?.let { price ->
-        val money = moneyText(price.toString())
-        lot.priceBasis?.let { stringResource(Res.string.lot_price, money, it.text()) } ?: money
+        val money = price.text()
+        val basis = lot.priceBasis
+        val unit = lot.unitPrice
+        when {
+            basis == null -> money
+            unit == null -> stringResource(Res.string.lot_price, money, basis.text())
+            else -> stringResource(Res.string.lot_price_unit, money, basis.text(), unitPriceText(unit, dimension))
+        }
     }
     val bought = listOfNotNull(lot.store, price, lot.brand).joinToString(" · ").ifEmpty { null }
     return listOfNotNull(
@@ -1726,6 +1736,8 @@ private fun LotEditSheet(
     var newStore by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
     // O preço escrito; null enquanto não se mexe nele, e então volta como estava guardado.
     var priceText by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
+    // Escrito por kg, litro ou unidade: abre como foi guardado (docs/stock.md, Preços).
+    var perUnit by rememberSaveable(lot.id) { mutableStateOf(lot.storedPricePerQty?.let(Quantity::parse) == unitPriceQty(state.dimension)) }
     var priceInvalid by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<LotDate?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
@@ -1831,8 +1843,8 @@ private fun LotEditSheet(
                         }
                     }
                 }
-                // O preço é da embalagem escolhida, como na Lista; sem embalagem, do lote como está agora. Por
-                // presença, como foi pago (docs/stock.md, Preços).
+                // O preço é da embalagem escolhida, como na Lista; sem embalagem, do lote como está agora; ou por kg,
+                // litro ou unidade. Por presença, como foi pago (docs/stock.md, Preços).
                 val pack = brands.firstOrNull { it.id == barcodeId }?.takeIf { it.packQty != null }
                 val basis = if (state.presence) null else pack?.packQty ?: lot.qty?.takeIf { it > Quantity.ZERO }
                 val priceLabel = when {
@@ -1840,19 +1852,24 @@ private fun LotEditSheet(
                     pack != null -> pack.pack?.let { stringResource(Res.string.lot_price_pack, it.text()) } ?: stringResource(Res.string.lot_price_field)
                     else -> lot.amount?.let { stringResource(Res.string.lot_price_lot, it.text()) } ?: stringResource(Res.string.lot_price_field)
                 }
-                OutlinedTextField(
-                    value = priceText ?: lot.storedPrice?.let { pricePer(it, lot.storedPricePerQty, basis).toString().replace('.', ',') }.orEmpty(),
-                    onValueChange = {
+                // O guardado, como se mostra agora: escrito igual, volta como estava, sem perder cêntimos a arredondar.
+                val storedText = lot.storedPrice?.let { pricePer(it, lot.storedPricePerQty, priceQty(perUnit, basis, state.dimension)).display() }.orEmpty()
+                PriceField(
+                    text = priceText ?: storedText,
+                    onText = {
                         priceText = it
                         priceInvalid = false
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(priceLabel) },
-                    suffix = { Text("€") },
-                    supportingText = if (priceInvalid) ({ Text(stringResource(Res.string.price_invalid)) }) else null,
-                    isError = priceInvalid,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    perUnit = perUnit,
+                    onPerUnit = {
+                        // O número fica, e passa a ler-se no outro.
+                        priceText = priceText ?: storedText
+                        perUnit = it
+                    },
+                    basis = basis?.let { PriceBasis(it, if (pack != null) pack.pack else lot.amount, isPack = pack != null) },
+                    dimension = state.dimension,
+                    label = priceLabel,
+                    invalid = priceInvalid,
                 )
                 OutlinedTextField(
                     value = note,
@@ -1864,17 +1881,17 @@ private fun LotEditSheet(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
                     Button({
-                        val text = priceText?.trim()?.replace(',', '.')
-                        val money = text?.takeIf { it.isNotEmpty() }?.let { runCatching { Money.parse(it) }.getOrNull() }
+                        val text = priceText?.trim()
+                        val money = text?.let(::parsePrice)
                         if (!text.isNullOrEmpty() && money == null) {
                             priceInvalid = true
                             return@Button
                         }
-                        // Sem mexer no preço, volta como estava guardado; vazio, fica sem preço.
+                        // Sem mexer no preço, ou escrito como se mostrava, volta como estava guardado; vazio, fica sem preço.
                         val (price, per) = when {
-                            priceText == null -> lot.storedPrice to lot.storedPricePerQty
+                            text == null || text == storedText -> lot.storedPrice to lot.storedPricePerQty
                             money == null -> null to null
-                            else -> money.toString() to basis?.toString()
+                            else -> money.toString() to priceQty(perUnit, basis, state.dimension)?.toString()
                         }
                         onSave(LotEdit(
                             productId, editedLabel, purchased?.let(LocalDate::parse), storeId, barcodeId, note, price, per,

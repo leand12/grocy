@@ -21,11 +21,13 @@ import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.data.SyncStatus
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.lastPrice
+import io.github.leand12.grocy.client.data.parsePrice
+import io.github.leand12.grocy.client.data.pricePer
+import io.github.leand12.grocy.client.data.priceQty
 import io.github.leand12.grocy.client.data.preferredBarcode
 import io.github.leand12.grocy.client.data.toBase
 import io.github.leand12.grocy.client.ui.PullRefresh
 import io.github.leand12.grocy.client.ui.familyName
-import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.units.Quantity
@@ -141,6 +143,8 @@ sealed interface ScanResult {
         val brand: String?,
         val pack: Amount?,
         val packQty: String?,
+        /** A dimensão do produto, para o preço por kg, litro ou unidade. */
+        val dimension: String,
         val itemId: String?,
         val fromList: String?,
         val lastPrice: LastPrice?,
@@ -320,6 +324,7 @@ class ListViewModel(
             brand = barcode.brand,
             pack = barcode.packQty?.let { house.amount(product, Quantity.parse(it)) },
             packQty = barcode.packQty,
+            dimension = product.dimension,
             itemId = item?.id,
             fromList = other?.let { house.shoppingLists[it.listId]?.name },
             lastPrice = house.lastPrice(product.id, storeId, barcode.id, barcode.packQty),
@@ -327,12 +332,15 @@ class ListViewModel(
         )
     }
 
-    /** Risca o produto lido, com o preço da embalagem; vazio, risca sem preço. Devolve false se o preço não for um número. */
-    fun tickScanned(priceText: String): Boolean {
+    /**
+     * Risca o produto lido, com o preço da embalagem ou, [perUnit], por kg, litro ou unidade; vazio, risca sem preço.
+     * Devolve false se o preço não for um número.
+     */
+    fun tickScanned(priceText: String, perUnit: Boolean = false): Boolean {
         val known = scanState.value as? ScanResult.Known ?: return true
-        val text = priceText.trim().replace(',', '.')
-        val price = if (text.isEmpty()) null else runCatching { Money.parse(text) }.getOrNull() ?: return false
-        val fields = PriceFields(known.barcodeId, price?.toString(), if (price == null) null else known.packQty)
+        val price = if (priceText.isBlank()) null else parsePrice(priceText) ?: return false
+        val per = priceQty(perUnit, known.packQty?.let(Quantity::parse), known.dimension)
+        val fields = PriceFields(known.barcodeId, price?.toString(), if (price == null) null else per?.toString())
         val listId = selectedId()
         write {
             if (known.itemId != null) {
@@ -488,7 +496,8 @@ class ListViewModel(
             auto = item.source == "auto",
             inCart = item.inCart,
             brand = item.barcodeId?.let { house.barcodes[it]?.brand },
-            price = item.price,
+            // Por embalagem do código lido, mesmo que se tenha escrito por kg.
+            price = item.price?.let { pricePer(it, item.pricePerQty, item.barcodeId?.let { id -> house.barcodes[id] }?.packQty?.let(Quantity::parse)).toString() },
             cartedBy = when {
                 !item.inCart -> null
                 item.cartedBy == me -> ""

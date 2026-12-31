@@ -123,7 +123,6 @@ import io.github.leand12.grocy.client.resources.list_untick
 import io.github.leand12.grocy.client.resources.nothing
 import io.github.leand12.grocy.client.resources.prepare_list_default
 import io.github.leand12.grocy.client.resources.price_field
-import io.github.leand12.grocy.client.resources.price_invalid
 import io.github.leand12.grocy.client.resources.price_last
 import io.github.leand12.grocy.client.resources.price_last_no_date
 import io.github.leand12.grocy.client.resources.price_moved
@@ -173,6 +172,8 @@ import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.PriceBasis
+import io.github.leand12.grocy.client.ui.PriceField
 import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.PullRefreshBox
@@ -180,6 +181,7 @@ import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.WhileVisible
 import io.github.leand12.grocy.client.ui.dateText
+import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
 import io.github.leand12.grocy.client.ui.rowAnimation
@@ -187,6 +189,7 @@ import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.timeText
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
+import io.github.leand12.grocy.client.ui.unitPriceText
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.delay
 import kotlinx.datetime.DatePeriod
@@ -555,9 +558,10 @@ private fun FreeTextWarning(items: List<TickedText>, ticked: Int, onPutAway: () 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PriceSheet(result: ScanResult.Known, state: ListUi, vm: ListViewModel) {
-    var price by rememberSaveable(result.barcodeId) { mutableStateOf(result.lastPrice?.perPack?.toString()?.replace('.', ',').orEmpty()) }
+    var price by rememberSaveable(result.barcodeId) { mutableStateOf(result.lastPrice?.perPack?.display().orEmpty()) }
+    var perUnit by rememberSaveable(result.barcodeId) { mutableStateOf(false) }
     var invalid by remember(result.barcodeId) { mutableStateOf(false) }
-    val tick = { if (!vm.tickScanned(price)) invalid = true }
+    val tick = { if (!vm.tickScanned(price, perUnit)) invalid = true }
     ModalBottomSheet(onDismissRequest = vm::dismissScan) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ProductName(result.name, result.family, style = MaterialTheme.typography.headlineSmall)
@@ -570,25 +574,27 @@ private fun PriceSheet(result: ScanResult.Known, state: ListUi, vm: ListViewMode
             }
             val last = result.lastPrice
             val purchasedOn = last?.purchasedOn
+            // O último preço como se está a escrever: pela embalagem ou por kg.
+            val lastText = last?.let { l -> l.perUnit?.takeIf { perUnit }?.let { unitPriceText(it, result.dimension) } ?: l.perPack.text() }
             val help = when {
-                invalid -> stringResource(Res.string.price_invalid)
-                last == null -> stringResource(Res.string.price_none)
-                purchasedOn == null -> stringResource(Res.string.price_last_no_date, moneyText(last.perPack.toString()))
-                else -> stringResource(Res.string.price_last, moneyText(last.perPack.toString()), dateText(purchasedOn))
+                lastText == null -> stringResource(Res.string.price_none)
+                purchasedOn == null -> stringResource(Res.string.price_last_no_date, lastText)
+                else -> stringResource(Res.string.price_last, lastText, dateText(purchasedOn))
             }
-            OutlinedTextField(
-                value = price,
-                onValueChange = {
+            PriceField(
+                text = price,
+                onText = {
                     price = it
                     invalid = false
                 },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(Res.string.price_field)) },
-                suffix = { Text("€") },
-                supportingText = { Text(help) },
-                isError = invalid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                perUnit = perUnit,
+                onPerUnit = { perUnit = it },
+                basis = result.packQty?.let { PriceBasis(Quantity.parse(it), result.pack, isPack = true) },
+                dimension = result.dimension,
+                label = stringResource(Res.string.price_field),
+                invalid = invalid,
+                help = help,
+                imeAction = ImeAction.Done,
                 keyboardActions = KeyboardActions(onDone = { tick() }),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

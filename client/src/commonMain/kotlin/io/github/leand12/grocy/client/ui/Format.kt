@@ -34,8 +34,13 @@ import kotlin.time.Instant
 
 fun Quantity.display(): String = toString().replace('.', ',')
 
+/** "1,90": sempre com os cêntimos, como nas etiquetas ("1,9" lia-se mal). Os preços nunca são negativos. */
+fun Money.display(): String = "${cents / 100},${(cents % 100).toString().padStart(2, '0')}"
+
 /** "1,29 €", a partir do texto decimal da API. */
-fun moneyText(price: String): String = Money.parse(price).toString().replace('.', ',') + " €"
+fun moneyText(price: String): String = Money.parse(price).text()
+
+fun Money.text(): String = display() + " €"
 
 /** A hora local ("18:42"). */
 @OptIn(ExperimentalTime::class)
