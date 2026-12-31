@@ -7,6 +7,7 @@ import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.UnitInput
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * As listas com nome do catálogo, pelo caminho da API. As refeições do dia e as categorias das receitas não vêm no
@@ -21,9 +22,16 @@ enum class NamedKind(val path: String, val fromApi: Boolean = false) {
 
 /**
  * Editar o catálogo (docs/catalogo.md): produtos, códigos, conversões, unidades e as listas com nome.
- * Vai à API, por isso precisa de rede, e um pull traz o resultado.
+ * Vai à API, por isso precisa de rede, e um pull traz o resultado. A imagem do Open Food Facts de um código novo
+ * importa-se em [scope], que vive tanto como a app, e chega com [requestSync].
  */
-class CatalogEditor(private val account: Account, private val sync: Sync, private val store: HouseStore) {
+class CatalogEditor(
+    private val account: Account,
+    private val sync: Sync,
+    private val store: HouseStore,
+    private val scope: CoroutineScope,
+    private val requestSync: () -> Unit,
+) {
 
     /** Devolve o id do produto novo. */
     suspend fun createProduct(input: ProductInput): String = write { it.createProduct(input).product.id }
@@ -35,7 +43,7 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
     suspend fun deleteProduct(id: String) = write { it.deleteProduct(id) }
 
     /**
-     * Sem [barcodeId], cria um código novo e, com [importImage], importa-lhe a imagem do Open Food Facts
+     * Sem [barcodeId], cria um código novo e, com [importImage], importa-lhe a imagem do Open Food Facts, sem a esperar
      * (docs/open-food-facts.md, No formulário do produto).
      */
     suspend fun saveBarcode(productId: String, barcodeId: String?, input: BarcodeInput, importImage: Boolean = false) = write { api ->
@@ -43,7 +51,7 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
             api.updateBarcode(productId, barcodeId, input)
         } else {
             val barcode = api.createBarcode(productId, input)
-            if (importImage) api.tryImportOffImage(productId, barcode.id)
+            if (importImage) api.importOffImageLater(scope, productId, barcode.id, requestSync)
         }
     }
 

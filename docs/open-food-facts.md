@@ -29,7 +29,7 @@ Um código também se junta à mão, no formulário do produto (ver [Catálogo](
 - **Um código que a casa já tem** não se procura: o campo diz de que produto é ("Esse código já é de «Leite»."), e guardar seria recusado (`409 barcode_taken`).
 - **O que preenche:** a marca e o conteúdo, só nos campos vazios, para nunca apagar o que já se escreveu. O conteúdo só entra se a dimensão da embalagem for a do produto, porque vem em g ou ml. Escreve-se na unidade do campo (a de visualização, ou a base numa embalagem que vai para o congelador), e guarda-se o valor exato, sem o arredondamento da conversão.
 - **O que diz:** por baixo do campo, "A procurar no Open Food Facts…" e depois o que encontrou ("Open Food Facts: Leite Meio-Gordo · Mimosa · 1 l"), que não conhece o código, ou que não respondeu. Desligado nesta casa, não diz nada: foi a casa que o escolheu.
-- **A imagem:** se o Open Food Facts a tiver, aparece "Importar a imagem do Open Food Facts", marcado por omissão. Importa-se depois de guardar, porque a importação precisa do código. Se falhar, o código fica na mesma.
+- **A imagem:** se o Open Food Facts a tiver, aparece "Importar a imagem do Open Food Facts", marcado por omissão. Importa-se depois de guardar, porque a importação precisa do código, e sem a esperar, como ao ler um código (ver [Ler códigos](clientes.md#ler-códigos)): o painel fecha quando o código fica guardado, e a foto aparece com a sincronização seguinte. Se falhar, o código fica na mesma.
 
 Preencher sem perguntar segue o percurso de ler um código, que também pede logo a sugestão (ver [fluxos](fluxos.md#3-ler-um-código)). Um botão para procurar seria mais um passo para o caso comum, e só nos campos vazios a sugestão nunca estraga nada.
 

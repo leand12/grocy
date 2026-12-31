@@ -146,11 +146,8 @@ class Catalog(
         // O packQty sugerido está em g ou ml: só serve a um produto da mesma dimensão.
         val packQty = suggestion?.takeIf { it.dimension == product.dimension }?.packQty
         val barcode = api.createBarcode(product.id, BarcodeInput(code.trim(), brand = suggestion?.brand, packQty = packQty))
-        // Não se espera pela imagem: o servidor vai duas vezes ao Open Food Facts, e o que vem a seguir (riscar,
-        // a ficha) não precisa dela. O produto aparece sem foto, e ela chega na sincronização seguinte.
-        if (importImage && suggestion?.imageUrl != null) {
-            scope.launch { if (api.tryImportOffImage(product.id, barcode.id)) requestSync() }
-        }
+        // O que vem a seguir (riscar, a ficha) não precisa da imagem.
+        if (importImage && suggestion?.imageUrl != null) api.importOffImageLater(scope, product.id, barcode.id, requestSync)
         sync.pull()
         return CodeLookup.Known(product.id, barcode.id)
     }
@@ -164,7 +161,7 @@ class Catalog(
  * Importa a imagem do Open Food Facts para o código, e diz se correu bem. Se falhar, o código fica na mesma:
  * importa-se depois, na web.
  */
-internal suspend fun Api.tryImportOffImage(productId: String, barcodeId: String): Boolean =
+private suspend fun Api.tryImportOffImage(productId: String, barcodeId: String): Boolean =
     try {
         importOffImage(productId, barcodeId)
         true
@@ -174,3 +171,12 @@ internal suspend fun Api.tryImportOffImage(productId: String, barcodeId: String)
         // Fica sem imagem.
         false
     }
+
+/**
+ * Importa a imagem do Open Food Facts sem a esperar: o servidor vai duas vezes ao Open Food Facts (o produto e a
+ * imagem), e quem gravou o código não precisa dela para seguir. Corre em [scope], que vive tanto como a app, para não
+ * parar quando o painel fecha; quando acaba, [requestSync] traz a foto. Até lá, o código fica sem ela.
+ */
+internal fun Api.importOffImageLater(scope: CoroutineScope, productId: String, barcodeId: String, requestSync: () -> Unit) {
+    scope.launch { if (tryImportOffImage(productId, barcodeId)) requestSync() }
+}

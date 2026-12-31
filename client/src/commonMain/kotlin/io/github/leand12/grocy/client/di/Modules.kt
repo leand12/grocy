@@ -66,7 +66,7 @@ fun appModules(platform: Module): List<Module> = listOf(
         single { People(get()) }
         single { Devices(get()) }
         single { ProductImages(get(), get()) }
-        single { CatalogEditor(get(), get(), get()) }
+        single { CatalogEditor(get(), get(), get(), get(), requestSync = get<SyncRunner>()::request) }
         viewModelOf(::StartViewModel)
         viewModelOf(::ListViewModel)
         viewModelOf(::ArrivalViewModel)
