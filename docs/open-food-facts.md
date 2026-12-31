@@ -20,7 +20,7 @@ O Open Food Facts diz "Leite Meio-Gordo Mimosa 1 L"; aqui há um produto genéri
 2. a app pede a sugestão ao Open Food Facts;
 3. o utilizador escolhe o produto genérico (um que já existe, ou um novo, com o nome e a dimensão sugeridos);
 4. a app cria o código nesse produto, com a marca e o `packQty` sugeridos (ver [catálogo](catalogo.md#códigos-de-barras));
-5. se quiser a imagem, a app pede ao servidor que a importe.
+5. se quiser a imagem, a app pede ao servidor que a importe, e segue sem esperar pela resposta (ver [Ler códigos](clientes.md#ler-códigos)).
 
 ### No formulário do produto
 

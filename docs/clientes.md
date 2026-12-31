@@ -101,7 +101,9 @@ As regras de guardar estão em [fluxos.md](fluxos.md#regras-comuns). No código:
   - A pesquisa começa no nome sugerido e mostra os produtos com mais palavras dele (de 3 letras ou mais), contando nas variedades com o nome da família: "Leite meio-gordo" encontra primeiro o "Leite › Meio-gordo".
   - Escolher um produto junta-lhe o código, com a marca e o `packQty` sugeridos; o `packQty` só fica se a dimensão do produto for a da embalagem, porque vem em g ou ml.
   - Criar pede o nome genérico, a categoria ou o pai e a dimensão. Ao escolher o pai, o nome perde o dele no início: o "Leite meio-gordo" sugerido passa a "Meio-gordo" em "Leite". A conservação começa na sugestão da categoria ou no perfil do pai. A unidade de visualização segue a embalagem. A ficha completa permite editar os lembretes e as instruções por código.
+  - Enquanto se junta o código, a roda aparece no botão "Criar" ou na linha do produto escolhido, e o resto do painel fica desativado. O botão não muda de largura, porque o texto fica lá, invisível (`BusyButton`).
   - A imagem da embalagem importa-se se o Open Food Facts a tiver e se não se desmarcar. Se a importação falhar, o código fica na mesma.
+  - Não se espera pela imagem: o servidor vai duas vezes ao Open Food Facts (o produto e a imagem), e a pergunta seguinte não precisa dela. A importação corre no scope da app, para não parar quando o painel fecha. O produto aparece sem foto, e ela chega na sincronização seguinte.
   - Se outra pessoa juntou o mesmo código entretanto (`409 barcode_taken`), fica o produto dela.
   - Depois, em casa abre a ficha; na Lista, o painel do preço.
 - **Código desconhecido, sem rede:** na Lista, fica como texto livre riscado (ver [fluxos.md](fluxos.md#1-na-loja-sem-rede)); em casa, a app diz que é preciso rede.

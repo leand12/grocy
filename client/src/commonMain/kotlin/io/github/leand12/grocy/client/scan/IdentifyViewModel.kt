@@ -63,6 +63,8 @@ data class IdentifyUi(
     val defaultProfileFrom: String? = null,
     val importImage: Boolean = true,
     val busy: Boolean = false,
+    /** O produto escolhido, enquanto se lhe junta o código: a roda aparece na linha dele. */
+    val picking: String? = null,
 )
 
 sealed interface IdentifyEvent {
@@ -127,7 +129,7 @@ class IdentifyViewModel(
     /** Junta o código a um produto que já existe. */
     fun pick(productId: String) {
         val code = ui.value.code ?: return
-        save { IdentifyEvent.Identified(catalog.addTo(productId, code, it.suggestion, it.importImage)) }
+        save(picking = productId) { IdentifyEvent.Identified(catalog.addTo(productId, code, it.suggestion, it.importImage)) }
     }
 
     /** Passa ao produto novo, com o nome escrito na pesquisa e a dimensão da embalagem sugerida. */
@@ -221,10 +223,10 @@ class IdentifyViewModel(
         return copy(defaultProfileKey = suggested, defaultProfileFrom = if (parentId != null) parentName else house.profileSuggestedBy(categoryId))
     }
 
-    private fun save(block: suspend (IdentifyUi) -> IdentifyEvent) {
+    private fun save(picking: String? = null, block: suspend (IdentifyUi) -> IdentifyEvent) {
         val current = ui.value
         if (current.busy) return
-        ui.update { it.copy(busy = true) }
+        ui.update { it.copy(busy = true, picking = picking) }
         viewModelScope.launch {
             val event = try {
                 block(current)
@@ -241,7 +243,7 @@ class IdentifyViewModel(
             } catch (_: Exception) {
                 IdentifyEvent.Failed
             }
-            ui.update { it.copy(busy = false) }
+            ui.update { it.copy(busy = false, picking = null) }
             eventChannel.send(event)
         }
     }

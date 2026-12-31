@@ -57,16 +57,29 @@ fun rememberMessages(): Messages {
 }
 
 /**
- * O "Guardar" de um formulário: só fica ativo com [dirty], e enquanto o pedido corre ([busy]) mostra que
- * está a guardar, com a mesma largura.
+ * Um botão que espera pela rede: enquanto o pedido corre ([busy]), fica desativado e mostra a roda por cima
+ * do texto. O texto fica lá, invisível, por isso o botão não muda de largura nem empurra o que está ao lado.
  */
 @Composable
-fun SaveButton(onClick: () -> Unit, dirty: Boolean, busy: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, label: String = stringResource(Res.string.save)) {
-    Button(onClick, modifier, enabled = enabled && dirty && !busy) {
+fun BusyButton(onClick: () -> Unit, busy: Boolean, label: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick, modifier, enabled = enabled && !busy) {
         Box(contentAlignment = Alignment.Center) {
             Text(label, Modifier.alpha(if (busy) 0f else 1f))
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
+    }
+}
+
+/** O "Guardar" de um formulário: só fica ativo com [dirty]. */
+@Composable
+fun SaveButton(onClick: () -> Unit, dirty: Boolean, busy: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, label: String = stringResource(Res.string.save)) =
+    BusyButton(onClick, busy, label, modifier, enabled = enabled && dirty)
+
+/** A roda no lugar do ícone de uma linha (24 dp), enquanto o que se tocou espera pela rede. */
+@Composable
+fun BusyIcon() {
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
     }
 }
 
