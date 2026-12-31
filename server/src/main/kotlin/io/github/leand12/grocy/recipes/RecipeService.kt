@@ -255,6 +255,7 @@ private class RecipeValues(
     val servings: Quantity,
     val prepMinutes: Int?,
     val sourceUrl: String?,
+    val categoryId: UUID?,
 ) {
     fun columns(): Map<Field<*>, Any?> = mapOf(
         RECIPE.NAME to name,
@@ -262,6 +263,7 @@ private class RecipeValues(
         RECIPE.SERVINGS to servings.toBigDecimal(),
         RECIPE.PREP_MINUTES to prepMinutes,
         RECIPE.SOURCE_URL to sourceUrl,
+        RECIPE.CATEGORY_ID to categoryId,
     )
 }
 
@@ -273,5 +275,7 @@ private fun RecipeInput.toValues(): RecipeValues {
         servings = parseServings("servings", servings),
         prepMinutes = prepMinutes,
         sourceUrl = sourceUrl?.trim()?.ifEmpty { null },
+        // Uma categoria que não existe é recusada pela FK (`400 invalid_reference`).
+        categoryId = categoryId?.let { parseUuid("categoryId", it) },
     )
 }

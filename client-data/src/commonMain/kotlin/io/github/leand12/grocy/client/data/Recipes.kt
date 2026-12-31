@@ -1,5 +1,7 @@
 package io.github.leand12.grocy.client.data
 
+import io.github.leand12.grocy.catalog.NamedItemDto
+import io.github.leand12.grocy.catalog.NamedItemInput
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.recipes.RecipeInput
@@ -56,6 +58,59 @@ fun House.shortfall(availability: RecipeAvailabilityDto): Shortfall {
 }
 
 /**
+ * O endereço de onde veio a receita, pronto a abrir no browser: http ou https, e sem esquema passa a https
+ * ("www.pingodoce.pt/receitas/…", como se costuma copiar). Outro esquema (`javascript:`, `file:`) não se abre.
+ */
+fun sourceLink(text: String?): String? {
+    val url = text?.trim()?.takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) } ?: return null
+    val scheme = url.substringBefore("://", missingDelimiterValue = "").lowercase()
+    return when {
+        scheme == "http" || scheme == "https" -> url
+        scheme.isEmpty() && ':' !in url && '.' in url.substringBefore('/') -> "https://$url"
+        else -> null
+    }
+}
+
+/** O site de um endereço, para mostrar: "https://www.pingodoce.pt/receitas/arroz" dá "pingodoce.pt". */
+fun siteOf(url: String): String =
+    url.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringAfter('@').removePrefix("www.")
+
+/** O que a lista das receitas mostra: o texto da pesquisa, só as que têm tudo ([ready]) e só as rápidas ([quick]). */
+data class RecipeFilter(val query: String = "", val ready: Boolean = false, val quick: Boolean = false)
+
+/** Até quantos minutos uma receita conta como rápida, no filtro "Até 30 min". */
+const val QUICK_MINUTES = 30
+
+/**
+ * Uma secção das receitas: a categoria, ou null para as que não têm, e as receitas dela, pelo nome. Sem [titled],
+ * é a única secção de uma casa que não usa as categorias, e não leva cabeçalho.
+ */
+data class RecipeSection(val category: NamedItemDto?, val recipes: List<RecipeSummaryDto>, val titled: Boolean = true)
+
+/**
+ * As receitas por categoria (docs/fluxos.md, percurso 5): uma secção por categoria com receitas, pela ordem
+ * das categorias, e as sem categoria no fim. A pesquisa encontra o nome da receita ou o da categoria. Uma receita
+ * sem tempo não conta como rápida. Numa casa que não usa as categorias (nenhuma receita tem), é uma só secção, sem título.
+ */
+fun recipeSections(recipes: List<RecipeSummaryDto>, categories: List<NamedItemDto>, filter: RecipeFilter = RecipeFilter()): List<RecipeSection> {
+    val byId = categories.associateBy { it.id }
+    val text = filter.query.trim().lowercase()
+    val shown = recipes.filter { recipe ->
+        val category = recipe.categoryId?.let { byId[it] }
+        (text.isEmpty() || text in recipe.name.lowercase() || category?.name?.lowercase()?.contains(text) == true) &&
+            (!filter.ready || recipe.missing == 0) &&
+            (!filter.quick || (recipe.prepMinutes ?: Int.MAX_VALUE) <= QUICK_MINUTES)
+    }.sortedBy { it.name.lowercase() }
+    if (shown.isEmpty()) return emptyList()
+    // Uma categoria que entretanto se apagou conta como nenhuma.
+    if (recipes.none { it.categoryId in byId }) return listOf(RecipeSection(null, shown, titled = false))
+    val grouped = shown.groupBy { recipe -> recipe.categoryId?.takeIf { it in byId } }
+    val ordered = categories.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+    return ordered.mapNotNull { category -> grouped[category.id]?.let { RecipeSection(category, it) } } +
+        listOfNotNull(grouped[null]?.let { RecipeSection(null, it) })
+}
+
+/**
  * As receitas (docs/receitas.md). Não ficam no telemóvel, por isso precisam de rede; a disponibilidade
  * calcula-a o servidor, e cozinhar é uma operação de stock, que se desfaz no histórico.
  */
@@ -67,6 +122,19 @@ class Recipes(private val account: Account, private val sync: Sync, private val 
 
     /** Sem as arquivadas, a não ser com [includeArchived]. */
     suspend fun list(includeArchived: Boolean = false): List<RecipeSummaryDto> = account.api().recipes(includeArchived)
+
+    /** As categorias das receitas, pela ordem das secções (docs/receitas.md, Categorias). */
+    suspend fun categories(): List<NamedItemDto> =
+        account.api().namedList(NamedKind.RecipeCategory.path).sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+
+    /**
+     * Cria uma categoria no fim das [existing] e devolve-a, para ficar escolhida no formulário da receita
+     * (docs/fluxos.md, Criar onde se escolhe).
+     */
+    suspend fun createCategory(name: String, existing: List<NamedItemDto>): NamedItemDto {
+        val order = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        return account.api().createNamed(NamedKind.RecipeCategory.path, NamedItemInput(name.trim(), order))
+    }
 
     suspend fun get(id: String): RecipeDto = account.api().recipe(id)
 

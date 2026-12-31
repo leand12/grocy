@@ -35,13 +35,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.RecipeFilter
+import io.github.leand12.grocy.client.data.RecipeSection
 import io.github.leand12.grocy.client.data.converter
+import io.github.leand12.grocy.client.data.recipeSections
 import io.github.leand12.grocy.client.recipes.servingsText
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.catalog_search
 import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.item_quantity
+import io.github.leand12.grocy.client.resources.list_no_category
 import io.github.leand12.grocy.client.resources.pick_clear
 import io.github.leand12.grocy.client.resources.pick_no_products
 import io.github.leand12.grocy.client.resources.pick_no_recipes
@@ -53,6 +57,7 @@ import io.github.leand12.grocy.client.resources.pick_recipes
 import io.github.leand12.grocy.client.resources.pick_save_note
 import io.github.leand12.grocy.client.resources.recipe_fewer
 import io.github.leand12.grocy.client.resources.recipe_more
+import io.github.leand12.grocy.client.resources.recipes_search
 import io.github.leand12.grocy.client.resources.save
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.parse
@@ -67,17 +72,20 @@ import io.github.leand12.grocy.units.Quantity
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 
+/** A partir de quantas receitas o painel tem pesquisa. */
+private const val SEARCH_FROM = 8
+
 /**
- * O que comer numa refeição: uma receita, com as porções (começam nas da receita), um produto, com a
- * quantidade, ou uma nota. Com
- * [onClear], a refeição pode ficar vazia (numa célula da rotação). [onPick] recebe as entradas novas.
+ * O que comer numa refeição: uma receita (por categoria, como nas Receitas), com as porções (começam nas da
+ * receita), um produto, com a quantidade, ou uma nota. Com [onClear], a refeição pode ficar vazia (numa célula da
+ * rotação). [onPick] recebe as entradas novas.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PickSheet(
     title: String,
     text: String,
-    recipes: List<RecipeSummaryDto>,
+    recipes: List<RecipeSection>,
     onPick: (List<MealEntryInput>) -> Unit,
     onDismiss: () -> Unit,
     onClear: (() -> Unit)? = null,
@@ -85,6 +93,7 @@ fun PickSheet(
     var chosen by remember { mutableStateOf<RecipeSummaryDto?>(null) }
     var servings by remember { mutableStateOf(Quantity.ONE) }
     var note by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp),
@@ -94,16 +103,33 @@ fun PickSheet(
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(Res.string.pick_recipes), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             if (recipes.isEmpty()) Text(stringResource(Res.string.pick_no_recipes), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            recipes.forEach { recipe ->
-                val selected = chosen?.id == recipe.id
-                ListRow(
-                    supportingContent = { Text(servingsText(Quantity.parse(recipe.servings))) },
-                    colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else SheetItemColors,
-                    modifier = Modifier.clickable {
-                        chosen = recipe
-                        servings = Quantity.parse(recipe.servings)
-                    },
-                ) { Text(recipe.name) }
+            // Com muitas receitas, procura-se pelo nome ou pela categoria, com as regras da lista das Receitas.
+            if (recipes.sumOf { it.recipes.size } > SEARCH_FROM) {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.recipes_search)) }, singleLine = true)
+            }
+            val shown = remember(recipes, query) {
+                recipeSections(recipes.flatMap { it.recipes }, recipes.mapNotNull { it.category }, RecipeFilter(query = query))
+            }
+            shown.forEach { section ->
+                if (section.titled) {
+                    Text(
+                        section.category?.name ?: stringResource(Res.string.list_no_category),
+                        Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                section.recipes.forEach { recipe ->
+                    val selected = chosen?.id == recipe.id
+                    ListRow(
+                        supportingContent = { Text(servingsText(Quantity.parse(recipe.servings))) },
+                        colors = if (selected) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else SheetItemColors,
+                        modifier = Modifier.clickable {
+                            chosen = recipe
+                            servings = Quantity.parse(recipe.servings)
+                        },
+                    ) { Text(recipe.name) }
+                }
             }
             chosen?.let { recipe ->
                 // Escolhida a receita, acertam-se as porções e guarda-se.

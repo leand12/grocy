@@ -1,10 +1,12 @@
 package io.github.leand12.grocy.client.data
 
 import io.github.leand12.grocy.catalog.BarcodeDto
+import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.recipes.IngredientAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
+import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.units.Quantity
 import kotlin.test.Test
@@ -99,5 +101,63 @@ class RecipesTest {
         assertEquals(listOf(variety.id to "loja"), result.listed)
         val withoutBarcode = house.copy(shoppingListItems = mapOf(item.id to item.copy(barcodeId = null)))
         assertEquals(result, withoutBarcode.shortfall(recipe))
+    }
+
+    private fun recipe(name: String, category: String? = null, minutes: Int? = null, missing: Int = 0) =
+        RecipeSummaryDto("r-$name", name, "4", minutes, null, archived = false, missing = missing, categoryId = category)
+
+    @Test
+    fun `as receitas ficam em secções pela ordem das categorias, e as sem categoria no fim`() {
+        val soups = NamedItemDto("sopas", "Sopas", 0)
+        val desserts = NamedItemDto("sobremesas", "Sobremesas", 1)
+        val unused = NamedItemDto("peixe", "Peixe", 2)
+        val recipes = listOf(
+            recipe("Mousse de chocolate", desserts.id, minutes = 20),
+            recipe("Sopa de legumes", soups.id, minutes = 45, missing = 2),
+            recipe("Arroz doce", desserts.id, minutes = 50),
+            recipe("Ovos mexidos", minutes = 10),
+            // A categoria apagada entretanto conta como nenhuma.
+            recipe("Bacalhau com natas", "apagada"),
+        )
+        val categories = listOf(desserts, unused, soups)
+        fun names(filter: RecipeFilter = RecipeFilter()) =
+            recipeSections(recipes, categories, filter).map { section -> section.category?.name to section.recipes.map { it.name } }
+
+        assertEquals(
+            listOf(
+                "Sopas" to listOf("Sopa de legumes"),
+                "Sobremesas" to listOf("Arroz doce", "Mousse de chocolate"),
+                null to listOf("Bacalhau com natas", "Ovos mexidos"),
+            ),
+            names(),
+        )
+        // A pesquisa encontra o nome da receita ou o da categoria
+        assertEquals(listOf("Sobremesas" to listOf("Arroz doce", "Mousse de chocolate")), names(RecipeFilter(query = " SOBREM")))
+        assertEquals(listOf(null to listOf("Ovos mexidos")), names(RecipeFilter(query = "ovos")))
+        // "Tens tudo" e "Até 30 min"; sem tempo, não é rápida
+        assertEquals(listOf("Sobremesas" to listOf("Mousse de chocolate"), null to listOf("Ovos mexidos")), names(RecipeFilter(quick = true)))
+        assertEquals(
+            listOf("Sobremesas" to listOf("Arroz doce", "Mousse de chocolate"), null to listOf("Bacalhau com natas", "Ovos mexidos")),
+            names(RecipeFilter(ready = true)),
+        )
+        assertEquals(emptyList<Pair<String?, List<String>>>(), names(RecipeFilter(query = "lasanha")))
+    }
+
+    @Test
+    fun `numa casa sem categorias nas receitas, é uma só secção sem título`() {
+        val sections = recipeSections(listOf(recipe("Sopa"), recipe("Arroz")), listOf(NamedItemDto("sopas", "Sopas", 0)))
+        assertEquals(listOf(RecipeSection(null, listOf(recipe("Arroz"), recipe("Sopa")), titled = false)), sections)
+    }
+
+    @Test
+    fun `o endereço de onde veio abre-se só em http ou https, e sem esquema vai por https`() {
+        assertEquals("https://www.pingodoce.pt/receitas/arroz", sourceLink(" https://www.pingodoce.pt/receitas/arroz "))
+        assertEquals("http://blog.pt/sopa", sourceLink("http://blog.pt/sopa"))
+        assertEquals("https://www.pingodoce.pt/receitas/arroz", sourceLink("www.pingodoce.pt/receitas/arroz"))
+        for (text in listOf(null, "", "javascript:alert(1)", "file:///etc/passwd", "livro da avó", "ftp://site.pt/a", "receita")) {
+            assertEquals(null, sourceLink(text), text)
+        }
+        assertEquals("pingodoce.pt", siteOf("https://www.pingodoce.pt/receitas/arroz?x=1"))
+        assertEquals("blog.pt", siteOf("http://blog.pt"))
     }
 }

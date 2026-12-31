@@ -13,6 +13,7 @@ internal fun RecipeRecord.toSummaryDto(missing: Int) = RecipeSummaryDto(
     imageId = imageId?.toString(),
     archived = archivedAt != null,
     missing = missing,
+    categoryId = categoryId?.toString(),
 )
 
 internal fun RecipeRecord.toDto(ingredients: List<RecipeIngredientRecord>) = RecipeDto(
@@ -25,6 +26,7 @@ internal fun RecipeRecord.toDto(ingredients: List<RecipeIngredientRecord>) = Rec
     imageId = imageId?.toString(),
     archived = archivedAt != null,
     ingredients = ingredients.map { it.toDto() },
+    categoryId = categoryId?.toString(),
 )
 
 internal fun RecipeIngredientRecord.toDto() = IngredientDto(

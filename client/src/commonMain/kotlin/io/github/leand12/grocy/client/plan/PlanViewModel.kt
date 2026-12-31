@@ -8,6 +8,7 @@ import io.github.leand12.grocy.client.data.DoneMeal
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PlanDays
+import io.github.leand12.grocy.client.data.RecipeSection
 import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.isActiveOn
 import io.github.leand12.grocy.client.data.weekOf
@@ -19,7 +20,6 @@ import io.github.leand12.grocy.client.resources.plan_skipped
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.plan.RotationSummaryDto
-import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +67,7 @@ data class PlanUi(
     val thisMonday: LocalDate = mondayOf(today()),
     val weeks: Map<LocalDate, WeekState> = emptyMap(),
     val rotations: List<RotationSummaryDto> = emptyList(),
-    val recipes: List<RecipeSummaryDto> = emptyList(),
+    val recipes: List<RecipeSection> = emptyList(),
     val busy: Boolean = false,
 )
 
@@ -84,7 +84,7 @@ private sealed interface Fetched {
 class PlanViewModel(private val plan: Plan, store: HouseStore, private val connectivity: Connectivity) : ViewModel() {
     private val fetched = MutableStateFlow<Map<LocalDate, Fetched>>(emptyMap())
     private val rotations = MutableStateFlow<List<RotationSummaryDto>>(emptyList())
-    private val recipes = MutableStateFlow<List<RecipeSummaryDto>>(emptyList())
+    private val recipes = MutableStateFlow<List<RecipeSection>>(emptyList())
     private val slots = MutableStateFlow<List<NamedItemDto>?>(null)
     private val busy = MutableStateFlow(false)
     private val messages = Channel<StringResource>(Channel.BUFFERED)

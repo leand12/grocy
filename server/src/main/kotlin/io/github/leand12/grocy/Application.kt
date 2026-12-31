@@ -19,6 +19,7 @@ import io.github.leand12.grocy.catalog.namedListRoutes
 import io.github.leand12.grocy.catalog.productRoutes
 import io.github.leand12.grocy.catalog.unitRoutes
 import io.github.leand12.grocy.db.tables.references.MEAL_SLOT
+import io.github.leand12.grocy.db.tables.references.RECIPE_CATEGORY
 import io.github.leand12.grocy.db.tables.references.STORE
 import io.github.leand12.grocy.images.FileImageStore
 import io.github.leand12.grocy.images.ImageService
@@ -99,6 +100,8 @@ class Services(
     val categories = CategoryService(db)
     val stores = NamedListService(db, STORE, STORE.ID, STORE.NAME, STORE.SORT_ORDER, "store_not_found")
     val mealSlots = NamedListService(db, MEAL_SLOT, MEAL_SLOT.ID, MEAL_SLOT.NAME, MEAL_SLOT.SORT_ORDER, "meal_slot_not_found")
+    val recipeCategories =
+        NamedListService(db, RECIPE_CATEGORY, RECIPE_CATEGORY.ID, RECIPE_CATEGORY.NAME, RECIPE_CATEGORY.SORT_ORDER, "recipe_category_not_found")
     val units = UnitService(db)
     val products = ProductService(db)
     val stock = StockService(db, clock)
@@ -148,6 +151,7 @@ fun Application.module(db: DSLContext, services: Services, trustProxyHeaders: Bo
                 productRoutes(services.products)
                 stockRoutes(services.stock)
                 recipeRoutes(services.recipes, services.stock)
+                namedListRoutes("/recipe-categories", services.recipeCategories)
                 namedListRoutes("/meal-slots", services.mealSlots)
                 planRoutes(services.plan)
                 imageRoutes(services.images)

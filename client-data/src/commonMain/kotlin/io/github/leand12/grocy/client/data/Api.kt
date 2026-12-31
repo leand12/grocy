@@ -142,9 +142,12 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
 
     suspend fun pull(since: Long): SyncChangesDto = call { get(url("/sync")) { auth(); parameter("since", since) } }.body()
 
-    suspend fun mealSlots(): List<NamedItemDto> = call { get(url("/api/v1/meal-slots")) { auth() } }.body()
+    suspend fun mealSlots(): List<NamedItemDto> = namedList("/meal-slots")
 
-    /** [path] é `/meal-slots` ou `/stores`; as categorias têm as suas. */
+    /** [path] é `/meal-slots`, `/stores` ou `/recipe-categories`. */
+    suspend fun namedList(path: String): List<NamedItemDto> = call { get(url("/api/v1$path")) { auth() } }.body()
+
+    /** [path] é `/meal-slots`, `/stores` ou `/recipe-categories`; as categorias têm as suas. */
     suspend fun createNamed(path: String, input: NamedItemInput): NamedItemDto =
         call { post(url("/api/v1$path")) { auth(); json(input) } }.body()
 
@@ -254,7 +257,7 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
         call { delete(url("/api/v1/units/$id")) { auth() } }
     }
 
-    /** [path] é `/meal-slots` ou `/stores`; as categorias têm as suas. */
+    /** [path] é `/meal-slots`, `/stores` ou `/recipe-categories`; as categorias têm as suas. */
     suspend fun updateNamed(path: String, id: String, input: NamedItemInput) {
         call { put(url("/api/v1$path/$id")) { auth(); json(input) } }
     }

@@ -1,6 +1,6 @@
 # Receitas
 
-A API das receitas cobre as receitas, os ingredientes, a disponibilidade no stock e cozinhar.
+A API das receitas cobre as receitas, os ingredientes, as categorias, a disponibilidade no stock e cozinhar.
 As tabelas e as regras dos ingredientes (`stock_rule`, q.b., produtos por presença) estão no [modelo de dados](modelo-de-dados.md#receitas). Este documento descreve as rotas e as regras que o serviço aplica.
 
 As receitas são só online: o telemóvel não as guarda (ver [Sincronização](modelo-de-dados.md#que-tabelas-o-telemóvel-guarda)).
@@ -12,10 +12,11 @@ Todas exigem token e ficam em `/api/v1`.
 
 | Rota | O que faz |
 |---|---|
-| `GET /recipes` | Resumo das receitas (nome, porções, tempo, imagem e quantos ingredientes faltam), sem as arquivadas; `?includeArchived=true` mostra todas |
+| `GET /recipes` | Resumo das receitas (nome, porções, tempo, imagem, categoria e quantos ingredientes faltam), sem as arquivadas; `?includeArchived=true` mostra todas |
 | `POST /recipes`, `GET/PUT/DELETE /recipes/{id}` | Uma receita, com os ingredientes |
 | `PUT /recipes/{id}/archived` | Arquivar ou reativar (`{"archived": true}`) |
 | `GET /recipes/{id}/availability?servings=N` | O que é preciso para N porções e se o stock chega |
+| `GET/POST /recipe-categories`, `PUT/DELETE /recipe-categories/{id}` | As [categorias](#categorias): nome e ordem |
 | `POST /recipes/{id}/cook` | Cozinhar: `{"servings": "2"}`, ou `{}` para as porções da receita |
 
 **Respostas:**
@@ -29,13 +30,27 @@ Todas exigem token e ficam em `/api/v1`.
   - o nome tem até 200 caracteres e é único sem distinguir maiúsculas (`409 duplicate`);
   - as instruções são em markdown;
   - o tempo de preparação é em minutos e não pode ser negativo;
-  - as porções são positivas, com até 2 casas decimais (`400 invalid_servings`).
+  - as porções são positivas, com até 2 casas decimais (`400 invalid_servings`);
+  - `categoryId` é a [categoria](#categorias) da receita, ou NULL; uma que não existe dá `400 invalid_reference`.
 - **Ingredientes:** a ordem da lista é a `sort_order`. Cada um tem o produto, a quantidade, a unidade, a secção ("Massa", "Molho"), uma nota e a `stockRule` (`consume`, `check` ou `ignore`; por omissão, `consume`).
 - **Quantidades:** `qty` vem na unidade `unitId`, ou na unidade base sem ela, e é guardada na base, como no [stock](stock.md#quantidades). A unidade tem de converter para o produto (`400 unit_not_convertible`) e serve só para mostrar.
 - **q.b.:** sem `qty`, o ingrediente é q.b. e não tem unidade (`400 invalid_quantity`).
 - **Genérico ou específico:** o produto de um ingrediente pode ser um pai ("Arroz", aceita qualquer arroz) ou uma variedade ("Arroz › Arbóreo", só esse). A unidade converte também pelas conversões do pai (ver [Variedades](catalogo.md#variedades)).
 - **Produtos:** um produto com ingredientes não se apaga (arquiva-se). A dimensão dele fica bloqueada, e as unidades dos ingredientes contam como unidades em uso (ver [catálogo](catalogo.md#produtos)).
 - **Arquivar** esconde a receita da lista sem perder nada. **Apagar** só funciona numa receita que não esteja no plano (`409 recipe_in_use`). Os batches de quem a cozinhou ficam no histórico, com `recipeId` a NULL.
+
+## Categorias
+
+As categorias das receitas arrumam a lista das Receitas em secções ("Sopas", "Peixe", "Sobremesas"), como os capítulos de um livro de receitas.
+- **Uma lista simples,** com nome e ordem, como as refeições do dia, e não uma árvore como as dos produtos: o nome é único sem distinguir maiúsculas (`409 duplicate`), e a ordem é a das secções.
+- **Uma por receita, ou nenhuma** (`categoryId`). As receitas sem categoria ficam no fim, em "Sem categoria".
+- **Apagar** uma categoria deixa as receitas dela sem categoria (a FK é `SET NULL`). Não se perde nenhuma receita.
+- **Só online,** como as receitas: o pull não as traz.
+
+**Decisões:**
+- **Uma categoria por receita, e não etiquetas:** uma receita fica num só sítio, por isso a lista tem secções, com o cabeçalho fixo, como a Despensa e a Lista. Com etiquetas, uma receita com duas aparecia em duas secções, e cada receita pedia mais escolhas. Os cortes que atravessam as categorias e que mais se usam ("tens tudo", "rápidas") já saem dos dados, sem ninguém os escrever: são filtros da lista (ver [fluxos.md](fluxos.md#5-cozinhar-uma-receita)).
+- **Uma tabela própria, e não as categorias dos produtos:** essas são as secções da loja ("Laticínios", "Mercearia"), em árvore, e misturadas com "Sobremesas" baralhavam os menus dos dois lados.
+- **"Categoria", e não "secção":** a secção já é a parte de uma receita a que pertence um ingrediente ("Massa", "Molho"), no mesmo formulário. A lista mostra uma secção por categoria, como a Despensa mostra uma por categoria raiz.
 
 ## Escalar
 
@@ -80,6 +95,7 @@ O mesmo produto pode aparecer em duas secções (manteiga na massa e no recheio)
 | `recipe_in_use` | 409 | apagar uma receita que está no plano |
 | `not_in_family` | 400 | escolher, ao cozinhar, uma variedade que não é da família do ingrediente |
 | `recipe_not_found` | 404 | a receita não existe |
+| `recipe_category_not_found` | 404 | a categoria não existe, ao editá-la ou apagá-la |
 
 Os erros genéricos (`duplicate`, `invalid_reference`, `invalid_quantity`, `unit_not_convertible`, `invalid_value`, `invalid_name`…) são os do [catálogo](catalogo.md#erros).
 

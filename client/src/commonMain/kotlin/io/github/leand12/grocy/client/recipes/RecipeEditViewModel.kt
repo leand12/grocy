@@ -2,6 +2,7 @@ package io.github.leand12.grocy.client.recipes
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.catalog.catalogError
@@ -61,6 +62,8 @@ data class RecipeForm(
     val servings: String = "4",
     val minutes: String = "",
     val sourceUrl: String = "",
+    /** A categoria da receita (docs/receitas.md, Categorias), ou nenhuma. */
+    val categoryId: String? = null,
     val instructions: String = "",
     val ingredients: List<IngredientForm> = emptyList(),
 )
@@ -76,6 +79,9 @@ data class RecipeEditUi(
     val ingredients: List<EditedIngredient> = emptyList(),
     val archived: Boolean = false,
     val imageId: String? = null,
+    /** As categorias para escolher, pela ordem delas, e se não deu para as ler. */
+    val categories: List<NamedItemDto> = emptyList(),
+    val categoriesFailed: Boolean = false,
     /** Os produtos para um ingrediente novo, sem os arquivados. */
     val products: List<ProductDto> = emptyList(),
     val online: Boolean = true,
@@ -108,6 +114,10 @@ class RecipeEditViewModel(
     /** O que está gravado: o formulário tem alterações quando é diferente. */
     private val saved = MutableStateFlow(RecipeForm())
     private val busy = MutableStateFlow(false)
+
+    /** null até se lerem. */
+    private val categories = MutableStateFlow<List<NamedItemDto>?>(null)
+    private val categoriesFailed = MutableStateFlow(false)
     private var nextKey = 0
     private val eventChannel = Channel<RecipeEditEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
@@ -117,8 +127,8 @@ class RecipeEditViewModel(
         combine(form, saved) { f, s -> f to s },
         store.house,
         connectivity.online,
-        busy,
-    ) { (loaded, failed), (form, saved), house, online, busy ->
+        combine(busy, categories, categoriesFailed, ::Triple),
+    ) { (loaded, failed), (form, saved), house, online, (busy, categories, categoriesFailed) ->
         val ready = route.id == null || loaded != null
         RecipeEditUi(
             loading = !ready && !failed,
@@ -128,6 +138,8 @@ class RecipeEditViewModel(
             ingredients = house?.let { h -> form.ingredients.map { line(h, it) } }.orEmpty(),
             archived = loaded?.archived ?: false,
             imageId = loaded?.imageId,
+            categories = categories.orEmpty(),
+            categoriesFailed = categoriesFailed,
             products = house?.products?.values.orEmpty().filter { !it.archived }.sortedBy { it.name.lowercase() },
             online = online,
             busy = busy,
@@ -152,9 +164,43 @@ class RecipeEditViewModel(
                 }
             }
         }
+        // As categorias não vêm no pull: leem-se com rede, e outra vez quando ela volta, se ainda não se leram.
+        viewModelScope.launch {
+            connectivity.online.collect { online ->
+                if (!online || categories.value != null) return@collect
+                categoriesFailed.value = false
+                try {
+                    categories.value = recipes.categories()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    categoriesFailed.value = true
+                }
+            }
+        }
     }
 
     fun update(change: (RecipeForm) -> RecipeForm) = form.update(change)
+
+    /** Cria uma categoria no fim das que há, e fica escolhida (docs/fluxos.md, Criar onde se escolhe). */
+    fun createCategory(name: String, onCreated: () -> Unit) {
+        if (busy.value || name.isBlank()) return
+        busy.value = true
+        viewModelScope.launch {
+            try {
+                val created = recipes.createCategory(name, categories.value.orEmpty())
+                categories.update { it.orEmpty() + created }
+                form.update { it.copy(categoryId = created.id) }
+                onCreated()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                eventChannel.send(RecipeEditEvent.Message(recipeError(e)))
+            } finally {
+                busy.value = false
+            }
+        }
+    }
 
     fun updateIngredient(key: Int, change: (IngredientForm) -> IngredientForm) =
         form.update { f -> f.copy(ingredients = f.ingredients.map { if (it.key == key) change(it) else it }) }
@@ -198,6 +244,7 @@ class RecipeEditViewModel(
             servings = servings.toString(),
             prepMinutes = current.minutes.toIntOrNull(),
             sourceUrl = current.sourceUrl.trim().ifEmpty { null },
+            categoryId = current.categoryId,
             ingredients = ingredients,
         )
         val id = route.id
@@ -276,6 +323,7 @@ class RecipeEditViewModel(
             servings = Quantity.parse(recipe.servings).toString().replace('.', ','),
             minutes = recipe.prepMinutes?.toString().orEmpty(),
             sourceUrl = recipe.sourceUrl.orEmpty(),
+            categoryId = recipe.categoryId,
             instructions = recipe.instructions.orEmpty(),
             ingredients = recipe.ingredients.map { ingredient ->
                 val product = house?.products?.get(ingredient.productId)

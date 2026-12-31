@@ -40,13 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.data.siteOf
 import io.github.leand12.grocy.client.plan.doneText
 import io.github.leand12.grocy.client.plan.mealLabel
 import io.github.leand12.grocy.client.resources.Res
-import io.github.leand12.grocy.client.ui.PeekableImage
 import io.github.leand12.grocy.client.resources.action_adjust
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.cancel
@@ -66,6 +67,7 @@ import io.github.leand12.grocy.client.resources.ic_edit
 import io.github.leand12.grocy.client.resources.ic_error
 import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_light_mode
+import io.github.leand12.grocy.client.resources.ic_link
 import io.github.leand12.grocy.client.resources.ic_remove
 import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_skillet
@@ -85,6 +87,7 @@ import io.github.leand12.grocy.client.resources.recipe_meal_pending
 import io.github.leand12.grocy.client.resources.recipe_minutes
 import io.github.leand12.grocy.client.resources.recipe_missing_count
 import io.github.leand12.grocy.client.resources.recipe_more
+import io.github.leand12.grocy.client.resources.recipe_open_source
 import io.github.leand12.grocy.client.resources.recipe_qb
 import io.github.leand12.grocy.client.resources.recipe_screen_on
 import io.github.leand12.grocy.client.resources.recipe_steps
@@ -115,10 +118,12 @@ import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.KeepScreenOn
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MarkdownText
+import io.github.leand12.grocy.client.ui.PeekableImage
 import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.text
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -325,11 +330,29 @@ private fun Heading(state: RecipeUi, vm: RecipeViewModel) {
             state.baseServings?.let { stringResource(Res.string.recipe_for, servingsText(it)) },
         )
         if (details.isNotEmpty()) Text(details.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        state.sourceUrl?.let { url -> SourceLink(url) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconAction(Res.drawable.ic_remove, Res.string.recipe_fewer, { vm.changeServings(-1) }, outlined = true)
             Text(state.servings?.let { servingsText(it) }.orEmpty(), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
             IconAction(Res.drawable.ic_add, Res.string.recipe_more, { vm.changeServings(1) }, outlined = true)
         }
+    }
+}
+
+/** De onde veio a receita: o site, que abre a receita original no browser. */
+@Composable
+private fun SourceLink(url: String) {
+    val uris = LocalUriHandler.current
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        // Sem browser para o abrir (raro, no Android), tocar não faz nada.
+        Modifier.shapedClickable(shape, onClickLabel = stringResource(Res.string.recipe_open_source)) { runCatching { uris.openUri(url) } }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(painterResource(Res.drawable.ic_link), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(siteOf(url), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

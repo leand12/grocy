@@ -18,7 +18,7 @@ As regras do servidor estão nos outros docs, e este só as refere.
 ## Navegação
 
 - **Ecrã estreito** (o telemóvel, ou a web num telemóvel): uma barra em baixo com Hoje, Despensa, Lista, Plano e Receitas, e o botão para ler códigos sempre à vista. Na web, que não tem câmara, o botão abre só o campo onde se escreve o código.
-- **Ecrã largo** (a web num computador, ou um tablet): os mesmos cinco destinos numa barra lateral, mais Histórico, Catálogo (produtos, unidades, categorias, lojas e refeições do dia) e Definições. No topo da barra fica o campo onde se escreve o código. Serve também para um leitor USB, que escreve como um teclado e acaba com Enter.
+- **Ecrã largo** (a web num computador, ou um tablet): os mesmos cinco destinos numa barra lateral, mais Histórico, Catálogo (produtos, unidades, categorias, lojas, refeições do dia e categorias das receitas) e Definições. No topo da barra fica o campo onde se escreve o código. Serve também para um leitor USB, que escreve como um teclado e acaba com Enter.
 - **Largura de leitura:** num ecrã largo, as listas e os formulários ficam ao centro, com 720 dp no máximo, porque linhas mais compridas leem-se mal. Com espaço para duas colunas, a Despensa abre a ficha do produto ao lado da lista, que fica onde estava.
 - **O botão de ler não tapa nada:** as listas com ele deixam espaço livre no fim, para o último item subir acima do botão.
 - **Num ecrã estreito,** o histórico, o catálogo e as definições ficam no menu do topo (⋮), com os mesmos ícones da barra lateral. Com a barra lateral, esse menu desaparece.
@@ -211,7 +211,11 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por sítio e por
 
 ## 5. Cozinhar uma receita
 
-1. Abre-se a receita a partir do "Hoje" ou do Plano, com as porções e a refeição do plano, ou das Receitas, com as porções da receita. As Receitas são cartões com a fotografia (ou a inicial num fundo de cor, sem ela), o tempo, as porções e "tens tudo" ou quantos faltam: duas colunas no telemóvel, e as que couberem num ecrã largo.
+1. Abre-se a receita a partir do "Hoje" ou do Plano, com as porções e a refeição do plano, ou das Receitas, com as porções da receita. As Receitas:
+   - **por cima,** a pesquisa, que encontra o nome da receita ou o da [categoria](receitas.md#categorias), e três filtros, cada um no seu chip: "Tens tudo", "Até 30 min" e "Também arquivadas";
+   - **uma secção por categoria,** com o cabeçalho fixo ao deslizar, pela ordem das categorias, e "Sem categoria" no fim. Numa casa que não usa as categorias, não há cabeçalhos;
+   - **em grelha,** cada receita é um cartão com a fotografia (ou a inicial num fundo de cor, sem ela), o tempo, as porções e "tens tudo" ou quantos faltam: duas colunas no telemóvel, e as que couberem num ecrã largo;
+   - **em lista,** cada receita é uma linha, com a fotografia pequena, o nome, o tempo e as porções e, à direita, o que falta. O botão no topo muda de uma vista para a outra, e mostra a vista para onde muda.
 2. Os ingredientes aparecem [escalados](receitas.md#escalar), cada um com o seu estado: chega, não chega (com quanto há), q.b. ou "só ver se há". Mudar as porções recalcula tudo.
 3. Enquanto a receita está aberta, o ecrã não se apaga.
 4. Se faltar algum ingrediente, "Pôr na lista o que falta" acrescenta-o à lista que se escolher.
@@ -227,6 +231,10 @@ A Despensa mostra os produtos com stock, com pesquisa e filtros por sítio e por
 - **Escrever receitas:** o formulário (ingredientes com produto, quantidade, unidade, secção e regra de stock) desenha-se para a web. No telemóvel também funciona, mas lá serve sobretudo para ler e cozinhar.
 - **Um ingrediente tem sempre produto:** se o produto ainda não existe, cria-se no próprio formulário da receita (ver [Criar onde se escolhe](#regras-comuns)). Um ingrediente só com texto não contava para a disponibilidade, nem para o "Cozinhei", nem para o "Pôr na lista o que falta". O detalhe ("maduro", "da horta") vai na nota do ingrediente.
 - **A variedade escolhe-se ao cozinhar, e não ao planear:** a receita no plano fica genérica. Fixá-la no plano repetia a escolha em todas as voltas da rotação, e o "o que falta" mandava comprar arroz agulha com basmati em casa. É ao cozinhar que se sabe qual está aberto.
+- **Uma categoria por receita, que dá a secção:** porque uma, e não etiquetas, está em [receitas.md](receitas.md#categorias). No formulário, escolhe-se num chip, como a loja de um lote, e "Nova categoria…" cria-a ali (ver [Criar onde se escolhe](#regras-comuns)). Arrumam-se no catálogo, com o nome e a ordem, como as refeições do dia. O painel que escolhe a receita de uma refeição, no Plano, também as mostra por categoria, e tem a mesma pesquisa a partir de 8 receitas.
+- **Os filtros saem dos dados:** "Tens tudo" usa o que falta, que a lista já traz de cada receita, e "Até 30 min" o tempo de preparação; uma receita sem tempo não conta como rápida. Não há um filtro de categoria: as secções já arrumam, e a pesquisa encontra a categoria ("sobremesas"). Com mais filtros, a fila de chips crescia sem ganhar nada.
+- **Grelha ou lista, guardada no aparelho:** a grelha é para escolher pela fotografia ("o que me apetece?"), e a lista para encontrar pelo nome; num telemóvel, mostra o dobro das receitas de cada vez, e uma receita sem fotografia não gasta um cartão só com a inicial. A escolha é do aparelho, e não da conta, porque depende do ecrã: a mesma pessoa pode querer a lista no telemóvel e a grelha no computador. Começa na grelha.
+- **A receita diz de onde veio:** o endereço que se escreve no formulário aparece na receita aberta, por baixo do tempo e das porções, com o nome do site ("pingodoce.pt"), e abre a receita original no browser. Antes, pedia-se e não aparecia em lado nenhum. Só se abrem endereços http e https; um sem esquema ("www.pingodoce.pt/…", como se costuma copiar) abre-se por https.
 
 ## 6. Planear a semana e encher a lista
 

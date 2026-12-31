@@ -31,8 +31,8 @@ import java.util.UUID
 class CatalogTest {
 
     @Test
-    fun `lojas e refeições do dia`() = catalogTest {
-        for (path in listOf("/stores", "/meal-slots")) {
+    fun `lojas, refeições do dia e categorias das receitas`() = catalogTest {
+        for (path in listOf("/stores", "/meal-slots", "/recipe-categories")) {
             val created = post(path, NamedItemInput("Despensa", sortOrder = 2))
             assertEquals(HttpStatusCode.Created, created.status, path)
             val item = created.body<NamedItemDto>()

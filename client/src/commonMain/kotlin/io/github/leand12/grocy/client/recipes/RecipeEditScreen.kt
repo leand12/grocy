@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -71,9 +73,15 @@ import io.github.leand12.grocy.client.resources.ingredient_section_hint
 import io.github.leand12.grocy.client.resources.item_quantity
 import io.github.leand12.grocy.client.resources.named_down
 import io.github.leand12.grocy.client.resources.named_up
+import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.recipe_add_ingredient
 import io.github.leand12.grocy.client.resources.recipe_archive
 import io.github.leand12.grocy.client.resources.recipe_archived_note
+import io.github.leand12.grocy.client.resources.recipe_category
+import io.github.leand12.grocy.client.resources.recipe_category_create
+import io.github.leand12.grocy.client.resources.recipe_category_failed
+import io.github.leand12.grocy.client.resources.recipe_category_new
+import io.github.leand12.grocy.client.resources.recipe_category_new_name
 import io.github.leand12.grocy.client.resources.recipe_created
 import io.github.leand12.grocy.client.resources.recipe_delete
 import io.github.leand12.grocy.client.resources.recipe_delete_text
@@ -100,7 +108,6 @@ import io.github.leand12.grocy.client.resources.rule_check_label
 import io.github.leand12.grocy.client.resources.rule_consume_label
 import io.github.leand12.grocy.client.resources.rule_ignore_label
 import io.github.leand12.grocy.client.scan.NewProductSheet
-import io.github.leand12.grocy.client.ui.MarkdownField
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.IconAction
@@ -108,10 +115,11 @@ import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.MarkdownField
 import io.github.leand12.grocy.client.ui.ProductName
-import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.client.ui.rememberLeave
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.getString
@@ -218,6 +226,7 @@ fun RecipeEditScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                 }
+                CategoryField(state, editable, vm)
                 OutlinedTextField(
                     form.sourceUrl,
                     { value -> vm.update { it.copy(sourceUrl = value) } },
@@ -293,6 +302,51 @@ fun RecipeEditScreen(
             creating = null
             vm.addIngredient(productId)
         }, onDismiss = { creating = null })
+    }
+}
+
+/**
+ * A categoria da receita, que dá a secção dela nas Receitas: uma só, ou nenhuma. Como a loja de um lote, a que falta
+ * cria-se aqui e fica escolhida (docs/fluxos.md, Criar onde se escolhe).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryField(state: RecipeEditUi, editable: Boolean, vm: RecipeEditViewModel) {
+    var newCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = state.form.categoryId
+    Text(stringResource(Res.string.recipe_category), style = MaterialTheme.typography.labelLarge)
+    if (state.categoriesFailed) {
+        // A categoria que a receita tem fica, mesmo sem se ver o nome.
+        Text(stringResource(Res.string.recipe_category_failed), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected == null, { vm.update { it.copy(categoryId = null) } }, label = { Text(stringResource(Res.string.product_none)) })
+        state.categories.forEach { category ->
+            FilterChip(category.id == selected, { vm.update { it.copy(categoryId = category.id) } }, label = { Text(category.name) })
+        }
+        if (newCategory == null) {
+            AssistChip(
+                { newCategory = "" },
+                label = { Text(stringResource(Res.string.recipe_category_new)) },
+                enabled = editable,
+                leadingIcon = { Icon(painterResource(Res.drawable.ic_add), null, Modifier.size(18.dp)) },
+            )
+        }
+    }
+    newCategory?.let { name ->
+        OutlinedTextField(
+            value = name,
+            onValueChange = { newCategory = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(Res.string.recipe_category_new_name)) },
+            singleLine = true,
+            trailingIcon = {
+                TextButton({ vm.createCategory(name.trim()) { newCategory = null } }, enabled = name.isNotBlank() && editable) {
+                    Text(stringResource(Res.string.recipe_category_create))
+                }
+            },
+        )
     }
 }
 

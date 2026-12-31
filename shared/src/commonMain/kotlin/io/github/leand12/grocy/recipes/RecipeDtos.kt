@@ -5,7 +5,10 @@ import kotlinx.serialization.Serializable
 // Quantidades em texto decimal e na unidade base do produto; `unitId` é a unidade em que foi escrita.
 // Num pedido, `qty` vem na unidade `unitId` (por omissão, a base). Sem `qty`, o ingrediente é q.b.
 
-/** `missing`: quantos ingredientes não chegam, para as porções da receita (docs/receitas.md, Disponibilidade). */
+/**
+ * `missing`: quantos ingredientes não chegam, para as porções da receita (docs/receitas.md, Disponibilidade).
+ * `categoryId` é a categoria da receita (`/recipe-categories`), ou NULL.
+ */
 @Serializable
 data class RecipeSummaryDto(
     val id: String,
@@ -15,6 +18,7 @@ data class RecipeSummaryDto(
     val imageId: String?,
     val archived: Boolean,
     val missing: Int,
+    val categoryId: String? = null,
 )
 
 @Serializable
@@ -28,6 +32,7 @@ data class RecipeDto(
     val imageId: String?,
     val archived: Boolean,
     val ingredients: List<IngredientDto>,
+    val categoryId: String? = null,
 )
 
 @Serializable
@@ -50,6 +55,7 @@ data class RecipeInput(
     val prepMinutes: Int? = null,
     val sourceUrl: String? = null,
     val ingredients: List<IngredientInput> = emptyList(),
+    val categoryId: String? = null,
 )
 
 @Serializable

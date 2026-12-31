@@ -195,6 +195,19 @@ class SchemaTest {
     }
 
     @Test
+    fun `categorias das receitas`() {
+        db.sql("INSERT INTO recipe_category (id, name) VALUES ('$SOBREMESAS', 'Sobremesas')")
+        db.rejects("23505", "INSERT INTO recipe_category (name) VALUES ('sobremesas')")
+        db.rejects("23514", "INSERT INTO recipe_category (name) VALUES ('  ')")
+        db.sql("INSERT INTO recipe (id, name, category_id) VALUES ('$RECEITA', 'Arroz doce', '$SOBREMESAS')")
+        db.rejects("23503", "INSERT INTO recipe (name, category_id) VALUES ('Leite-creme', '$RECEITA')")
+
+        // Apagar a categoria deixa a receita sem ela
+        db.sql("DELETE FROM recipe_category WHERE id = '$SOBREMESAS'")
+        assertNull(db.value("SELECT category_id FROM recipe WHERE id = '$RECEITA'"))
+    }
+
+    @Test
     fun `ingrediente sem quantidade não tem unidade`() {
         db.sql("INSERT INTO recipe (id, name) VALUES ('$RECEITA', 'Frango assado com tomilho')")
         db.sql("INSERT INTO recipe_ingredient (recipe_id, product_id, qty, unit_id) VALUES ('$RECEITA', '$TOMILHO', 2, $GRAMA)")
@@ -425,6 +438,7 @@ class SchemaTest {
         const val BATCH = "01900000-0000-7000-8000-000000000070"
         const val LOTE = "01900000-0000-7000-8000-000000000071"
         const val RECEITA = "01900000-0000-7000-8000-000000000080"
+        const val SOBREMESAS = "01900000-0000-7000-8000-000000000081"
         const val JANTAR = "01900000-0000-7000-8000-000000000090"
         const val INVERNO = "01900000-0000-7000-8000-0000000000a0"
         const val BATATA = "01900000-0000-7000-8000-0000000000b0"

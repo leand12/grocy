@@ -599,6 +599,12 @@
         <item quantity="other">%1$d itens acrescentados à lista %2$s</item>
     </plurals>
     <string name="recipes_archived">Também arquivadas</string>
+    <string name="recipes_search">Procurar receitas</string>
+    <string name="recipes_ready">Tens tudo</string>
+    <string name="recipes_quick">Até %1$d min</string>
+    <string name="recipes_nothing">Nenhuma receita com estes filtros.</string>
+    <string name="recipes_view_list">Ver em lista</string>
+    <string name="recipes_view_grid">Ver em grelha</string>
     <string name="recipe_archived_tag">arquivada</string>
     <string name="recipe_new">Nova receita</string>
     <string name="recipe_edit">Editar a receita</string>
@@ -607,6 +613,12 @@
     <string name="recipe_minutes_field">Tempo</string>
     <string name="recipe_minutes_suffix">min</string>
     <string name="recipe_source">Endereço de onde veio</string>
+    <string name="recipe_open_source">Abrir a receita original</string>
+    <string name="recipe_category">Categoria</string>
+    <string name="recipe_category_new">Nova categoria…</string>
+    <string name="recipe_category_new_name">Nome da categoria</string>
+    <string name="recipe_category_create">Criar</string>
+    <string name="recipe_category_failed">Não consegui ler as categorias.</string>
     <string name="recipe_add_ingredient">Acrescentar ingrediente</string>
     <string name="recipe_pick_product">Que produto?</string>
     <string name="recipe_no_ingredients">Ainda não há ingredientes. Cada um é um produto do catálogo.</string>
@@ -760,6 +772,7 @@
     <string name="catalog_categories">Categorias</string>
     <string name="catalog_stores">Lojas</string>
     <string name="catalog_meal_slots">Refeições do dia</string>
+    <string name="catalog_recipe_categories">Categorias das receitas</string>
     <string name="catalog_search">Procurar produto</string>
     <string name="catalog_archived">Também arquivados</string>
     <string name="catalog_archived_tag">arquivado</string>
@@ -791,6 +804,10 @@
     <string name="catalog_no_meal_slots">Ainda não há refeições.</string>
     <string name="catalog_meal_slots_failed">Não consegui ler as refeições.</string>
     <string name="catalog_meal_slots_need_network">As refeições do dia veem-se com rede.</string>
+    <string name="catalog_recipe_categories_order">Esta é a ordem das secções nas Receitas.</string>
+    <string name="catalog_no_recipe_categories">Ainda não há categorias de receitas. Adiciona uma para arrumar as Receitas em secções.</string>
+    <string name="catalog_recipe_categories_failed">Não consegui ler as categorias das receitas.</string>
+    <string name="catalog_recipe_categories_need_network">As categorias das receitas veem-se com rede.</string>
     <string name="catalog_saved">Guardado.</string>
     <string name="catalog_deleted">Apagado.</string>
     <!-- Guardar um formulário (docs/fluxos.md, Regras comuns) -->
@@ -827,6 +844,7 @@
     <string name="category_delete_note">As subcategorias e os produtos passam para a categoria de cima.</string>
     <string name="named_new_store">Nova loja</string>
     <string name="named_new_meal_slot">Nova refeição</string>
+    <string name="named_new_recipe_category">Nova categoria de receitas</string>
     <string name="named_edit">Mudar o nome</string>
     <string name="named_name">Nome</string>
     <string name="named_up">Subir</string>

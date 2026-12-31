@@ -21,6 +21,7 @@ import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.shortfall
+import io.github.leand12.grocy.client.data.sourceLink
 import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.recipe_meal_taken
@@ -37,6 +38,7 @@ import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.MissingDto
 import io.github.leand12.grocy.units.Quantity
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,7 +52,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
-import kotlin.time.Duration.Companion.milliseconds
 
 /** Uma receita; sem [servings], com as porções dela. Do plano, vem com as porções da refeição. */
 @Serializable
@@ -123,6 +124,8 @@ data class RecipeUi(
     val listed: List<Pair<String, String>> = emptyList(),
     val instructions: String? = null,
     val imageId: String? = null,
+    /** De onde veio a receita, pronto a abrir no browser ([sourceLink]). */
+    val sourceUrl: String? = null,
     val lists: List<Choice> = emptyList(),
     /** Depois de cozinhar: o que o stock dizia que não havia (vazio se havia tudo). */
     val cooked: List<CookedMissing>? = null,
@@ -385,6 +388,7 @@ class RecipeViewModel(
             listed = shortfall?.listed?.map { (id, list) -> house.products[id]?.let { spokenName(it.name, house.familyName(it)) }.orEmpty() to house.shoppingLists[list]?.name.orEmpty() }.orEmpty(),
             instructions = recipe.instructions,
             imageId = recipe.imageId,
+            sourceUrl = sourceLink(recipe.sourceUrl),
             lists = house.shoppingLists.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
             cooked = cooked?.mapNotNull { missing ->
                 val product = house.products[missing.productId] ?: return@mapNotNull null

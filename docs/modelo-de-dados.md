@@ -3,7 +3,7 @@
 Modelo do servidor (PostgreSQL 18). O esquema está em
 [`V1__esquema_inicial.sql`](../server/src/main/resources/db/migration/V1__esquema_inicial.sql) e as unidades do sistema em
 [`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`, e a [`V6__hierarquia_do_catalogo.sql`](../server/src/main/resources/db/migration/V6__hierarquia_do_catalogo.sql) a árvore das categorias, as variedades e as regras dos lotes, e a [`V7__armazenamento.sql`](../server/src/main/resources/db/migration/V7__armazenamento.sql) o [tipo de armazenamento](#armazenamento) das localizações e dos códigos, com a validade de cada um, e a [`V8__sem_codigo_favorito.sql`](../server/src/main/resources/db/migration/V8__sem_codigo_favorito.sql) tira o código favorito (ver [Produtos e códigos de barras](#produtos-e-códigos-de-barras)).
-A [V9](../server/src/main/resources/db/migration/V9__conservacao.sql) acrescenta os perfis de conservação no catálogo, os básicos e, no lote, o rótulo, os lembretes e os instantes. As colunas estão na migração. É só esquema: como ainda não há dados reais, os lotes que já existiam não se convertem, e uma base de desenvolvimento antiga recria-se. A [V10](../server/src/main/resources/db/migration/V10__sem_catalogo_anterior.sql) tira o catálogo anterior aos perfis: o `due_kind` do produto e da categoria, as regras das categorias, o `storage` dos códigos e o `legacy_on` dos lotes. Um produto sem pai passa a ter sempre perfil (ver [Valores herdados](#valores-herdados)). A [V11](../server/src/main/resources/db/migration/V11__sem_localizacoes.sql) tira as localizações: o lote guarda o sítio onde está, um de três, e saem a tabela `location` e as regras de localização (ver [Armazenamento](#armazenamento)). A [V12](../server/src/main/resources/db/migration/V12__descongelar_sem_confirmar.sql) tira a confirmação da descongelação: sai o `thawed_at` do lote, e o estado `thawing` deixa de existir. A [V13](../server/src/main/resources/db/migration/V13__lembrete_depois_de_descongelar.sql) acrescenta o `thaw_review_days`, o lembrete da casa de um lote descongelado sem instrução. A [V14](../server/src/main/resources/db/migration/V14__nomes_entre_irmaos.sql) torna o nome de um produto único só entre irmãos (ver [Variedades](#variedades)).
+A [V9](../server/src/main/resources/db/migration/V9__conservacao.sql) acrescenta os perfis de conservação no catálogo, os básicos e, no lote, o rótulo, os lembretes e os instantes. As colunas estão na migração. É só esquema: como ainda não há dados reais, os lotes que já existiam não se convertem, e uma base de desenvolvimento antiga recria-se. A [V10](../server/src/main/resources/db/migration/V10__sem_catalogo_anterior.sql) tira o catálogo anterior aos perfis: o `due_kind` do produto e da categoria, as regras das categorias, o `storage` dos códigos e o `legacy_on` dos lotes. Um produto sem pai passa a ter sempre perfil (ver [Valores herdados](#valores-herdados)). A [V11](../server/src/main/resources/db/migration/V11__sem_localizacoes.sql) tira as localizações: o lote guarda o sítio onde está, um de três, e saem a tabela `location` e as regras de localização (ver [Armazenamento](#armazenamento)). A [V12](../server/src/main/resources/db/migration/V12__descongelar_sem_confirmar.sql) tira a confirmação da descongelação: sai o `thawed_at` do lote, e o estado `thawing` deixa de existir. A [V13](../server/src/main/resources/db/migration/V13__lembrete_depois_de_descongelar.sql) acrescenta o `thaw_review_days`, o lembrete da casa de um lote descongelado sem instrução. A [V14](../server/src/main/resources/db/migration/V14__nomes_entre_irmaos.sql) torna o nome de um produto único só entre irmãos (ver [Variedades](#variedades)). A [V15](../server/src/main/resources/db/migration/V15__categorias_das_receitas.sql) acrescenta as categorias das receitas (ver [Receitas](#receitas)).
 
 Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso não há `household_id`: tudo o que está numa base pertence a uma só casa.
 
@@ -17,7 +17,7 @@ Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso n�
 - **Apagar:** cada FK define o que acontece quando se apaga a linha referida.
   - `CASCADE` para partes de um todo: códigos de um produto, ingredientes de uma receita, tokens de um utilizador.
   - `RESTRICT` (o comportamento por omissão) para referências com histórico: lotes, receitas e plano.
-  - `SET NULL` para referências opcionais: loja, imagem, quem riscou.
+  - `SET NULL` para referências opcionais: loja, imagem, quem riscou, categoria de uma receita.
 - **Arquivar:** produtos e receitas em uso não se apagam, arquivam-se com `archived_at` (é o `products.active` do Grocy).
 - **Enums** do PostgreSQL para conjuntos fechados (`stock_mode`, `movement_kind`…).
 - **Triggers:** servem só para metadados (`version`, `updated_at`, tombstones). Não há lógica de negócio em triggers nem em vistas; os cálculos ficam no serviço Kotlin.
@@ -57,6 +57,7 @@ erDiagram
     shopping_list ||--o{ shopping_list_item : contem
     product ||--o{ shopping_list_item : refere
     stock_batch ||--o{ shopping_list_item : aplicou
+    recipe_category ||--o{ recipe : arruma
     recipe ||--o{ recipe_ingredient : tem
     product ||--o{ recipe_ingredient : usa
     meal_rotation ||--o{ meal_rotation_entry : tem
@@ -280,7 +281,8 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
 
 As rotas, escalar as porções e cozinhar estão em [receitas.md](receitas.md).
 
-- **`recipe`:** instruções em markdown e número de porções base.
+- **`recipe`:** instruções em markdown, número de porções base e a categoria (`category_id`, opcional).
+- **`recipe_category`:** as categorias das receitas, uma lista simples com nome (único sem distinguir maiúsculas) e ordem, como `meal_slot`. Apagar uma deixa as receitas dela sem categoria (`SET NULL`). Porque não são as categorias dos produtos, nem etiquetas, está em [receitas.md](receitas.md#categorias).
 - **`recipe_ingredient`:** quantidade em unidade base, ou NULL para q.b.; a unidade serve só para mostrar.
 - **`stock_rule`** de cada ingrediente:
   - `consume`: conta para o que falta e desconta ao cozinhar;

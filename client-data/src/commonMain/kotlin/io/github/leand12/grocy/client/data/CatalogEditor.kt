@@ -8,8 +8,16 @@ import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.UnitInput
 
-/** As listas com nome do catálogo, pelo caminho da API. As refeições do dia não vêm no pull. */
-enum class NamedKind(val path: String) { Category("/categories"), Store("/stores"), MealSlot("/meal-slots") }
+/**
+ * As listas com nome do catálogo, pelo caminho da API. As refeições do dia e as categorias das receitas não vêm no
+ * pull ([fromApi]): leem-se da API, com rede.
+ */
+enum class NamedKind(val path: String, val fromApi: Boolean = false) {
+    Category("/categories"),
+    Store("/stores"),
+    MealSlot("/meal-slots", fromApi = true),
+    RecipeCategory("/recipe-categories", fromApi = true),
+}
 
 /**
  * Editar o catálogo (docs/catalogo.md): produtos, códigos, conversões, unidades e as listas com nome.
@@ -59,7 +67,9 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
 
     suspend fun deleteUnit(id: String) = write { it.deleteUnit(id) }
 
-    suspend fun mealSlots(): List<NamedItemDto> = account.api().mealSlots().sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
+    /** Uma lista que não vem no pull ([NamedKind.fromApi]), pela ordem dela. */
+    suspend fun fetchNamed(kind: NamedKind): List<NamedItemDto> =
+        account.api().namedList(kind.path).sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
 
     /**
      * Cria uma loja no fim da lista e devolve o id, para ficar escolhida onde se criou, no Editar de um
