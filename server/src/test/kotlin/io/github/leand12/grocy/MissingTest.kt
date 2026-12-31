@@ -129,8 +129,8 @@ class MissingTest {
         val dinner = post("/meal-slots", NamedItemInput("Jantar")).body<NamedItemDto>().id
         val grams = unitId("g")
         val rice = product(ProductInput("Arroz", dimension = "mass", displayUnitId = grams, minStock = "1000"))
-        val arborio = product(ProductInput("Arroz arbóreo", parentId = rice, dimension = "mass", displayUnitId = grams), pack = "1000")
-        val basmati = product(ProductInput("Arroz basmati", parentId = rice, dimension = "mass", displayUnitId = grams), pack = "500")
+        val arborio = product(ProductInput("Arbóreo", parentId = rice, dimension = "mass", displayUnitId = grams), pack = "1000")
+        val basmati = product(ProductInput("Basmati", parentId = rice, dimension = "mass", displayUnitId = grams), pack = "500")
         val risotto = post("/recipes", RecipeInput("Risotto", servings = "2", ingredients = listOf(IngredientInput(arborio, qty = "300"))))
             .body<RecipeDto>().id
 

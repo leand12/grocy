@@ -215,8 +215,8 @@ class RecipeTest {
     fun `um ingrediente genérico aceita a família, e a variedade escolhe-se ao cozinhar`() = recipeTest {
         val grams = unitId("g")
         val rice = api.createProduct(ProductInput("Arroz", dimension = "mass", displayUnitId = grams)).product.id
-        val arborio = api.createProduct(ProductInput("Arroz arbóreo", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
-        val basmati = api.createProduct(ProductInput("Arroz basmati", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
+        val arborio = api.createProduct(ProductInput("Arbóreo", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
+        val basmati = api.createProduct(ProductInput("Basmati", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
         val arborioLot = purchase(PurchaseInput(arborio, qty = "300", dateMode = "label", dueDate = TODAY.plusDays(30).toString())).body<BatchDto>().lots.single().id
         purchase(PurchaseInput(basmati, qty = "500", dateMode = "label", dueDate = TODAY.plusDays(60).toString()))
 

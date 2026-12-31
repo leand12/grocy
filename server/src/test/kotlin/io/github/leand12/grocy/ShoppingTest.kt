@@ -143,7 +143,7 @@ class ShoppingTest {
         val pieces = unitId("pc")
         val potato = createProduct(ProductInput("Batata", dimension = "mass", displayUnitId = grams)).product.id
         put("/products/$potato/units/$pieces", ProductUnitInput("1", "150"))
-        val purple = createProduct(ProductInput("Batata roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val purple = createProduct(ProductInput("Roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
         val bag = post("/products/$purple/barcodes", BarcodeInput("5601234000011", packQty = "1500")).body<BarcodeDto>().id
         db.sql("INSERT INTO shopping_list_item (id, list_id, product_id, qty, unit_id, source) VALUES ('$ITEM', '$list', '$potato', 450, '$pieces', 'auto')")
 

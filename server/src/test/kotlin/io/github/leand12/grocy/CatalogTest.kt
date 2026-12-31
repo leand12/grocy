@@ -207,16 +207,16 @@ class CatalogTest {
         put("/products/${potato.id}/units/${unitId("pc")}", ProductUnitInput("1", "150"))
 
         // Uma variedade nova já converte pela conversão do pai: mostra-se à unidade
-        val purple = createProduct(ProductInput("Batata roxa", parentId = potato.id, dimension = "mass", displayUnitId = unitId("pc"))).product
+        val purple = createProduct(ProductInput("Roxa", parentId = potato.id, dimension = "mass", displayUnitId = unitId("pc"))).product
         assertEquals(potato.id to null, purple.parentId to purple.categoryId)
 
         val grams = unitId("g")
         fun variety(name: String) = ProductInput(name, parentId = potato.id, dimension = "mass", displayUnitId = grams)
-        assertError(HttpStatusCode.BadRequest, "invalid_category", post("/products", variety("Batata branca").copy(categoryId = tubers.id)))
-        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Batata neta").copy(parentId = purple.id)))
-        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Batata à unidade").copy(dimension = "count", displayUnitId = unitId("pc"))))
-        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Batata a granel").copy(stockMode = "presence")))
-        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Batata órfã").copy(parentId = UUID.randomUUID().toString())))
+        assertError(HttpStatusCode.BadRequest, "invalid_category", post("/products", variety("Branca").copy(categoryId = tubers.id)))
+        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Neta").copy(parentId = purple.id)))
+        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("À unidade").copy(dimension = "count", displayUnitId = unitId("pc"))))
+        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("A granel").copy(stockMode = "presence")))
+        assertError(HttpStatusCode.BadRequest, "invalid_parent", post("/products", variety("Órfã").copy(parentId = UUID.randomUUID().toString())))
 
         // Um pai com variedades não passa a variedade, nem muda de modo
         val rice = createProduct(ProductInput("Arroz", dimension = "mass", displayUnitId = unitId("g"))).product
@@ -226,15 +226,41 @@ class CatalogTest {
 
         // A conversão do pai é usada pela variedade; sair do pai também
         assertError(HttpStatusCode.Conflict, "unit_in_use", delete("/products/${potato.id}/units/${unitId("pc")}"))
-        val purpleInput = ProductInput("Batata roxa", parentId = potato.id, dimension = "mass", displayUnitId = unitId("pc"))
+        val purpleInput = ProductInput("Roxa", parentId = potato.id, dimension = "mass", displayUnitId = unitId("pc"))
         assertError(HttpStatusCode.Conflict, "unit_in_use", put("/products/${purple.id}", purpleInput.copy(parentId = null)))
 
-        // Apagar o pai solta as variedades, que guardam o que herdavam dele
+        // Apagar o pai solta as variedades, que guardam o que herdavam dele e passam a levar o nome da família
         assertEquals(HttpStatusCode.NoContent, delete("/products/${potato.id}").status)
         val released = get("/products/${purple.id}").body<ProductDetailDto>()
-        assertEquals(null to tubers.id, released.product.parentId to released.product.categoryId)
+        assertEquals(Triple("Batata roxa", null, tubers.id), Triple(released.product.name, released.product.parentId, released.product.categoryId))
         assertEquals(listOf(ProductUnitDto(unitId("pc"), "1", "150")), released.units)
         assertEquals(listOf(DueRuleInput("ambient", 45)), released.dueRules)
+    }
+
+    @Test
+    fun `o nome de uma variedade só é único dentro da família`() = catalogTest {
+        val litre = unitId("l")
+        fun product(name: String, parentId: String? = null) = ProductInput(name, parentId = parentId, dimension = "volume", displayUnitId = litre)
+        val liqueur = createProduct(product("Licor")).product
+        val vinegar = createProduct(product("Vinagre")).product
+        createProduct(product("Café"))
+
+        // "Licor › Café" ao lado do "Café", e "Citron" em duas famílias
+        val coffee = createProduct(product("Café", liqueur.id)).product
+        createProduct(product("Citron", liqueur.id))
+        createProduct(product("Citron", vinegar.id))
+        assertError(HttpStatusCode.Conflict, "duplicate", post("/products", product("CAFÉ", liqueur.id)))
+        // Sair da família com o mesmo nome choca com o "Café": a app propõe "Licor café"
+        assertError(HttpStatusCode.Conflict, "duplicate", put("/products/${coffee.id}", product("Café")))
+
+        // Apagar o pai dá "Licor café" e "Licor citron"; se um desses nomes já existir, não se apaga nada
+        val taken = createProduct(product("Licor café")).product
+        assertError(HttpStatusCode.Conflict, "variety_name_taken", delete("/products/${liqueur.id}"))
+        assertEquals(liqueur.id, get("/products/${coffee.id}").body<ProductDetailDto>().product.parentId)
+        assertEquals(HttpStatusCode.NoContent, delete("/products/${taken.id}").status)
+        assertEquals(HttpStatusCode.NoContent, delete("/products/${liqueur.id}").status)
+        val names = get("/products").body<List<ProductDto>>().filter { it.parentId == null }.map { it.name }
+        assertEquals(listOf("Café", "Licor café", "Licor citron", "Vinagre"), names)
     }
 
     @Test

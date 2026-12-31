@@ -18,17 +18,10 @@ import io.github.leand12.grocy.client.resources.product_family_crumb
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * O nome do pai de uma variedade, que lhe dá o contexto: sozinha, "Natural" não diz de quê. Null fora de uma família,
- * e também quando a variedade já tem o nome dele ("Leite meio-gordo" em "Leite").
+ * O nome do pai de uma variedade, que lhe dá o contexto: sozinha, "Natural" não diz de quê, e pode haver outro
+ * "Natural" noutra família (docs/fluxos.md, Regras comuns). Null fora de uma família.
  */
-fun House.familyName(product: ProductDto?): String? {
-    val parent = product?.parentId?.let { products[it] } ?: return null
-    return parent.name.takeUnless { product.name.startsWith(it, ignoreCase = true) }
-}
-
-/** O nome de uma variedade numa frase, com o da família: "Iogurte natural", "Leite meio-gordo". */
-fun spokenName(name: String, family: String?): String =
-    if (family == null) name else "$family ${name.replaceFirstChar { it.lowercase() }}"
+fun House.familyName(product: ProductDto?): String? = product?.parentId?.let { products[it] }?.name
 
 /**
  * O nome de um produto numa linha ou num título (docs/fluxos.md, Regras comuns). Numa variedade, o da família vem

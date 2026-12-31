@@ -23,8 +23,23 @@ class SchemaTest {
     }
 
     @Test
-    fun `nomes de produto são únicos sem distinguir maiúsculas`() {
+    fun `nomes de produto são únicos entre irmãos, sem distinguir maiúsculas`() {
+        // Entre os produtos sem pai
         db.rejects("23505", "INSERT INTO product (name, dimension, display_unit_id, profile_key) VALUES ('leite MEIO-gordo', 'volume', $LITRO, 'chilled')")
+
+        // Uma variedade pode ter o nome de um produto simples, ou de uma variedade de outra família
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA, 'whole')")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$TUBERCULO', 'Tubérculo', 'mass', $GRAMA, 'whole')")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, parent_id) VALUES ('$BATATA_ROXA', 'Roxa', 'mass', $GRAMA, '$BATATA')")
+        db.sql("INSERT INTO product (name, dimension, display_unit_id, parent_id) VALUES ('Roxa', 'mass', $GRAMA, '$TUBERCULO')")
+        db.sql("INSERT INTO product (name, dimension, display_unit_id, profile_key) VALUES ('Roxa', 'mass', $GRAMA, 'whole')")
+
+        // Dentro da mesma família, não
+        db.rejects("23505", "INSERT INTO product (name, dimension, display_unit_id, parent_id) VALUES ('ROXA', 'mass', $GRAMA, '$BATATA')")
+        // Nem ao sair da família, ou ao mudar de família, para um nome que lá já existe
+        db.rejects("23505", "UPDATE product SET parent_id = NULL, profile_key = 'whole' WHERE id = '$BATATA_ROXA'")
+        db.rejects("23505", "UPDATE product SET parent_id = '$TUBERCULO' WHERE id = '$BATATA_ROXA'")
+        db.sql("UPDATE product SET parent_id = NULL, profile_key = 'whole', name = 'Batata roxa' WHERE id = '$BATATA_ROXA'")
     }
 
     @Test
@@ -251,7 +266,7 @@ class SchemaTest {
     @Test
     fun `uma variedade tem um pai sem pai, com a mesma dimensão e o mesmo modo`() {
         db.sql("INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA, 'whole')")
-        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, parent_id) VALUES ('$BATATA_ROXA', 'Batata roxa', 'mass', $GRAMA, '$BATATA')")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, parent_id) VALUES ('$BATATA_ROXA', 'Roxa', 'mass', $GRAMA, '$BATATA')")
 
         // Um só nível; a mesma dimensão e o mesmo modo
         db.rejects("23503", "INSERT INTO product (name, dimension, display_unit_id, parent_id) VALUES ('Neta', 'mass', $GRAMA, '$BATATA_ROXA')")
@@ -282,7 +297,7 @@ class SchemaTest {
         db.rejects("23514", "INSERT INTO product (name, dimension, display_unit_id) VALUES ('Batata', 'mass', $GRAMA)")
         db.rejects("23514", "UPDATE product SET profile_key = NULL WHERE id = '$LEITE'")
         db.sql("INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA, 'whole')")
-        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, parent_id) VALUES ('$BATATA_ROXA', 'Batata roxa', 'mass', $GRAMA, '$BATATA')")
+        db.sql("INSERT INTO product (id, name, dimension, display_unit_id, parent_id) VALUES ('$BATATA_ROXA', 'Roxa', 'mass', $GRAMA, '$BATATA')")
         // Ao sair do pai, precisa de um perfil seu
         db.rejects("23514", "UPDATE product SET parent_id = NULL WHERE id = '$BATATA_ROXA'")
     }
@@ -292,7 +307,7 @@ class SchemaTest {
         db.sql("INSERT INTO product (id, name, dimension, display_unit_id, profile_key) VALUES ('$BATATA', 'Batata', 'mass', $GRAMA, 'whole')")
         db.rejects(
             "23514",
-            "INSERT INTO product (name, dimension, display_unit_id, parent_id, category_id) VALUES ('Batata roxa', 'mass', $GRAMA, '$BATATA', '$LATICINIOS')",
+            "INSERT INTO product (name, dimension, display_unit_id, parent_id, category_id) VALUES ('Roxa', 'mass', $GRAMA, '$BATATA', '$LATICINIOS')",
         )
     }
 

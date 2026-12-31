@@ -37,7 +37,8 @@ import java.util.UUID
  * - uma conversão não pode ser para uma unidade da mesma dimensão (seria redundante) nem ser
  *   apagada enquanto houver quantidades escritas em unidades que dependem dela;
  * - as variedades (docs/catalogo.md, Variedades) têm um pai sem pai, da mesma dimensão e do mesmo
- *   modo, usam as conversões dele, e soltam-se quando ele é apagado.
+ *   modo, usam as conversões dele, e soltam-se quando ele é apagado;
+ * - uma variedade que se solta fica com o nome da família antes, porque o nome só é único entre irmãos.
  */
 class ProductService(private val db: DSLContext) {
 
@@ -149,7 +150,7 @@ class ProductService(private val db: DSLContext) {
     /**
      * Só se apaga um produto sem lotes, receitas nem refeições; os códigos, as conversões, as regras e os
      * itens de listas vão com ele. As variedades de um pai passam a produtos simples, e guardam como seu o
-     * que herdavam dele, incluindo o perfil e as regras de conservação.
+     * que herdavam dele, incluindo o perfil e as regras de conservação, e o nome passa a levar o da família.
      */
     suspend fun delete(id: UUID) {
         val deleted = try {
@@ -296,13 +297,25 @@ class ProductService(private val db: DSLContext) {
         }
     }
 
-    /** Solta as variedades de [parent], que guardam como seu o que herdavam dele. */
+    /**
+     * Solta as variedades de [parent], que guardam como seu o que herdavam dele. Sozinho, "Café" já não diz de quê, e
+     * pode haver outro "Café": cada uma fica com o nome dito numa frase, "Licor café".
+     */
     private fun DSLContext.releaseVarieties(parent: ProductRecord) {
-        val varieties = select(PRODUCT.ID, PRODUCT.PROFILE_KEY).from(PRODUCT).where(PRODUCT.PARENT_ID.eq(parent.id)).forUpdate()
-            .fetch().associate { it.value1()!! to it.value2() }
-        if (varieties.isEmpty()) return
+        val rows = select(PRODUCT.ID, PRODUCT.PROFILE_KEY, PRODUCT.NAME).from(PRODUCT).where(PRODUCT.PARENT_ID.eq(parent.id)).forUpdate().fetch()
+        if (rows.isEmpty()) return
+        val varieties = rows.associate { it.value1()!! to it.value2() }
+        val names: Map<UUID?, String> = rows.associate { it.value1() to spokenName(it.value3()!!, parent.name) }
+        val taken = select(PRODUCT.NAME).from(PRODUCT)
+            .where(PRODUCT.PARENT_ID.isNull, DSL.lower(PRODUCT.NAME).`in`(names.values.map { it.lowercase() }))
+            .limit(1).fetchOne(PRODUCT.NAME)
+        if (taken != null) {
+            throw ApiException(HttpStatusCode.Conflict, "variety_name_taken", "Uma variedade passaria a '$taken', que já existe")
+        }
+        // O nome muda no mesmo UPDATE que a solta: sem pai e ainda "Café", chocaria com o "Café" que já existe.
         update(PRODUCT)
             .setNull(PRODUCT.PARENT_ID)
+            .set(PRODUCT.NAME, DSL.case_(PRODUCT.ID).mapValues(names))
             .set(PRODUCT.CATEGORY_ID, parent.categoryId)
             .set(PRODUCT.BASIC_KEY, DSL.`when`(PRODUCT.PROFILE_KEY.isNull, DSL.`val`(parent.basicKey)).otherwise(PRODUCT.BASIC_KEY))
             .set(PRODUCT.PROFILE_KEY, DSL.coalesce(PRODUCT.PROFILE_KEY, DSL.`val`(parent.profileKey)))
@@ -380,9 +393,12 @@ class ProductService(private val db: DSLContext) {
             throw ApiException(HttpStatusCode.BadRequest, "invalid_quantity", "O conteúdo tem de ser um múltiplo da unidade de abertura")
         }
         if (e.sqlState() != "23505") throw e
+        // Numa variedade, com o nome da família: "Café" sozinho não diz qual.
+        val parent = PRODUCT.`as`("parent")
         val owner = db.io {
-            it.select(PRODUCT.NAME).from(PRODUCT).join(PRODUCT_BARCODE).on(PRODUCT_BARCODE.PRODUCT_ID.eq(PRODUCT.ID))
-                .where(PRODUCT_BARCODE.CODE.eq(code)).fetchOne()?.value1()
+            it.select(PRODUCT.NAME, parent.NAME).from(PRODUCT).join(PRODUCT_BARCODE).on(PRODUCT_BARCODE.PRODUCT_ID.eq(PRODUCT.ID))
+                .leftJoin(parent).on(parent.ID.eq(PRODUCT.PARENT_ID))
+                .where(PRODUCT_BARCODE.CODE.eq(code)).fetchOne()?.let { (name, family) -> spokenName(name!!, family) }
         }
         throw ApiException(HttpStatusCode.Conflict, "barcode_taken", "O código $code já é de '$owner'")
     }

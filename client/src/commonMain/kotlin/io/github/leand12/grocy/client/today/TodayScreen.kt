@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.client.data.MealRef
 import io.github.leand12.grocy.client.plan.DoneTag
 import io.github.leand12.grocy.client.plan.MealEntries
@@ -130,7 +131,6 @@ import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.placeName
 import io.github.leand12.grocy.client.ui.rowAnimation
 import io.github.leand12.grocy.client.ui.shapedClickable
-import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import kotlinx.datetime.LocalDate

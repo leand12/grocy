@@ -3,6 +3,7 @@ package io.github.leand12.grocy.client.list
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Catalog
@@ -23,7 +24,6 @@ import io.github.leand12.grocy.client.data.lastPrice
 import io.github.leand12.grocy.client.data.preferredBarcode
 import io.github.leand12.grocy.client.data.toBase
 import io.github.leand12.grocy.client.ui.familyName
-import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
@@ -217,11 +217,15 @@ class ListViewModel(
         query.value = ""
     }
 
-    /** O Enter no campo: o produto com exatamente esse nome, se houver; senão, texto livre. */
+    /**
+     * O Enter no campo: o produto com exatamente esse nome, se houver; senão, texto livre. Uma variedade conta com o
+     * nome da família, "Licor café", porque o "Café" pode ser outro.
+     */
     fun addTyped() = write {
         val text = query.value.trim()
         if (text.isEmpty()) return@write
-        val product = store.house.value?.products?.values?.firstOrNull { !it.archived && it.name.equals(text, ignoreCase = true) }
+        val house = store.house.value
+        val product = house?.products?.values?.firstOrNull { !it.archived && spokenName(it.name, house.familyName(it)).equals(text, ignoreCase = true) }
         if (product != null) lists.addItem(selectedId(), productId = product.id) else lists.addItem(selectedId(), freeText = text)
         query.value = ""
     }

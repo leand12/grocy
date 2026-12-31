@@ -94,6 +94,7 @@ import io.github.leand12.grocy.client.resources.product_delete
 import io.github.leand12.grocy.client.resources.product_description
 import io.github.leand12.grocy.client.resources.product_display_unit
 import io.github.leand12.grocy.client.resources.product_edit
+import io.github.leand12.grocy.client.resources.product_family_crumb
 import io.github.leand12.grocy.client.resources.product_has_varieties
 import io.github.leand12.grocy.client.resources.product_image
 import io.github.leand12.grocy.client.resources.product_image_help
@@ -122,6 +123,7 @@ import io.github.leand12.grocy.client.resources.profile_opening_error
 import io.github.leand12.grocy.client.resources.profile_opening_help
 import io.github.leand12.grocy.client.resources.profile_opening_qty
 import io.github.leand12.grocy.client.resources.save
+import io.github.leand12.grocy.client.resources.variety_name_help
 import io.github.leand12.grocy.client.stock.InstructionHours
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.SheetItemColors
@@ -234,12 +236,17 @@ fun ProductEditScreen(
                 val twoColumns = maxWidth >= TWO_COLUMNS
                 val main = @Composable {
                     FormSection(stringResource(Res.string.product_section_main)) {
+                        // Numa variedade, só o que a distingue: a família vem antes, como em todo o lado.
+                        val family = state.parentName
                         OutlinedTextField(
                             form.name,
                             { value -> vm.update { it.copy(name = value) } },
                             Modifier.fillMaxWidth(),
                             label = { Text(stringResource(Res.string.product_name)) },
-                            supportingText = { Text(stringResource(Res.string.product_name_help)) },
+                            prefix = family?.let { { Text(stringResource(Res.string.product_family_crumb, it) + " ") } },
+                            supportingText = {
+                                Text(if (family != null) stringResource(Res.string.variety_name_help, family) else stringResource(Res.string.product_name_help))
+                            },
                             singleLine = true,
                         )
                         // A variedade de um pai (docs/catalogo.md, Variedades): usa a categoria, a dimensão e a maneira de contar dele.

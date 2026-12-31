@@ -849,6 +849,7 @@
     <string name="product_edit">Editar produto</string>
     <string name="product_name">Nome</string>
     <string name="product_name_help">O nome genérico, sem a marca: a marca fica no código de barras.</string>
+    <string name="variety_name_help">Só o que a distingue dentro de «%1$s», sem a marca.</string>
     <string name="product_description">Descrição</string>
     <string name="product_category">Categoria</string>
     <string name="product_parent">Variedade de</string>
@@ -904,6 +905,7 @@
     <string name="err_dimension_locked">A dimensão já não muda: há quantidades guardadas na unidade atual.</string>
     <string name="err_stock_mode_locked">Como se conta só muda sem stock em casa.</string>
     <string name="err_product_in_use">Este produto está em uso (lotes, receitas ou plano). Arquiva-o em vez de o apagar.</string>
+    <string name="err_variety_name_taken">Ao apagar o pai, cada variedade fica com o nome dele antes, e um desses nomes já é de outro produto. Muda primeiro o nome de um dos dois.</string>
     <string name="err_barcode_taken">Esse código já é de outro produto.</string>
     <string name="err_invalid_barcode">O código tem até 64 caracteres, sem espaços.</string>
     <string name="err_invalid_quantity">Escreve uma quantidade maior do que zero.</string>

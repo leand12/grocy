@@ -40,8 +40,8 @@ class StockTest {
     fun `as operações sobre um pai tiram da família`() = loggedInTest {
         val grams = unitId("g")
         val potato = createProduct(ProductInput("Batata", dimension = "mass", displayUnitId = grams)).product.id
-        val purple = createProduct(ProductInput("Batata roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
-        val white = createProduct(ProductInput("Batata branca", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val purple = createProduct(ProductInput("Roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val white = createProduct(ProductInput("Branca", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
         val bag = barcode(white, "5601234000009", packQty = "2000")
 
         // Comprar o pai cria o lote no pai: a batata da horta. Sem códigos seus, uma embalagem é a da família.
@@ -71,7 +71,7 @@ class StockTest {
     fun `reclassificar um lote dentro da família`() = loggedInTest {
         val grams = unitId("g")
         val potato = createProduct(ProductInput("Batata", dimension = "mass", displayUnitId = grams)).product.id
-        val purple = createProduct(ProductInput("Batata roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val purple = createProduct(ProductInput("Roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
         val rice = createProduct(ProductInput("Arroz", dimension = "mass", displayUnitId = grams)).product.id
         val sack = barcode(potato, "5601234000010", packQty = "3000")
         val lot = purchase(PurchaseInput(potato, barcodeId = sack, dateMode = "label", dueDate = TODAY.plusDays(20).toString())).lots.single()
@@ -494,7 +494,7 @@ class StockTest {
         // Num pai, o código de uma variedade acerta os lotes dela, e o que sobe fica na variedade
         val grams = unitId("g")
         val potato = createProduct(ProductInput("Batata", dimension = "mass", displayUnitId = grams)).product.id
-        val purple = createProduct(ProductInput("Batata roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
+        val purple = createProduct(ProductInput("Roxa", parentId = potato, dimension = "mass", displayUnitId = grams)).product.id
         val bag = barcode(purple, "5601234000020", packQty = "2000")
         val purpleUp = adjust(AdjustInput(potato, parts = listOf(AdjustPart(barcodeId = bag, closedQty = "4000")))).lots.single()
         assertEquals(Triple(purple, "4000", bag), Triple(purpleUp.productId, purpleUp.qty, purpleUp.barcodeId))

@@ -49,6 +49,7 @@ import io.github.leand12.grocy.client.resources.err_stock_mode_locked
 import io.github.leand12.grocy.client.resources.err_unit_in_use
 import io.github.leand12.grocy.client.resources.err_unit_not_convertible
 import io.github.leand12.grocy.client.resources.err_unsupported_image
+import io.github.leand12.grocy.client.resources.err_variety_name_taken
 import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
@@ -144,6 +145,7 @@ internal fun catalogError(e: Exception): StringResource = when ((e as? ApiFailur
     "dimension_locked" -> Res.string.err_dimension_locked
     "stock_mode_locked" -> Res.string.err_stock_mode_locked
     "product_in_use" -> Res.string.err_product_in_use
+    "variety_name_taken" -> Res.string.err_variety_name_taken
     "barcode_taken" -> Res.string.err_barcode_taken
     "invalid_barcode" -> Res.string.err_invalid_barcode
     "invalid_quantity" -> Res.string.err_invalid_quantity

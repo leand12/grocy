@@ -72,10 +72,12 @@ import io.github.leand12.grocy.client.resources.new_product_title
 import io.github.leand12.grocy.client.resources.product_category
 import io.github.leand12.grocy.client.resources.product_choose_parent
 import io.github.leand12.grocy.client.resources.product_created_short
+import io.github.leand12.grocy.client.resources.product_family_crumb
 import io.github.leand12.grocy.client.resources.product_no_parent
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_parent
 import io.github.leand12.grocy.client.resources.profile_field
+import io.github.leand12.grocy.client.resources.variety_name_help
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
 import io.github.leand12.grocy.client.ui.CategoryField
@@ -218,12 +220,17 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel, onDismiss: () -> Un
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    // Numa variedade, só o que a distingue: a família vem antes, como em todo o lado.
+    val family = state.parentName
     OutlinedTextField(
         value = state.name,
         onValueChange = vm::setName,
         modifier = Modifier.fillMaxWidth(),
         label = { Text(stringResource(Res.string.new_product_name)) },
-        supportingText = { Text(stringResource(Res.string.new_product_name_help)) },
+        prefix = family?.let { { Text(stringResource(Res.string.product_family_crumb, it) + " ") } },
+        supportingText = {
+            Text(if (family != null) stringResource(Res.string.variety_name_help, family) else stringResource(Res.string.new_product_name_help))
+        },
         singleLine = true,
     )
     // A categoria sugere um perfil. Uma variedade pode seguir a conservação do pai.

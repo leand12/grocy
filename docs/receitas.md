@@ -33,7 +33,7 @@ Todas exigem token e ficam em `/api/v1`.
 - **Ingredientes:** a ordem da lista é a `sort_order`. Cada um tem o produto, a quantidade, a unidade, a secção ("Massa", "Molho"), uma nota e a `stockRule` (`consume`, `check` ou `ignore`; por omissão, `consume`).
 - **Quantidades:** `qty` vem na unidade `unitId`, ou na unidade base sem ela, e é guardada na base, como no [stock](stock.md#quantidades). A unidade tem de converter para o produto (`400 unit_not_convertible`) e serve só para mostrar.
 - **q.b.:** sem `qty`, o ingrediente é q.b. e não tem unidade (`400 invalid_quantity`).
-- **Genérico ou específico:** o produto de um ingrediente pode ser um pai ("Arroz", aceita qualquer arroz) ou uma variedade ("Arroz arbóreo", só esse). A unidade converte também pelas conversões do pai (ver [Variedades](catalogo.md#variedades)).
+- **Genérico ou específico:** o produto de um ingrediente pode ser um pai ("Arroz", aceita qualquer arroz) ou uma variedade ("Arroz › Arbóreo", só esse). A unidade converte também pelas conversões do pai (ver [Variedades](catalogo.md#variedades)).
 - **Produtos:** um produto com ingredientes não se apaga (arquiva-se). A dimensão dele fica bloqueada, e as unidades dos ingredientes contam como unidades em uso (ver [catálogo](catalogo.md#produtos)).
 - **Arquivar** esconde a receita da lista sem perder nada. **Apagar** só funciona numa receita que não esteja no plano (`409 recipe_in_use`). Os batches de quem a cozinhou ficam no histórico, com `recipeId` a NULL.
 
@@ -55,7 +55,7 @@ A disponibilidade e o desconto ao cozinhar usam a mesma [seleção de lotes](con
 
 O mesmo produto pode aparecer em duas secções (manteiga na massa e no recheio). As quantidades somam-se, por isso as duas linhas dizem que não chega se o total não chegar.
 
-**Variedades:** o stock de um ingrediente com um pai é o da família; o de uma variedade é só o dela. Se a receita pedir o pai e uma variedade da mesma família ("Arroz" e "Arroz arbóreo"), a variedade é servida primeiro e o pai fica com o que sobra, como no [o que falta](lista-de-compras.md#o-que-falta): o `inStock` do pai já é esse resto. Num ingrediente com um pai, a resposta traz também `varieties`: os produtos da família com stock e quanto há de cada um, pela ordem de uso, para a app mostrar de onde vai tirar.
+**Variedades:** o stock de um ingrediente com um pai é o da família; o de uma variedade é só o dela. Se a receita pedir o pai e uma variedade da mesma família ("Arroz" e "Arroz › Arbóreo"), a variedade é servida primeiro e o pai fica com o que sobra, como no [o que falta](lista-de-compras.md#o-que-falta): o `inStock` do pai já é esse resto. Num ingrediente com um pai, a resposta traz também `varieties`: os produtos da família com stock e quanto há de cada um, pela ordem de uso, para a app mostrar de onde vai tirar.
 
 **Na lista:** cada receita do `GET /recipes` traz `missing`, quantos ingredientes não chegam para as porções dela, com as mesmas regras. É o que a lista de receitas mostra ("tens tudo", "faltam 2"), num só pedido e sem abrir cada uma. As regras ficam só no servidor: a app pede a disponibilidade outra vez quando se mudam as porções.
 

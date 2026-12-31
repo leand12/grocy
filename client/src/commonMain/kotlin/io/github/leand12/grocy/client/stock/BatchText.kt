@@ -1,6 +1,7 @@
 package io.github.leand12.grocy.client.stock
 
 import io.github.leand12.grocy.catalog.Storage
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.client.data.BatchKind
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.amount
@@ -36,7 +37,6 @@ import io.github.leand12.grocy.client.resources.someone
 import io.github.leand12.grocy.client.resources.stock_amount_of
 import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.client.ui.label
-import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.stock.BatchDto
 import io.github.leand12.grocy.units.Quantity
 import org.jetbrains.compose.resources.StringResource

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.nameForFamily
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.client.catalog.CategoryForm
 import io.github.leand12.grocy.client.catalog.CategoryOptions
 import io.github.leand12.grocy.client.catalog.profileSuggestedBy
@@ -149,13 +151,23 @@ class IdentifyViewModel(
         val house = store.house.value
         val suggested = id?.let { house?.tree?.categoryChain(it)?.firstNotNullOfOrNull { c -> house.categories[c]?.dimension } }
         val dimension = current.suggestion?.dimension ?: suggested ?: current.dimension
-        current.copy(categoryId = id, parentId = null, parentName = null, dimension = dimension).withProfile()
+        val name = nameForFamily(current.name, current.parentName, null)
+        current.copy(name = name, categoryId = id, parentId = null, parentName = null, dimension = dimension).withProfile()
     }
 
-    /** O pai: a variedade fica com a dimensão dele, e sem categoria (usa a do pai). */
+    /**
+     * O pai: a variedade fica com a dimensão dele, e sem categoria (usa a do pai). O nome fica só com o que a distingue:
+     * o "Leite meio-gordo" sugerido passa a "Meio-gordo" em "Leite" (docs/catalogo.md, Variedades).
+     */
     fun setParent(id: String?) = ui.update { current ->
         val parent = id?.let { store.house.value?.products?.get(it) }
-        current.copy(parentId = parent?.id, parentName = parent?.name, categoryId = null, dimension = parent?.dimension ?: current.dimension).withProfile()
+        current.copy(
+            name = nameForFamily(current.name, current.parentName, parent?.name),
+            parentId = parent?.id,
+            parentName = parent?.name,
+            categoryId = null,
+            dimension = parent?.dimension ?: current.dimension,
+        ).withProfile()
     }
 
     fun toggleImage() = ui.update { it.copy(importImage = !it.importImage) }
@@ -234,15 +246,22 @@ class IdentifyViewModel(
         }
     }
 
-    /** Os produtos com alguma palavra do texto (de 3 letras ou mais), primeiro os que têm mais. */
+    /**
+     * Os produtos com alguma palavra do texto (de 3 letras ou mais), primeiro os que têm mais. Uma variedade conta com o
+     * nome da família: "Leite meio-gordo" encontra primeiro o "Leite › Meio-gordo".
+     */
     private fun matches(text: String): List<Choice> {
         val words = text.lowercase().split(' ', ',', '-').filter { it.length > 2 }
         if (words.isEmpty()) return emptyList()
-        return store.house.value?.products?.values.orEmpty()
+        val house = store.house.value ?: return emptyList()
+        return house.products.values
             .filter { !it.archived }
-            .mapNotNull { product -> words.count { it in product.name.lowercase() }.takeIf { it > 0 }?.let { product to it } }
-            .sortedWith(compareByDescending<Pair<ProductDto, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+            .mapNotNull { product ->
+                val name = spokenName(product.name, house.familyName(product)).lowercase()
+                words.count { it in name }.takeIf { it > 0 }?.let { Triple(product, name, it) }
+            }
+            .sortedWith(compareByDescending<Triple<ProductDto, String, Int>> { it.third }.thenBy { it.second })
             .take(5)
-            .map { (product, _) -> Choice(product.id, product.name, store.house.value?.familyName(product)) }
+            .map { (product, _, _) -> Choice(product.id, product.name, house.familyName(product)) }
     }
 }

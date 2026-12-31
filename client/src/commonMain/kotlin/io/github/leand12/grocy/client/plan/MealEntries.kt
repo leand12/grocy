@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.DoneMeal
 import io.github.leand12.grocy.client.data.House
@@ -32,7 +33,6 @@ import io.github.leand12.grocy.client.resources.someone
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.familyName
-import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.timeText
 import io.github.leand12.grocy.client.ui.today

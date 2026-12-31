@@ -10,6 +10,7 @@ import io.github.leand12.grocy.catalog.ProductInput
 import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.ProductUnitInput
+import io.github.leand12.grocy.catalog.nameForFamily
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.CategoryLine
@@ -187,21 +188,24 @@ class ProductEditViewModel(
 
     /**
      * O pai (docs/catalogo.md, Variedades). Uma variedade fica sem categoria e com a dimensão e a maneira de
-     * contar do pai; sair do pai propõe a categoria dele.
+     * contar do pai; sair do pai propõe a categoria dele. O nome fica só com o que a distingue: "Arroz agulha"
+     * passa a "Agulha" ao entrar em "Arroz", e "Café" passa a "Licor café" ao sair de "Licor".
      */
     fun setParent(parentId: String?) {
         val house = store.house.value ?: return
         form.update { current ->
             val parent = parentId?.let { house.products[it] }
+            val name = nameForFamily(current.name, current.parentId?.let { house.products[it]?.name }, parent?.name)
             if (parent == null) {
                 current.copy(
+                    name = name,
                     parentId = null,
                     categoryId = current.categoryId ?: current.parentId?.let { house.products[it]?.categoryId },
                     profileKey = current.profileKey ?: current.parentId?.let { house.tree.profileKey(it) },
                 )
             } else {
                 val unit = current.displayUnitId.takeIf { current.dimension == parent.dimension } ?: parent.displayUnitId
-                current.copy(parentId = parent.id, categoryId = null, dimension = parent.dimension, stockMode = parent.stockMode, displayUnitId = unit)
+                current.copy(name = name, parentId = parent.id, categoryId = null, dimension = parent.dimension, stockMode = parent.stockMode, displayUnitId = unit)
             }
         }
     }
