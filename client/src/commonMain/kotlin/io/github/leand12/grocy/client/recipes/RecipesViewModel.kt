@@ -8,7 +8,9 @@ import io.github.leand12.grocy.client.data.DevicePreferences
 import io.github.leand12.grocy.client.data.RecipeFilter
 import io.github.leand12.grocy.client.data.RecipeSection
 import io.github.leand12.grocy.client.data.Recipes
+import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.recipeSections
+import io.github.leand12.grocy.client.ui.PullRefresh
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -43,13 +45,19 @@ private class Fetched(val recipes: List<RecipeSummaryDto>, val categories: List<
  * As receitas (docs/fluxos.md, percurso 5), por categoria, cada uma com quantos ingredientes faltam. Precisam de rede.
  * A pesquisa e os filtros fazem-se aqui, sobre a lista lida; a vista (grelha ou lista) é uma preferência do aparelho.
  */
-class RecipesViewModel(private val recipes: Recipes, private val connectivity: Connectivity, private val preferences: DevicePreferences) : ViewModel() {
+class RecipesViewModel(
+    private val recipes: Recipes,
+    private val connectivity: Connectivity,
+    private val preferences: DevicePreferences,
+    sync: Sync,
+) : ViewModel() {
     private val fetched = MutableStateFlow<Fetched?>(null)
     private val failed = MutableStateFlow(false)
     private val filter = MutableStateFlow(RecipeFilter())
     private val archived = MutableStateFlow(false)
     private val retries = MutableStateFlow(0)
     private val viewMode = MutableStateFlow(RecipeView.Grid)
+    val pullRefresh = PullRefresh(sync, viewModelScope) { read(archived.value) }
 
     val view: StateFlow<RecipeView> = viewMode
 
@@ -95,24 +103,25 @@ class RecipesViewModel(private val recipes: Recipes, private val connectivity: C
         retries.value++
     }
 
-    /** Só lê enquanto o separador está aberto. Uma leitura nova cancela a anterior. */
+    /** Só lê enquanto o separador está à vista. Uma leitura nova cancela a anterior. */
     suspend fun watchRecipes() {
         combine(connectivity.online, archived, recipes.edits, retries) { online, archived, _, _ ->
             if (online) archived else null
-        }.collectLatest { withArchived ->
-            if (withArchived == null) return@collectLatest
-            failed.value = false
-            try {
-                fetched.value = coroutineScope {
-                    val categories = async { recipes.categories() }
-                    Fetched(recipes.list(withArchived), categories.await(), withArchived)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Se já havia uma lista, fica a que havia.
-                failed.value = fetched.value == null
+        }.collectLatest { withArchived -> if (withArchived != null) read(withArchived) }
+    }
+
+    private suspend fun read(withArchived: Boolean) {
+        failed.value = false
+        try {
+            fetched.value = coroutineScope {
+                val categories = async { recipes.categories() }
+                Fetched(recipes.list(withArchived), categories.await(), withArchived)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Se já havia uma lista, fica a que havia.
+            failed.value = fetched.value == null
         }
     }
 

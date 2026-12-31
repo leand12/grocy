@@ -56,10 +56,14 @@ A app Android e a app web são o mesmo código, em Compose Multiplatform com Mat
 
 ### Sincronização
 
-- **Quem a pede:** o `SyncRunner`, ao arrancar, depois de cada alteração no telemóvel e quando a rede volta. Corre uma de cada vez, e os pedidos que chegam a meio juntam-se num só: riscar dez itens seguidos não faz dez pushes.
+- **Quem a pede:** o `SyncRunner`, ao arrancar, ao voltar à app, depois de cada alteração no telemóvel e quando a rede volta. Corre uma de cada vez, e os pedidos que chegam a meio juntam-se num só: riscar dez itens seguidos não faz dez pushes.
 - **Sem rede:** o push falha e fica pedido ao WorkManager, que sincroniza quando a rede voltar, mesmo com a app fechada.
 - **O relógio:** o nó do HLC é o id do token. O relógio regista os carimbos que vêm em cada pull, por isso uma alteração feita depois de ver outra ganha-lhe, mesmo num telemóvel com a hora atrasada.
 - **Na web,** cada escrita vai à API e é seguida de um pull. Não há outbox.
+- **Ao voltar à app** (no Android, vindo de outra app; na web, ao separador), faz-se um pull (`SyncOnReturn`). Assim, quem pega no telemóvel vê o que os outros mudaram sem ter de pedir, e sem tempo real (ver [Offline](arquitetura.md#offline)).
+  - As refeições do "Hoje", o Plano e as Receitas, que vêm da API, leem-se outra vez cada vez que o ecrã fica à vista (`WhileVisible`).
+  - A Lista sincroniza de 30 em 30 segundos só enquanto está à vista. Com a app escondida, para.
+- **Puxar para baixo** o "Hoje", a Despensa, a Lista, o Plano ou as Receitas envia a outbox, faz um pull e depois lê outra vez o que o ecrã pede à API (`PullRefresh`). Uma falha fica num aviso. Na Lista, não é o "Atualizar com o que falta", que continua a ser o botão.
 
 ### Sessão
 

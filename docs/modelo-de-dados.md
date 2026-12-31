@@ -349,7 +349,7 @@ As rotas, o formato das ops e as regras de conflito estão em [lista-de-compras.
    volta a aplicar o que resta na outbox, cursor = head
 ```
 
-- **Quando:** ao abrir a app, ao puxar o ecrã para baixo, depois de cada alteração se houver rede, de tempos a tempos no ecrã da lista, e quando a rede volta (WorkManager).
+- **Quando:** ao abrir a app, ao voltar a ela, ao puxar o ecrã para baixo, depois de cada alteração se houver rede, de tempos a tempos enquanto a lista está à vista, e quando a rede volta (WorkManager).
 - **Web:** escreve diretamente pela API, sempre com rede. O servidor marca o HLC e as regras de conflito são as mesmas.
 - **Conflitos:** a última alteração ganha, grupo de campos a grupo de campos, segundo o `field_clock` da lista ou do item. Os campos que os CHECKs ligam (riscado e quando, produto ou texto livre) mudam juntos. Remover ganha a editar.
 - **Sem leituras sujas:** o servidor só envia dados de transações confirmadas, lidos de um snapshot. O telemóvel aplica cada resposta numa transação, por isso nunca mostra meio estado. Offline os dados podem estar desatualizados, mas não sujos.

@@ -175,8 +175,10 @@ import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ProductThumb
+import io.github.leand12.grocy.client.ui.PullRefreshBox
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.WhileVisible
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
@@ -218,10 +220,10 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     var warning by remember { mutableStateOf<List<TickedText>?>(null) }
     val scan by vm.scan.collectAsStateWithLifecycle()
 
-    // Enquanto a lista está aberta, vê-se o que os outros riscaram.
-    LaunchedEffect(Unit) {
+    // Enquanto a lista está à vista, vê-se o que os outros riscaram; com a app escondida, para.
+    WhileVisible {
         while (true) {
-            vm.refresh()
+            vm.sync()
             delay(30.seconds)
         }
     }
@@ -347,53 +349,55 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
             }
         }
     }
-    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
-        if (!state.online && !state.web) item { Banner(Res.drawable.ic_cloud_off, stringResource(Res.string.list_offline_banner)) }
-        item { AddField(state, vm) }
-        items(state.suggestions, key = { "s-" + it.productId }) { suggestion ->
-            ListRow(
-                supportingContent = suggestion.onList?.let { { Text(stringResource(Res.string.list_already_on, it)) } },
-                leadingContent = { Icon(painterResource(Res.drawable.ic_add), null) },
-                modifier = Modifier.clickable { vm.addProduct(suggestion.productId) },
-            ) { ProductName(suggestion.name, suggestion.family) }
-        }
-        if (state.query.isNotBlank()) {
-            item(key = "text") {
+    PullRefreshBox(vm.pullRefresh, Modifier.fillMaxSize()) {
+        ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
+            if (!state.online && !state.web) item { Banner(Res.drawable.ic_cloud_off, stringResource(Res.string.list_offline_banner)) }
+            item { AddField(state, vm) }
+            items(state.suggestions, key = { "s-" + it.productId }) { suggestion ->
                 ListRow(
-                    supportingContent = { Text(stringResource(Res.string.list_add_text_help)) },
-                    leadingContent = { Icon(painterResource(Res.drawable.ic_edit_note), null) },
-                    modifier = Modifier.clickable { vm.addText() },
-                ) { Text(stringResource(Res.string.list_add_text, state.query.trim())) }
+                    supportingContent = suggestion.onList?.let { { Text(stringResource(Res.string.list_already_on, it)) } },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_add), null) },
+                    modifier = Modifier.clickable { vm.addProduct(suggestion.productId) },
+                ) { ProductName(suggestion.name, suggestion.family) }
             }
-        }
-        if (state.query.isBlank()) item(key = "refresh") { RefreshRow(state, onRefresh) }
-        state.refreshed?.let { refreshed -> item(key = "refreshed") { RefreshedCard(refreshed, vm::dismissRefresh) } }
-        if (state.groups.isEmpty() && state.cart.isEmpty() && state.query.isBlank()) {
-            item { EmptyState(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_empty_title), stringResource(Res.string.list_empty_text)) }
-        }
-        for (group in state.groups) {
-            item(key = "g-" + group.category) { Section(group.category ?: stringResource(Res.string.list_no_category)) }
-            items(group.items, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
-        }
-        if (state.groups.isEmpty() && state.cart.isNotEmpty()) {
-            item { Banner(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_all_in_cart)) }
-        }
-        if (state.cart.isNotEmpty()) {
-            item(key = "cart") {
-                Row(
-                    Modifier.fillMaxWidth().clickable { cartOpen = !cartOpen }.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(Res.string.list_cart, state.cart.size),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Icon(painterResource(if (cartOpen) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null)
+            if (state.query.isNotBlank()) {
+                item(key = "text") {
+                    ListRow(
+                        supportingContent = { Text(stringResource(Res.string.list_add_text_help)) },
+                        leadingContent = { Icon(painterResource(Res.drawable.ic_edit_note), null) },
+                        modifier = Modifier.clickable { vm.addText() },
+                    ) { Text(stringResource(Res.string.list_add_text, state.query.trim())) }
                 }
             }
-            if (cartOpen) items(state.cart, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
+            if (state.query.isBlank()) item(key = "refresh") { RefreshRow(state, onRefresh) }
+            state.refreshed?.let { refreshed -> item(key = "refreshed") { RefreshedCard(refreshed, vm::dismissRefresh) } }
+            if (state.groups.isEmpty() && state.cart.isEmpty() && state.query.isBlank()) {
+                item { EmptyState(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_empty_title), stringResource(Res.string.list_empty_text)) }
+            }
+            for (group in state.groups) {
+                item(key = "g-" + group.category) { Section(group.category ?: stringResource(Res.string.list_no_category)) }
+                items(group.items, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
+            }
+            if (state.groups.isEmpty() && state.cart.isNotEmpty()) {
+                item { Banner(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_all_in_cart)) }
+            }
+            if (state.cart.isNotEmpty()) {
+                item(key = "cart") {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { cartOpen = !cartOpen }.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(Res.string.list_cart, state.cart.size),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Icon(painterResource(if (cartOpen) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null)
+                    }
+                }
+                if (cartOpen) items(state.cart, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
+            }
         }
     }
 }

@@ -46,6 +46,7 @@ import io.github.leand12.grocy.client.catalog.ProductEditRoute
 import io.github.leand12.grocy.client.catalog.ProductEditScreen
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.MealRef
+import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.list.ListScreen
 import io.github.leand12.grocy.client.plan.PlanScreen
 import io.github.leand12.grocy.client.plan.RotationRoute
@@ -80,6 +81,7 @@ import io.github.leand12.grocy.client.today.TodayScreen
 import io.github.leand12.grocy.client.ui.LocalHasSidebar
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
+import io.github.leand12.grocy.client.ui.SyncOnReturn
 import io.github.leand12.grocy.client.ui.imageLoader
 import io.github.leand12.grocy.client.ui.rememberMessages
 import org.jetbrains.compose.resources.painterResource
@@ -104,6 +106,7 @@ fun App() {
     // As imagens da casa vão com a sessão de quem entrou (docs/imagens.md).
     setSingletonImageLoaderFactory { context -> imageLoader(context, account) }
     BrowserHistory(navController)
+    SyncOnReturn(koinInject<SyncRunner>())
 
     // Um ecrã interior (uma receita, a rotação) pertence ao separador que está por baixo dele.
     val places = Tab.entries.map { it.route } + listOf(HistoryRoute, CatalogRoute, SettingsRoute)

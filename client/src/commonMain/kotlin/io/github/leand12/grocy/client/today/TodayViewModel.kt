@@ -17,6 +17,7 @@ import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PlanDays
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
+import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.attention
 import io.github.leand12.grocy.client.data.byPresence
@@ -42,6 +43,7 @@ import io.github.leand12.grocy.client.stock.Choice
 import io.github.leand12.grocy.client.stock.StockActions
 import io.github.leand12.grocy.client.stock.StockEvent
 import io.github.leand12.grocy.client.stock.parse
+import io.github.leand12.grocy.client.ui.PullRefresh
 import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.stock.ConsumeInput
@@ -142,26 +144,29 @@ class TodayViewModel(
     private val lists: ShoppingLists,
     private val plan: Plan,
     private val connectivity: Connectivity,
+    sync: Sync,
 ) : ViewModel() {
     val actions = StockActions(stock, viewModelScope)
     private val fetched = MutableStateFlow<Fetched>(Fetched.Loading)
+    val pullRefresh = PullRefresh(sync, viewModelScope) { fetchMeals() }
 
     val state: StateFlow<TodayUi> = combine(store.house, connectivity.online, actions.busy, fetched, stockClock()) { house, online, busy, fetched, _ ->
         if (house == null) TodayUi() else build(house, online, busy, fetched)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
 
-    /** Uma só leitura ao abrir o separador e outra quando a rede volta, apenas enquanto está à vista. */
+    /** Uma leitura cada vez que o separador fica à vista e outra quando a rede volta, apenas enquanto está à vista. */
     suspend fun watchMeals() {
-        connectivity.online.collectLatest { online ->
-            if (!online) return@collectLatest
-            fetched.value = try {
-                val date = today()
-                Fetched.Done(date, plan.days(date, date))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                Fetched.Failed
-            }
+        connectivity.online.collectLatest { online -> if (online) fetchMeals() }
+    }
+
+    private suspend fun fetchMeals() {
+        fetched.value = try {
+            val date = today()
+            Fetched.Done(date, plan.days(date, date))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Fetched.Failed
         }
     }
 

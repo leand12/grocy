@@ -39,7 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,11 +86,13 @@ import io.github.leand12.grocy.client.ui.LocalHasSidebar
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.PullRefreshBox
 import io.github.leand12.grocy.client.ui.READABLE_WIDTH
 import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.ToggleChip
+import io.github.leand12.grocy.client.ui.WhileVisible
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import io.github.leand12.grocy.recipes.RecipeSummaryDto
@@ -131,7 +132,7 @@ fun RecipesScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
-    LaunchedEffect(vm) { vm.watchRecipes() }
+    WhileVisible(vm) { vm.watchRecipes() }
     val grid = view == RecipeView.Grid
     Scaffold(
         topBar = {
@@ -153,59 +154,61 @@ fun RecipesScreen(
         snackbarHost = { SnackbarHost(LocalMessages.current.host) },
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            // Uma grelha de uma coluna, na lista: as secções e os filtros são os mesmos nas duas vistas.
-            val columns = when {
-                !grid -> GridCells.Fixed(1)
-                maxWidth < PHONE_WIDTH -> GridCells.Fixed(2)
-                else -> GridCells.Adaptive(240.dp)
-            }
-            val side = if (grid) ((maxWidth - GRID_MAX_WIDTH) / 2).coerceAtLeast(0.dp) + GRID_GUTTER else ((maxWidth - READABLE_WIDTH) / 2).coerceAtLeast(0.dp)
-            // Na lista, as linhas já têm a margem delas; na grelha, a margem é a da grelha.
-            val inset = if (grid) 0.dp else 16.dp
-            LazyVerticalGrid(
-                columns,
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = side, end = side, top = 8.dp, bottom = FAB_CLEARANCE),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(if (grid) 12.dp else 0.dp),
-            ) {
-                when (val current = state) {
-                    RecipesUi.Loading -> Unit
-                    RecipesUi.Offline -> wide {
-                        EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.recipes_needs_network_title), stringResource(Res.string.recipes_needs_network_text))
-                    }
-                    RecipesUi.Failed -> wide {
-                        EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.recipes_failed)) {
-                            Button(vm::retry) { Text(stringResource(Res.string.retry)) }
+        PullRefreshBox(vm.pullRefresh, Modifier.fillMaxSize().padding(padding)) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // Uma grelha de uma coluna, na lista: as secções e os filtros são os mesmos nas duas vistas.
+                val columns = when {
+                    !grid -> GridCells.Fixed(1)
+                    maxWidth < PHONE_WIDTH -> GridCells.Fixed(2)
+                    else -> GridCells.Adaptive(240.dp)
+                }
+                val side = if (grid) ((maxWidth - GRID_MAX_WIDTH) / 2).coerceAtLeast(0.dp) + GRID_GUTTER else ((maxWidth - READABLE_WIDTH) / 2).coerceAtLeast(0.dp)
+                // Na lista, as linhas já têm a margem delas; na grelha, a margem é a da grelha.
+                val inset = if (grid) 0.dp else 16.dp
+                LazyVerticalGrid(
+                    columns,
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = side, end = side, top = 8.dp, bottom = FAB_CLEARANCE),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (grid) 12.dp else 0.dp),
+                ) {
+                    when (val current = state) {
+                        RecipesUi.Loading -> Unit
+                        RecipesUi.Offline -> wide {
+                            EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.recipes_needs_network_title), stringResource(Res.string.recipes_needs_network_text))
                         }
-                    }
-                    is RecipesUi.Loaded -> if (current.empty) {
-                        wide { EmptyState(Res.drawable.ic_menu_book, stringResource(Res.string.recipes_empty_title), stringResource(Res.string.recipes_empty_text)) }
-                    } else {
-                        wide { SearchField(current.filter.query, vm::setQuery, inset) }
-                        wide { Filters(current, vm, inset) }
-                        if (current.sections.isEmpty()) {
-                            wide {
-                                Text(
-                                    stringResource(Res.string.recipes_nothing),
-                                    Modifier.padding(32.dp),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                        RecipesUi.Failed -> wide {
+                            EmptyState(Res.drawable.ic_cloud_off, stringResource(Res.string.recipes_failed)) {
+                                Button(vm::retry) { Text(stringResource(Res.string.retry)) }
                             }
                         }
-                        for (section in current.sections) {
-                            // Por categoria, como a Despensa: o cabeçalho fica fixo ao deslizar.
-                            if (section.titled) {
-                                stickyHeader(key = "s-" + section.category?.id) {
-                                    Surface(color = MaterialTheme.colorScheme.surface) {
-                                        SectionHeader(section.category?.name ?: stringResource(Res.string.list_no_category), inset = if (grid) CARD_PADDING else 16.dp)
-                                    }
+                        is RecipesUi.Loaded -> if (current.empty) {
+                            wide { EmptyState(Res.drawable.ic_menu_book, stringResource(Res.string.recipes_empty_title), stringResource(Res.string.recipes_empty_text)) }
+                        } else {
+                            wide { SearchField(current.filter.query, vm::setQuery, inset) }
+                            wide { Filters(current, vm, inset) }
+                            if (current.sections.isEmpty()) {
+                                wide {
+                                    Text(
+                                        stringResource(Res.string.recipes_nothing),
+                                        Modifier.padding(32.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
-                            items(section.recipes, key = { it.id }) { recipe ->
-                                if (grid) RecipeCard(recipe) { onRecipe(recipe.id) } else RecipeRow(recipe) { onRecipe(recipe.id) }
+                            for (section in current.sections) {
+                                // Por categoria, como a Despensa: o cabeçalho fica fixo ao deslizar.
+                                if (section.titled) {
+                                    stickyHeader(key = "s-" + section.category?.id) {
+                                        Surface(color = MaterialTheme.colorScheme.surface) {
+                                            SectionHeader(section.category?.name ?: stringResource(Res.string.list_no_category), inset = if (grid) CARD_PADDING else 16.dp)
+                                        }
+                                    }
+                                }
+                                items(section.recipes, key = { it.id }) { recipe ->
+                                    if (grid) RecipeCard(recipe) { onRecipe(recipe.id) } else RecipeRow(recipe) { onRecipe(recipe.id) }
+                                }
                             }
                         }
                     }

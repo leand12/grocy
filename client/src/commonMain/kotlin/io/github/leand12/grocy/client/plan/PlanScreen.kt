@@ -116,8 +116,10 @@ import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.PullRefreshBox
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.WhileVisible
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.shapedClickable
@@ -160,7 +162,7 @@ fun PlanScreen(
     val pager = rememberPagerState(initialPage = THIS_WEEK) { WEEKS }
     var selected by remember { mutableStateOf<Pair<LocalDate, DayMeal>?>(null) }
     var picking by remember { mutableStateOf<Pair<LocalDate, DayMeal>?>(null) }
-    LaunchedEffect(vm, state.online) { if (state.online) vm.reload() }
+    WhileVisible(vm, state.online) { if (state.online) vm.reload() }
     LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(getString(it)) } }
     val mondayOf = { page: Int -> state.thisMonday.plus(DatePeriod(days = 7 * (page - THIS_WEEK))) }
 
@@ -183,10 +185,12 @@ fun PlanScreen(
                         onPrevious = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
                         onNext = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
                     )
-                    HorizontalPager(pager, Modifier.weight(1f), key = { it }) { page ->
-                        val pageMonday = mondayOf(page)
-                        LaunchedEffect(pageMonday) { vm.load(pageMonday) }
-                        WeekPage(state.weeks[pageMonday], onRetry = vm::reload, onRotations = onRotations, onMeal = { date, meal -> selected = date to meal })
+                    PullRefreshBox(vm.pullRefresh, Modifier.weight(1f)) {
+                        HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { page ->
+                            val pageMonday = mondayOf(page)
+                            LaunchedEffect(pageMonday) { vm.load(pageMonday) }
+                            WeekPage(state.weeks[pageMonday], onRetry = vm::reload, onRotations = onRotations, onMeal = { date, meal -> selected = date to meal })
+                        }
                     }
                 }
             }

@@ -177,6 +177,7 @@
     </plurals>
     <string name="list_synced_at">Sincronizado às %1$s</string>
     <string name="list_syncing">A sincronizar…</string>
+    <string name="sync_failed">Não consegui atualizar. Confirma a ligação ao servidor.</string>
     <string name="list_offline">Sem rede</string>
     <string name="list_offline_banner">Sem rede. A lista funciona toda; o stock só se vê.</string>
     <string name="list_none_title">Ainda não há listas</string>

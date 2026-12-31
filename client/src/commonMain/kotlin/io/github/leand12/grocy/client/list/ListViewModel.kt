@@ -23,6 +23,7 @@ import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.lastPrice
 import io.github.leand12.grocy.client.data.preferredBarcode
 import io.github.leand12.grocy.client.data.toBase
+import io.github.leand12.grocy.client.ui.PullRefresh
 import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.shopping.RefreshResultDto
@@ -180,6 +181,7 @@ class ListViewModel(
     private val putting = MutableStateFlow(false)
     private val scanState = MutableStateFlow<ScanResult?>(null)
     private val refreshState = MutableStateFlow(RefreshState())
+    val pullRefresh = PullRefresh(sync, viewModelScope)
 
     /** O painel aberto por ler um código, ou null. */
     val scan: StateFlow<ScanResult?> = scanState
@@ -414,8 +416,8 @@ class ListViewModel(
 
     private fun autoItems() = store.house.value?.shoppingListItems?.values.orEmpty().filter { it.source == "auto" && it.appliedBatchId == null }
 
-    /** Ao abrir a Lista e de tempos a tempos enquanto está aberta, para ver o que os outros riscaram. */
-    fun refresh() = runner.request()
+    /** Ao abrir a Lista, ao voltar a ela e de tempos a tempos enquanto está à vista, para ver o que os outros riscaram. */
+    fun sync() = runner.request()
 
     private fun selectedId(): String = state.value.selected?.id ?: error("Não há lista")
 

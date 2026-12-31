@@ -83,6 +83,7 @@ import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.NEST
 import io.github.leand12.grocy.client.ui.PackLines
 import io.github.leand12.grocy.client.ui.ProductThumb
+import io.github.leand12.grocy.client.ui.PullRefreshBox
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.SelectChip
@@ -164,70 +165,72 @@ private fun PantryList(
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         if (!state.loaded) return@Scaffold
-        ReadableList(Modifier.fillMaxSize().padding(padding), bottom = FAB_CLEARANCE) {
-            if (state.empty) {
-                item { EmptyState(Res.drawable.ic_kitchen, stringResource(Res.string.pantry_empty_title), stringResource(Res.string.pantry_empty_text)) }
-                return@ReadableList
-            }
-            item {
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = vm::setQuery,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    placeholder = { Text(stringResource(Res.string.pantry_search)) },
-                    leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                )
-            }
-            item {
-                // Três filtros independentes, cada um no seu chip: a categoria e o sítio escolhem-se num menu, e
-                // "Também sem stock" liga-se e desliga-se.
-                val filters = @Composable {
-                    if (state.categories.isNotEmpty()) CategoryFilter(state, vm)
-                    PlaceFilter(state, vm)
-                    // Um produto sem stock não está em nenhum sítio: com um sítio escolhido, o filtro não mudava nada, por
-                    // isso desliga-se e aparece desmarcado. O que estava escolhido volta sem o sítio.
-                    val anywhere = state.place == null
-                    ToggleChip(state.alsoEmpty && anywhere, vm::toggleAlsoEmpty, stringResource(Res.string.pantry_also_empty), enabled = anywhere)
+        PullRefreshBox(vm.pullRefresh, Modifier.fillMaxSize().padding(padding)) {
+            ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
+                if (state.empty) {
+                    item { EmptyState(Res.drawable.ic_kitchen, stringResource(Res.string.pantry_empty_title), stringResource(Res.string.pantry_empty_text)) }
+                    return@ReadableList
                 }
-                if (LocalHasSidebar.current) {
-                    FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { filters() }
-                } else {
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { filters() }
-                }
-            }
-            if (state.sections.isEmpty()) {
                 item {
-                    Text(
-                        stringResource(Res.string.pantry_nothing),
-                        Modifier.padding(32.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    OutlinedTextField(
+                        value = state.query,
+                        onValueChange = vm::setQuery,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        placeholder = { Text(stringResource(Res.string.pantry_search)) },
+                        leadingIcon = { Icon(painterResource(Res.drawable.ic_search), null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     )
                 }
-            }
-            for (section in state.sections) {
-                stickyHeader(key = "s-" + section.title) {
-                    Surface(color = MaterialTheme.colorScheme.surface) {
-                        SectionHeader(section.title ?: stringResource(Res.string.list_no_category))
+                item {
+                    // Três filtros independentes, cada um no seu chip: a categoria e o sítio escolhem-se num menu, e
+                    // "Também sem stock" liga-se e desliga-se.
+                    val filters = @Composable {
+                        if (state.categories.isNotEmpty()) CategoryFilter(state, vm)
+                        PlaceFilter(state, vm)
+                        // Um produto sem stock não está em nenhum sítio: com um sítio escolhido, o filtro não mudava nada, por
+                        // isso desliga-se e aparece desmarcado. O que estava escolhido volta sem o sítio.
+                        val anywhere = state.place == null
+                        ToggleChip(state.alsoEmpty && anywhere, vm::toggleAlsoEmpty, stringResource(Res.string.pantry_also_empty), enabled = anywhere)
+                    }
+                    if (LocalHasSidebar.current) {
+                        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { filters() }
+                    } else {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { filters() }
                     }
                 }
-                for (row in section.rows) {
-                    item(key = row.productId) {
-                        PantryLine(
-                            row,
-                            row.productId == selected,
-                            onExpand = { vm.toggleExpanded(row.productId) }.takeIf { row.varieties.isNotEmpty() },
-                            tree = TreeNode.Parent.takeIf { row.expanded && row.varieties.isNotEmpty() },
-                        ) { onProduct(row.productId) }
+                if (state.sections.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(Res.string.pantry_nothing),
+                            Modifier.padding(32.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    if (row.expanded) {
-                        itemsIndexed(row.varieties, key = { _, it -> it.key }) { i, variety ->
-                            val node = varietyNode(i, row.varieties.size)
-                            PantryLine(variety, variety.productId == selected && !variety.unknownVariety, onExpand = null, indent = true, tree = node) {
-                                onProduct(variety.productId)
+                }
+                for (section in state.sections) {
+                    stickyHeader(key = "s-" + section.title) {
+                        Surface(color = MaterialTheme.colorScheme.surface) {
+                            SectionHeader(section.title ?: stringResource(Res.string.list_no_category))
+                        }
+                    }
+                    for (row in section.rows) {
+                        item(key = row.productId) {
+                            PantryLine(
+                                row,
+                                row.productId == selected,
+                                onExpand = { vm.toggleExpanded(row.productId) }.takeIf { row.varieties.isNotEmpty() },
+                                tree = TreeNode.Parent.takeIf { row.expanded && row.varieties.isNotEmpty() },
+                            ) { onProduct(row.productId) }
+                        }
+                        if (row.expanded) {
+                            itemsIndexed(row.varieties, key = { _, it -> it.key }) { i, variety ->
+                                val node = varietyNode(i, row.varieties.size)
+                                PantryLine(variety, variety.productId == selected && !variety.unknownVariety, onExpand = null, indent = true, tree = node) {
+                                    onProduct(variety.productId)
+                                }
                             }
                         }
                     }

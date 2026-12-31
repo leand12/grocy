@@ -33,7 +33,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,9 +122,11 @@ import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
 import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ProductThumb
+import io.github.leand12.grocy.client.ui.PullRefreshBox
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.SectionHeader
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.WhileVisible
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.placeName
@@ -161,7 +162,7 @@ fun TodayScreen(
     var opening by remember { mutableStateOf<LotAlert?>(null) }
     val open = { alert: LotAlert -> if (alert.presence) vm.open(alert) else opening = alert }
     StockSnackbars(vm.actions, snackbar)
-    LaunchedEffect(vm) { vm.watchMeals() }
+    WhileVisible(vm) { vm.watchMeals() }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(Res.string.tab_today)) }, actions = { MoreMenu(menu) }) },
@@ -171,32 +172,34 @@ fun TodayScreen(
     ) { padding ->
         if (!state.loaded) return@Scaffold
         val actionsOn = state.online && !state.busy
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-            val split = maxWidth >= 900.dp && !state.empty
-            val alerts: LazyListScope.() -> Unit = {
-                if (state.empty) {
-                    item { EmptyState(Res.drawable.ic_today, stringResource(Res.string.today_empty_title), stringResource(Res.string.today_empty_text)) }
-                } else {
-                    attention(state, split, actionsOn, vm, onProduct, { onLot(it.productId, it.lotId) }, consume, open)
-                }
-            }
-            val meals: LazyListScope.() -> Unit = {
-                item { SectionHeader(stringResource(Res.string.today_meals), state.today?.let { longDateText(it) }) }
-                item { Meals(state.meals, onRecipe) }
-            }
-            if (split) {
-                Row(Modifier.widthIn(max = 1240.dp).fillMaxSize()) {
-                    ReadableList(Modifier.weight(0.58f), bottom = FAB_CLEARANCE, content = alerts)
-                    ReadableList(Modifier.weight(0.42f), bottom = FAB_CLEARANCE) {
-                        meals()
-                        missing(state.missing, onProduct) { listing = it }
+        PullRefreshBox(vm.pullRefresh, Modifier.fillMaxSize().padding(padding)) {
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                val split = maxWidth >= 900.dp && !state.empty
+                val alerts: LazyListScope.() -> Unit = {
+                    if (state.empty) {
+                        item { EmptyState(Res.drawable.ic_today, stringResource(Res.string.today_empty_title), stringResource(Res.string.today_empty_text)) }
+                    } else {
+                        attention(state, split, actionsOn, vm, onProduct, { onLot(it.productId, it.lotId) }, consume, open)
                     }
                 }
-            } else {
-                ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
-                    alerts()
-                    if (!state.empty) missing(state.missing, onProduct) { listing = it }
-                    meals()
+                val meals: LazyListScope.() -> Unit = {
+                    item { SectionHeader(stringResource(Res.string.today_meals), state.today?.let { longDateText(it) }) }
+                    item { Meals(state.meals, onRecipe) }
+                }
+                if (split) {
+                    Row(Modifier.widthIn(max = 1240.dp).fillMaxSize()) {
+                        ReadableList(Modifier.weight(0.58f), bottom = FAB_CLEARANCE, content = alerts)
+                        ReadableList(Modifier.weight(0.42f), bottom = FAB_CLEARANCE) {
+                            meals()
+                            missing(state.missing, onProduct) { listing = it }
+                        }
+                    }
+                } else {
+                    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
+                        alerts()
+                        if (!state.empty) missing(state.missing, onProduct) { listing = it }
+                        meals()
+                    }
                 }
             }
         }
