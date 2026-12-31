@@ -335,7 +335,10 @@
     <string name="pantry_filter_place">Sítio</string>
     <string name="pantry_show_varieties">Mostrar as variedades</string>
     <string name="pantry_hide_varieties">Esconder as variedades</string>
-    <string name="pantry_nothing">Não encontrei nada.</string>
+    <string name="pantry_nothing_title">Não encontrei nada</string>
+    <string name="pantry_nothing_text">Experimenta outra pesquisa ou outros filtros.</string>
+    <string name="pantry_no_stock_title">Não há nada em stock</string>
+    <string name="pantry_no_stock_text">Os produtos sem stock aparecem com «Também sem stock».</string>
     <string name="pantry_empty_title">A despensa está vazia</string>
     <string name="pantry_empty_text">O que arrumares aparece aqui, com as validades.</string>
     <string name="pantry_pick_title">Escolhe um produto</string>
@@ -603,7 +606,8 @@
     <string name="recipes_search">Procurar receitas</string>
     <string name="recipes_ready">Tens tudo</string>
     <string name="recipes_quick">Até %1$d min</string>
-    <string name="recipes_nothing">Nenhuma receita com estes filtros.</string>
+    <string name="recipes_nothing_title">Nenhuma receita encontrada</string>
+    <string name="recipes_nothing_text">Experimenta outra pesquisa ou outros filtros.</string>
     <string name="recipes_view_list">Ver em lista</string>
     <string name="recipes_view_grid">Ver em grelha</string>
     <string name="recipe_archived_tag">arquivada</string>

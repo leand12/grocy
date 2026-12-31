@@ -58,7 +58,10 @@ import io.github.leand12.grocy.client.resources.pantry_empty_text
 import io.github.leand12.grocy.client.resources.pantry_empty_title
 import io.github.leand12.grocy.client.resources.pantry_filter_category
 import io.github.leand12.grocy.client.resources.pantry_filter_place
-import io.github.leand12.grocy.client.resources.pantry_nothing
+import io.github.leand12.grocy.client.resources.pantry_no_stock_text
+import io.github.leand12.grocy.client.resources.pantry_no_stock_title
+import io.github.leand12.grocy.client.resources.pantry_nothing_text
+import io.github.leand12.grocy.client.resources.pantry_nothing_title
 import io.github.leand12.grocy.client.resources.pantry_pick_text
 import io.github.leand12.grocy.client.resources.pantry_pick_title
 import io.github.leand12.grocy.client.resources.pantry_search
@@ -201,13 +204,14 @@ private fun PantryList(
                     }
                 }
                 if (state.sections.isEmpty()) {
+                    // Sem pesquisa nem filtros, o que falta é stock: o caminho é ligar "Também sem stock".
+                    val filtered = state.query.isNotBlank() || state.place != null || state.category != null || state.alsoEmpty
                     item {
-                        Text(
-                            stringResource(Res.string.pantry_nothing),
-                            Modifier.padding(32.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (filtered) {
+                            EmptyState(Res.drawable.ic_search, stringResource(Res.string.pantry_nothing_title), stringResource(Res.string.pantry_nothing_text))
+                        } else {
+                            EmptyState(Res.drawable.ic_kitchen, stringResource(Res.string.pantry_no_stock_title), stringResource(Res.string.pantry_no_stock_text))
+                        }
                     }
                 }
                 for (section in state.sections) {

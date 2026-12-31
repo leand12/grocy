@@ -70,7 +70,8 @@ import io.github.leand12.grocy.client.resources.recipes_empty_title
 import io.github.leand12.grocy.client.resources.recipes_failed
 import io.github.leand12.grocy.client.resources.recipes_needs_network_text
 import io.github.leand12.grocy.client.resources.recipes_needs_network_title
-import io.github.leand12.grocy.client.resources.recipes_nothing
+import io.github.leand12.grocy.client.resources.recipes_nothing_text
+import io.github.leand12.grocy.client.resources.recipes_nothing_title
 import io.github.leand12.grocy.client.resources.recipes_quick
 import io.github.leand12.grocy.client.resources.recipes_ready
 import io.github.leand12.grocy.client.resources.recipes_search
@@ -188,14 +189,7 @@ fun RecipesScreen(
                             wide { SearchField(current.filter.query, vm::setQuery, inset) }
                             wide { Filters(current, vm, inset) }
                             if (current.sections.isEmpty()) {
-                                wide {
-                                    Text(
-                                        stringResource(Res.string.recipes_nothing),
-                                        Modifier.padding(32.dp),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                                wide { EmptyState(Res.drawable.ic_search, stringResource(Res.string.recipes_nothing_title), stringResource(Res.string.recipes_nothing_text)) }
                             }
                             for (section in current.sections) {
                                 // Por categoria, como a Despensa: o cabeçalho fica fixo ao deslizar.
