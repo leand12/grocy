@@ -1,5 +1,6 @@
 package io.github.leand12.grocy
 
+import com.sun.net.httpserver.HttpHandler
 import com.sun.net.httpserver.HttpServer
 import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.BarcodeInput
@@ -18,9 +19,13 @@ import io.ktor.client.request.post
 import io.ktor.http.HttpStatusCode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.net.InetSocketAddress
+import java.net.URI
+import java.time.Duration
+import java.util.concurrent.Executors
 
 class OffTest {
 
@@ -81,6 +86,64 @@ class OffTest {
             server.stop(0)
         }
         assertThrows<OffUnavailableException> { HttpOpenFoodFacts("http://127.0.0.1:${server.address.port}").product("1") }
+    }
+
+    @Test
+    fun `um servidor que manda os cabeçalhos e deixa de enviar não pendura o pedido`() {
+        // Promete 1000 bytes, manda 10 e pára, como já fez o servidor das imagens do Open Food Facts.
+        val stall = HttpHandler { exchange ->
+            exchange.sendResponseHeaders(200, 1000)
+            exchange.responseBody.write(ByteArray(10))
+            exchange.responseBody.flush()
+            Thread.sleep(3_000)
+        }
+        val threads = Executors.newCachedThreadPool()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = threads
+            createContext("/api/v2/product/", stall)
+            createContext("/imagem.jpg", stall)
+            start()
+        }
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            val off = HttpOpenFoodFacts(base, deadline = Duration.ofMillis(300))
+            val started = System.nanoTime()
+            assertThrows<OffUnavailableException> { off.product("5601234000001") }
+            assertThrows<OffUnavailableException> { off.download(URI("$base/imagem.jpg"), 2_000) }
+            // Os dois desistem no prazo, e não quando o servidor acaba de esperar
+            assertTrue(Duration.ofNanos(System.nanoTime() - started) < Duration.ofSeconds(2))
+        } finally {
+            server.stop(0)
+            threads.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `uma imagem lê-se só até ao limite, e só com 200`() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/grande.jpg") { exchange ->
+                val bytes = ByteArray(5_000) { 1 }
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            createContext("/pequena.jpg") { exchange ->
+                val bytes = encode("jpg", 4, 4)
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            createContext("/falta.jpg") { exchange -> exchange.sendResponseHeaders(404, -1) }
+            start()
+        }
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            val off = HttpOpenFoodFacts(base)
+            // Um byte a mais do que o limite das imagens chega para a validação a recusar: não se lê o resto.
+            assertEquals(1_001, off.download(URI("$base/grande.jpg"), 1_001).size)
+            assertEquals(encode("jpg", 4, 4).toList(), off.download(URI("$base/pequena.jpg"), 1_001).toList())
+            assertThrows<OffUnavailableException> { off.download(URI("$base/falta.jpg"), 1_001) }
+        } finally {
+            server.stop(0)
+        }
     }
 
     @Test

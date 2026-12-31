@@ -72,6 +72,11 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -95,6 +100,11 @@ class ClientTest {
         val account = Account(client, ClientKind.Device("Pixel 8a", allowHttp = true), sessions, store)
         return Device(account, store, Sync(account, store), sessions)
     }
+
+    /** Onde o telemóvel importa as imagens do Open Food Facts, sem as esperar; o teste espera por elas com [awaitImports]. */
+    private suspend fun imports() = CoroutineScope(currentCoroutineContext() + SupervisorJob())
+
+    private suspend fun CoroutineScope.awaitImports() = coroutineContext.job.children.toList().joinAll()
 
     @Test
     fun `primeira utilização cria o primeiro utilizador, entra e descarrega a casa`() = apiTest {
@@ -273,7 +283,7 @@ class ClientTest {
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
         val units = phone.sync.pull().units.values
-        val editor = CatalogEditor(phone.account, phone.sync, phone.store)
+        val editor = CatalogEditor(phone.account, phone.sync, phone.store, imports(), requestSync = {})
 
         val eggs = editor.createProduct(ProductInput("Ovos", dimension = "count", displayUnitId = units.single { it.code == "pc" }.id))
         editor.saveBarcode(eggs, null, BarcodeInput("5601234000028", brand = "Quinta do Monte", packQty = "12"))
@@ -298,11 +308,15 @@ class ClientTest {
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
         phone.sync.pull()
-        val catalog = Catalog(phone.account, phone.store, phone.sync)
+        val background = imports()
+        val catalog = Catalog(phone.account, phone.store, phone.sync, background, requestSync = {})
 
         assertEquals(CodeLookup.Unknown("5601234000001"), catalog.lookup(" 5601234000001 ", online = true))
         val suggestion = (catalog.suggestion("5601234000001") as OffLookup.Found).suggestion
         val milk = catalog.create(NewProduct("Leite meio-gordo", "volume", 90), "5601234000001", suggestion, importImage = true)
+        // A imagem importa-se sem a esperar: quando acaba, um pull trá-la.
+        background.awaitImports()
+        phone.sync.pull()
 
         // O produto é genérico; a marca, a embalagem e a imagem ficam no código.
         val house = phone.store.house.value!!
@@ -375,7 +389,7 @@ class ClientTest {
         val phone = device()
         phone.account.signIn(server, "leandro", PASSWORD)
         val units = phone.sync.pull().units.values
-        val editor = CatalogEditor(phone.account, phone.sync, phone.store)
+        val editor = CatalogEditor(phone.account, phone.sync, phone.store, imports(), requestSync = {})
         val milk = editor.createProduct(ProductInput("Leite", dimension = "volume", displayUnitId = units.single { it.code == "l" }.id))
         editor.saveBarcode(milk, null, BarcodeInput("5601234000011", brand = "Mimosa"))
         val barcode = phone.store.house.value!!.barcodes.values.single { it.productId == milk }

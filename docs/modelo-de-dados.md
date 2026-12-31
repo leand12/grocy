@@ -3,7 +3,7 @@
 Modelo do servidor (PostgreSQL 18). O esquema está em
 [`V1__esquema_inicial.sql`](../server/src/main/resources/db/migration/V1__esquema_inicial.sql) e as unidades do sistema em
 [`V2__unidades_do_sistema.sql`](../server/src/main/resources/db/migration/V2__unidades_do_sistema.sql); a [`V3__listas_offline.sql`](../server/src/main/resources/db/migration/V3__listas_offline.sql) acrescenta o `field_clock` às listas, a [`V4__limpeza_dos_tombstones.sql`](../server/src/main/resources/db/migration/V4__limpeza_dos_tombstones.sql) o `purged_version`, e a [`V6__hierarquia_do_catalogo.sql`](../server/src/main/resources/db/migration/V6__hierarquia_do_catalogo.sql) a árvore das categorias, as variedades e as regras dos lotes, e a [`V7__armazenamento.sql`](../server/src/main/resources/db/migration/V7__armazenamento.sql) o [tipo de armazenamento](#armazenamento) das localizações e dos códigos, com a validade de cada um, e a [`V8__sem_codigo_favorito.sql`](../server/src/main/resources/db/migration/V8__sem_codigo_favorito.sql) tira o código favorito (ver [Produtos e códigos de barras](#produtos-e-códigos-de-barras)).
-A [V9](../server/src/main/resources/db/migration/V9__conservacao.sql) acrescenta os perfis de conservação no catálogo, os básicos e, no lote, o rótulo, os lembretes e os instantes. As colunas estão na migração. É só esquema: como ainda não há dados reais, os lotes que já existiam não se convertem, e uma base de desenvolvimento antiga recria-se. A [V10](../server/src/main/resources/db/migration/V10__sem_catalogo_anterior.sql) tira o catálogo anterior aos perfis: o `due_kind` do produto e da categoria, as regras das categorias, o `storage` dos códigos e o `legacy_on` dos lotes. Um produto sem pai passa a ter sempre perfil (ver [Valores herdados](#valores-herdados)). A [V11](../server/src/main/resources/db/migration/V11__sem_localizacoes.sql) tira as localizações: o lote guarda o sítio onde está, um de três, e saem a tabela `location` e as regras de localização (ver [Armazenamento](#armazenamento)). A [V12](../server/src/main/resources/db/migration/V12__descongelar_sem_confirmar.sql) tira a confirmação da descongelação: sai o `thawed_at` do lote, e o estado `thawing` deixa de existir. A [V13](../server/src/main/resources/db/migration/V13__lembrete_depois_de_descongelar.sql) acrescenta o `thaw_review_days`, o lembrete da casa de um lote descongelado sem instrução.
+A [V9](../server/src/main/resources/db/migration/V9__conservacao.sql) acrescenta os perfis de conservação no catálogo, os básicos e, no lote, o rótulo, os lembretes e os instantes. As colunas estão na migração. É só esquema: como ainda não há dados reais, os lotes que já existiam não se convertem, e uma base de desenvolvimento antiga recria-se. A [V10](../server/src/main/resources/db/migration/V10__sem_catalogo_anterior.sql) tira o catálogo anterior aos perfis: o `due_kind` do produto e da categoria, as regras das categorias, o `storage` dos códigos e o `legacy_on` dos lotes. Um produto sem pai passa a ter sempre perfil (ver [Valores herdados](#valores-herdados)). A [V11](../server/src/main/resources/db/migration/V11__sem_localizacoes.sql) tira as localizações: o lote guarda o sítio onde está, um de três, e saem a tabela `location` e as regras de localização (ver [Armazenamento](#armazenamento)). A [V12](../server/src/main/resources/db/migration/V12__descongelar_sem_confirmar.sql) tira a confirmação da descongelação: sai o `thawed_at` do lote, e o estado `thawing` deixa de existir. A [V13](../server/src/main/resources/db/migration/V13__lembrete_depois_de_descongelar.sql) acrescenta o `thaw_review_days`, o lembrete da casa de um lote descongelado sem instrução. A [V14](../server/src/main/resources/db/migration/V14__nomes_entre_irmaos.sql) torna o nome de um produto único só entre irmãos (ver [Variedades](#variedades)). A [V15](../server/src/main/resources/db/migration/V15__categorias_das_receitas.sql) acrescenta as categorias das receitas (ver [Receitas](#receitas)).
 
 Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso não há `household_id`: tudo o que está numa base pertence a uma só casa.
 
@@ -17,7 +17,7 @@ Cada casa tem a sua instância da aplicação e a sua base de dados. Por isso n�
 - **Apagar:** cada FK define o que acontece quando se apaga a linha referida.
   - `CASCADE` para partes de um todo: códigos de um produto, ingredientes de uma receita, tokens de um utilizador.
   - `RESTRICT` (o comportamento por omissão) para referências com histórico: lotes, receitas e plano.
-  - `SET NULL` para referências opcionais: loja, imagem, quem riscou.
+  - `SET NULL` para referências opcionais: loja, imagem, quem riscou, categoria de uma receita.
 - **Arquivar:** produtos e receitas em uso não se apagam, arquivam-se com `archived_at` (é o `products.active` do Grocy).
 - **Enums** do PostgreSQL para conjuntos fechados (`stock_mode`, `movement_kind`…).
 - **Triggers:** servem só para metadados (`version`, `updated_at`, tombstones). Não há lógica de negócio em triggers nem em vistas; os cálculos ficam no serviço Kotlin.
@@ -57,6 +57,7 @@ erDiagram
     shopping_list ||--o{ shopping_list_item : contem
     product ||--o{ shopping_list_item : refere
     stock_batch ||--o{ shopping_list_item : aplicou
+    recipe_category ||--o{ recipe : arruma
     recipe ||--o{ recipe_ingredient : tem
     product ||--o{ recipe_ingredient : usa
     meal_rotation ||--o{ meal_rotation_entry : tem
@@ -100,6 +101,7 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
 ### Produtos e códigos de barras
 
 - **`product`:** um produto genérico ("Leite meio-gordo").
+  - `name` é único entre irmãos, sem distinguir maiúsculas: entre os produtos sem pai, e dentro de cada família (ver [Variedades](#variedades)).
   - `description` é uma nota em markdown, como as instruções das receitas ("depois de aberto, no frigorífico"). Aparece no fim da ficha do produto.
   - `dimension` fixa a unidade base e não pode mudar depois de haver lotes, receitas ou listas (validado no serviço).
   - `stock_mode`:
@@ -135,7 +137,7 @@ O primeiro utilizador, as passwords, os tokens, o cookie e as rotas estão descr
 
 ### Variedades
 
-Um produto pode ser uma variedade de outro: Batata → Batata branca, Batata roxa; Arroz → Arroz agulha, Arroz arbóreo.
+Um produto pode ser uma variedade de outro: Batata → Branca, Roxa; Arroz → Agulha, Arbóreo.
 
 | Situação | Como se vê |
 |---|---|
@@ -146,6 +148,10 @@ Um produto pode ser uma variedade de outro: Batata → Batata branca, Batata rox
 - **Nada é obrigatório.** Um produto passa a pai quando ganha a primeira variedade, e volta a simples quando fica sem nenhuma. Não há coluna para isto.
 - **Um só nível,** como no Grocy. O pai e as variedades têm a mesma dimensão e o mesmo `stock_mode` (ver [Regras entre tabelas](#regras-entre-tabelas-sem-triggers)).
 - **Uma variedade não tem categoria:** usa a do pai (`CHECK (parent_id IS NULL OR category_id IS NULL)`).
+- **Uma variedade tem um nome curto:** só o que a distingue na família, "Roxa" e não "Batata roxa". Mostra-se sempre com a família antes, "Batata › Roxa", e numa frase junta-se, "batata roxa" (ver [Regras comuns](fluxos.md#regras-comuns)). Por isso o nome só é único entre irmãos (dois índices únicos parciais sobre `lower(name)`: um nos produtos sem pai, outro por `parent_id`). Pode haver "Licor › Café" ao lado do produto "Café", e "Preto" em "Feijão seco" e em "Feijão em conserva".
+  - **Porque não o nome completo:** em português o que distingue fica muitas vezes a meio ("Feijão preto seco" em "Feijão seco"), e a família repetia-se em todo o lado: "Feijão seco › Feijão preto seco" nas linhas, e "Feijão preto seco, Feijão branco seco" no menu das variedades. Com o nome único na casa toda, como no Grocy, só se escrevia o nome completo quando o curto chocava com outro, e o catálogo ficava com uns de cada maneira.
+  - **Que nome curto:** o que se lê bem depois de "›" e colado à família. "Em cápsula" em "Café expresso" dá "Café expresso › Em cápsula" e "café expresso em cápsula"; "Cápsula" só serve o primeiro. Quando não dá para os dois, ganha o "›", que é onde o nome mais aparece: "Licor › Café", embora numa frase fique "licor café".
+  - **Não há duas regras:** a app não reconhece um nome completo, e não o esconde. Um "Leite meio-gordo" em "Leite" aparece "Leite › Leite meio-gordo", e quem o vê corrige. A convenção ensina-se ao escrever: o campo do nome de uma variedade tem a família antes.
 - **O pai também pode ter lotes e códigos:** a batata da horta, de variedade desconhecida, fica no próprio "Batata". Não é preciso um produto "Batata (outras)".
 - **A família:** o pai e as variedades. Quem pede o pai aceita a família toda; quem pede uma variedade só aceita essa.
 
@@ -157,7 +163,7 @@ Um produto pode ser uma variedade de outro: Batata → Batata branca, Batata rox
 | Item da lista | ler o código de uma variedade passa o item para ela | só a variedade |
 
 - **Reclassificar um lote:** "afinal era roxa". Editar o lote muda-o para outro produto da família. Como a dimensão é a mesma, a quantidade não muda de significado.
-- **Apagar o pai:** as variedades passam a produtos simples e guardam como seu o que herdavam dele: a categoria, as conversões que não tinham, o perfil e as regras. Assim, nenhuma unidade deixa de converter, e a conservação fica a mesma. O resto é como apagar qualquer produto.
+- **Apagar o pai:** as variedades passam a produtos simples e guardam como seu o que herdavam dele: a categoria, as conversões que não tinham, o perfil e as regras. Assim, nenhuma unidade deixa de converter, e a conservação fica a mesma. O nome passa a levar o da família, como numa frase ("Roxa" fica "Batata roxa"), porque sozinho já não diz de quê e podia chocar com outro produto. O resto é como apagar qualquer produto.
 - **Porque não a categoria como ingrediente:** um ingrediente genérico precisa do que um produto tem: a dimensão, as conversões ("1 batata ≈ 150 g"), o stock mínimo, o item na lista e um sítio para o stock sem variedade. Uma categoria com tudo isto seria um produto com vários níveis.
 
 ### Valores herdados
@@ -275,14 +281,15 @@ Calcula-se no servidor quando se carrega em "Atualizar com o que falta", e o res
 
 As rotas, escalar as porções e cozinhar estão em [receitas.md](receitas.md).
 
-- **`recipe`:** instruções em markdown e número de porções base.
+- **`recipe`:** instruções em markdown, número de porções base e a categoria (`category_id`, opcional).
+- **`recipe_category`:** as categorias das receitas, uma lista simples com nome (único sem distinguir maiúsculas) e ordem, como `meal_slot`. Apagar uma deixa as receitas dela sem categoria (`SET NULL`). Porque não são as categorias dos produtos, nem etiquetas, está em [receitas.md](receitas.md#categorias).
 - **`recipe_ingredient`:** quantidade em unidade base, ou NULL para q.b.; a unidade serve só para mostrar.
 - **`stock_rule`** de cada ingrediente:
   - `consume`: conta para o que falta e desconta ao cozinhar;
   - `check`: só verifica se há; serve, por exemplo, para o azeite numa salada;
   - `ignore`: nem conta nem desconta; serve para uma decoração.
 - Num produto `presence`, `consume` comporta-se como `check`. O tomilho, por exemplo, nunca é descontado, mas a quantidade continua visível para quem cozinha ("2 g").
-- **Genérico ou específico:** um ingrediente com um pai ("Arroz") aceita qualquer produto da família; com uma variedade ("Arroz arbóreo"), só essa. A receita não muda quando entra no plano: escolhe-se a variedade ao cozinhar, se se quiser (ver [Variedades](#variedades)).
+- **Genérico ou específico:** um ingrediente com um pai ("Arroz") aceita qualquer produto da família; com uma variedade ("Arroz › Arbóreo"), só essa. A receita não muda quando entra no plano: escolhe-se a variedade ao cozinhar, se se quiser (ver [Variedades](#variedades)).
 
 ## Plano de refeições
 
@@ -342,7 +349,7 @@ As rotas, o formato das ops e as regras de conflito estão em [lista-de-compras.
    volta a aplicar o que resta na outbox, cursor = head
 ```
 
-- **Quando:** ao abrir a app, ao puxar o ecrã para baixo, depois de cada alteração se houver rede, de tempos a tempos no ecrã da lista, e quando a rede volta (WorkManager).
+- **Quando:** ao abrir a app, ao voltar a ela, ao puxar o ecrã para baixo, depois de cada alteração se houver rede, de tempos a tempos enquanto a lista está à vista, e quando a rede volta (WorkManager).
 - **Web:** escreve diretamente pela API, sempre com rede. O servidor marca o HLC e as regras de conflito são as mesmas.
 - **Conflitos:** a última alteração ganha, grupo de campos a grupo de campos, segundo o `field_clock` da lista ou do item. Os campos que os CHECKs ligam (riscado e quando, produto ou texto livre) mudam juntos. Remover ganha a editar.
 - **Sem leituras sujas:** o servidor só envia dados de transações confirmadas, lidos de um snapshot. O telemóvel aplica cada resposta numa transação, por isso nunca mostra meio estado. Offline os dados podem estar desatualizados, mas não sujos.
@@ -360,7 +367,7 @@ Estas regras não ficam na base de dados porque dependem de cálculos ou de vár
 - `display_unit_id` e as unidades de ingredientes, entradas e itens têm de ser convertíveis para o produto;
 - um `product_unit` não pode ser para uma unidade da mesma dimensão do produto (seria redundante), e numa unidade com dimensão fica na base dessa dimensão;
 - as categorias não têm ciclos, e apagar uma passa as subcategorias e os produtos para a de cima;
-- apagar um pai passa as variedades a simples, com o que herdavam dele;
+- apagar um pai passa as variedades a simples, com o que herdavam dele e o nome da família antes;
 - reclassificar um lote só dentro da família;
 - desfazer batches, calcular o que falta, aplicar a lista e montar o plano de uma data.
 
@@ -382,6 +389,7 @@ As regras já implementadas estão em [catalogo.md](catalogo.md) (catálogo), [s
 | `product_barcodes.last_price` (por código) | Último preço por produto, código e loja, calculado a partir dos lotes |
 | Ingrediente "só verificar se há" | `stock_rule = check`, ou `stock_mode = presence` no produto |
 | Produtos-pai de um nível; o stock mínimo das variedades soma-se só com `cumulate_min_stock_amount_of_sub_products` | Variedades de um nível; quem pede o pai conta sempre a família |
+| Nome do produto único na casa toda, por isso um subproduto tem o nome completo | Nome único entre irmãos: uma variedade tem só o que a distingue e mostra-se com a família ("Licor › Café") |
 | Grupos de produtos planos | Categorias em árvore e conservação definida por perfil |
 | Localizações da casa, que podem ser congeladores | Três sítios fixos (Despensa, Frigorífico, Congelador), condições indicadas e acontecimentos do lote separados |
 

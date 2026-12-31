@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.back
@@ -70,9 +73,15 @@ import io.github.leand12.grocy.client.resources.ingredient_section_hint
 import io.github.leand12.grocy.client.resources.item_quantity
 import io.github.leand12.grocy.client.resources.named_down
 import io.github.leand12.grocy.client.resources.named_up
+import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.recipe_add_ingredient
 import io.github.leand12.grocy.client.resources.recipe_archive
 import io.github.leand12.grocy.client.resources.recipe_archived_note
+import io.github.leand12.grocy.client.resources.recipe_category
+import io.github.leand12.grocy.client.resources.recipe_category_create
+import io.github.leand12.grocy.client.resources.recipe_category_failed
+import io.github.leand12.grocy.client.resources.recipe_category_new
+import io.github.leand12.grocy.client.resources.recipe_category_new_name
 import io.github.leand12.grocy.client.resources.recipe_created
 import io.github.leand12.grocy.client.resources.recipe_delete
 import io.github.leand12.grocy.client.resources.recipe_delete_text
@@ -99,7 +108,7 @@ import io.github.leand12.grocy.client.resources.rule_check_label
 import io.github.leand12.grocy.client.resources.rule_consume_label
 import io.github.leand12.grocy.client.resources.rule_ignore_label
 import io.github.leand12.grocy.client.scan.NewProductSheet
-import io.github.leand12.grocy.client.ui.MarkdownField
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.IconAction
@@ -107,10 +116,14 @@ import io.github.leand12.grocy.client.ui.ImageField
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
+import io.github.leand12.grocy.client.ui.MarkdownField
 import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.SaveButton
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.familyName
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.rememberLeave
+import io.github.leand12.grocy.client.ui.rememberTapped
 import io.github.leand12.grocy.client.ui.unitLabel
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
@@ -141,6 +154,11 @@ fun RecipeEditScreen(
     var picking by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    // A pergunta de apagar fica aberta, com a roda no botão, até a receita ser apagada (docs/fluxos.md, Esperar pela rede).
+    val closeWhenDone = rememberCloseWhenDone(vm.busy)
+    var archiving by rememberTapped<Unit>(state.busy)
+    // O "Guardar" do topo só roda quando foi ele: a imagem, arquivar e apagar usam o mesmo pedido a correr.
+    var saving by rememberTapped<Unit>(state.busy)
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
@@ -169,11 +187,14 @@ fun RecipeEditScreen(
                 navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, leave) },
                 actions = {
                     SaveButton(
-                        vm::save,
+                        {
+                            saving = Unit
+                            vm.save()
+                        },
                         dirty = state.dirty,
-                        busy = state.busy,
+                        busy = state.busy && saving != null,
                         modifier = Modifier.padding(end = 8.dp),
-                        enabled = state.online && !state.loading && !state.failed && form.name.isNotBlank(),
+                        enabled = state.online && !state.busy && !state.loading && !state.failed && form.name.isNotBlank(),
                     )
                 },
             )
@@ -216,6 +237,7 @@ fun RecipeEditScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                 }
+                CategoryField(state, editable, vm)
                 OutlinedTextField(
                     form.sourceUrl,
                     { value -> vm.update { it.copy(sourceUrl = value) } },
@@ -228,7 +250,7 @@ fun RecipeEditScreen(
                 if (state.isNew) {
                     Text(stringResource(Res.string.recipe_image_new), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    ImageField(state.imageId, editable, onPicked = vm::setImage, onRemove = { vm.setImage(null) }, onFailed = vm::imageFailed)
+                    ImageField(state.imageId, editable, onPicked = vm::setImage, onRemove = { vm.setImage(null) }, onFailed = vm::imageFailed, busy = state.busy)
                 }
                 SectionHeader(stringResource(Res.string.recipe_ingredients))
                 if (state.ingredients.isEmpty()) {
@@ -250,8 +272,13 @@ fun RecipeEditScreen(
                 )
                 if (!state.isNew) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(vm::toggleArchived, enabled = editable) {
-                            Text(stringResource(if (state.archived) Res.string.recipe_unarchive else Res.string.recipe_archive))
+                        OutlinedButton({
+                            archiving = Unit
+                            vm.toggleArchived()
+                        }, enabled = editable) {
+                            BusyContent(state.busy && archiving != null) {
+                                Text(stringResource(if (state.archived) Res.string.recipe_unarchive else Res.string.recipe_archive))
+                            }
                         }
                         TextButton({ deleting = true }, enabled = editable) { Text(stringResource(Res.string.recipe_delete), color = MaterialTheme.colorScheme.error) }
                     }
@@ -263,16 +290,16 @@ fun RecipeEditScreen(
     if (deleting) {
         // Apagar não se desfaz, ao contrário do stock: pergunta-se antes.
         AlertDialog(
-            onDismissRequest = { deleting = false },
+            onDismissRequest = { closeWhenDone { deleting = false } },
             title = { Text(stringResource(Res.string.recipe_delete_title, form.name)) },
             text = { Text(stringResource(Res.string.recipe_delete_text)) },
             confirmButton = {
                 TextButton({
-                    deleting = false
                     vm.delete()
-                }) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
+                    closeWhenDone { deleting = false }
+                }, enabled = !state.busy) { BusyContent(state.busy) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) } }
             },
-            dismissButton = { TextButton({ deleting = false }) { Text(stringResource(Res.string.cancel)) } },
+            dismissButton = { TextButton({ deleting = false }, enabled = !state.busy) { Text(stringResource(Res.string.cancel)) } },
         )
     }
     if (picking) {
@@ -291,6 +318,56 @@ fun RecipeEditScreen(
             creating = null
             vm.addIngredient(productId)
         }, onDismiss = { creating = null })
+    }
+}
+
+/**
+ * A categoria da receita, que dá a secção dela nas Receitas: uma só, ou nenhuma. Como a loja de um lote, a que falta
+ * cria-se aqui e fica escolhida (docs/fluxos.md, Criar onde se escolhe).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoryField(state: RecipeEditUi, editable: Boolean, vm: RecipeEditViewModel) {
+    var newCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    // A categoria nova a ser criada: a roda fica no "Criar".
+    var adding by rememberTapped<Unit>(state.busy)
+    val selected = state.form.categoryId
+    Text(stringResource(Res.string.recipe_category), style = MaterialTheme.typography.labelLarge)
+    if (state.categoriesFailed) {
+        // A categoria que a receita tem fica, mesmo sem se ver o nome.
+        Text(stringResource(Res.string.recipe_category_failed), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected == null, { vm.update { it.copy(categoryId = null) } }, label = { Text(stringResource(Res.string.product_none)) })
+        state.categories.forEach { category ->
+            FilterChip(category.id == selected, { vm.update { it.copy(categoryId = category.id) } }, label = { Text(category.name) })
+        }
+        if (newCategory == null) {
+            AssistChip(
+                { newCategory = "" },
+                label = { Text(stringResource(Res.string.recipe_category_new)) },
+                enabled = editable,
+                leadingIcon = { Icon(painterResource(Res.drawable.ic_add), null, Modifier.size(18.dp)) },
+            )
+        }
+    }
+    newCategory?.let { name ->
+        OutlinedTextField(
+            value = name,
+            onValueChange = { newCategory = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(Res.string.recipe_category_new_name)) },
+            singleLine = true,
+            trailingIcon = {
+                TextButton({
+                    adding = Unit
+                    vm.createCategory(name.trim()) { newCategory = null }
+                }, enabled = name.isNotBlank() && editable) {
+                    BusyContent(state.busy && adding != null) { Text(stringResource(Res.string.recipe_category_create)) }
+                }
+            },
+        )
     }
 }
 
@@ -368,14 +445,15 @@ internal fun ProductPickerSheet(
     onCreate: ((String) -> Unit)? = null,
     onPick: (String) -> Unit,
 ) {
-    // As variedades com o nome da família: procurar "natural" não diz de quê.
+    // As variedades com o nome da família: procurar "natural" não diz de quê, e procurar "licor" mostra o "Licor › Café".
     val house by koinInject<HouseStore>().house.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     val text = query.trim().lowercase()
-    val found = products.filter { text in it.name.lowercase() }.ifEmpty {
+    val names = products.associate { it.id to spokenName(it.name, house?.familyName(it)).lowercase() }
+    val found = products.filter { text in names.getValue(it.id) }.ifEmpty {
         // O texto de um item raramente é o nome do produto ("velas de aniversário"): basta uma das palavras.
         val words = text.split(' ').filter { it.length >= 3 }
-        products.filter { product -> words.any { it in product.name.lowercase() } }
+        products.filter { product -> words.any { it in names.getValue(product.id) } }
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -387,7 +465,7 @@ internal fun ProductPickerSheet(
                 ListRow(Modifier.clickable { onPick(product.id) }.padding(horizontal = 8.dp)) { ProductName(product, house) }
             }
             val name = query.trim()
-            if (onCreate != null && name.isNotEmpty() && products.none { it.name.equals(name, ignoreCase = true) }) {
+            if (onCreate != null && name.isNotEmpty() && names.values.none { it == name.lowercase() }) {
                 item(key = "create") {
                     ListRow(
                         supportingContent = { Text(stringResource(Res.string.identify_create_text)) },

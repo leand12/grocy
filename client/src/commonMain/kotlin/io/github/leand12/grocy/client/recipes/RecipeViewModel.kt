@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.Connectivity
@@ -20,6 +21,7 @@ import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.converter
 import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.shortfall
+import io.github.leand12.grocy.client.data.sourceLink
 import io.github.leand12.grocy.client.data.total
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.recipe_meal_taken
@@ -30,19 +32,20 @@ import io.github.leand12.grocy.client.stock.StockActions
 import io.github.leand12.grocy.client.stock.StockEvent
 import io.github.leand12.grocy.client.stock.parse
 import io.github.leand12.grocy.client.ui.familyName
-import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.recipes.RecipeAvailabilityDto
 import io.github.leand12.grocy.recipes.RecipeDto
 import io.github.leand12.grocy.stock.AdjustInput
 import io.github.leand12.grocy.stock.MissingDto
 import io.github.leand12.grocy.units.Quantity
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
@@ -50,7 +53,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
-import kotlin.time.Duration.Companion.milliseconds
 
 /** Uma receita; sem [servings], com as porções dela. Do plano, vem com as porções da refeição. */
 @Serializable
@@ -98,6 +100,8 @@ data class IngredientLine(
     val varieties: List<VarietyOption> = emptyList(),
     /** A variedade escolhida; sem ela, tira-se pela ordem de uso, a começar na primeira. */
     val chosen: String? = null,
+    /** Se falta, as listas onde já está (ele ou uma variedade dele), pelo nome. */
+    val lists: List<String> = emptyList(),
 )
 
 /** Um produto da família com stock, para escolher de onde tirar ("Arroz basmati · 500 g"). */
@@ -119,10 +123,10 @@ data class RecipeUi(
     val missing: Int? = null,
     /** O produto e a quantidade que ainda falta, depois de contar o que já está nas listas. */
     val toBuy: List<Pair<String, Amount?>> = emptyList(),
-    /** Os produtos em falta que já estão numa lista: o nome e a lista. */
-    val listed: List<Pair<String, String>> = emptyList(),
     val instructions: String? = null,
     val imageId: String? = null,
+    /** De onde veio a receita, pronto a abrir no browser ([sourceLink]). */
+    val sourceUrl: String? = null,
     val lists: List<Choice> = emptyList(),
     /** Depois de cozinhar: o que o stock dizia que não havia (vazio se havia tudo). */
     val cooked: List<CookedMissing>? = null,
@@ -150,8 +154,13 @@ class RecipeViewModel(
     private val servings = MutableStateFlow(route.servings?.let(Quantity::parse))
     private val availability = MutableStateFlow<RecipeAvailabilityDto?>(null)
     private val cooked = MutableStateFlow<List<MissingDto>?>(null)
-    private val cooking = MutableStateFlow(false)
-    private val listing = MutableStateFlow(false)
+    private val cookingState = MutableStateFlow(false)
+    private val listingState = MutableStateFlow(false)
+
+    /** "Cozinhei" e "Pôr na lista" a correr, lidos sem atraso: os painéis deles fecham quando acabam (docs/fluxos.md, Esperar pela rede). */
+    val cooking: StateFlow<Boolean> = cookingState.asStateFlow()
+    val listing: StateFlow<Boolean> = listingState.asStateFlow()
+
     /** De que produto da família tira cada ingrediente genérico, pelo id do pai (docs/receitas.md, Cozinhar). */
     private val choices = MutableStateFlow(emptyMap<String, String>())
 
@@ -227,8 +236,8 @@ class RecipeViewModel(
     fun cook(forMeal: Boolean) {
         val current = recipe.value ?: return
         val portions = servings.value ?: return
-        if (cooking.value) return
-        cooking.value = true
+        if (cookingState.value) return
+        cookingState.value = true
         val ref = if (forMeal) meal.value?.ref else null
         viewModelScope.launch {
             try {
@@ -251,7 +260,7 @@ class RecipeViewModel(
             } catch (_: Exception) {
                 actions.send(StockEvent.Failed(Res.string.stock_failed))
             } finally {
-                cooking.value = false
+                cookingState.value = false
             }
         }
     }
@@ -294,8 +303,8 @@ class RecipeViewModel(
         val current = availability.value ?: return
         val items: List<MissingItem> = house.shortfall(current).add
         val name = house.shoppingLists[listId]?.name ?: return
-        if (items.isEmpty() || listing.value) return
-        listing.value = true
+        if (items.isEmpty() || listingState.value) return
+        listingState.value = true
         viewModelScope.launch {
             val event = try {
                 recipes.putOnList(listId, items)
@@ -305,7 +314,7 @@ class RecipeViewModel(
             } catch (_: Exception) {
                 StockEvent.Failed(Res.string.stock_failed)
             } finally {
-                listing.value = false
+                listingState.value = false
             }
             actions.send(event)
         }
@@ -342,6 +351,7 @@ class RecipeViewModel(
         // A disponibilidade só vale para as porções com que foi pedida.
         val current = availability?.takeIf { Quantity.parse(it.servings) == servings }
         val lines = current?.ingredients?.associateBy { it.ingredientId }.orEmpty()
+        val shortfall = current?.let { house.shortfall(it) }
         val ingredients = recipe.ingredients.map { ingredient ->
             val product = house.products[ingredient.productId]
             val needed = ingredient.qty?.let { Quantity.parse(it).scale(servings, base) }
@@ -366,9 +376,9 @@ class RecipeViewModel(
                     VarietyOption(member.id, member.name, variety.inStock?.let { house.amount(member, Quantity.parse(it)) })
                 },
                 chosen = choices[ingredient.productId],
+                lists = shortfall?.listed?.get(ingredient.productId).orEmpty().mapNotNull { house.shoppingLists[it]?.name },
             )
         }
-        val shortfall = current?.let { house.shortfall(it) }
         return RecipeUi(
             loading = false,
             online = inputs.online,
@@ -382,9 +392,9 @@ class RecipeViewModel(
                 val product = house.products[item.productId] ?: return@mapNotNull null
                 spokenName(product.name, house.familyName(product)) to item.qty?.let { house.amount(product, it) }
             }.orEmpty(),
-            listed = shortfall?.listed?.map { (id, list) -> house.products[id]?.let { spokenName(it.name, house.familyName(it)) }.orEmpty() to house.shoppingLists[list]?.name.orEmpty() }.orEmpty(),
             instructions = recipe.instructions,
             imageId = recipe.imageId,
+            sourceUrl = sourceLink(recipe.sourceUrl),
             lists = house.shoppingLists.values.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { Choice(it.id, it.name) },
             cooked = cooked?.mapNotNull { missing ->
                 val product = house.products[missing.productId] ?: return@mapNotNull null

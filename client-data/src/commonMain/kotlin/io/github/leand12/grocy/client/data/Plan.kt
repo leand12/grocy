@@ -9,7 +9,8 @@ import io.github.leand12.grocy.plan.RotationCellDto
 import io.github.leand12.grocy.plan.RotationDto
 import io.github.leand12.grocy.plan.RotationInput
 import io.github.leand12.grocy.plan.RotationSummaryDto
-import io.github.leand12.grocy.recipes.RecipeSummaryDto
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 
@@ -59,8 +60,11 @@ class Plan(private val account: Account) {
     /** O nome de todas as receitas, também das arquivadas, que continuam no plano. */
     suspend fun recipeNames(): Map<String, String> = account.api().recipes(includeArchived = true).associate { it.id to it.name }
 
-    /** As receitas para escolher numa refeição, sem as arquivadas. */
-    suspend fun recipes(): List<RecipeSummaryDto> = account.api().recipes(includeArchived = false)
+    /** As receitas para escolher numa refeição, sem as arquivadas, por categoria, como nas Receitas. */
+    suspend fun recipes(): List<RecipeSection> = coroutineScope {
+        val categories = async { account.api().namedList(NamedKind.RecipeCategory.path) }
+        recipeSections(account.api().recipes(includeArchived = false), categories.await())
+    }
 
     /** Muda a refeição só em [date]; sem entradas, fica saltada (jantar fora). */
     suspend fun changeDay(date: LocalDate, slotId: String, entries: List<MealEntryInput>): MealPlanCellDto =

@@ -6,18 +6,19 @@ import io.github.leand12.grocy.catalog.NamedItemDto
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Plan
+import io.github.leand12.grocy.client.data.RecipeSection
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.plan_saved_cell
 import io.github.leand12.grocy.client.resources.rotation_saved
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.plan.RotationDto
 import io.github.leand12.grocy.plan.RotationInput
-import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -40,7 +41,7 @@ data class RotationUi(
     /** Para a grelha num ecrã largo: as refeições do dia e as entradas de todas as células. */
     val slots: List<NamedItemDto> = emptyList(),
     val cells: Map<CellKey, List<MealEntryLine>> = emptyMap(),
-    val recipes: List<RecipeSummaryDto> = emptyList(),
+    val recipes: List<RecipeSection> = emptyList(),
     val busy: Boolean = false,
 )
 
@@ -60,8 +61,11 @@ class RotationViewModel(private val route: RotationRoute, private val plan: Plan
     private val loaded = MutableStateFlow<Loaded?>(null)
     private val failed = MutableStateFlow(false)
     private val position = MutableStateFlow(route.week to route.weekday)
-    private val recipes = MutableStateFlow<List<RecipeSummaryDto>>(emptyList())
-    private val busy = MutableStateFlow(false)
+    private val recipes = MutableStateFlow<List<RecipeSection>>(emptyList())
+    private val busyState = MutableStateFlow(false)
+
+    /** Um pedido a correr, lido sem atraso: os painéis que o mandaram fecham quando acaba (docs/fluxos.md, Esperar pela rede). */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
     private val eventChannel = Channel<RotationEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -124,7 +128,7 @@ class RotationViewModel(private val route: RotationRoute, private val plan: Plan
                 current?.let {
                     val others = it.rotation.cells.filterNot { c -> c.week == week && c.weekday == weekday && c.slotId == slotId }
                     // A receita escolhida vem da lista do painel: o nome já cá está.
-                    Loaded(it.rotation.copy(cells = others + cell), it.slots, it.names + recipes.value.associate { r -> r.id to r.name })
+                    Loaded(it.rotation.copy(cells = others + cell), it.slots, it.names + recipes.value.flatMap { s -> s.recipes }.associate { r -> r.id to r.name })
                 }
             }
             RotationEvent.Message(Res.string.plan_saved_cell, weekLetter(week))
@@ -145,8 +149,8 @@ class RotationViewModel(private val route: RotationRoute, private val plan: Plan
     }
 
     private fun act(block: suspend () -> RotationEvent?) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         viewModelScope.launch {
             val event = try {
                 block()
@@ -155,7 +159,7 @@ class RotationViewModel(private val route: RotationRoute, private val plan: Plan
             } catch (e: Exception) {
                 RotationEvent.Message(rotationError(e))
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             event?.let { eventChannel.send(it) }
         }

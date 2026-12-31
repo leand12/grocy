@@ -67,6 +67,7 @@ import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.longDateText
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.units.Quantity
@@ -93,6 +94,8 @@ fun RotationScreen(
     val snackbar = LocalMessages.current.host
     var editing by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<DayMeal?>(null) }
+    // Os painéis ficam abertos, com a roda no botão, até o pedido acabar (docs/fluxos.md, Esperar pela rede).
+    val closeWhenDone = rememberCloseWhenDone(vm.busy)
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
@@ -190,13 +193,13 @@ fun RotationScreen(
             rotation,
             state.busy,
             onSave = {
-                editing = false
                 vm.update(it)
+                closeWhenDone { editing = false }
             },
-            onDismiss = { editing = false },
+            onDismiss = { closeWhenDone { editing = false } },
             onDelete = {
-                editing = false
                 vm.delete()
+                closeWhenDone { editing = false }
             },
         )
     }
@@ -207,14 +210,15 @@ fun RotationScreen(
             text = stringResource(Res.string.pick_text_cell, weekLetter(state.week)),
             recipes = state.recipes,
             onPick = {
-                picking = null
                 vm.changeCell(meal.slotId, it)
+                closeWhenDone { picking = null }
             },
-            onDismiss = { picking = null },
+            onDismiss = { closeWhenDone { picking = null } },
             onClear = {
-                picking = null
                 vm.changeCell(meal.slotId, emptyList())
+                closeWhenDone { picking = null }
             },
+            busy = state.busy,
         )
     }
 }

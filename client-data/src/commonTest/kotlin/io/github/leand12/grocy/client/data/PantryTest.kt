@@ -199,6 +199,26 @@ class PantryTest {
     }
 
     @Test
+    fun `gastei fica na unidade de abri, e um pacote abaixo de 1 kg gasta-se em g`() {
+        val kg = UnitDto("kg", "kg", "quilograma", null, "kg", "mass", "1000", false, true, 4)
+        val penne = product("massa", dimension = "mass", unit = "kg")
+        val home = House(units = units + ("kg" to kg), products = mapOf("massa" to penne), settings = SettingsDto(5))
+        fun pack(id: String, qty: String) = lot(id, "massa", qty = qty, barcode = id).copy(preservation = LotPreservation(openingQty = qty))
+
+        // "Abri 500 g" e "Gastei 350 g", e não 0,35 kg.
+        val small = pack("500", "500")
+        assertEquals("g", home.openUnit(penne, small)?.id)
+        assertEquals("500" to "350", home.openInput(penne, small, null, Quantity.parse("350"))?.let { it.qty to it.usedQty })
+        // Um pacote de 1 kg mostra-se em kg, e gasta-se em kg.
+        val big = pack("1000", "1000")
+        assertEquals("kg", home.openUnit(penne, big)?.id)
+        assertEquals("1000" to "350", home.openInput(penne, big, null, Quantity.parse("0.35"))?.let { it.qty to it.usedQty })
+        // No congelador, na base, mesmo num saco de 1 kg; e um lote solto, na de visualização.
+        assertEquals("g", home.openUnit(penne, big.copy(storage = Storage.FREEZER))?.id)
+        assertEquals("kg", home.openUnit(penne, lot("solto", "massa", qty = "600"))?.id)
+    }
+
+    @Test
     fun `gastar e abrir agrupam os lotes pela embalagem e pelo sítio, e gastar acaba primeiro os abertos`() {
         val milk = product("leite")
         val lots = listOf(

@@ -48,6 +48,7 @@ import io.github.leand12.grocy.client.resources.ic_swap_horiz
 import io.github.leand12.grocy.client.resources.ic_tune
 import io.github.leand12.grocy.client.resources.retry
 import io.github.leand12.grocy.client.resources.undo
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
@@ -68,6 +69,8 @@ import org.koin.compose.viewmodel.koinViewModel
 @Composable
 fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
+    // O batch que se está a desfazer: a roda fica no "Desfazer" dele.
+    val running by vm.actions.running.collectAsStateWithLifecycle()
     val snackbar = LocalMessages.current.host
     StockSnackbars(vm.actions, snackbar, state.recipes)
     LaunchedEffect(vm) { vm.load() }
@@ -95,7 +98,7 @@ fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = koinViewModel()) {
                 }
                 else -> {
                     item { InfoNote(stringResource(Res.string.history_note), Res.drawable.ic_info) }
-                    items(state.batches, key = { it.id }) { batch -> BatchLine(batch, state, onUndo = { vm.actions.undo(batch.id) }) }
+                    items(state.batches, key = { it.id }) { batch -> BatchLine(batch, state, undoing = running == batch.id, onUndo = { vm.actions.undo(batch.id) }) }
                 }
             }
         }
@@ -103,7 +106,7 @@ fun HistoryScreen(onBack: () -> Unit, vm: HistoryViewModel = koinViewModel()) {
 }
 
 @Composable
-private fun BatchLine(batch: BatchDto, state: HistoryUi, onUndo: () -> Unit) {
+private fun BatchLine(batch: BatchDto, state: HistoryUi, undoing: Boolean, onUndo: () -> Unit) {
     val house by koinInject<HouseStore>().house.collectAsStateWithLifecycle()
     val me = koinInject<Account>().userId
     val summary = remember(batch) { batch.summary() }
@@ -116,7 +119,7 @@ private fun BatchLine(batch: BatchDto, state: HistoryUi, onUndo: () -> Unit) {
             if (batch.undoneAt != null) {
                 Tag(stringResource(Res.string.history_undone), MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                TextButton(onUndo, enabled = state.online && !state.busy) { Text(stringResource(Res.string.undo)) }
+                TextButton(onUndo, enabled = state.online && !state.busy) { BusyContent(undoing) { Text(stringResource(Res.string.undo)) } }
             }
         },
     ) { Text(text) }

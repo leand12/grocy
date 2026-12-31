@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,11 +60,16 @@ import io.github.leand12.grocy.client.resources.catalog_meal_slots_failed
 import io.github.leand12.grocy.client.resources.catalog_meal_slots_need_network
 import io.github.leand12.grocy.client.resources.catalog_meal_slots_order
 import io.github.leand12.grocy.client.resources.catalog_no_meal_slots
+import io.github.leand12.grocy.client.resources.catalog_no_recipe_categories
 import io.github.leand12.grocy.client.resources.catalog_no_stores
 import io.github.leand12.grocy.client.resources.catalog_nothing
 import io.github.leand12.grocy.client.resources.catalog_offline
 import io.github.leand12.grocy.client.resources.catalog_presence
 import io.github.leand12.grocy.client.resources.catalog_products
+import io.github.leand12.grocy.client.resources.catalog_recipe_categories
+import io.github.leand12.grocy.client.resources.catalog_recipe_categories_failed
+import io.github.leand12.grocy.client.resources.catalog_recipe_categories_need_network
+import io.github.leand12.grocy.client.resources.catalog_recipe_categories_order
 import io.github.leand12.grocy.client.resources.catalog_reorder
 import io.github.leand12.grocy.client.resources.catalog_search
 import io.github.leand12.grocy.client.resources.catalog_stores
@@ -89,6 +93,7 @@ import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_info
 import io.github.leand12.grocy.client.resources.ic_inventory_2
+import io.github.leand12.grocy.client.resources.ic_menu_book
 import io.github.leand12.grocy.client.resources.ic_search
 import io.github.leand12.grocy.client.resources.ic_storefront
 import io.github.leand12.grocy.client.resources.ic_swap_vert
@@ -99,6 +104,7 @@ import io.github.leand12.grocy.client.resources.named_edit
 import io.github.leand12.grocy.client.resources.named_name
 import io.github.leand12.grocy.client.resources.named_new_category
 import io.github.leand12.grocy.client.resources.named_new_meal_slot
+import io.github.leand12.grocy.client.resources.named_new_recipe_category
 import io.github.leand12.grocy.client.resources.named_new_store
 import io.github.leand12.grocy.client.resources.named_up
 import io.github.leand12.grocy.client.resources.product_keep
@@ -117,6 +123,8 @@ import io.github.leand12.grocy.client.resources.unit_name
 import io.github.leand12.grocy.client.resources.unit_new
 import io.github.leand12.grocy.client.resources.unit_plural
 import io.github.leand12.grocy.client.stock.SheetColumn
+import io.github.leand12.grocy.client.ui.BusyButton
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.DiscardDialog
 import io.github.leand12.grocy.client.ui.ExpandSlot
@@ -135,6 +143,7 @@ import io.github.leand12.grocy.client.ui.ToggleChip
 import io.github.leand12.grocy.client.ui.TreeNode
 import io.github.leand12.grocy.client.ui.displayUnitLabel
 import io.github.leand12.grocy.client.ui.familyTree
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.rememberTreeAnchor
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.treeThumb
@@ -152,6 +161,7 @@ private val SECTIONS = listOf(
     CatalogSection.Categories to Res.string.catalog_categories,
     CatalogSection.Stores to Res.string.catalog_stores,
     CatalogSection.MealSlots to Res.string.catalog_meal_slots,
+    CatalogSection.RecipeCategories to Res.string.catalog_recipe_categories,
 )
 
 private val CatalogSection.kind: NamedKind?
@@ -159,6 +169,7 @@ private val CatalogSection.kind: NamedKind?
         CatalogSection.Categories -> NamedKind.Category
         CatalogSection.Stores -> NamedKind.Store
         CatalogSection.MealSlots -> NamedKind.MealSlot
+        CatalogSection.RecipeCategories -> NamedKind.RecipeCategory
         else -> null
     }
 
@@ -167,12 +178,13 @@ private val NamedKind.newLabel: StringResource
         NamedKind.Category -> Res.string.named_new_category
         NamedKind.Store -> Res.string.named_new_store
         NamedKind.MealSlot -> Res.string.named_new_meal_slot
+        NamedKind.RecipeCategory -> Res.string.named_new_recipe_category
     }
 
 /**
  * O catálogo (docs/fluxos.md, Navegação): os produtos, as unidades, as categorias (que agrupam a
- * lista), as lojas e as refeições do dia. Desenha-se para a web, mas é o mesmo no
- * Android. Tocar num produto abre o formulário.
+ * lista), as lojas, as refeições do dia e as categorias das receitas. Desenha-se para a web, mas é o
+ * mesmo no Android. Tocar num produto abre o formulário.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -182,6 +194,8 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     var section by rememberSaveable { mutableStateOf(CatalogSection.Products) }
     var editingNamed by remember { mutableStateOf<Pair<NamedKind, NamedItemDto?>?>(null) }
     var editingCategory by remember { mutableStateOf<CategoryForm?>(null) }
+    // Os painéis ficam abertos, com a roda no botão, até o pedido acabar (docs/fluxos.md, Esperar pela rede).
+    val closeWhenDone = rememberCloseWhenDone(vm.busy)
     var editingUnit by remember { mutableStateOf<UnitDto?>(null) }
     var creatingUnit by remember { mutableStateOf(false) }
     // O modo Reordenar é de um separador. A ordem muda só no ecrã até ao "Guardar", como num formulário, e sair dele
@@ -200,7 +214,7 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
     leaving?.let { exit -> DiscardDialog(onDiscard = { leaving = null; exit() }, onKeep = { leaving = null }) }
     val reorderable = when (section) {
         CatalogSection.Categories -> state.categoryTree.size > 1 || state.categoryBranches.isNotEmpty()
-        CatalogSection.Stores, CatalogSection.MealSlots -> section.kind?.let { state.named[it] }.orEmpty().size > 1
+        CatalogSection.Stores, CatalogSection.MealSlots, CatalogSection.RecipeCategories -> section.kind?.let { state.named[it] }.orEmpty().size > 1
         else -> false
     }
     LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(it.name?.let { name -> getString(it.text, name) } ?: getString(it.text)) } }
@@ -236,8 +250,9 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
                             CatalogSection.Categories -> Res.string.named_new_category to { editingCategory = CategoryForm() }
                             else -> section.kind!!.let { kind -> kind.newLabel to { editingNamed = kind to null } }
                         }
-                        // As refeições do dia só se juntam depois de lidas: a nova vai para o fim delas.
-                        IconAction(Res.drawable.ic_add, label, onClick, enabled = state.online && (section != CatalogSection.MealSlots || state.mealSlotsLoaded))
+                        // As listas que vêm da API só se juntam depois de lidas: a nova vai para o fim delas.
+                        val kind = section.kind
+                        IconAction(Res.drawable.ic_add, label, onClick, enabled = state.online && (kind?.fromApi != true || kind in state.fetched))
                     }
                 },
             )
@@ -287,8 +302,14 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
                         )
                     },
                 )
-                CatalogSection.MealSlots -> when {
-                    state.mealSlotsLoaded -> NamedList(
+                CatalogSection.MealSlots -> FetchedList(
+                    NamedKind.MealSlot,
+                    state,
+                    vm,
+                    needNetwork = Res.string.catalog_meal_slots_need_network,
+                    failed = Res.string.catalog_meal_slots_failed,
+                ) {
+                    NamedList(
                         state.named[NamedKind.MealSlot].orEmpty(),
                         editable,
                         reordering,
@@ -299,18 +320,32 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
                         onMove = { id, up -> vm.move(NamedKind.MealSlot, id, up) },
                         leading = { OrderNumber(it + 1) },
                     )
-                    // Uma lista vazia, aqui, diria que não há refeições quando só não se leram.
-                    !state.online -> ReadableList(Modifier.fillMaxSize()) {
-                        item { InfoNote(stringResource(Res.string.catalog_meal_slots_need_network), Res.drawable.ic_cloud_off) }
-                    }
-                    state.mealSlotsFailed -> ReadableList(Modifier.fillMaxSize()) {
-                        item {
-                            InfoNote(stringResource(Res.string.catalog_meal_slots_failed), Res.drawable.ic_cloud_off) {
-                                TextButton(vm::loadMealSlots) { Text(stringResource(Res.string.retry)) }
-                            }
-                        }
-                    }
-                    else -> Unit
+                }
+                CatalogSection.RecipeCategories -> FetchedList(
+                    NamedKind.RecipeCategory,
+                    state,
+                    vm,
+                    needNetwork = Res.string.catalog_recipe_categories_need_network,
+                    failed = Res.string.catalog_recipe_categories_failed,
+                ) {
+                    NamedList(
+                        state.named[NamedKind.RecipeCategory].orEmpty(),
+                        editable,
+                        reordering,
+                        empty = Res.string.catalog_no_recipe_categories,
+                        emptyIcon = Res.drawable.ic_menu_book,
+                        intro = Res.string.catalog_recipe_categories_order,
+                        onEdit = { editingNamed = NamedKind.RecipeCategory to it },
+                        onMove = { id, up -> vm.move(NamedKind.RecipeCategory, id, up) },
+                        // Como as raízes das categorias, que também dão as secções: o ícone, e sem número.
+                        leading = {
+                            IconThumb(
+                                Res.drawable.ic_menu_book,
+                                container = MaterialTheme.colorScheme.tertiaryContainer,
+                                content = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -323,28 +358,30 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
             options,
             enabled = state.online && !state.busy,
             onSave = vm::saveCategory,
-            onDismiss = { editingCategory = null },
+            onDismiss = { closeWhenDone { editingCategory = null } },
             onDelete = form.id?.let { id ->
                 {
-                    editingCategory = null
                     vm.deleteNamed(NamedKind.Category, id)
+                    closeWhenDone { editingCategory = null }
                 }
             },
+            busy = state.busy,
         )
     }
     editingNamed?.let { (kind, item) ->
         NamedSheet(
             title = stringResource(if (item == null) kind.newLabel else Res.string.named_edit),
             item = item,
-            onDismiss = { editingNamed = null },
+            busy = state.busy,
+            onDismiss = { closeWhenDone { editingNamed = null } },
             onSave = { name ->
-                editingNamed = null
                 vm.saveNamed(kind, item?.id, name)
+                closeWhenDone { editingNamed = null }
             },
             onDelete = item?.let {
                 {
-                    editingNamed = null
                     vm.deleteNamed(kind, it.id)
+                    closeWhenDone { editingNamed = null }
                 }
             },
         )
@@ -353,19 +390,24 @@ fun CatalogScreen(onBack: () -> Unit, onProduct: (String?) -> Unit, vm: CatalogV
         val unit = editingUnit
         UnitSheet(
             unit = unit,
+            busy = state.busy,
             onDismiss = {
-                creatingUnit = false
-                editingUnit = null
+                closeWhenDone {
+                    creatingUnit = false
+                    editingUnit = null
+                }
             },
             onSave = {
-                creatingUnit = false
-                editingUnit = null
                 vm.saveUnit(unit?.id, it)
+                closeWhenDone {
+                    creatingUnit = false
+                    editingUnit = null
+                }
             },
             onDelete = unit?.let {
                 {
-                    editingUnit = null
                     vm.deleteUnit(it.id)
+                    closeWhenDone { editingUnit = null }
                 }
             },
         )
@@ -502,6 +544,32 @@ private fun factorText(factor: String): String {
     return if (fraction.isEmpty()) whole else "$whole,$fraction"
 }
 
+/** Uma lista com nome que não vem no pull ([NamedKind.fromApi]): [content] depois de lida; antes, diz porque ainda não se vê. */
+@Composable
+private fun FetchedList(
+    kind: NamedKind,
+    state: CatalogUi,
+    vm: CatalogViewModel,
+    needNetwork: StringResource,
+    failed: StringResource,
+    content: @Composable () -> Unit,
+) {
+    when {
+        kind in state.fetched -> content()
+        // Uma lista vazia, aqui, diria que não há nenhuma quando só não se leram.
+        !state.online -> ReadableList(Modifier.fillMaxSize()) {
+            item { InfoNote(stringResource(needNetwork), Res.drawable.ic_cloud_off) }
+        }
+        kind in state.fetchFailed -> ReadableList(Modifier.fillMaxSize()) {
+            item {
+                InfoNote(stringResource(failed), Res.drawable.ic_cloud_off) {
+                    TextButton({ vm.load(kind) }) { Text(stringResource(Res.string.retry)) }
+                }
+            }
+        }
+    }
+}
+
 /**
  * Uma lista com nome, pela ordem dela (docs/clientes.md, Catálogo), com o [intro] por cima, a dizer para que serve a
  * ordem; vazia, diz [empty], com o [emptyIcon]. À esquerda de cada item fica o [leading], que recebe a posição. Tocar
@@ -570,21 +638,32 @@ internal fun MoveArrows(enabled: Boolean, first: Boolean, last: Boolean, onMove:
 private fun NamedSheet(
     title: String,
     item: NamedItemDto?,
+    busy: Boolean,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     var name by rememberSaveable { mutableStateOf(item?.name.orEmpty()) }
+    // Apagar ou guardar: a roda fica no botão em que se tocou.
+    var deleting by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.named_name)) }, singleLine = true)
             if (onDelete != null) Text(stringResource(Res.string.named_delete_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (onDelete != null) TextButton(onDelete) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) }
+                if (onDelete != null) {
+                    TextButton({
+                        deleting = true
+                        onDelete()
+                    }, enabled = !busy) { BusyContent(busy && deleting) { Text(stringResource(Res.string.delete), color = MaterialTheme.colorScheme.error) } }
+                }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                    Button({ onSave(name) }, enabled = name.isNotBlank()) { Text(stringResource(Res.string.save)) }
+                    BusyButton({
+                        deleting = false
+                        onSave(name)
+                    }, busy && !deleting, stringResource(Res.string.save), enabled = name.isNotBlank() && !busy)
                 }
             }
         }
@@ -597,8 +676,10 @@ private fun NamedSheet(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UnitSheet(unit: UnitDto?, onDismiss: () -> Unit, onSave: (UnitInput) -> Unit, onDelete: (() -> Unit)?) {
+private fun UnitSheet(unit: UnitDto?, busy: Boolean, onDismiss: () -> Unit, onSave: (UnitInput) -> Unit, onDelete: (() -> Unit)?) {
     var name by rememberSaveable { mutableStateOf(unit?.name.orEmpty()) }
+    // Apagar ou guardar: a roda fica no botão em que se tocou.
+    var deleting by remember { mutableStateOf(false) }
     var plural by rememberSaveable { mutableStateOf(unit?.namePlural.orEmpty()) }
     var abbreviation by rememberSaveable { mutableStateOf(unit?.abbreviation.orEmpty()) }
     var dimension by rememberSaveable { mutableStateOf(unit?.dimension) }
@@ -633,11 +714,17 @@ private fun UnitSheet(unit: UnitDto?, onDismiss: () -> Unit, onSave: (UnitInput)
                 )
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (onDelete != null) TextButton(onDelete) { Text(stringResource(Res.string.unit_delete), color = MaterialTheme.colorScheme.error) }
+                if (onDelete != null) {
+                    TextButton({
+                        deleting = true
+                        onDelete()
+                    }, enabled = !busy) { BusyContent(busy && deleting) { Text(stringResource(Res.string.unit_delete), color = MaterialTheme.colorScheme.error) } }
+                }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                    Button(
+                    BusyButton(
                         {
+                            deleting = false
                             onSave(
                                 UnitInput(
                                     name = name.trim(),
@@ -649,8 +736,10 @@ private fun UnitSheet(unit: UnitDto?, onDismiss: () -> Unit, onSave: (UnitInput)
                                 ),
                             )
                         },
-                        enabled = name.isNotBlank() && (dimension == null || factor.isNotBlank()),
-                    ) { Text(stringResource(Res.string.save)) }
+                        busy && !deleting,
+                        stringResource(Res.string.save),
+                        enabled = name.isNotBlank() && (dimension == null || factor.isNotBlank()) && !busy,
+                    )
                 }
             }
         }

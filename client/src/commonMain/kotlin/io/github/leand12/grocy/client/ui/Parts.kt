@@ -314,10 +314,10 @@ fun whenText(instant: String): String {
 fun Modifier.shapedClickable(shape: Shape, enabled: Boolean = true, onClickLabel: String? = null, onClick: () -> Unit): Modifier =
     clip(shape).clickable(interactionSource = null, indication = ripple(focusRingShape = shape), enabled = enabled, onClickLabel = onClickLabel, onClick = onClick)
 
-/** O título de uma secção, a verde, com um texto opcional à direita. */
+/** O título de uma secção, a verde, com um texto opcional à direita. [inset] é a margem dos lados, para alinhar com o que vem por baixo. */
 @Composable
-fun SectionHeader(title: String, trailing: String? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+fun SectionHeader(title: String, trailing: String? = null, inset: Dp = 16.dp) {
+    Row(Modifier.fillMaxWidth().padding(start = inset, end = inset, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
             Modifier.weight(1f).semantics { heading() },

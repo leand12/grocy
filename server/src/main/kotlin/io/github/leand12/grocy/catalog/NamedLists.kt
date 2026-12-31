@@ -19,7 +19,10 @@ import org.jooq.Table
 import org.jooq.TableField
 import java.util.UUID
 
-/** Lojas e refeições do dia: só nome (único, sem distinguir maiúsculas) e ordem. Apagar uma deixa NULL onde era usada (lotes, listas). */
+/**
+ * Lojas, refeições do dia e categorias das receitas: só nome (único, sem distinguir maiúsculas) e ordem. Apagar uma
+ * loja ou uma categoria deixa NULL onde era usada (lotes, listas, receitas); uma refeição em uso não se apaga.
+ */
 class NamedListService<R : Record>(
     private val db: DSLContext,
     private val table: Table<R>,

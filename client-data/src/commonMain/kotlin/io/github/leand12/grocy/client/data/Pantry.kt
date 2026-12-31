@@ -4,6 +4,7 @@ import io.github.leand12.grocy.catalog.BarcodeDto
 import io.github.leand12.grocy.catalog.ProductDto
 import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.Storage
+import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.stock.LotDto
 import io.github.leand12.grocy.stock.LotInput
 import io.github.leand12.grocy.stock.OpenInput
@@ -163,14 +164,26 @@ fun House.opens(product: ProductDto, lot: LotDto): Quantity? {
 }
 
 /**
- * Abrir e gastar logo parte do que se abriu, num batch (docs/fluxos.md, percurso 3). [opened] e [used] estão na
- * unidade em que o lote se mostra (num congelador, a base); [opened] só conta num lote sem [opens], e [used] null é
- * não gastar nada. Null se não converter, se faltar quanto se abriu, ou se se gastar mais do que se abre.
+ * A unidade em que se escreve o que se abriu e o que se gastou (docs/fluxos.md, percurso 3): a de visualização ou,
+ * num congelador, a base. Uma embalagem que se mostra na base ("Abri 500 g" num produto em kg) gasta-se também na
+ * base, para "Gastei" ficar na unidade de "Abri".
+ */
+fun House.openUnit(product: ProductDto, lot: LotDto): UnitDto? {
+    val base = units.values.firstOrNull { it.isBase && it.dimension == product.dimension }
+    if (lot.isFrozen) return base
+    val shown = opens(product, lot)?.let { amount(product, it) }
+    return if (shown != null && shown.unit.id == base?.id) base else units[product.displayUnitId]
+}
+
+/**
+ * Abrir e gastar logo parte do que se abriu, num batch (docs/fluxos.md, percurso 3). [opened] e [used] estão em
+ * [openUnit]; [opened] só conta num lote sem [opens], e [used] null é não gastar nada. Null se não converter, se
+ * faltar quanto se abriu, ou se se gastar mais do que se abre.
  */
 fun House.openInput(product: ProductDto, lot: LotDto, opened: Quantity?, used: Quantity?, hours: Int? = null): OpenInput? {
     if (hours != null && hours <= 0) return null
-    val unitId = if (lot.isFrozen) null else product.displayUnitId
-    fun base(value: Quantity) = if (unitId == null) value else converter(product).toBase(value, unitId)
+    val unitId = openUnit(product, lot)?.id ?: return null
+    fun base(value: Quantity) = converter(product).toBase(value, unitId)
     val open = opens(product, lot) ?: opened?.takeIf { it > Quantity.ZERO }?.let { base(it) ?: return null } ?: return null
     val spent = used?.let { base(it) ?: return null } ?: Quantity.ZERO
     if (spent > open) return null

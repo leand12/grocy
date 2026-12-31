@@ -16,7 +16,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -109,11 +108,14 @@ import io.github.leand12.grocy.client.resources.setup_username_help
 import io.github.leand12.grocy.client.resources.sign_out
 import io.github.leand12.grocy.client.stock.SheetColumn
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.BusyButton
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.Tag
 import io.github.leand12.grocy.client.ui.dateText
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.settings.DUE_SOON_DAYS_RANGE
 import kotlinx.coroutines.launch
@@ -151,6 +153,9 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
     var changingPassword by remember { mutableStateOf(false) }
     var toggling by remember { mutableStateOf<UserDto?>(null) }
     var revoking by remember { mutableStateOf<TokenDto?>(null) }
+    // As perguntas ficam abertas, com a roda no botão, até o pedido acabar (docs/fluxos.md, Esperar pela rede).
+    val closeWhenDone = rememberCloseWhenDone(vm.busy)
+    var signingOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.saveFailed.collect { snackbar.showSnackbar(getString(Res.string.settings_save_failed)) } }
     LaunchedEffect(vm) {
         vm.events.collect { event ->
@@ -216,7 +221,17 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
                 Section(Res.string.settings_device)
                 Devices(state, onRevoke = { revoking = it }, onRetry = vm::loadDevices)
                 if (account.deviceName == null) Note(stringResource(Res.string.settings_web_session))
-                OutlinedButton({ scope.launch { account.signOut() } }, Modifier.padding(16.dp)) { Text(stringResource(Res.string.sign_out)) }
+                // Terminar a sessão avisa o servidor antes de esquecer o token, por isso espera pela rede.
+                OutlinedButton({
+                    signingOut = true
+                    scope.launch {
+                        try {
+                            account.signOut()
+                        } finally {
+                            signingOut = false
+                        }
+                    }
+                }, Modifier.padding(16.dp), enabled = !signingOut) { BusyContent(signingOut) { Text(stringResource(Res.string.sign_out)) } }
             }
         }
     }
@@ -227,30 +242,30 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = koinViewModel()) 
         val disable = !user.disabled
         // Desativar termina as sessões da pessoa em todos os dispositivos: pergunta-se antes.
         AlertDialog(
-            onDismissRequest = { toggling = null },
+            onDismissRequest = { closeWhenDone { toggling = null } },
             title = { Text(stringResource(if (disable) Res.string.people_disable_title else Res.string.people_enable_title, user.displayName)) },
             text = { Text(stringResource(if (disable) Res.string.people_disable_text else Res.string.people_enable_text)) },
             confirmButton = {
                 TextButton({
-                    toggling = null
                     vm.setDisabled(user, disable)
-                }) { Text(stringResource(if (disable) Res.string.people_disable else Res.string.people_enable)) }
+                    closeWhenDone { toggling = null }
+                }, enabled = !state.busy) { BusyContent(state.busy) { Text(stringResource(if (disable) Res.string.people_disable else Res.string.people_enable)) } }
             },
-            dismissButton = { TextButton({ toggling = null }) { Text(stringResource(Res.string.cancel)) } },
+            dismissButton = { TextButton({ toggling = null }, enabled = !state.busy) { Text(stringResource(Res.string.cancel)) } },
         )
     }
     revoking?.let { token ->
         AlertDialog(
-            onDismissRequest = { revoking = null },
+            onDismissRequest = { closeWhenDone { revoking = null } },
             title = { Text(stringResource(Res.string.devices_revoke_title, deviceLabel(token))) },
             text = { Text(stringResource(Res.string.devices_revoke_text)) },
             confirmButton = {
                 TextButton({
-                    revoking = null
                     vm.revoke(token)
-                }) { Text(stringResource(Res.string.sign_out)) }
+                    closeWhenDone { revoking = null }
+                }, enabled = !state.busy) { BusyContent(state.busy) { Text(stringResource(Res.string.sign_out)) } }
             },
-            dismissButton = { TextButton({ revoking = null }) { Text(stringResource(Res.string.cancel)) } },
+            dismissButton = { TextButton({ revoking = null }, enabled = !state.busy) { Text(stringResource(Res.string.cancel)) } },
         )
     }
 }
@@ -377,7 +392,7 @@ private fun NewPersonSheet(state: SettingsUi, onDismiss: () -> Unit, onSave: (St
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
             )
             state.sheetError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-            SheetButtons(onDismiss, { onSave(username, name, password) }, enabled = !state.busy && name.isNotBlank() && username.isNotBlank() && password.length >= 8)
+            SheetButtons(onDismiss, { onSave(username, name, password) }, enabled = name.isNotBlank() && username.isNotBlank() && password.length >= 8, busy = state.busy)
         }
     }
 }
@@ -410,17 +425,18 @@ private fun PasswordSheet(state: SettingsUi, onDismiss: () -> Unit, onSave: (Str
             SheetButtons(
                 onDismiss,
                 { onSave(current.text.toString(), new.text.toString()) },
-                enabled = !state.busy && current.text.isNotEmpty() && new.text.length >= 8,
+                enabled = current.text.isNotEmpty() && new.text.length >= 8,
+                busy = state.busy,
             )
         }
     }
 }
 
 @Composable
-private fun SheetButtons(onDismiss: () -> Unit, onSave: () -> Unit, enabled: Boolean) {
+private fun SheetButtons(onDismiss: () -> Unit, onSave: () -> Unit, enabled: Boolean, busy: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-        Button(onSave, enabled = enabled) { Text(stringResource(Res.string.save)) }
+        BusyButton(onSave, busy, stringResource(Res.string.save), enabled = enabled)
     }
 }
 

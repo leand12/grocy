@@ -9,6 +9,8 @@ import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.off.OffSuggestionDto
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** O que é um código lido. */
 sealed interface CodeLookup {
@@ -48,8 +50,15 @@ data class NewProduct(
 /**
  * Ler um código em casa (docs/fluxos.md, percurso 3): saber de que produto é e, se a casa não o
  * conhece, juntá-lo a um produto genérico, com a ajuda do Open Food Facts. Criar precisa de rede.
+ * A imagem do Open Food Facts importa-se em [scope], que vive tanto como a app, e chega com [requestSync].
  */
-class Catalog(private val account: Account, private val store: HouseStore, private val sync: Sync) {
+class Catalog(
+    private val account: Account,
+    private val store: HouseStore,
+    private val sync: Sync,
+    private val scope: CoroutineScope,
+    private val requestSync: () -> Unit,
+) {
 
     /**
      * Com rede, pergunta ao servidor, que pode conhecer um código que o telemóvel ainda não recebeu.
@@ -137,15 +146,8 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
         // O packQty sugerido está em g ou ml: só serve a um produto da mesma dimensão.
         val packQty = suggestion?.takeIf { it.dimension == product.dimension }?.packQty
         val barcode = api.createBarcode(product.id, BarcodeInput(code.trim(), brand = suggestion?.brand, packQty = packQty))
-        if (importImage && suggestion?.imageUrl != null) {
-            try {
-                api.importOffImage(product.id, barcode.id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Sem imagem, o código fica na mesma: importa-se depois, na web.
-            }
-        }
+        // O que vem a seguir (riscar, a ficha) não precisa da imagem.
+        if (importImage && suggestion?.imageUrl != null) api.importOffImageLater(scope, product.id, barcode.id, requestSync)
         sync.pull()
         return CodeLookup.Known(product.id, barcode.id)
     }
@@ -153,4 +155,28 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
     private companion object {
         val THOUSAND = Quantity.parse("1000")
     }
+}
+
+/**
+ * Importa a imagem do Open Food Facts para o código, e diz se correu bem. Se falhar, o código fica na mesma:
+ * importa-se depois, na web.
+ */
+private suspend fun Api.tryImportOffImage(productId: String, barcodeId: String): Boolean =
+    try {
+        importOffImage(productId, barcodeId)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Fica sem imagem.
+        false
+    }
+
+/**
+ * Importa a imagem do Open Food Facts sem a esperar: o servidor vai duas vezes ao Open Food Facts (o produto e a
+ * imagem), e quem gravou o código não precisa dela para seguir. Corre em [scope], que vive tanto como a app, para não
+ * parar quando o painel fecha; quando acaba, [requestSync] traz a foto. Até lá, o código fica sem ela.
+ */
+internal fun Api.importOffImageLater(scope: CoroutineScope, productId: String, barcodeId: String, requestSync: () -> Unit) {
+    scope.launch { if (tryImportOffImage(productId, barcodeId)) requestSync() }
 }

@@ -61,12 +61,12 @@ fun appModules(platform: Module): List<Module> = listOf(
         single { Stock(get(), get()) }
         single { LastAction() }
         single { Plan(get()) }
-        single { Catalog(get(), get(), get()) }
+        single { Catalog(get(), get(), get(), get(), requestSync = get<SyncRunner>()::request) }
         single { Recipes(get(), get(), get(), get()) }
         single { People(get()) }
         single { Devices(get()) }
         single { ProductImages(get(), get()) }
-        single { CatalogEditor(get(), get(), get()) }
+        single { CatalogEditor(get(), get(), get(), get(), requestSync = get<SyncRunner>()::request) }
         viewModelOf(::StartViewModel)
         viewModelOf(::ListViewModel)
         viewModelOf(::ArrivalViewModel)

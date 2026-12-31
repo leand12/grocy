@@ -63,15 +63,16 @@ Todas exigem token e ficam em `/api/v1`.
 - **`basicKey`** identifica um dos [38 básicos](conservacao.md#de-onde-vêm-os-lembretes-dos-básicos). O assistente envia a chave no `POST` do produto de raiz com o perfil correspondente. O `PUT` conserva a chave. O detalhe e a sincronização devolvem-na mesmo quando o perfil mudou.
 - **`minStock` e `keepInStock`:** `minStock` só existe em `quantity`, e `keepInStock` só em `presence` (`400 invalid_min_stock` e `400 invalid_keep_in_stock`).
 - **Arquivar:** esconde o produto da lista e da pesquisa, sem perder o histórico. Arquivar duas vezes mantém a data da primeira.
-- **Apagar** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`). Se estiver em uso, pode arquivar-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades passam a produtos simples e guardam a categoria e as conversões que herdavam. Só as variedades sem perfil próprio recebem também o perfil e as regras que herdavam do pai.
+- **Apagar** só funciona num produto sem lotes, receitas nem refeições (`409 product_in_use`). Se estiver em uso, pode arquivar-se. Os códigos, as conversões, as regras e os itens de listas do produto são apagados com ele. As variedades passam a produtos simples e guardam a categoria e as conversões que herdavam. Só as variedades sem perfil próprio recebem também o perfil e as regras que herdavam do pai. O nome de cada uma passa a levar o do pai, como numa frase: "Café" em "Licor" fica "Licor café". Se um desses nomes já existir, não se apaga nada (`409 variety_name_taken`).
 
 ## Variedades
 
 O que são, e o que muda no stock, nas receitas e na lista, está no [modelo de dados](modelo-de-dados.md#variedades). Aqui ficam as regras do serviço.
 
 - **Escolher o pai:** com `parentId`, o produto passa a variedade. O pai tem de ser um produto sem pai e com a mesma `dimension` e o mesmo `stockMode`, e o produto não pode ter variedades suas (`400 invalid_parent`). A base garante o mesmo pela FK.
-- **Passar um produto que já existe para dentro de um pai** (já havia "Arroz agulha" e só depois se criou "Arroz"): os lotes, os códigos e as conversões ficam com ele. Como deixa de ter categoria, a app envia `categoryId` a NULL.
-- **Sair do pai, ou mudar de pai:** `parentId` a NULL (a app propõe a categoria do pai e, se a variedade não tiver perfil próprio, envia o do pai), ou outro pai. Se uma unidade em uso só convertia pela conversão do pai antigo, é recusado (`409 unit_in_use`): junta-se primeiro a conversão à variedade.
+- **O nome:** uma variedade tem só o que a distingue na família, "Café" em "Licor" (ver [modelo de dados](modelo-de-dados.md#variedades)). O nome é único entre irmãos, sem distinguir maiúsculas: entre os produtos sem pai, e dentro de cada família (`409 duplicate`). "Licor › Café" pode existir ao lado do produto "Café".
+- **Passar um produto que já existe para dentro de um pai** (já havia "Arroz agulha" e só depois se criou "Arroz"): os lotes, os códigos e as conversões ficam com ele. Como deixa de ter categoria, a app envia `categoryId` a NULL. Propõe também o nome sem o do pai no início, "Agulha".
+- **Sair do pai, ou mudar de pai:** `parentId` a NULL (a app propõe a categoria do pai e, se a variedade não tiver perfil próprio, envia o do pai), ou outro pai. Se uma unidade em uso só convertia pela conversão do pai antigo, é recusado (`409 unit_in_use`): junta-se primeiro a conversão à variedade. Ao sair, a app propõe o nome com o do pai antes, "Licor café": sozinho, "Café" chocaria com o produto "Café". Ao mudar de pai, o nome fica.
 - **Arquivar um pai** não arquiva as variedades.
 - **No JSON:** o produto traz `parentId`. O pai não diz quais são as variedades; os clientes veem-nas pelos produtos que lhe apontam.
 
@@ -166,7 +167,7 @@ Exemplo de campos do `PUT` completo de um produto
 
 São os mesmos do resto da API (`{code, message}`, ver [autenticação](autenticacao.md#erros)).
 
-Os códigos específicos do catálogo estão nas secções acima: `invalid_parent`, `invalid_category`, `invalid_rule` e `category_cycle` são os da hierarquia. Se o serviço não validar algo antes e for a base de dados a recusar, a resposta é um destes erros genéricos:
+Os códigos específicos do catálogo estão nas secções acima: `invalid_parent`, `invalid_category`, `invalid_rule`, `category_cycle` e `variety_name_taken` são os da hierarquia. Se o serviço não validar algo antes e for a base de dados a recusar, a resposta é um destes erros genéricos:
 
 | Código | Estado | Quando |
 |---|---|---|

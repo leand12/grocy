@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.client.data.shoppingThrough
 import io.github.leand12.grocy.client.recipes.ProductPickerSheet
 import io.github.leand12.grocy.client.resources.Res
@@ -122,7 +123,6 @@ import io.github.leand12.grocy.client.resources.list_untick
 import io.github.leand12.grocy.client.resources.nothing
 import io.github.leand12.grocy.client.resources.prepare_list_default
 import io.github.leand12.grocy.client.resources.price_field
-import io.github.leand12.grocy.client.resources.price_invalid
 import io.github.leand12.grocy.client.resources.price_last
 import io.github.leand12.grocy.client.resources.price_last_no_date
 import io.github.leand12.grocy.client.resources.price_moved
@@ -164,6 +164,9 @@ import io.github.leand12.grocy.client.scan.NewProductSheet
 import io.github.leand12.grocy.client.scan.ScanDialog
 import io.github.leand12.grocy.client.scan.ScanFab
 import io.github.leand12.grocy.client.scan.canScanBarcodes
+import io.github.leand12.grocy.client.ui.BusyButton
+import io.github.leand12.grocy.client.ui.BusyContent
+import io.github.leand12.grocy.client.ui.BusyIcon
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconAction
@@ -172,19 +175,25 @@ import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.PriceBasis
+import io.github.leand12.grocy.client.ui.PriceField
 import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ProductThumb
+import io.github.leand12.grocy.client.ui.PullRefreshBox
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.WhileVisible
 import io.github.leand12.grocy.client.ui.dateText
+import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.longDateText
 import io.github.leand12.grocy.client.ui.moneyText
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.rowAnimation
-import io.github.leand12.grocy.client.ui.spokenName
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.timeText
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
+import io.github.leand12.grocy.client.ui.unitPriceText
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.delay
 import kotlinx.datetime.DatePeriod
@@ -214,14 +223,17 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     var creating by remember { mutableStateOf<Pair<ItemRow, String>?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var askingUntil by remember { mutableStateOf(false) }
+    // A folha "Até quando?" e o aviso do texto livre ficam abertos, com a roda no botão, até o pedido acabar.
+    val closeRefresh = rememberCloseWhenDone(vm.refreshing)
+    val closePutAway = rememberCloseWhenDone(vm.putting)
     // O texto livre riscado que "Arrumar" vai tirar da lista sem o pôr no stock, enquanto o aviso está aberto.
     var warning by remember { mutableStateOf<List<TickedText>?>(null) }
     val scan by vm.scan.collectAsStateWithLifecycle()
 
-    // Enquanto a lista está aberta, vê-se o que os outros riscaram.
-    LaunchedEffect(Unit) {
+    // Enquanto a lista está à vista, vê-se o que os outros riscaram; com a app escondida, para.
+    WhileVisible {
         while (true) {
-            vm.refresh()
+            vm.sync()
             delay(30.seconds)
         }
     }
@@ -281,10 +293,11 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
     if (askingUntil) {
         RefreshSheet(
             state.selected?.name.orEmpty(),
-            onDismiss = { askingUntil = false },
+            busy = state.refreshing,
+            onDismiss = { closeRefresh { askingUntil = false } },
         ) {
-            askingUntil = false
             vm.refreshMissing(it)
+            closeRefresh { askingUntil = false }
         }
     }
 
@@ -292,11 +305,12 @@ fun ListScreen(menu: MenuActions, onArrived: () -> Unit, vm: ListViewModel = koi
         FreeTextWarning(
             items,
             ticked = state.tickedEverywhere,
+            busy = state.putting,
             onPutAway = {
-                warning = null
                 vm.putAway(items.map { it.id }.toSet())
+                closePutAway { warning = null }
             },
-            onDismiss = { warning = null },
+            onDismiss = { closePutAway { warning = null } },
         )
     }
 
@@ -347,53 +361,55 @@ private fun Lists(state: ListUi, vm: ListViewModel, onEdit: (ItemRow) -> Unit, o
             }
         }
     }
-    ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
-        if (!state.online && !state.web) item { Banner(Res.drawable.ic_cloud_off, stringResource(Res.string.list_offline_banner)) }
-        item { AddField(state, vm) }
-        items(state.suggestions, key = { "s-" + it.productId }) { suggestion ->
-            ListRow(
-                supportingContent = suggestion.onList?.let { { Text(stringResource(Res.string.list_already_on, it)) } },
-                leadingContent = { Icon(painterResource(Res.drawable.ic_add), null) },
-                modifier = Modifier.clickable { vm.addProduct(suggestion.productId) },
-            ) { ProductName(suggestion.name, suggestion.family) }
-        }
-        if (state.query.isNotBlank()) {
-            item(key = "text") {
+    PullRefreshBox(vm.pullRefresh, Modifier.fillMaxSize()) {
+        ReadableList(Modifier.fillMaxSize(), bottom = FAB_CLEARANCE) {
+            if (!state.online && !state.web) item { Banner(Res.drawable.ic_cloud_off, stringResource(Res.string.list_offline_banner)) }
+            item { AddField(state, vm) }
+            items(state.suggestions, key = { "s-" + it.productId }) { suggestion ->
                 ListRow(
-                    supportingContent = { Text(stringResource(Res.string.list_add_text_help)) },
-                    leadingContent = { Icon(painterResource(Res.drawable.ic_edit_note), null) },
-                    modifier = Modifier.clickable { vm.addText() },
-                ) { Text(stringResource(Res.string.list_add_text, state.query.trim())) }
+                    supportingContent = suggestion.onList?.let { { Text(stringResource(Res.string.list_already_on, it)) } },
+                    leadingContent = { Icon(painterResource(Res.drawable.ic_add), null) },
+                    modifier = Modifier.clickable { vm.addProduct(suggestion.productId) },
+                ) { ProductName(suggestion.name, suggestion.family) }
             }
-        }
-        if (state.query.isBlank()) item(key = "refresh") { RefreshRow(state, onRefresh) }
-        state.refreshed?.let { refreshed -> item(key = "refreshed") { RefreshedCard(refreshed, vm::dismissRefresh) } }
-        if (state.groups.isEmpty() && state.cart.isEmpty() && state.query.isBlank()) {
-            item { EmptyState(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_empty_title), stringResource(Res.string.list_empty_text)) }
-        }
-        for (group in state.groups) {
-            item(key = "g-" + group.category) { Section(group.category ?: stringResource(Res.string.list_no_category)) }
-            items(group.items, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
-        }
-        if (state.groups.isEmpty() && state.cart.isNotEmpty()) {
-            item { Banner(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_all_in_cart)) }
-        }
-        if (state.cart.isNotEmpty()) {
-            item(key = "cart") {
-                Row(
-                    Modifier.fillMaxWidth().clickable { cartOpen = !cartOpen }.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(Res.string.list_cart, state.cart.size),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Icon(painterResource(if (cartOpen) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null)
+            if (state.query.isNotBlank()) {
+                item(key = "text") {
+                    ListRow(
+                        supportingContent = { Text(stringResource(Res.string.list_add_text_help)) },
+                        leadingContent = { Icon(painterResource(Res.drawable.ic_edit_note), null) },
+                        modifier = Modifier.clickable { vm.addText() },
+                    ) { Text(stringResource(Res.string.list_add_text, state.query.trim())) }
                 }
             }
-            if (cartOpen) items(state.cart, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
+            if (state.query.isBlank()) item(key = "refresh") { RefreshRow(state, onRefresh) }
+            state.refreshed?.let { refreshed -> item(key = "refreshed") { RefreshedCard(refreshed, vm::dismissRefresh) } }
+            if (state.groups.isEmpty() && state.cart.isEmpty() && state.query.isBlank()) {
+                item { EmptyState(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_empty_title), stringResource(Res.string.list_empty_text)) }
+            }
+            for (group in state.groups) {
+                item(key = "g-" + group.category) { Section(group.category ?: stringResource(Res.string.list_no_category)) }
+                items(group.items, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
+            }
+            if (state.groups.isEmpty() && state.cart.isNotEmpty()) {
+                item { Banner(Res.drawable.ic_shopping_cart, stringResource(Res.string.list_all_in_cart)) }
+            }
+            if (state.cart.isNotEmpty()) {
+                item(key = "cart") {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { cartOpen = !cartOpen }.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(Res.string.list_cart, state.cart.size),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Icon(painterResource(if (cartOpen) Res.drawable.ic_expand_less else Res.drawable.ic_expand_more), null)
+                    }
+                }
+                if (cartOpen) items(state.cart, key = { it.id }) { ItemLine(it, vm, onEdit, onAssociate, rowAnimation()) }
+            }
         }
     }
 }
@@ -507,9 +523,11 @@ private fun BottomBar(state: ListUi, onPutAway: () -> Unit) {
             if (state.tickedEverywhere > 0) {
                 if (state.online) {
                     Button(onPutAway, enabled = !state.putting) {
-                        Icon(painterResource(Res.drawable.ic_inventory), null, Modifier.size(18.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text(pluralStringResource(Res.plurals.put_away_action, state.tickedEverywhere, state.tickedEverywhere))
+                        BusyContent(state.putting) {
+                            Icon(painterResource(Res.drawable.ic_inventory), null, Modifier.size(18.dp))
+                            Spacer(Modifier.size(8.dp))
+                            Text(pluralStringResource(Res.plurals.put_away_action, state.tickedEverywhere, state.tickedEverywhere))
+                        }
                     }
                 } else {
                     Button({}, enabled = false) { Text(stringResource(Res.string.put_away_needs_network)) }
@@ -525,7 +543,7 @@ private fun BottomBar(state: ListUi, onPutAway: () -> Unit) {
  * lista, onde se podem associar a um produto.
  */
 @Composable
-private fun FreeTextWarning(items: List<TickedText>, ticked: Int, onPutAway: () -> Unit, onDismiss: () -> Unit) {
+private fun FreeTextWarning(items: List<TickedText>, ticked: Int, busy: Boolean, onPutAway: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(pluralStringResource(Res.plurals.put_away_text_title, items.size, items.size)) },
@@ -542,7 +560,7 @@ private fun FreeTextWarning(items: List<TickedText>, ticked: Int, onPutAway: () 
                 Text(pluralStringResource(Res.plurals.put_away_text_body, items.size))
             }
         },
-        confirmButton = { TextButton(onPutAway) { Text(pluralStringResource(Res.plurals.put_away_action, ticked, ticked)) } },
+        confirmButton = { TextButton(onPutAway, enabled = !busy) { BusyContent(busy) { Text(pluralStringResource(Res.plurals.put_away_action, ticked, ticked)) } } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) } },
     )
 }
@@ -551,9 +569,10 @@ private fun FreeTextWarning(items: List<TickedText>, ticked: Int, onPutAway: () 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PriceSheet(result: ScanResult.Known, state: ListUi, vm: ListViewModel) {
-    var price by rememberSaveable(result.barcodeId) { mutableStateOf(result.lastPrice?.perPack?.toString()?.replace('.', ',').orEmpty()) }
+    var price by rememberSaveable(result.barcodeId) { mutableStateOf(result.lastPrice?.perPack?.display().orEmpty()) }
+    var perUnit by rememberSaveable(result.barcodeId) { mutableStateOf(false) }
     var invalid by remember(result.barcodeId) { mutableStateOf(false) }
-    val tick = { if (!vm.tickScanned(price)) invalid = true }
+    val tick = { if (!vm.tickScanned(price, perUnit)) invalid = true }
     ModalBottomSheet(onDismissRequest = vm::dismissScan) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ProductName(result.name, result.family, style = MaterialTheme.typography.headlineSmall)
@@ -566,25 +585,27 @@ private fun PriceSheet(result: ScanResult.Known, state: ListUi, vm: ListViewMode
             }
             val last = result.lastPrice
             val purchasedOn = last?.purchasedOn
+            // O último preço como se está a escrever: pela embalagem ou por kg.
+            val lastText = last?.let { l -> l.perUnit?.takeIf { perUnit }?.let { unitPriceText(it, result.dimension) } ?: l.perPack.text() }
             val help = when {
-                invalid -> stringResource(Res.string.price_invalid)
-                last == null -> stringResource(Res.string.price_none)
-                purchasedOn == null -> stringResource(Res.string.price_last_no_date, moneyText(last.perPack.toString()))
-                else -> stringResource(Res.string.price_last, moneyText(last.perPack.toString()), dateText(purchasedOn))
+                lastText == null -> stringResource(Res.string.price_none)
+                purchasedOn == null -> stringResource(Res.string.price_last_no_date, lastText)
+                else -> stringResource(Res.string.price_last, lastText, dateText(purchasedOn))
             }
-            OutlinedTextField(
-                value = price,
-                onValueChange = {
+            PriceField(
+                text = price,
+                onText = {
                     price = it
                     invalid = false
                 },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(Res.string.price_field)) },
-                suffix = { Text("€") },
-                supportingText = { Text(help) },
-                isError = invalid,
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                perUnit = perUnit,
+                onPerUnit = { perUnit = it },
+                basis = result.packQty?.let { PriceBasis(Quantity.parse(it), result.pack, isPack = true) },
+                dimension = result.dimension,
+                label = stringResource(Res.string.price_field),
+                invalid = invalid,
+                help = help,
+                imeAction = ImeAction.Done,
                 keyboardActions = KeyboardActions(onDone = { tick() }),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -742,7 +763,8 @@ private fun RefreshRow(state: ListUi, onRefresh: () -> Unit) {
         AssistChip(
             onClick = onRefresh,
             label = { Text(stringResource(Res.string.refresh_action)) },
-            leadingIcon = { Icon(painterResource(Res.drawable.ic_event_upcoming), null, Modifier.size(18.dp)) },
+            // Enquanto atualiza, a roda fica no lugar do ícone.
+            leadingIcon = { if (state.refreshing) BusyIcon(18.dp) else Icon(painterResource(Res.drawable.ic_event_upcoming), null, Modifier.size(18.dp)) },
             enabled = state.online && !state.refreshing,
         )
     }
@@ -800,7 +822,7 @@ private fun Highlighted(text: String) {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalTime::class)
 @Composable
-private fun RefreshSheet(listName: String, onDismiss: () -> Unit, onRefresh: (LocalDate) -> Unit) {
+private fun RefreshSheet(listName: String, busy: Boolean, onDismiss: () -> Unit, onRefresh: (LocalDate) -> Unit) {
     val today = today()
     val oneWeek = today.shoppingThrough(1)
     val twoWeeks = today.shoppingThrough(2)
@@ -820,7 +842,7 @@ private fun RefreshSheet(listName: String, onDismiss: () -> Unit, onRefresh: (Lo
             Text(stringResource(Res.string.refresh_where, listName), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                Button({ onRefresh(until) }) { Text(stringResource(Res.string.refresh_go)) }
+                BusyButton({ onRefresh(until) }, busy, stringResource(Res.string.refresh_go))
             }
         }
     }

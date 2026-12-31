@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -116,6 +115,7 @@ import io.github.leand12.grocy.client.resources.setup_text
 import io.github.leand12.grocy.client.resources.setup_title
 import io.github.leand12.grocy.client.resources.setup_username
 import io.github.leand12.grocy.client.resources.setup_username_help
+import io.github.leand12.grocy.client.ui.BusyButton
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -145,7 +145,7 @@ private fun ServerStep(state: StartState, vm: StartViewModel) {
     Page(Res.drawable.ic_home, Res.string.server_title, state.error) {
         Paragraph(Res.string.server_text)
         Field(server, { server = it }, Res.string.server_field, Res.string.server_help, KeyboardType.Uri, ImeAction.Go) { vm.submitServer(server) }
-        Button({ vm.submitServer(server) }, Modifier.fillMaxWidth(), enabled = !state.busy) { Text(stringResource(Res.string.continue_action)) }
+        BusyButton({ vm.submitServer(server) }, state.busy, stringResource(Res.string.continue_action), Modifier.fillMaxWidth())
     }
 }
 
@@ -168,7 +168,7 @@ private fun SetupStep(state: StartState, vm: StartViewModel) {
         Field(username, { username = it }, Res.string.setup_username, Res.string.setup_username_help, KeyboardType.Ascii)
         Field(name, { name = it }, Res.string.setup_display_name)
         PasswordField(password, Res.string.password, Res.string.setup_password_help, ImeAction.Done, onImeAction = submit)
-        Button(submit, Modifier.fillMaxWidth(), enabled = !state.busy) { Text(stringResource(Res.string.setup_action)) }
+        BusyButton(submit, state.busy, stringResource(Res.string.setup_action), Modifier.fillMaxWidth())
         if (state.askServer) ChangeServer(vm)
     }
 }
@@ -188,7 +188,7 @@ private fun LoginStep(state: StartState, vm: StartViewModel) {
         if (state.askServer) {
             Field(device, { device = it }, Res.string.login_device, Res.string.login_device_help, imeAction = ImeAction.Done, onImeAction = submit)
         }
-        Button(submit, Modifier.fillMaxWidth(), enabled = !state.busy) { Text(stringResource(Res.string.login_action)) }
+        BusyButton(submit, state.busy, stringResource(Res.string.login_action), Modifier.fillMaxWidth())
         if (state.askServer) ChangeServer(vm)
     }
 }
@@ -199,7 +199,7 @@ private fun DownloadStep(state: StartState, vm: StartViewModel) {
         if (state.error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         Paragraph(if (state.askServer) Res.string.download_text_device else Res.string.download_text_web)
         if (state.error != null) {
-            Button(vm::retryDownload, Modifier.fillMaxWidth(), enabled = !state.busy) { Text(stringResource(Res.string.retry)) }
+            BusyButton(vm::retryDownload, state.busy, stringResource(Res.string.retry), Modifier.fillMaxWidth())
         }
     }
 }
@@ -244,7 +244,7 @@ private fun PrepareStep(state: StartState, vm: StartViewModel) {
         Field(list, { typedList = it }, Res.string.prepare_list, Res.string.prepare_list_help, imeAction = ImeAction.Done, onImeAction = submit)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(vm::skipPrepare, enabled = !state.busy) { Text(stringResource(Res.string.prepare_skip)) }
-            Button(submit, enabled = !state.busy) { Text(stringResource(Res.string.prepare_action)) }
+            BusyButton(submit, state.busy, stringResource(Res.string.prepare_action))
         }
     }
 }

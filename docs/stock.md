@@ -155,6 +155,7 @@ Diz-se quanto há, e não quanto mudou. Os movimentos são `adjust`, e os de abr
 - **Guardados por quantidade:** num lote por quantidade, um preço sem `pricePerQty` é do lote inteiro, e o serviço guarda `pricePerQty` = a quantidade do lote. Por exemplo, "5,34 € por 6 L" fica com `price` 5.34 e `pricePerQty` 6000. Assim, abrir ou transferir parte do lote copia os dois valores, e o preço continua certo.
 - **Presença:** um lote por presença não tem quantidade, por isso o preço fica como veio.
 - **`pricePerQty`:** está na unidade base e só vem com `price` (`400 invalid_price`).
+- **Por kg, litro ou unidade:** um preço escrito assim nos clientes vem com `pricePerQty` = 1 kg, 1 L ou 1 un na unidade base (1000 g, 1000 ml ou 1 un). Por exemplo, "2,49 €/kg" num lote de 600 g fica com `price` 2.49 e `pricePerQty` 1000, e o lote custou 1,49 €. Guarda-se o que se escreveu, sem converter para a embalagem ou para o kg, porque converter arredonda ao cêntimo: 5,35 € por 6 L dá 0,89 €/L, que volta a dar 5,34 €. O servidor não distingue os dois casos, porque `pricePerQty` já dizia a que quantidade se refere o preço. Por isso o esquema não mudou.
 - **Último preço:** continua a ser o do lote mais recente sem `sourceLotId` (ver [Lotes](modelo-de-dados.md#lotes-stock_lot)).
 
 ## Desfazer

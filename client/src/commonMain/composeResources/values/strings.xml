@@ -177,6 +177,7 @@
     </plurals>
     <string name="list_synced_at">Sincronizado às %1$s</string>
     <string name="list_syncing">A sincronizar…</string>
+    <string name="sync_failed">Não consegui atualizar. Confirma a ligação ao servidor.</string>
     <string name="list_offline">Sem rede</string>
     <string name="list_offline_banner">Sem rede. A lista funciona toda; o stock só se vê.</string>
     <string name="list_none_title">Ainda não há listas</string>
@@ -250,7 +251,7 @@
     <string name="scan_action">Ler um código</string>
     <string name="code_field">Ler um código</string>
     <string name="code_field_hint">Escreve o código, ou usa um leitor USB.</string>
-    <string name="scan_hint">Aponta a câmara para o código de barras.</string>
+    <string name="scan_hint">Aponta a câmara para o código de barras ou o QR code.</string>
     <string name="scan_type">Ou escreve o código</string>
     <string name="scan_use">Usar</string>
     <string name="scan_permission">Para ler códigos de barras, a Grocy precisa da câmara.</string>
@@ -261,6 +262,19 @@
     <string name="price_last_no_date">Último preço nesta loja: %1$s</string>
     <string name="price_none">Ainda não há preço desta loja.</string>
     <string name="price_invalid">Escreve o preço com vírgula, por exemplo 0,89.</string>
+    <!-- O preço por kg, litro ou unidade, como nas etiquetas (docs/fluxos.md, Regras comuns): "2,65 €/kg", e "€/kg" no sufixo -->
+    <string name="price_per_kg">%1$s/kg</string>
+    <string name="price_per_l">%1$s/L</string>
+    <string name="price_per_un">%1$s/un</string>
+    <string name="price_mode_pack">Por embalagem</string>
+    <string name="price_mode_lot">Pelo lote</string>
+    <string name="price_mode_kg">Por kg</string>
+    <string name="price_mode_l">Por litro</string>
+    <string name="price_mode_un">Por unidade</string>
+    <string name="price_field_kg">Preço por kg</string>
+    <string name="price_field_l">Preço por litro</string>
+    <string name="price_field_un">Preço por unidade</string>
+    <string name="price_equals">%1$s = %2$s</string>
     <string name="price_moved">Estava na lista %1$s. Passa para esta, porque o lote fica com a loja da lista.</string>
     <string name="price_variety">Na lista estava %1$s: passa a %2$s.</string>
     <string name="price_new_item">Não estava na lista. Fica acrescentado e já riscado.</string>
@@ -334,7 +348,10 @@
     <string name="pantry_filter_place">Sítio</string>
     <string name="pantry_show_varieties">Mostrar as variedades</string>
     <string name="pantry_hide_varieties">Esconder as variedades</string>
-    <string name="pantry_nothing">Não encontrei nada.</string>
+    <string name="pantry_nothing_title">Não encontrei nada</string>
+    <string name="pantry_nothing_text">Experimenta outra pesquisa ou outros filtros.</string>
+    <string name="pantry_no_stock_title">Não há nada em stock</string>
+    <string name="pantry_no_stock_text">Os produtos sem stock aparecem com «Também sem stock».</string>
     <string name="pantry_empty_title">A despensa está vazia</string>
     <string name="pantry_empty_text">O que arrumares aparece aqui, com as validades.</string>
     <string name="pantry_pick_title">Escolhe um produto</string>
@@ -423,6 +440,7 @@
     <string name="lot_no_pack">Sem embalagem</string>
     <string name="lot_note">Nota</string>
     <string name="lot_price">%1$s por %2$s</string>
+    <string name="lot_price_unit">%1$s por %2$s (%3$s)</string>
     <string name="lot_price_pack">Preço da embalagem (%1$s)</string>
     <string name="lot_price_lot">Preço do lote (%1$s)</string>
     <string name="lot_price_field">Preço</string>
@@ -584,7 +602,6 @@
     <string name="status_ignored">não conta</string>
     <string name="recipe_cook">Cozinhei</string>
     <string name="recipe_to_list">Pôr na lista o que falta (%1$d)</string>
-    <string name="recipe_listed">%1$s já está na lista %2$s.</string>
     <string name="recipe_screen_on">O ecrã fica ligado enquanto a receita está aberta.</string>
     <string name="recipe_steps">Preparação</string>
     <string name="recipe_cooked_ok">Descontado do stock. Se te enganaste, desfaz no histórico.</string>
@@ -594,11 +611,22 @@
     <string name="recipe_nothing">Não havia nada a descontar.</string>
     <string name="recipe_to_list_title">Pôr na lista o que falta</string>
     <string name="recipe_to_list_text">%1$s. Entram como itens manuais.</string>
+    <plurals name="recipe_on_list">
+        <item quantity="one">na lista %1$s</item>
+        <item quantity="other">nas listas %1$s</item>
+    </plurals>
     <plurals name="recipe_listed_done">
         <item quantity="one">%1$d item acrescentado à lista %2$s</item>
         <item quantity="other">%1$d itens acrescentados à lista %2$s</item>
     </plurals>
     <string name="recipes_archived">Também arquivadas</string>
+    <string name="recipes_search">Procurar receitas</string>
+    <string name="recipes_ready">Tens tudo</string>
+    <string name="recipes_quick">Até %1$d min</string>
+    <string name="recipes_nothing_title">Nenhuma receita encontrada</string>
+    <string name="recipes_nothing_text">Experimenta outra pesquisa ou outros filtros.</string>
+    <string name="recipes_view_list">Ver em lista</string>
+    <string name="recipes_view_grid">Ver em grelha</string>
     <string name="recipe_archived_tag">arquivada</string>
     <string name="recipe_new">Nova receita</string>
     <string name="recipe_edit">Editar a receita</string>
@@ -607,6 +635,12 @@
     <string name="recipe_minutes_field">Tempo</string>
     <string name="recipe_minutes_suffix">min</string>
     <string name="recipe_source">Endereço de onde veio</string>
+    <string name="recipe_open_source">Abrir a receita original</string>
+    <string name="recipe_category">Categoria</string>
+    <string name="recipe_category_new">Nova categoria…</string>
+    <string name="recipe_category_new_name">Nome da categoria</string>
+    <string name="recipe_category_create">Criar</string>
+    <string name="recipe_category_failed">Não consegui ler as categorias.</string>
     <string name="recipe_add_ingredient">Acrescentar ingrediente</string>
     <string name="recipe_pick_product">Que produto?</string>
     <string name="recipe_no_ingredients">Ainda não há ingredientes. Cada um é um produto do catálogo.</string>
@@ -760,6 +794,7 @@
     <string name="catalog_categories">Categorias</string>
     <string name="catalog_stores">Lojas</string>
     <string name="catalog_meal_slots">Refeições do dia</string>
+    <string name="catalog_recipe_categories">Categorias das receitas</string>
     <string name="catalog_search">Procurar produto</string>
     <string name="catalog_archived">Também arquivados</string>
     <string name="catalog_archived_tag">arquivado</string>
@@ -791,6 +826,10 @@
     <string name="catalog_no_meal_slots">Ainda não há refeições.</string>
     <string name="catalog_meal_slots_failed">Não consegui ler as refeições.</string>
     <string name="catalog_meal_slots_need_network">As refeições do dia veem-se com rede.</string>
+    <string name="catalog_recipe_categories_order">Esta é a ordem das secções nas Receitas.</string>
+    <string name="catalog_no_recipe_categories">Ainda não há categorias de receitas. Adiciona uma para arrumar as Receitas em secções.</string>
+    <string name="catalog_recipe_categories_failed">Não consegui ler as categorias das receitas.</string>
+    <string name="catalog_recipe_categories_need_network">As categorias das receitas veem-se com rede.</string>
     <string name="catalog_saved">Guardado.</string>
     <string name="catalog_deleted">Apagado.</string>
     <!-- Guardar um formulário (docs/fluxos.md, Regras comuns) -->
@@ -827,6 +866,7 @@
     <string name="category_delete_note">As subcategorias e os produtos passam para a categoria de cima.</string>
     <string name="named_new_store">Nova loja</string>
     <string name="named_new_meal_slot">Nova refeição</string>
+    <string name="named_new_recipe_category">Nova categoria de receitas</string>
     <string name="named_edit">Mudar o nome</string>
     <string name="named_name">Nome</string>
     <string name="named_up">Subir</string>
@@ -849,6 +889,7 @@
     <string name="product_edit">Editar produto</string>
     <string name="product_name">Nome</string>
     <string name="product_name_help">O nome genérico, sem a marca: a marca fica no código de barras.</string>
+    <string name="variety_name_help">Só o que a distingue dentro de «%1$s», sem a marca.</string>
     <string name="product_description">Descrição</string>
     <string name="product_category">Categoria</string>
     <string name="product_parent">Variedade de</string>
@@ -896,6 +937,10 @@
     <string name="barcode_pack">Conteúdo da embalagem</string>
     <string name="barcode_delete">Apagar o código</string>
     <string name="barcode_image">Imagem da embalagem</string>
+    <string name="barcode_off_searching">A procurar no Open Food Facts…</string>
+    <string name="barcode_off_found">Open Food Facts: %1$s</string>
+    <string name="barcode_off_unavailable">O Open Food Facts não respondeu.</string>
+    <string name="barcode_taken_by">Esse código já é de «%1$s».</string>
     <string name="conversion_new">Nova conversão</string>
     <string name="conversion_text">Quanto é, em %1$s?</string>
     <string name="conversion_delete">Apagar a conversão</string>
@@ -904,6 +949,7 @@
     <string name="err_dimension_locked">A dimensão já não muda: há quantidades guardadas na unidade atual.</string>
     <string name="err_stock_mode_locked">Como se conta só muda sem stock em casa.</string>
     <string name="err_product_in_use">Este produto está em uso (lotes, receitas ou plano). Arquiva-o em vez de o apagar.</string>
+    <string name="err_variety_name_taken">Ao apagar o pai, cada variedade fica com o nome dele antes, e um desses nomes já é de outro produto. Muda primeiro o nome de um dos dois.</string>
     <string name="err_barcode_taken">Esse código já é de outro produto.</string>
     <string name="err_invalid_barcode">O código tem até 64 caracteres, sem espaços.</string>
     <string name="err_invalid_quantity">Escreve uma quantidade maior do que zero.</string>

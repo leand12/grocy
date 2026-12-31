@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -72,18 +71,23 @@ import io.github.leand12.grocy.client.resources.new_product_title
 import io.github.leand12.grocy.client.resources.product_category
 import io.github.leand12.grocy.client.resources.product_choose_parent
 import io.github.leand12.grocy.client.resources.product_created_short
+import io.github.leand12.grocy.client.resources.product_family_crumb
 import io.github.leand12.grocy.client.resources.product_no_parent
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_parent
 import io.github.leand12.grocy.client.resources.profile_field
+import io.github.leand12.grocy.client.resources.variety_name_help
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.stock.rememberFullSheetState
+import io.github.leand12.grocy.client.ui.BusyButton
+import io.github.leand12.grocy.client.ui.BusyIcon
 import io.github.leand12.grocy.client.ui.CategoryField
 import io.github.leand12.grocy.client.ui.ChipChoices
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.ProductName
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -192,7 +196,7 @@ private fun Pick(state: IdentifyUi, vm: IdentifyViewModel) {
     state.matches.forEach { product ->
         ListRow(
             supportingContent = { Text(stringResource(Res.string.identify_add_here)) },
-            leadingContent = { Icon(painterResource(Res.drawable.ic_link), null) },
+            leadingContent = { if (state.picking == product.id) BusyIcon() else Icon(painterResource(Res.drawable.ic_link), null) },
             colors = SheetItemColors,
             modifier = Modifier.clickable(enabled = !state.busy) { vm.pick(product.id) },
         ) { ProductName(product.name, product.family) }
@@ -218,12 +222,17 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel, onDismiss: () -> Un
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    // Numa variedade, só o que a distingue: a família vem antes, como em todo o lado.
+    val family = state.parentName
     OutlinedTextField(
         value = state.name,
         onValueChange = vm::setName,
         modifier = Modifier.fillMaxWidth(),
         label = { Text(stringResource(Res.string.new_product_name)) },
-        supportingText = { Text(stringResource(Res.string.new_product_name_help)) },
+        prefix = family?.let { { Text(stringResource(Res.string.product_family_crumb, it) + " ") } },
+        supportingText = {
+            Text(if (family != null) stringResource(Res.string.variety_name_help, family) else stringResource(Res.string.new_product_name_help))
+        },
         singleLine = true,
     )
     // A categoria sugere um perfil. Uma variedade pode seguir a conservação do pai.
@@ -243,6 +252,8 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel, onDismiss: () -> Un
     if (state.parentId == null) {
         // Uma categoria que ainda não existe cria-se aqui (docs/fluxos.md, Criar onde se escolhe).
         var creatingCategory by remember { mutableStateOf(false) }
+        // O painel da categoria fica aberto, com a roda no "Guardar", até ela ser criada.
+        val closeCategory = rememberCloseWhenDone(vm.state) { it.busy }
         CategoryField(
             stringResource(Res.string.product_category),
             state.categories,
@@ -255,7 +266,7 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel, onDismiss: () -> Un
         )
         if (creatingCategory) {
             remember { vm.categoryOptions() }?.let { options ->
-                CategorySheet(CategoryForm(), options, enabled = !state.busy, onSave = vm::createCategory, onDismiss = { creatingCategory = false })
+                CategorySheet(CategoryForm(), options, enabled = !state.busy, onSave = vm::createCategory, onDismiss = { closeCategory { creatingCategory = false } }, busy = state.busy)
             }
         }
         Text(stringResource(Res.string.new_product_dimension), style = MaterialTheme.typography.labelLarge)
@@ -271,7 +282,7 @@ private fun Create(state: IdentifyUi, vm: IdentifyViewModel, onDismiss: () -> Un
         } else {
             TextButton(vm::back, enabled = !state.busy) { Text(stringResource(Res.string.back)) }
         }
-        Button(vm::create, enabled = !state.busy && state.name.isNotBlank()) { Text(stringResource(Res.string.new_product_create)) }
+        BusyButton(vm::create, state.busy, stringResource(Res.string.new_product_create), enabled = state.name.isNotBlank())
     }
 }
 

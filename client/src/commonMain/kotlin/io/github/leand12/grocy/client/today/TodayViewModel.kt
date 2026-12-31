@@ -17,6 +17,7 @@ import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PlanDays
 import io.github.leand12.grocy.client.data.ShoppingLists
 import io.github.leand12.grocy.client.data.Stock
+import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.attention
 import io.github.leand12.grocy.client.data.byPresence
@@ -25,6 +26,7 @@ import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.isFrozen
 import io.github.leand12.grocy.client.data.isOpen
 import io.github.leand12.grocy.client.data.openInput
+import io.github.leand12.grocy.client.data.openUnit
 import io.github.leand12.grocy.client.data.opens
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.data.quickAmount
@@ -41,6 +43,7 @@ import io.github.leand12.grocy.client.stock.Choice
 import io.github.leand12.grocy.client.stock.StockActions
 import io.github.leand12.grocy.client.stock.StockEvent
 import io.github.leand12.grocy.client.stock.parse
+import io.github.leand12.grocy.client.ui.PullRefresh
 import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.stock.ConsumeInput
@@ -59,6 +62,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+
+enum class AlertAction { Consume, Spoil, Recheck, Open }
+
+/** Em que botão de um alerta se tocou: a chave da operação, para a roda aparecer só nele (docs/fluxos.md, Esperar pela rede). */
+data class AlertTap(val lotId: String, val action: AlertAction)
 
 /**
  * Um lote que pede atenção. [amount] null quer dizer "há" (por presença); [quick] é quanto o botão
@@ -86,6 +94,8 @@ data class LotAlert(
      */
     val canOpen: Boolean = false,
     val opens: Amount? = null,
+    /** A unidade em que se escreve "Abri" e "Gastei" (House.openUnit). */
+    val openUnit: UnitDto? = null,
     val openingPreview: OpeningPreview,
     /**
      * Gastar pergunta quanto, num lote sem código fechado: em [askUnit], a unidade em que o lote se mostra, a começar em
@@ -139,26 +149,29 @@ class TodayViewModel(
     private val lists: ShoppingLists,
     private val plan: Plan,
     private val connectivity: Connectivity,
+    sync: Sync,
 ) : ViewModel() {
     val actions = StockActions(stock, viewModelScope)
     private val fetched = MutableStateFlow<Fetched>(Fetched.Loading)
+    val pullRefresh = PullRefresh(sync, viewModelScope) { fetchMeals() }
 
     val state: StateFlow<TodayUi> = combine(store.house, connectivity.online, actions.busy, fetched, stockClock()) { house, online, busy, fetched, _ ->
         if (house == null) TodayUi() else build(house, online, busy, fetched)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUi())
 
-    /** Uma só leitura ao abrir o separador e outra quando a rede volta, apenas enquanto está à vista. */
+    /** Uma leitura cada vez que o separador fica à vista e outra quando a rede volta, apenas enquanto está à vista. */
     suspend fun watchMeals() {
-        connectivity.online.collectLatest { online ->
-            if (!online) return@collectLatest
-            fetched.value = try {
-                val date = today()
-                Fetched.Done(date, plan.days(date, date))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                Fetched.Failed
-            }
+        connectivity.online.collectLatest { online -> if (online) fetchMeals() }
+    }
+
+    private suspend fun fetchMeals() {
+        fetched.value = try {
+            val date = today()
+            Fetched.Done(date, plan.days(date, date))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Fetched.Failed
         }
     }
 
@@ -169,7 +182,7 @@ class TodayViewModel(
     fun consume(alert: LotAlert) {
         val lot = lot(alert) ?: return
         val qty = if (alert.presence) null else store.house.value?.let { house -> house.products[lot.productId]?.let { house.quickAmount(it, lot) } } ?: return
-        actions.run { consume(ConsumeInput(lot.productId, qty = qty?.toString(), lotId = lot.id)) }
+        actions.run(AlertTap(lot.id, AlertAction.Consume)) { consume(ConsumeInput(lot.productId, qty = qty?.toString(), lotId = lot.id)) }
     }
 
     /** Gasta [text] de um lote sem código fechado, na unidade em que ele se mostra. Devolve false se não for uma quantidade. */
@@ -177,7 +190,7 @@ class TodayViewModel(
         val lot = lot(alert) ?: return true
         val value = parse(text)?.takeIf { it > Quantity.ZERO } ?: return false
         // Na cebola em unidades, o servidor corta: 0,5 un deixam a outra metade aberta.
-        actions.run { consume(ConsumeInput(lot.productId, qty = value.toString(), unitId = alert.askUnit?.id, lotId = lot.id)) }
+        actions.run(AlertTap(lot.id, AlertAction.Consume)) { consume(ConsumeInput(lot.productId, qty = value.toString(), unitId = alert.askUnit?.id, lotId = lot.id)) }
         return true
     }
 
@@ -185,19 +198,19 @@ class TodayViewModel(
     fun recheck(alert: LotAlert) {
         val house = store.house.value ?: return
         val input = lot(alert)?.let { house.recheckInput(it, today()) } ?: return
-        actions.save(Res.string.stock_rechecked) { editLot(alert.lotId, input) }
+        actions.save(Res.string.stock_rechecked, AlertTap(alert.lotId, AlertAction.Recheck)) { editLot(alert.lotId, input) }
     }
 
     /** Deita fora o lote inteiro: sem quantidade e com o lote, o servidor tira-o todo. */
     fun spoil(alert: LotAlert) {
         val lot = lot(alert) ?: return
-        actions.run { consume(ConsumeInput(lot.productId, lotId = lot.id, spoiled = true)) }
+        actions.run(AlertTap(lot.id, AlertAction.Spoil)) { consume(ConsumeInput(lot.productId, lotId = lot.id, spoiled = true)) }
     }
 
     /** Abre um lote por presença, que não tem quantidades. */
     fun open(alert: LotAlert) {
         val lot = lot(alert) ?: return
-        actions.run { open(OpenInput(lot.productId, lotId = lot.id)) }
+        actions.run(AlertTap(lot.id, AlertAction.Open)) { open(OpenInput(lot.productId, lotId = lot.id)) }
     }
 
     /**
@@ -211,7 +224,7 @@ class TodayViewModel(
         val openedValue = opened.ifBlank { null }?.let { parse(it) ?: return false }
         val usedValue = used.ifBlank { null }?.let { parse(it)?.takeIf { value -> value >= Quantity.ZERO } ?: return false }
         val input = house.openInput(product, lot, openedValue, usedValue, hours) ?: return false
-        actions.run { open(input) }
+        actions.run(AlertTap(lot.id, AlertAction.Open)) { open(input) }
         return true
     }
 
@@ -257,6 +270,7 @@ class TodayViewModel(
                 canOpen = !lot.isOpen,
                 openingPreview = lot.openingPreview(),
                 opens = house.opens(product, lot)?.let { house.amount(product, lot, it) },
+                openUnit = house.openUnit(product, lot),
                 asksAmount = !product.byPresence && house.quickAmount(product, lot) == null,
                 askUnit = if (lot.isFrozen) baseOf(product) else house.units[product.displayUnitId],
                 askInitial = "1".takeIf { house.cutsInUnits(product, lot) },

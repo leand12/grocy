@@ -109,6 +109,7 @@ import io.github.leand12.grocy.client.resources.tab_plan
 import io.github.leand12.grocy.client.resources.weekdays_short
 import io.github.leand12.grocy.client.stock.SheetItemColors
 import io.github.leand12.grocy.client.ui.ActionTooltip
+import io.github.leand12.grocy.client.ui.BusyIcon
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.FAB_CLEARANCE
 import io.github.leand12.grocy.client.ui.IconAction
@@ -116,10 +117,13 @@ import io.github.leand12.grocy.client.ui.ListRow
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MenuActions
 import io.github.leand12.grocy.client.ui.MoreMenu
+import io.github.leand12.grocy.client.ui.PullRefreshBox
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
+import io.github.leand12.grocy.client.ui.WhileVisible
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.longDateText
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.shapedClickable
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DatePeriod
@@ -160,7 +164,10 @@ fun PlanScreen(
     val pager = rememberPagerState(initialPage = THIS_WEEK) { WEEKS }
     var selected by remember { mutableStateOf<Pair<LocalDate, DayMeal>?>(null) }
     var picking by remember { mutableStateOf<Pair<LocalDate, DayMeal>?>(null) }
-    LaunchedEffect(vm, state.online) { if (state.online) vm.reload() }
+    // Saltar ou voltar à rotação, enquanto grava: a roda fica nessa opção, e o painel fecha quando acaba.
+    var sending by remember { mutableStateOf<MealOption?>(null) }
+    val closeWhenDone = rememberCloseWhenDone(vm.busy)
+    WhileVisible(vm, state.online) { if (state.online) vm.reload() }
     LaunchedEffect(vm) { vm.events.collect { snackbar.showSnackbar(getString(it)) } }
     val mondayOf = { page: Int -> state.thisMonday.plus(DatePeriod(days = 7 * (page - THIS_WEEK))) }
 
@@ -183,10 +190,12 @@ fun PlanScreen(
                         onPrevious = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
                         onNext = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
                     )
-                    HorizontalPager(pager, Modifier.weight(1f), key = { it }) { page ->
-                        val pageMonday = mondayOf(page)
-                        LaunchedEffect(pageMonday) { vm.load(pageMonday) }
-                        WeekPage(state.weeks[pageMonday], onRetry = vm::reload, onRotations = onRotations, onMeal = { date, meal -> selected = date to meal })
+                    PullRefreshBox(vm.pullRefresh, Modifier.weight(1f)) {
+                        HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { page ->
+                            val pageMonday = mondayOf(page)
+                            LaunchedEffect(pageMonday) { vm.load(pageMonday) }
+                            WeekPage(state.weeks[pageMonday], onRetry = vm::reload, onRotations = onRotations, onMeal = { date, meal -> selected = date to meal })
+                        }
                     }
                 }
             }
@@ -199,7 +208,9 @@ fun PlanScreen(
             date = date,
             meal = meal,
             rotationWeek = rotation?.weekOf(date),
-            onDismiss = { selected = null },
+            busy = state.busy,
+            sending = sending,
+            onDismiss = { closeWhenDone { selected = null } },
             onRecipe = { id, servings ->
                 selected = null
                 onRecipe(id, servings, MealRef(date.toString(), meal.slotId))
@@ -210,12 +221,14 @@ fun PlanScreen(
                 vm.loadRecipes()
             },
             onSkip = {
-                selected = null
+                sending = MealOption.Skip
                 vm.skip(date, meal.slotId)
+                closeWhenDone { selected = null }
             },
             onRevert = {
-                selected = null
+                sending = MealOption.Revert
                 vm.backToRotation(date, meal.slotId)
+                closeWhenDone { selected = null }
             },
             onRotation = rotation?.let { r ->
                 {
@@ -231,10 +244,11 @@ fun PlanScreen(
             text = stringResource(Res.string.pick_text_day),
             recipes = state.recipes,
             onPick = {
-                picking = null
                 vm.changeDay(date, meal.slotId, it)
+                closeWhenDone { picking = null }
             },
-            onDismiss = { picking = null },
+            onDismiss = { closeWhenDone { picking = null } },
+            busy = state.busy,
         )
     }
 }
@@ -444,6 +458,8 @@ private fun MealSheet(
     date: LocalDate,
     meal: DayMeal,
     rotationWeek: Int?,
+    busy: Boolean,
+    sending: MealOption?,
     onDismiss: () -> Unit,
     onRecipe: (String, String?) -> Unit,
     onChange: () -> Unit,
@@ -463,29 +479,44 @@ private fun MealSheet(
             Text(listOf(what, where).filter { it.isNotEmpty() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
             meal.done?.let { Text(doneText(it).replaceFirstChar { c -> c.uppercase() }, color = MaterialTheme.colorScheme.primary) }
             meal.entries.firstOrNull { it.recipeId != null }?.let { recipe ->
-                Option(Res.drawable.ic_menu_book, stringResource(Res.string.meal_open_recipe), null) { onRecipe(recipe.recipeId!!, recipe.servings) }
+                Option(Res.drawable.ic_menu_book, stringResource(Res.string.meal_open_recipe), null, enabled = !busy) { onRecipe(recipe.recipeId!!, recipe.servings) }
             }
-            Option(Res.drawable.ic_edit_calendar, stringResource(Res.string.meal_change_day), stringResource(Res.string.meal_change_day_text), onChange)
-            if (!meal.skipped) Option(Res.drawable.ic_event_busy, stringResource(Res.string.meal_skip), stringResource(Res.string.meal_skip_text), onSkip)
-            if (meal.source == "override") Option(Res.drawable.ic_undo, stringResource(Res.string.meal_revert), stringResource(Res.string.meal_revert_text), onRevert)
+            Option(Res.drawable.ic_edit_calendar, stringResource(Res.string.meal_change_day), stringResource(Res.string.meal_change_day_text), enabled = !busy, onClick = onChange)
+            if (!meal.skipped) {
+                Option(
+                    Res.drawable.ic_event_busy, stringResource(Res.string.meal_skip), stringResource(Res.string.meal_skip_text),
+                    enabled = !busy, busy = busy && sending == MealOption.Skip, onClick = onSkip,
+                )
+            }
+            if (meal.source == "override") {
+                Option(
+                    Res.drawable.ic_undo, stringResource(Res.string.meal_revert), stringResource(Res.string.meal_revert_text),
+                    enabled = !busy, busy = busy && sending == MealOption.Revert, onClick = onRevert,
+                )
+            }
             if (onRotation != null && rotationWeek != null) {
                 Option(
                     Res.drawable.ic_calendar_view_week,
                     stringResource(Res.string.meal_see_rotation),
                     stringResource(Res.string.meal_see_rotation_text, weekLetter(rotationWeek)),
-                    onRotation,
+                    enabled = !busy,
+                    onClick = onRotation,
                 )
             }
         }
     }
 }
 
+/** As opções da refeição que gravam logo, sem outro painel. */
+private enum class MealOption { Skip, Revert }
+
+/** Uma opção do painel da refeição; enquanto a dela grava ([busy]), a roda fica no lugar do ícone. */
 @Composable
-private fun Option(icon: DrawableResource, title: String, text: String?, onClick: () -> Unit) {
+private fun Option(icon: DrawableResource, title: String, text: String?, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
     ListRow(
         supportingContent = text?.let { { Text(it) } },
-        leadingContent = { Icon(painterResource(icon), null) },
+        leadingContent = { if (busy) BusyIcon() else Icon(painterResource(icon), null) },
         colors = SheetItemColors,
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
     ) { Text(title) }
 }

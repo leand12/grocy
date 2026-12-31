@@ -11,11 +11,11 @@ import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.ApiFailure
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.CategoryLine
-import io.github.leand12.grocy.client.data.RootCount
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.NamedKind
+import io.github.leand12.grocy.client.data.RootCount
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.categoryTree
 import io.github.leand12.grocy.client.data.inOrder
@@ -49,6 +49,7 @@ import io.github.leand12.grocy.client.resources.err_stock_mode_locked
 import io.github.leand12.grocy.client.resources.err_unit_in_use
 import io.github.leand12.grocy.client.resources.err_unit_not_convertible
 import io.github.leand12.grocy.client.resources.err_unsupported_image
+import io.github.leand12.grocy.client.resources.err_variety_name_taken
 import io.github.leand12.grocy.client.resources.stock_failed
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
@@ -56,9 +57,11 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.StringResource
@@ -66,7 +69,10 @@ import org.jetbrains.compose.resources.StringResource
 @Serializable
 data object CatalogRoute
 
-enum class CatalogSection { Products, Units, Categories, Stores, MealSlots }
+enum class CatalogSection { Products, Units, Categories, Stores, MealSlots, RecipeCategories }
+
+/** As listas com nome que se leem da API, e não vêm no pull. */
+private val FROM_API = NamedKind.entries.filter { it.fromApi }
 
 /**
  * Um produto na lista do catálogo: a unidade, o mínimo e o perfil de conservação. Um pai diz quantas [varieties] tem
@@ -109,9 +115,12 @@ data class CatalogUi(
     /** As do sistema primeiro, pela ordem delas; depois as da casa. */
     val units: List<UnitDto> = emptyList(),
     val named: Map<NamedKind, List<NamedItemDto>> = emptyMap(),
-    /** As refeições do dia vêm da API, e não do pull: [mealSlotsLoaded] quando já se leram, [mealSlotsFailed] quando não deu. */
-    val mealSlotsLoaded: Boolean = false,
-    val mealSlotsFailed: Boolean = false,
+    /**
+     * As refeições do dia e as categorias das receitas vêm da API, e não do pull ([NamedKind.fromApi]): [fetched] tem
+     * as que já se leram, e [fetchFailed] as que não deu para ler.
+     */
+    val fetched: Set<NamedKind> = emptySet(),
+    val fetchFailed: Set<NamedKind> = emptySet(),
     /** As categorias em árvore que se veem, cada uma logo a seguir à de cima: as dos ramos fechados ficam de fora. */
     val categoryTree: List<CategoryLine> = emptyList(),
     /** As categorias com subcategorias, e as que estão abertas. */
@@ -144,6 +153,7 @@ internal fun catalogError(e: Exception): StringResource = when ((e as? ApiFailur
     "dimension_locked" -> Res.string.err_dimension_locked
     "stock_mode_locked" -> Res.string.err_stock_mode_locked
     "product_in_use" -> Res.string.err_product_in_use
+    "variety_name_taken" -> Res.string.err_variety_name_taken
     "barcode_taken" -> Res.string.err_barcode_taken
     "invalid_barcode" -> Res.string.err_invalid_barcode
     "invalid_quantity" -> Res.string.err_invalid_quantity
@@ -170,10 +180,13 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     private val showArchived = MutableStateFlow(false)
     private val expanded = MutableStateFlow(emptySet<String>())
     private val openCategories = MutableStateFlow(emptySet<String>())
-    /** null até se lerem. */
-    private val mealSlots = MutableStateFlow<List<NamedItemDto>?>(null)
-    private val mealSlotsFailed = MutableStateFlow(false)
-    private val busy = MutableStateFlow(false)
+    /** As listas que não vêm no pull, depois de lidas. */
+    private val fetched = MutableStateFlow(emptyMap<NamedKind, List<NamedItemDto>>())
+    private val fetchFailed = MutableStateFlow(emptySet<NamedKind>())
+    private val busyState = MutableStateFlow(false)
+
+    /** Um pedido a correr, lido sem atraso: os painéis que o mandaram fecham quando acaba (docs/fluxos.md, Esperar pela rede). */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
     private val order = MutableStateFlow(OrderDraft())
     private val messages = Channel<CatalogMessage>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
@@ -181,17 +194,16 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     val state: StateFlow<CatalogUi> = combine(
         store.house,
         combine(query, showArchived, expanded, openCategories, ::Opened),
-        combine(mealSlots, mealSlotsFailed, ::Pair),
+        combine(fetched, fetchFailed, ::Pair),
         connectivity.online,
         combine(busy, order, ::Pair),
-    ) { house, (query, showArchived, expanded, openCategories), (mealSlots, mealSlotsFailed), online, (busy, order) ->
+    ) { house, (query, showArchived, expanded, openCategories), (fetched, fetchFailed), online, (busy, order) ->
         if (house == null) return@combine CatalogUi()
         val saved = house.categoryTree()
         val tree = house.withCategoryOrder(order.categories).categoryTree()
         val text = query.trim().lowercase()
         fun ordered(items: Collection<NamedItemDto>) = items.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() }))
         val stores = ordered(house.stores.values)
-        val slots = mealSlots.orEmpty()
         CatalogUi(
             loaded = true,
             query = query,
@@ -201,16 +213,15 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             named = mapOf(
                 NamedKind.Category to ordered(house.categories.values.map { NamedItemDto(it.id, it.name, it.sortOrder) }),
                 NamedKind.Store to stores.inOrder(order.named[NamedKind.Store]) { it.id },
-                NamedKind.MealSlot to slots.inOrder(order.named[NamedKind.MealSlot]) { it.id },
-            ),
-            mealSlotsLoaded = mealSlots != null,
-            mealSlotsFailed = mealSlotsFailed,
+            ) + FROM_API.associateWith { kind -> fetched[kind].orEmpty().inOrder(order.named[kind]) { it.id } },
+            fetched = fetched.keys,
+            fetchFailed = fetchFailed,
             categoryTree = tree.withOpenBranches(openCategories),
             categoryBranches = tree.mapNotNullTo(mutableSetOf()) { it.parentId },
             openCategories = openCategories,
             rootCounts = house.rootCounts(),
             orderDirty = stores.reorderedBy(order.named[NamedKind.Store]) { it.id } ||
-                slots.reorderedBy(order.named[NamedKind.MealSlot]) { it.id } ||
+                FROM_API.any { kind -> fetched[kind].orEmpty().reorderedBy(order.named[kind]) { it.id } } ||
                 order.categories.any { (parent, ids) -> saved.filter { it.parentId == parent }.reorderedBy(ids) { it.id } },
             online = online,
             busy = busy,
@@ -218,8 +229,8 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CatalogUi())
 
     init {
-        // As refeições do dia não vêm no pull.
-        viewModelScope.launch { connectivity.online.collect { if (it) loadMealSlots() } }
+        // As refeições do dia e as categorias das receitas não vêm no pull.
+        viewModelScope.launch { connectivity.online.collect { online -> if (online) FROM_API.forEach(::load) } }
     }
 
     fun setQuery(text: String) {
@@ -302,9 +313,11 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
         val saved = house.categoryTree()
         // As listas com nome já estão pela ordem nova, com a posição que cada item tem gravada.
         val named = draft.named.keys.associateWith { state.value.named[it].orEmpty() }
-        val kind = if (NamedKind.MealSlot in named) NamedKind.MealSlot else null
-        act(Res.string.catalog_order_saved, kind, onDone = { order.value = OrderDraft(); onSaved() }) {
-            for ((namedKind, items) in named) editor.reorder(namedKind, items)
+        act(Res.string.catalog_order_saved, onDone = { order.value = OrderDraft(); onSaved() }) {
+            for ((kind, items) in named) {
+                editor.reorder(kind, items)
+                if (kind.fromApi) refresh(kind)
+            }
             // Numa categoria, o ramo pode ter fechado depois de se mexer nele: as irmãs tiram-se da árvore inteira.
             for ((parentId, ids) in draft.categories) {
                 val siblings = saved.filter { it.parentId == parentId }.map { NamedItemDto(it.id, it.name, house.categories[it.id]?.sortOrder ?: 0) }
@@ -322,28 +335,33 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
 
     fun deleteUnit(id: String) = act(Res.string.catalog_deleted) { editor.deleteUnit(id) }
 
-    /** Lê as refeições do dia. Se falhar depois de já se terem lido, fica a lista que havia. */
-    fun loadMealSlots() {
-        mealSlotsFailed.value = false
+    /** Lê uma lista que não vem no pull ([NamedKind.fromApi]). Se falhar depois de já se ter lido, fica a lista que havia. */
+    fun load(kind: NamedKind) {
+        fetchFailed.update { it - kind }
         viewModelScope.launch {
             try {
-                mealSlots.value = editor.mealSlots()
+                refresh(kind)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                mealSlotsFailed.value = mealSlots.value == null
+                if (kind !in fetched.value) fetchFailed.update { it + kind }
             }
         }
     }
 
+    private suspend fun refresh(kind: NamedKind) {
+        val items = editor.fetchNamed(kind)
+        fetched.update { it + (kind to items) }
+    }
+
     /** [name] entra no aviso: "Categoria «Fruta» guardada."; [onDone] corre só se tudo correr bem. */
     private fun act(done: StringResource?, kind: NamedKind? = null, name: String? = null, onDone: () -> Unit = {}, block: suspend () -> Unit) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         viewModelScope.launch {
             val message = try {
                 block()
-                if (kind == NamedKind.MealSlot) mealSlots.value = editor.mealSlots()
+                if (kind?.fromApi == true) refresh(kind)
                 onDone()
                 done?.let { CatalogMessage(it, name) }
             } catch (e: CancellationException) {
@@ -351,7 +369,7 @@ class CatalogViewModel(private val store: HouseStore, private val editor: Catalo
             } catch (e: Exception) {
                 CatalogMessage(catalogError(e))
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             message?.let { messages.send(it) }
         }

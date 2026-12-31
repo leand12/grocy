@@ -101,6 +101,25 @@ class RecipeTest {
     }
 
     @Test
+    fun `cada receita está numa categoria, ou em nenhuma`() = recipeTest {
+        val desserts = post("/recipe-categories", NamedItemInput("Sobremesas")).body<NamedItemDto>().id
+        val recipe = createRecipe(pancakes().copy(categoryId = desserts))
+        assertEquals(desserts, recipe.categoryId)
+        assertEquals(listOf(desserts), get("/recipes").body<List<RecipeSummaryDto>>().map { it.categoryId })
+
+        assertError(HttpStatusCode.BadRequest, "invalid_reference", post("/recipes", RecipeInput("Crepes", categoryId = UUID.randomUUID().toString())))
+        assertError(HttpStatusCode.BadRequest, "invalid_id", post("/recipes", RecipeInput("Crepes", categoryId = "sobremesas")))
+
+        // Editar sem a categoria tira-a, como os outros campos
+        assertNull(put("/recipes/${recipe.id}", pancakes()).body<RecipeDto>().categoryId)
+
+        // Apagar a categoria deixa a receita sem ela
+        put("/recipes/${recipe.id}", pancakes().copy(categoryId = desserts))
+        assertEquals(HttpStatusCode.NoContent, delete("/recipe-categories/$desserts").status)
+        assertNull(get("/recipes/${recipe.id}").body<RecipeDto>().categoryId)
+    }
+
+    @Test
     fun `a disponibilidade diz o que é preciso para N porções e se o stock chega`() = recipeTest {
         val recipe = createRecipe(pancakes()).id
         purchase(PurchaseInput(flour, qty = "1000"))
@@ -215,8 +234,8 @@ class RecipeTest {
     fun `um ingrediente genérico aceita a família, e a variedade escolhe-se ao cozinhar`() = recipeTest {
         val grams = unitId("g")
         val rice = api.createProduct(ProductInput("Arroz", dimension = "mass", displayUnitId = grams)).product.id
-        val arborio = api.createProduct(ProductInput("Arroz arbóreo", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
-        val basmati = api.createProduct(ProductInput("Arroz basmati", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
+        val arborio = api.createProduct(ProductInput("Arbóreo", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
+        val basmati = api.createProduct(ProductInput("Basmati", parentId = rice, dimension = "mass", displayUnitId = grams)).product.id
         val arborioLot = purchase(PurchaseInput(arborio, qty = "300", dateMode = "label", dueDate = TODAY.plusDays(30).toString())).body<BatchDto>().lots.single().id
         purchase(PurchaseInput(basmati, qty = "500", dateMode = "label", dueDate = TODAY.plusDays(60).toString()))
 

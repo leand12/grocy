@@ -40,13 +40,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.leand12.grocy.client.data.siteOf
 import io.github.leand12.grocy.client.plan.doneText
 import io.github.leand12.grocy.client.plan.mealLabel
 import io.github.leand12.grocy.client.resources.Res
-import io.github.leand12.grocy.client.ui.PeekableImage
 import io.github.leand12.grocy.client.resources.action_adjust
 import io.github.leand12.grocy.client.resources.back
 import io.github.leand12.grocy.client.resources.cancel
@@ -66,8 +67,8 @@ import io.github.leand12.grocy.client.resources.ic_edit
 import io.github.leand12.grocy.client.resources.ic_error
 import io.github.leand12.grocy.client.resources.ic_event
 import io.github.leand12.grocy.client.resources.ic_light_mode
+import io.github.leand12.grocy.client.resources.ic_link
 import io.github.leand12.grocy.client.resources.ic_remove
-import io.github.leand12.grocy.client.resources.ic_shopping_cart
 import io.github.leand12.grocy.client.resources.ic_skillet
 import io.github.leand12.grocy.client.resources.recipe_all
 import io.github.leand12.grocy.client.resources.recipe_cook
@@ -79,12 +80,13 @@ import io.github.leand12.grocy.client.resources.recipe_failed
 import io.github.leand12.grocy.client.resources.recipe_fewer
 import io.github.leand12.grocy.client.resources.recipe_for
 import io.github.leand12.grocy.client.resources.recipe_ingredients
-import io.github.leand12.grocy.client.resources.recipe_listed
+import io.github.leand12.grocy.client.resources.recipe_on_list
 import io.github.leand12.grocy.client.resources.recipe_meal_done
 import io.github.leand12.grocy.client.resources.recipe_meal_pending
 import io.github.leand12.grocy.client.resources.recipe_minutes
 import io.github.leand12.grocy.client.resources.recipe_missing_count
 import io.github.leand12.grocy.client.resources.recipe_more
+import io.github.leand12.grocy.client.resources.recipe_open_source
 import io.github.leand12.grocy.client.resources.recipe_qb
 import io.github.leand12.grocy.client.resources.recipe_screen_on
 import io.github.leand12.grocy.client.resources.recipe_steps
@@ -109,16 +111,20 @@ import io.github.leand12.grocy.client.resources.stock_amount_of
 import io.github.leand12.grocy.client.stock.AdjustSheet
 import io.github.leand12.grocy.client.stock.ListPickerSheet
 import io.github.leand12.grocy.client.stock.StockSnackbars
+import io.github.leand12.grocy.client.ui.BusyContent
 import io.github.leand12.grocy.client.ui.EmptyState
 import io.github.leand12.grocy.client.ui.IconAction
 import io.github.leand12.grocy.client.ui.InfoNote
 import io.github.leand12.grocy.client.ui.KeepScreenOn
 import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MarkdownText
+import io.github.leand12.grocy.client.ui.PeekableImage
 import io.github.leand12.grocy.client.ui.ProductName
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.RemoteImage
 import io.github.leand12.grocy.client.ui.SectionHeader
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
+import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.text
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.pluralStringResource
@@ -139,11 +145,21 @@ fun RecipeScreen(
     vm: RecipeViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val cooking by vm.cooking.collectAsStateWithLifecycle()
+    val sendingToList by vm.listing.collectAsStateWithLifecycle()
     val snackbar = LocalMessages.current.host
     var adjusting by remember { mutableStateOf<CookedMissing?>(null) }
     var listing by remember { mutableStateOf(false) }
+    // A lista escolhida, enquanto se lhe juntam os itens: a roda fica na linha dela.
+    var listingTo by remember { mutableStateOf<String?>(null) }
     // As perguntas antes de cozinhar: se é para a refeição de hoje, ou se é para cozinhar outra vez.
     var asking by remember { mutableStateOf<RecipeMeal?>(null) }
+    // Na pergunta, qual das respostas se tocou: true é para a refeição.
+    var cookingForMeal by remember { mutableStateOf<Boolean?>(null) }
+    // Os painéis e as perguntas ficam abertos, com a roda onde se tocou, até o pedido acabar (docs/fluxos.md, Esperar pela rede).
+    val closeAdjust = rememberCloseWhenDone(vm.actions.busy)
+    val closeListing = rememberCloseWhenDone(vm.listing)
+    val closeAsking = rememberCloseWhenDone(vm.cooking)
     StockSnackbars(vm.actions, snackbar, recipes = mapOf(route.id to state.name))
     KeepScreenOn()
 
@@ -208,9 +224,11 @@ fun RecipeScreen(
                                 }
                             }
                             Button(cook, enabled = !state.busy) {
-                                Icon(painterResource(Res.drawable.ic_skillet), null, Modifier.size(18.dp))
-                                Spacer(Modifier.size(8.dp))
-                                Text(stringResource(Res.string.recipe_cook))
+                                BusyContent(cooking) {
+                                    Icon(painterResource(Res.drawable.ic_skillet), null, Modifier.size(18.dp))
+                                    Spacer(Modifier.size(8.dp))
+                                    Text(stringResource(Res.string.recipe_cook))
+                                }
                             }
                             if (state.toBuy.isNotEmpty()) {
                                 FilledTonalButton({ listing = true }, enabled = !state.busy) {
@@ -219,12 +237,6 @@ fun RecipeScreen(
                                     Text(stringResource(Res.string.recipe_to_list, state.toBuy.size))
                                 }
                             }
-                        }
-                    }
-                    if (state.listed.isNotEmpty()) {
-                        item {
-                            val text = state.listed.map { (product, list) -> stringResource(Res.string.recipe_listed, product, list) }.joinToString(" ")
-                            InfoNote(text, Res.drawable.ic_shopping_cart)
                         }
                     }
                     state.meal?.let { meal -> item { MealNote(meal) } }
@@ -239,7 +251,12 @@ fun RecipeScreen(
     }
 
     adjusting?.let { missing ->
-        AdjustSheet(missing.name, missing.current, missing.unit, onAdjust = { vm.adjust(missing.productId, it) }, onDismiss = { adjusting = null })
+        AdjustSheet(
+            missing.name, missing.current, missing.unit,
+            onAdjust = { vm.adjust(missing.productId, it) },
+            onDismiss = { closeAdjust { adjusting = null } },
+            busy = state.busy,
+        )
     }
     if (listing) {
         ListPickerSheet(
@@ -248,46 +265,49 @@ fun RecipeScreen(
                 if (amount == null) name else "$name (${amount.text()})"
             }.joinToString(", ")),
             state.lists,
-            onDismiss = { listing = false },
+            onDismiss = { closeListing { listing = false } },
+            pending = listingTo.takeIf { sendingToList },
         ) {
+            listingTo = it
             vm.putOnList(it)
-            listing = false
+            closeListing { listing = false }
         }
     }
     asking?.let { meal ->
         val label = mealLabel(meal.slot, meal.date)
         val done = meal.done
+        val cook = { forMeal: Boolean ->
+            cookingForMeal = forMeal
+            vm.cook(forMeal)
+            closeAsking { asking = null }
+        }
+        val close = { closeAsking { asking = null } }
         if (done != null) {
             // Já feita: cozinhar outra vez desconta, mas não conta para a refeição.
             AlertDialog(
-                onDismissRequest = { asking = null },
+                onDismissRequest = close,
                 title = { Text(stringResource(Res.string.cook_again_title)) },
                 text = { Text(stringResource(Res.string.cook_again_text, stringResource(Res.string.recipe_meal_done, label, doneText(done)))) },
                 confirmButton = {
-                    TextButton({
-                        asking = null
-                        vm.cook(forMeal = false)
-                    }) { Text(stringResource(Res.string.cook_again)) }
+                    TextButton({ cook(false) }, enabled = !cooking) { BusyContent(cooking) { Text(stringResource(Res.string.cook_again)) } }
                 },
-                dismissButton = { TextButton({ asking = null }) { Text(stringResource(Res.string.cancel)) } },
+                dismissButton = { TextButton(close, enabled = !cooking) { Text(stringResource(Res.string.cancel)) } },
             )
         } else {
             // Aberta pela lista, mas está no plano de hoje: é para essa refeição?
             AlertDialog(
-                onDismissRequest = { asking = null },
+                onDismissRequest = close,
                 title = { Text(stringResource(Res.string.cook_which_title)) },
                 text = { Text(stringResource(Res.string.cook_which_text, label)) },
                 confirmButton = {
-                    TextButton({
-                        asking = null
-                        vm.cook(forMeal = true)
-                    }) { Text(stringResource(Res.string.cook_for_meal)) }
+                    TextButton({ cook(true) }, enabled = !cooking) {
+                        BusyContent(cooking && cookingForMeal == true) { Text(stringResource(Res.string.cook_for_meal)) }
+                    }
                 },
                 dismissButton = {
-                    TextButton({
-                        asking = null
-                        vm.cook(forMeal = false)
-                    }) { Text(stringResource(Res.string.cook_apart)) }
+                    TextButton({ cook(false) }, enabled = !cooking) {
+                        BusyContent(cooking && cookingForMeal == false) { Text(stringResource(Res.string.cook_apart)) }
+                    }
                 },
             )
         }
@@ -325,11 +345,29 @@ private fun Heading(state: RecipeUi, vm: RecipeViewModel) {
             state.baseServings?.let { stringResource(Res.string.recipe_for, servingsText(it)) },
         )
         if (details.isNotEmpty()) Text(details.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        state.sourceUrl?.let { url -> SourceLink(url) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconAction(Res.drawable.ic_remove, Res.string.recipe_fewer, { vm.changeServings(-1) }, outlined = true)
             Text(state.servings?.let { servingsText(it) }.orEmpty(), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
             IconAction(Res.drawable.ic_add, Res.string.recipe_more, { vm.changeServings(1) }, outlined = true)
         }
+    }
+}
+
+/** De onde veio a receita: o site, que abre a receita original no browser. */
+@Composable
+private fun SourceLink(url: String) {
+    val uris = LocalUriHandler.current
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        // Sem browser para o abrir (raro, no Android), tocar não faz nada.
+        Modifier.shapedClickable(shape, onClickLabel = stringResource(Res.string.recipe_open_source)) { runCatching { uris.openUri(url) } }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(painterResource(Res.drawable.ic_link), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(siteOf(url), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -354,6 +392,7 @@ private fun IngredientRow(ingredient: IngredientLine, onChoose: (String) -> Unit
                     null -> null
                 },
                 ingredient.note,
+                ingredient.lists.takeIf { it.isNotEmpty() }?.let { pluralStringResource(Res.plurals.recipe_on_list, it.size, it.joinToString(", ")) },
             )
             if (details.isNotEmpty()) {
                 Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

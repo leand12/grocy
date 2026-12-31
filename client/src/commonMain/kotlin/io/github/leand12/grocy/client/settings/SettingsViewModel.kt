@@ -33,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -89,7 +90,10 @@ class SettingsViewModel(
     private val tokens = MutableStateFlow<List<TokenDto>?>(null)
     private val tokensFailed = MutableStateFlow(false)
     private val sheetError = MutableStateFlow<StringResource?>(null)
-    private val busy = MutableStateFlow(false)
+    private val busyState = MutableStateFlow(false)
+
+    /** Um pedido a correr, lido sem atraso: as perguntas que o mandaram fecham quando acaba (docs/fluxos.md, Esperar pela rede). */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
     private val eventChannel = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -160,8 +164,8 @@ class SettingsViewModel(
 
     /** Termina a sessão noutro dispositivo ou browser; a deste termina-se com "Terminar sessão". */
     fun revoke(token: TokenDto) {
-        if (busy.value || token.current) return
-        busy.value = true
+        if (busyState.value || token.current) return
+        busyState.value = true
         viewModelScope.launch {
             val event = try {
                 try {
@@ -177,7 +181,7 @@ class SettingsViewModel(
             } catch (_: Exception) {
                 SettingsEvent.Message(Res.string.stock_failed)
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             eventChannel.send(event)
         }
@@ -203,8 +207,8 @@ class SettingsViewModel(
 
     /** Desativar termina as sessões da pessoa; reativá-la obriga-a a entrar outra vez. */
     fun setDisabled(user: UserDto, disabled: Boolean) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         viewModelScope.launch {
             val event = try {
                 val changed = people.setDisabled(user.id, disabled)
@@ -215,7 +219,7 @@ class SettingsViewModel(
             } catch (e: Exception) {
                 SettingsEvent.Message(peopleError(e))
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             eventChannel.send(event)
         }
@@ -223,8 +227,8 @@ class SettingsViewModel(
 
     /** Um formulário: o erro fica nele, para se corrigir sem escrever tudo outra vez. */
     private fun sheet(block: suspend () -> SettingsEvent) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         sheetError.value = null
         viewModelScope.launch {
             try {
@@ -236,7 +240,7 @@ class SettingsViewModel(
             } catch (e: Exception) {
                 sheetError.value = peopleError(e)
             } finally {
-                busy.value = false
+                busyState.value = false
             }
         }
     }

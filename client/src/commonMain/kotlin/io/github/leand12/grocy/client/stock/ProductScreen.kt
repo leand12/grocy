@@ -68,7 +68,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.parsePrice
 import io.github.leand12.grocy.client.data.pricePer
+import io.github.leand12.grocy.client.data.priceQty
+import io.github.leand12.grocy.client.data.unitPriceQty
 import io.github.leand12.grocy.client.data.OpeningPreview
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.ic_kitchen
@@ -184,6 +187,7 @@ import io.github.leand12.grocy.client.resources.lot_price
 import io.github.leand12.grocy.client.resources.lot_price_field
 import io.github.leand12.grocy.client.resources.lot_price_lot
 import io.github.leand12.grocy.client.resources.lot_price_pack
+import io.github.leand12.grocy.client.resources.lot_price_unit
 import io.github.leand12.grocy.client.resources.lot_offline
 import io.github.leand12.grocy.client.resources.lot_product
 import io.github.leand12.grocy.client.resources.lot_purchased
@@ -203,7 +207,6 @@ import io.github.leand12.grocy.client.resources.product_all_varieties
 import io.github.leand12.grocy.client.resources.product_minimum
 import io.github.leand12.grocy.client.resources.product_more
 import io.github.leand12.grocy.client.resources.product_no_lots
-import io.github.leand12.grocy.client.resources.price_invalid
 import io.github.leand12.grocy.client.resources.product_none
 import io.github.leand12.grocy.client.resources.product_offline
 import io.github.leand12.grocy.client.resources.product_choose_variety
@@ -235,6 +238,9 @@ import io.github.leand12.grocy.client.resources.stock_opened
 import io.github.leand12.grocy.client.resources.stock_present
 import io.github.leand12.grocy.client.resources.variety_unknown
 import io.github.leand12.grocy.client.ui.AppMenu
+import io.github.leand12.grocy.client.ui.BusyButton
+import io.github.leand12.grocy.client.ui.BusyContent
+import io.github.leand12.grocy.client.ui.BusyIcon
 import io.github.leand12.grocy.client.ui.CheckRow
 import io.github.leand12.grocy.client.ui.Detail
 import io.github.leand12.grocy.client.ui.Details
@@ -247,6 +253,8 @@ import io.github.leand12.grocy.client.ui.LocalMessages
 import io.github.leand12.grocy.client.ui.MarkdownText
 import io.github.leand12.grocy.client.ui.MenuOption
 import io.github.leand12.grocy.client.ui.PackLines
+import io.github.leand12.grocy.client.ui.PriceBasis
+import io.github.leand12.grocy.client.ui.PriceField
 import io.github.leand12.grocy.client.ui.ProductThumb
 import io.github.leand12.grocy.client.ui.ReadableList
 import io.github.leand12.grocy.client.ui.Tag
@@ -254,15 +262,15 @@ import io.github.leand12.grocy.client.ui.Thumb
 import io.github.leand12.grocy.client.ui.dateText
 import io.github.leand12.grocy.client.ui.display
 import io.github.leand12.grocy.client.ui.longDateText
-import io.github.leand12.grocy.client.ui.moneyText
 import io.github.leand12.grocy.client.ui.placeIcon
 import io.github.leand12.grocy.client.ui.placeName
+import io.github.leand12.grocy.client.ui.rememberCloseWhenDone
 import io.github.leand12.grocy.client.ui.shapedClickable
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.theme.extraColors
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.client.ui.unitLabel
-import io.github.leand12.grocy.money.Money
+import io.github.leand12.grocy.client.ui.unitPriceText
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -317,9 +325,13 @@ fun ProductScreen(
     vm: ProductViewModel = koinViewModel(key = route.toString()) { parametersOf(route) },
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val running by vm.actions.running.collectAsStateWithLifecycle()
     val snackbar = LocalMessages.current.host
     var sheet by remember { mutableStateOf<ProductSheet?>(null) }
     var lotSheet by remember { mutableStateOf<LotSheet?>(route.lotId?.let { LotSheet.Actions(it) }) }
+    // Um painel que mandou uma operação fica aberto, com a roda onde se tocou, até ela acabar (docs/fluxos.md, Esperar pela rede).
+    val closeWhenDone = rememberCloseWhenDone(vm.actions.busy)
+    val closeSheet = { closeWhenDone { sheet = null } }
     StockSnackbars(vm.actions, snackbar)
     // Os nomes das embalagens dos grupos, com o conteúdo só onde for preciso para as distinguir ("Super Bock · 330 ml").
     val labeled = state.lotSections.flatMap { it.groups }.mapNotNull { group -> group.first.label?.let { group.key to it } }
@@ -357,6 +369,7 @@ fun ProductScreen(
             item {
                 ActionRow(
                     state,
+                    running,
                     onAction = { action ->
                         when (action) {
                             ProductAction.Move -> sheet = ProductSheet.Move
@@ -419,21 +432,21 @@ fun ProductScreen(
     when (sheet) {
         ProductSheet.Move -> {
             val what = state.moving?.let { stringResource(Res.string.stock_amount_of, it.text(), state.name.replaceFirstChar { c -> c.lowercase() }) } ?: state.name
-            MoveSheet(what, state.places, onDismiss = { sheet = null }) { storage, confirmed ->
+            MoveSheet(what, state.places, running, onDismiss = closeSheet) { storage, confirmed ->
                 vm.moveTo(storage, confirmed)
-                sheet = null
+                closeSheet()
             }
         }
         ProductSheet.Adjust -> if (state.presence) {
-            PresenceSheet(state.name, vm::adjustPresence, onDismiss = { sheet = null })
+            PresenceSheet(state.name, running, vm::adjustPresence, onDismiss = closeSheet)
         } else {
-            AdjustRowsSheet(state.name, state.adjustRows, state.displayUnit, vm::adjustRows, onDismiss = { sheet = null })
+            AdjustRowsSheet(state.name, state.adjustRows, state.displayUnit, state.busy, vm::adjustRows, onDismiss = closeSheet)
         }
-        ProductSheet.Other -> OtherSheet(state, vm, onDismiss = { sheet = null })
-        ProductSheet.Purchase -> PurchaseSheet(state, vm, onDismiss = { sheet = null })
-        ProductSheet.Packs -> PackSheet(state, onDismiss = { sheet = null }, onOther = { sheet = ProductSheet.Purchase }) {
+        ProductSheet.Other -> OtherSheet(state, running, vm, onDismiss = closeSheet)
+        ProductSheet.Purchase -> PurchaseSheet(state, vm, onDismiss = closeSheet)
+        ProductSheet.Packs -> PackSheet(state, running, onDismiss = closeSheet, onOther = { sheet = ProductSheet.Purchase }) {
             vm.purchasePack(it)
-            sheet = null
+            closeSheet()
         }
         ProductSheet.ConsumeFrom, ProductSheet.SpoilFrom, ProductSheet.OpenFrom -> {
             val (action, title, choices) = when (sheet) {
@@ -441,14 +454,22 @@ fun ProductScreen(
                 ProductSheet.SpoilFrom -> Triple(ProductAction.Spoil, Res.string.choose_spoil_title, state.spoilChoices)
                 else -> Triple(ProductAction.Open, Res.string.choose_open_title, state.openChoices)
             }
-            LotChoiceSheet(stringResource(title, state.name), action, choices, onDismiss = { sheet = null }) { lotId ->
-                sheet = null
+            LotChoiceSheet(stringResource(title, state.name), action, choices, running, onDismiss = closeSheet) { lotId ->
                 // Abrir pergunta sempre o que se gastou logo; gastar um lote sem código fechado pergunta quanto; deitar fora, não.
                 val asks = choices.firstOrNull { it.lotId == lotId }?.asksAmount == true
                 when {
-                    action == ProductAction.Open -> lotSheet = LotSheet.Open(lotId)
-                    asks && action == ProductAction.Consume -> lotSheet = LotSheet.Consume(lotId)
-                    else -> vm.actFrom(action, lotId)
+                    action == ProductAction.Open -> {
+                        sheet = null
+                        lotSheet = LotSheet.Open(lotId)
+                    }
+                    asks && action == ProductAction.Consume -> {
+                        sheet = null
+                        lotSheet = LotSheet.Consume(lotId)
+                    }
+                    else -> {
+                        vm.actFrom(action, lotId, key = lotId)
+                        closeSheet()
+                    }
                 }
             }
         }
@@ -463,11 +484,12 @@ fun ProductScreen(
     val open = lotSheet
     val lot = open?.let { o -> state.lots.firstOrNull { it.id == o.lotId } }
     if (open != null && lot != null) {
-        val close = { lotSheet = null }
+        val close = { closeWhenDone { lotSheet = null } }
         when (open) {
             is LotSheet.Actions -> LotActionsSheet(
                 state,
                 lot,
+                running,
                 onDismiss = close,
                 onAction = {
                     when {
@@ -485,7 +507,7 @@ fun ProductScreen(
             )
             is LotSheet.Move -> {
                 val what = lot.amount?.let { stringResource(Res.string.stock_amount_of, it.text(), state.name.replaceFirstChar { c -> c.lowercase() }) } ?: state.name
-                MoveSheet(what, state.places.map { it.copy(possible = it.storage != lot.storage) }, onDismiss = close) { storage, confirmed ->
+                MoveSheet(what, state.places.map { it.copy(possible = it.storage != lot.storage) }, running, onDismiss = close) { storage, confirmed ->
                     vm.moveLot(lot.id, storage, confirmed)
                     close()
                 }
@@ -498,6 +520,7 @@ fun ProductScreen(
                 unit = if (lot.frozen) state.baseUnit else state.displayUnit,
                 onAdjust = { vm.adjustLot(lot.id, it) },
                 onDismiss = close,
+                busy = state.busy,
                 text = stringResource(Res.string.adjust_lot_text),
                 pack = lot.openingAmount.takeIf { lot.adjustPack != null },
                 whole = lot.adjustPack != null || lot.wholeUnits,
@@ -505,10 +528,11 @@ fun ProductScreen(
             is LotSheet.Open -> OpenSheet(
                 state.name,
                 opens = lot.opens,
-                unit = if (lot.frozen) state.baseUnit else state.displayUnit,
+                unit = lot.openUnit,
                 preview = lot.openingPreview,
                 onOpen = { opened, used, hours -> vm.openWith(lot.id, opened, used, hours) },
                 onDismiss = close,
+                busy = state.busy,
             )
             // Gastar quanto, num lote sem código fechado; na cebola em unidades, começa em 1.
             is LotSheet.Consume -> AmountSheet(
@@ -520,6 +544,7 @@ fun ProductScreen(
                 initial = "1".takeIf { lot.cutsInUnits },
                 onDone = { vm.consumeAmount(lot.id, it) },
                 onDismiss = close,
+                busy = state.busy,
             )
             is LotSheet.Edit -> LotEditSheet(state, lot, onDismiss = close, onCreateStore = vm::createStore) {
                 vm.editLot(lot.id, it)
@@ -749,11 +774,12 @@ private fun GroupLotRow(lot: LotLine, onClick: () -> Unit) {
 /**
  * As ações da ficha (docs/fluxos.md, percurso 3): as duas primeiras que se podem usar ficam à vista, a
  * primeira em destaque (a última usada); as outras, e as de outra quantidade, ficam em "Mais". Deitar
- * fora vem no fim, a vermelho. Sem rede, só "Pôr na lista" funciona, por isso é a que fica à vista.
+ * fora vem no fim, a vermelho. Sem rede, só "Pôr na lista" funciona, por isso é a que fica à vista. Enquanto a ação de um
+ * botão corre ([running]), a roda fica nele.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ActionRow(state: ProductUi, onAction: (ProductAction) -> Unit, onOther: () -> Unit, onPurchase: () -> Unit) {
+private fun ActionRow(state: ProductUi, running: Any?, onAction: (ProductAction) -> Unit, onOther: () -> Unit, onPurchase: () -> Unit) {
     val usable = { button: ActionButton -> button.enabled && !(state.busy && button.action != ProductAction.PutOnList) }
     // Escolhidas sem contar com uma operação a correr, para os botões não mudarem de sítio enquanto ela dura.
     val shown = state.actions.filter { it.enabled }.take(2).ifEmpty { state.actions.take(1) }
@@ -765,10 +791,11 @@ private fun ActionRow(state: ProductUi, onAction: (ProductAction) -> Unit, onOth
     ) {
         shown.forEachIndexed { i, button ->
             val (icon, label) = actionContent(button, state)
+            val busy = running == button.action
             if (i == 0) {
-                Button({ onAction(button.action) }, enabled = usable(button)) { ButtonContent(icon, label) }
+                Button({ onAction(button.action) }, enabled = usable(button)) { BusyContent(busy) { ButtonContent(icon, label) } }
             } else {
-                FilledTonalButton({ onAction(button.action) }, enabled = usable(button)) { ButtonContent(icon, label) }
+                FilledTonalButton({ onAction(button.action) }, enabled = usable(button)) { BusyContent(busy) { ButtonContent(icon, label) } }
             }
         }
         Box {
@@ -836,17 +863,21 @@ private fun ButtonContent(icon: DrawableResource, label: String) {
     Text(label)
 }
 
-/** Mudar [what] ("1 L de leite") para um dos [places]. */
+/** Mudar [what] ("1 L de leite") para um dos [places]. Enquanto muda ([running] é o sítio), a roda fica na linha dele. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MoveSheet(what: String, places: List<Place>, onDismiss: () -> Unit, onPick: (String, Boolean) -> Unit) {
+private fun MoveSheet(what: String, places: List<Place>, running: Any?, onDismiss: () -> Unit, onPick: (String, Boolean) -> Unit) {
     var freeze by remember { mutableStateOf(false) }
     if (freeze) {
         AlertDialog(
             onDismissRequest = { freeze = false },
             title = { Text(stringResource(Res.string.stock_freeze_title)) },
             text = { Text(stringResource(Res.string.stock_freeze_text)) },
-            confirmButton = { TextButton({ onPick(Storage.FREEZER, true) }) { Text(stringResource(Res.string.stock_freeze_confirm)) } },
+            confirmButton = {
+                TextButton({ onPick(Storage.FREEZER, true) }, enabled = running == null) {
+                    BusyContent(running == Storage.FREEZER) { Text(stringResource(Res.string.stock_freeze_confirm)) }
+                }
+            },
             // Quem não confirma não muda o lote: congelado sem confirmar, ficava por verificar e não havia como o confirmar ali.
             dismissButton = { TextButton({ freeze = false }) { Text(stringResource(Res.string.cancel)) } },
         )
@@ -858,9 +889,9 @@ private fun MoveSheet(what: String, places: List<Place>, onDismiss: () -> Unit, 
             places.forEach { place ->
                 ListRow(
                     supportingContent = if (place.possible) null else ({ Text(stringResource(Res.string.move_all_here)) }),
-                    leadingContent = { Icon(painterResource(placeIcon(place.storage)), null) },
+                    leadingContent = { if (running == place.storage) BusyIcon() else Icon(painterResource(placeIcon(place.storage)), null) },
                     colors = SheetItemColors,
-                    modifier = if (place.possible) Modifier.clickable {
+                    modifier = if (place.possible) Modifier.clickable(enabled = running == null) {
                         // O servidor recusa congelar sem a confirmação: os lotes que mudam vêm todos de fora do Congelador.
                         if (place.storage == Storage.FREEZER) freeze = true else onPick(place.storage, false)
                     } else Modifier,
@@ -870,10 +901,10 @@ private fun MoveSheet(what: String, places: List<Place>, onDismiss: () -> Unit, 
     }
 }
 
-/** Acertar um produto por presença: diz-se se há, e não o que mudou. */
+/** Acertar um produto por presença: diz-se se há, e não o que mudou. [running] é a resposta, enquanto se grava. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PresenceSheet(name: String, onPresence: (Boolean) -> Unit, onDismiss: () -> Unit) {
+private fun PresenceSheet(name: String, running: Any?, onPresence: (Boolean) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(stringResource(Res.string.adjust_title, name), style = MaterialTheme.typography.headlineSmall)
@@ -882,11 +913,11 @@ private fun PresenceSheet(name: String, onPresence: (Boolean) -> Unit, onDismiss
                 FilledTonalButton({
                     onPresence(false)
                     onDismiss()
-                }) { Text(stringResource(Res.string.stock_absent)) }
+                }, enabled = running == null) { BusyContent(running == false) { Text(stringResource(Res.string.stock_absent)) } }
                 Button({
                     onPresence(true)
                     onDismiss()
-                }) { Text(stringResource(Res.string.stock_present)) }
+                }, enabled = running == null) { BusyContent(running == true) { Text(stringResource(Res.string.stock_present)) } }
             }
         }
     }
@@ -894,7 +925,8 @@ private fun PresenceSheet(name: String, onPresence: (Boolean) -> Unit, onDismiss
 
 /**
  * Acertar uma quantidade: diz-se quanto há agora, em [unit] ou, com [pack], em embalagens dele; com [whole], só
- * inteiras. [current] começa preenchido; [text] explica o que se acerta. [onAdjust] devolve false se não servir.
+ * inteiras. [current] começa preenchido; [text] explica o que se acerta. [onAdjust] devolve false se não servir. Enquanto
+ * se grava ([busy]), a roda fica no botão.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -904,6 +936,7 @@ internal fun AdjustSheet(
     unit: UnitDto?,
     onAdjust: (String) -> Boolean,
     onDismiss: () -> Unit,
+    busy: Boolean,
     text: String = stringResource(Res.string.adjust_text),
     pack: Amount? = null,
     whole: Boolean = false,
@@ -928,7 +961,7 @@ internal fun AdjustSheet(
                 modifier = Modifier.fillMaxWidth(),
                 error = stringResource(if (whole) Res.string.adjust_invalid_whole else Res.string.adjust_invalid),
             )
-            SheetButtons(stringResource(Res.string.action_adjust), onDismiss, go)
+            SheetButtons(stringResource(Res.string.action_adjust), onDismiss, go, busy = busy)
         }
     }
 }
@@ -940,7 +973,7 @@ internal fun AdjustSheet(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AdjustRowsSheet(name: String, rows: List<AdjustRow>, unit: UnitDto?, onAdjust: (List<AdjustChange>) -> Boolean, onDismiss: () -> Unit) {
+private fun AdjustRowsSheet(name: String, rows: List<AdjustRow>, unit: UnitDto?, busy: Boolean, onAdjust: (List<AdjustChange>) -> Boolean, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         // Com várias embalagens, o painel cresce: desliza.
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -1002,7 +1035,7 @@ private fun AdjustRowsSheet(name: String, rows: List<AdjustRow>, unit: UnitDto?,
                     }
                 }
                 if (invalid.isNotEmpty()) Text(stringResource(Res.string.adjust_rows_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                SheetButtons(stringResource(Res.string.action_adjust), onDismiss, go)
+                SheetButtons(stringResource(Res.string.action_adjust), onDismiss, go, busy = busy)
             }
         }
     }
@@ -1024,6 +1057,7 @@ internal fun AmountSheet(
     initial: String?,
     onDone: (String) -> Boolean,
     onDismiss: () -> Unit,
+    busy: Boolean,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
@@ -1045,7 +1079,7 @@ internal fun AmountSheet(
                 modifier = Modifier.fillMaxWidth(),
                 error = stringResource(Res.string.amount_invalid),
             )
-            SheetButtons(action, onDismiss, go)
+            SheetButtons(action, onDismiss, go, busy = busy)
         }
     }
 }
@@ -1064,6 +1098,7 @@ internal fun OpenSheet(
     preview: OpeningPreview,
     onOpen: (opened: String, used: String, hours: Int?) -> Boolean,
     onDismiss: () -> Unit,
+    busy: Boolean,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -1128,7 +1163,7 @@ internal fun OpenSheet(
                         InstructionHours(stringResource(Res.string.stock_open_hours), hours) { hours = it }
                     }
                 }
-                SheetButtons(stringResource(Res.string.action_open), onDismiss, go, enabled = validHours)
+                SheetButtons(stringResource(Res.string.action_open), onDismiss, go, enabled = validHours, busy = busy)
             }
         }
     }
@@ -1171,18 +1206,18 @@ private fun QuantityField(
     )
 }
 
-/** Cancelar e a ação de um painel, à direita. */
+/** Cancelar e a ação de um painel, à direita; enquanto a ação corre ([busy]), a roda fica nela. */
 @Composable
-private fun SheetButtons(action: String, onDismiss: () -> Unit, onAction: () -> Unit, enabled: Boolean = true) {
+private fun SheetButtons(action: String, onDismiss: () -> Unit, onAction: () -> Unit, enabled: Boolean = true, busy: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-        Button(onAction, enabled = enabled) { Text(action) }
+        BusyButton(onAction, busy, action, enabled = enabled)
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> Unit) {
+private fun OtherSheet(state: ProductUi, running: Any?, vm: ProductViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(stringResource(Res.string.other_title, state.name), style = MaterialTheme.typography.headlineSmall)
@@ -1222,9 +1257,10 @@ private fun OtherSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () -> 
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { go(false) }),
             )
+            // [running] diz qual dos dois se tocou: true é deitar fora.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                TextButton({ go(true) }) { Text(stringResource(Res.string.action_spoil)) }
-                Button({ go(false) }) { Text(stringResource(Res.string.action_consume)) }
+                TextButton({ go(true) }, enabled = running == null) { BusyContent(running == true) { Text(stringResource(Res.string.action_spoil)) } }
+                Button({ go(false) }, enabled = running == null) { BusyContent(running == false) { Text(stringResource(Res.string.action_consume)) } }
             }
         }
     }
@@ -1334,7 +1370,7 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
                 if (label == null) review?.let { ReminderRow(it) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
-                    Button(go, enabled = value.isNotBlank() && (pack != null || unitId != null)) { Text(stringResource(Res.string.purchase_action)) }
+                    BusyButton(go, state.busy, stringResource(Res.string.purchase_action), enabled = value.isNotBlank() && (pack != null || unitId != null))
                 }
             }
         }
@@ -1344,11 +1380,12 @@ private fun PurchaseSheet(state: ProductUi, vm: ProductViewModel, onDismiss: () 
 
 /**
  * Que embalagem se comprou (docs/fluxos.md, percurso 3): as do produto, a última comprada primeiro, e na ficha
- * de um pai também as das variedades, com o nome delas. Um toque compra; "Outra quantidade" fica no fim.
+ * de um pai também as das variedades, com o nome delas. Um toque compra; "Outra quantidade" fica no fim. Enquanto
+ * compra ([running] é o código), a roda fica no lugar da imagem.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PackSheet(state: ProductUi, onDismiss: () -> Unit, onOther: () -> Unit, onPick: (String) -> Unit) {
+private fun PackSheet(state: ProductUi, running: Any?, onDismiss: () -> Unit, onOther: () -> Unit, onPick: (String) -> Unit) {
     // Abre inteiro, para "Outra quantidade", no fim, ficar à vista.
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -1362,16 +1399,16 @@ private fun PackSheet(state: ProductUi, onDismiss: () -> Unit, onOther: () -> Un
                     val details = listOfNotNull(pack?.let { Detail(it.text()) }, choice.variety?.let { Detail(it, Res.drawable.ic_subdirectory_arrow_right) })
                     ListRow(
                         supportingContent = if (details.isEmpty()) null else ({ Details(details) }),
-                        leadingContent = { Thumb(choice.imageId, choice.name) },
+                        leadingContent = { if (running == choice.barcodeId) BusyIcon(40.dp) else Thumb(choice.imageId, choice.name) },
                         colors = SheetItemColors,
-                        modifier = Modifier.clickable { onPick(choice.barcodeId) },
+                        modifier = Modifier.clickable(enabled = running == null) { onPick(choice.barcodeId) },
                     ) { Text(titles[i]) }
                 }
                 // Para o que não tem código, ou não é nenhum destes: o ícone fica do tamanho das imagens.
                 ListRow(
                     leadingContent = { Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(painterResource(Res.drawable.ic_add), null) } },
                     colors = SheetItemColors,
-                    modifier = Modifier.clickable(onClick = onOther),
+                    modifier = Modifier.clickable(enabled = running == null, onClick = onOther),
                 ) { Text(stringResource(Res.string.buy_pack_other)) }
             }
         }
@@ -1398,11 +1435,12 @@ private fun packTitles(labels: List<PackLabel>): List<String> {
  * De onde gastar, deitar fora ou abrir (docs/fluxos.md, percurso 3): um grupo por embalagem e sítio, o que expira
  * primeiro em cima. Cada linha é como um lote da ficha, com cada coisa sempre no mesmo sítio: o título é quanto há
  * ("20 × 330 ml"); por baixo, cada detalhe com o seu ícone (a variedade, aberto, o sítio e a embalagem); a validade
- * à direita. Sem secções por variedade, para a ordem ser sempre a da validade. Um toque age no primeiro lote do grupo.
+ * à direita. Sem secções por variedade, para a ordem ser sempre a da validade. Um toque age no primeiro lote do grupo;
+ * enquanto age ([running] é o lote), a roda fica no lugar da validade, porque a linha não tem ícone.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LotChoiceSheet(title: String, action: ProductAction, choices: List<LotChoice>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+private fun LotChoiceSheet(title: String, action: ProductAction, choices: List<LotChoice>, running: Any?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetColumn {
@@ -1431,9 +1469,9 @@ private fun LotChoiceSheet(title: String, action: ProductAction, choices: List<L
                     )
                     ListRow(
                         supportingContent = if (details.isEmpty()) null else ({ Details(details) }),
-                        trailingContent = { StockDueTag(choice.dueDate, choice.preservation, choice.tone) },
+                        trailingContent = { if (running == choice.lotId) BusyIcon() else StockDueTag(choice.dueDate, choice.preservation, choice.tone) },
                         colors = SheetItemColors,
-                        modifier = Modifier.clickable { onPick(choice.lotId) },
+                        modifier = Modifier.clickable(enabled = running == null) { onPick(choice.lotId) },
                     ) { if (packs != null) PackLines(packs) else Text(choice.amount?.text().orEmpty()) }
                 }
             }
@@ -1451,6 +1489,7 @@ private fun LotChoiceSheet(title: String, action: ProductAction, choices: List<L
 private fun LotActionsSheet(
     state: ProductUi,
     lot: LotLine,
+    running: Any?,
     onDismiss: () -> Unit,
     onAction: (LotAction) -> Unit,
     onMove: () -> Unit,
@@ -1469,15 +1508,15 @@ private fun LotActionsSheet(
                     }
                 }
                 val enabled = state.online && !state.busy
-                LotNow(lot, enabled, onAction, onMove, onEdit)
+                LotNow(lot, enabled, running, onAction, onMove, onEdit)
                 lotConservation(lot).takeIf { it.isNotEmpty() }?.let { facts ->
                     LotBlock(stringResource(Res.string.lot_conservation)) { facts.forEach { LotFactRow(it, lot.tone) } }
                 }
-                lotHistory(lot).takeIf { it.isNotEmpty() }?.let { steps ->
+                lotHistory(lot, state.dimension).takeIf { it.isNotEmpty() }?.let { steps ->
                     LotBlock(stringResource(Res.string.lot_history)) { LotTimeline(steps) }
                 }
                 lot.note?.let { Text(it) }
-                LotButtons(state, lot, enabled, onAction, onMove, onAdjust, onEdit)
+                LotButtons(state, lot, enabled, running, onAction, onMove, onAdjust, onEdit)
                 if (!state.online) Text(stringResource(Res.string.lot_offline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -1492,7 +1531,7 @@ private enum class LotAnswer { Recheck, Move, Opening, Spoil }
  * em "Editar". O prazo fica na linha dele da conservação, para não se repetir.
  */
 @Composable
-private fun LotNow(lot: LotLine, enabled: Boolean, onAction: (LotAction) -> Unit, onMove: () -> Unit, onEdit: () -> Unit) {
+private fun LotNow(lot: LotLine, enabled: Boolean, running: Any?, onAction: (LotAction) -> Unit, onMove: () -> Unit, onEdit: () -> Unit) {
     val issue = lot.preservation?.issue
     val answer = when {
         lot.tone == DueTone.Past || issue == "expired" || issue == "refreeze" -> LotAnswer.Spoil
@@ -1504,7 +1543,7 @@ private fun LotNow(lot: LotLine, enabled: Boolean, onAction: (LotAction) -> Unit
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) { Details(lotState(lot)) }
-        if (answer != null) LotAlert(lot, answer, enabled, onAction, onMove, onEdit)
+        if (answer != null) LotAlert(lot, answer, enabled, running, onAction, onMove, onEdit)
     }
 }
 
@@ -1514,7 +1553,7 @@ private fun LotNow(lot: LotLine, enabled: Boolean, onAction: (LotAction) -> Unit
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LotAlert(lot: LotLine, answer: LotAnswer, enabled: Boolean, onAction: (LotAction) -> Unit, onMove: () -> Unit, onEdit: () -> Unit) {
+private fun LotAlert(lot: LotLine, answer: LotAnswer, enabled: Boolean, running: Any?, onAction: (LotAction) -> Unit, onMove: () -> Unit, onEdit: () -> Unit) {
     val danger = answer == LotAnswer.Spoil
     val container = if (danger) MaterialTheme.colorScheme.errorContainer else MaterialTheme.extraColors.warnContainer
     val content = if (danger) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.extraColors.onWarnContainer
@@ -1538,12 +1577,18 @@ private fun LotAlert(lot: LotLine, answer: LotAnswer, enabled: Boolean, onAction
         FlowRow(Modifier.padding(start = 32.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (answer) {
                 LotAnswer.Recheck -> {
-                    Button({ onAction(LotAction.Recheck) }, enabled = enabled, colors = colors) { ButtonContent(Res.drawable.ic_check, stringResource(Res.string.stock_recheck_yes)) }
-                    TextButton({ onAction(LotAction.Spoil) }, enabled = enabled, colors = ButtonDefaults.textButtonColors(contentColor = content)) { Text(spoil) }
+                    Button({ onAction(LotAction.Recheck) }, enabled = enabled, colors = colors) {
+                        BusyContent(running == LotAction.Recheck) { ButtonContent(Res.drawable.ic_check, stringResource(Res.string.stock_recheck_yes)) }
+                    }
+                    TextButton({ onAction(LotAction.Spoil) }, enabled = enabled, colors = ButtonDefaults.textButtonColors(contentColor = content)) {
+                        BusyContent(running == LotAction.Spoil) { Text(spoil) }
+                    }
                 }
                 LotAnswer.Move -> Button(onMove, enabled = enabled, colors = colors) { ButtonContent(Res.drawable.ic_swap_horiz, stringResource(Res.string.action_move)) }
                 LotAnswer.Opening -> Button(onEdit, enabled = enabled, colors = colors) { ButtonContent(Res.drawable.ic_edit, stringResource(Res.string.lot_tell_opening)) }
-                LotAnswer.Spoil -> Button({ onAction(LotAction.Spoil) }, enabled = enabled, colors = colors) { ButtonContent(Res.drawable.ic_delete, spoil) }
+                LotAnswer.Spoil -> Button({ onAction(LotAction.Spoil) }, enabled = enabled, colors = colors) {
+                    BusyContent(running == LotAction.Spoil) { ButtonContent(Res.drawable.ic_delete, spoil) }
+                }
             }
         }
     }
@@ -1579,12 +1624,18 @@ private class LotStep(val at: String, val title: String, val detail: String? = n
  * do Congelador. Escrevem-se todos igual, "Comprado · 20 dez".
  */
 @Composable
-private fun lotHistory(lot: LotLine): List<LotStep> {
+private fun lotHistory(lot: LotLine, dimension: String): List<LotStep> {
     val p = lot.preservation
-    // "0,89 € por 1 L": por embalagem, ou pelo que o lote tem.
+    // "1,99 € por 750 g (2,65 €/kg)": por embalagem, ou pelo que o lote tem, e por kg, litro ou unidade, como nas etiquetas.
     val price = lot.price?.let { price ->
-        val money = moneyText(price.toString())
-        lot.priceBasis?.let { stringResource(Res.string.lot_price, money, it.text()) } ?: money
+        val money = price.text()
+        val basis = lot.priceBasis
+        val unit = lot.unitPrice
+        when {
+            basis == null -> money
+            unit == null -> stringResource(Res.string.lot_price, money, basis.text())
+            else -> stringResource(Res.string.lot_price_unit, money, basis.text(), unitPriceText(unit, dimension))
+        }
     }
     val bought = listOfNotNull(lot.store, price, lot.brand).joinToString(" · ").ifEmpty { null }
     return listOfNotNull(
@@ -1620,7 +1671,8 @@ private fun LotTimeline(steps: List<LotStep>) {
 
 private enum class LotButtonStyle { Primary, Tonal, Outlined, Danger }
 
-private class LotButtonSpec(val icon: DrawableResource, val label: String, val enabled: Boolean, val style: LotButtonStyle, val onClick: () -> Unit)
+/** [busy]: a ação deste botão está a correr, e a roda fica nele. */
+private class LotButtonSpec(val icon: DrawableResource, val label: String, val enabled: Boolean, val style: LotButtonStyle, val busy: Boolean = false, val onClick: () -> Unit)
 
 /**
  * As ações do lote em duas colunas: gastar e abrir em destaque, as outras em contorno, e "Deitar fora" no fim, a vermelho.
@@ -1631,30 +1683,31 @@ private fun LotButtons(
     state: ProductUi,
     lot: LotLine,
     enabled: Boolean,
+    running: Any?,
     onAction: (LotAction) -> Unit,
     onMove: () -> Unit,
     onAdjust: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val consume = if (state.presence) {
-        LotButtonSpec(Res.drawable.ic_remove_shopping_cart, stringResource(Res.string.action_finished), enabled, LotButtonStyle.Primary) { onAction(LotAction.Consume) }
+        LotButtonSpec(Res.drawable.ic_remove_shopping_cart, stringResource(Res.string.action_finished), enabled, LotButtonStyle.Primary, running == LotAction.Consume) { onAction(LotAction.Consume) }
     } else {
         // Num lote solto fechado, gastar pergunta quanto, por isso o botão não diz.
         val label = lot.quick?.let { stringResource(Res.string.action_consume_amount, it.text()) } ?: stringResource(Res.string.action_consume)
         val asks = lot.asksAmount && !lot.opened
-        LotButtonSpec(Res.drawable.ic_remove, label, enabled && (lot.quick != null || asks), LotButtonStyle.Primary) { onAction(LotAction.Consume) }
+        LotButtonSpec(Res.drawable.ic_remove, label, enabled && (lot.quick != null || asks), LotButtonStyle.Primary, running == LotAction.Consume) { onAction(LotAction.Consume) }
     }
     // Num lote solto ao peso, abrir pergunta quanto, por isso o botão não diz.
     val open = if (lot.opened) null else {
         val label = lot.opens?.let { stringResource(Res.string.action_open_amount, it.text()) } ?: stringResource(Res.string.action_open)
-        LotButtonSpec(Res.drawable.ic_lock_open, label, enabled, LotButtonStyle.Tonal) { onAction(LotAction.Open) }
+        LotButtonSpec(Res.drawable.ic_lock_open, label, enabled, LotButtonStyle.Tonal, running == LotAction.Open) { onAction(LotAction.Open) }
     }
     val spoil = lot.amount?.let { stringResource(Res.string.action_spoil_amount, it.text()) } ?: stringResource(Res.string.action_spoil)
     val others = listOfNotNull(
-        LotButtonSpec(Res.drawable.ic_swap_horiz, stringResource(Res.string.action_move), enabled, LotButtonStyle.Outlined, onMove),
-        if (state.presence) null else LotButtonSpec(Res.drawable.ic_tune, stringResource(Res.string.action_adjust), enabled, LotButtonStyle.Outlined, onAdjust),
-        LotButtonSpec(Res.drawable.ic_edit, stringResource(Res.string.lot_edit), enabled, LotButtonStyle.Outlined, onEdit),
-        LotButtonSpec(Res.drawable.ic_delete, spoil, enabled, LotButtonStyle.Danger) { onAction(LotAction.Spoil) },
+        LotButtonSpec(Res.drawable.ic_swap_horiz, stringResource(Res.string.action_move), enabled, LotButtonStyle.Outlined, onClick = onMove),
+        if (state.presence) null else LotButtonSpec(Res.drawable.ic_tune, stringResource(Res.string.action_adjust), enabled, LotButtonStyle.Outlined, onClick = onAdjust),
+        LotButtonSpec(Res.drawable.ic_edit, stringResource(Res.string.lot_edit), enabled, LotButtonStyle.Outlined, onClick = onEdit),
+        LotButtonSpec(Res.drawable.ic_delete, spoil, enabled, LotButtonStyle.Danger, running == LotAction.Spoil) { onAction(LotAction.Spoil) },
     )
     Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         (listOf(listOfNotNull(consume, open)) + others.chunked(2)).forEachIndexed { i, row ->
@@ -1670,7 +1723,7 @@ private fun LotButtons(
 @Composable
 private fun LotPanelButton(spec: LotButtonSpec, modifier: Modifier) {
     val padding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-    val content: @Composable RowScope.() -> Unit = { ButtonContent(spec.icon, spec.label) }
+    val content: @Composable RowScope.() -> Unit = { BusyContent(spec.busy) { ButtonContent(spec.icon, spec.label) } }
     when (spec.style) {
         LotButtonStyle.Primary -> Button(spec.onClick, modifier, enabled = spec.enabled, contentPadding = padding, content = content)
         LotButtonStyle.Tonal -> FilledTonalButton(spec.onClick, modifier, enabled = spec.enabled, contentPadding = padding, content = content)
@@ -1726,6 +1779,8 @@ private fun LotEditSheet(
     var newStore by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
     // O preço escrito; null enquanto não se mexe nele, e então volta como estava guardado.
     var priceText by rememberSaveable(lot.id) { mutableStateOf<String?>(null) }
+    // Escrito por kg, litro ou unidade: abre como foi guardado (docs/stock.md, Preços).
+    var perUnit by rememberSaveable(lot.id) { mutableStateOf(lot.storedPricePerQty?.let(Quantity::parse) == unitPriceQty(state.dimension)) }
     var priceInvalid by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf<LotDate?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberFullSheetState()) {
@@ -1831,8 +1886,8 @@ private fun LotEditSheet(
                         }
                     }
                 }
-                // O preço é da embalagem escolhida, como na Lista; sem embalagem, do lote como está agora. Por
-                // presença, como foi pago (docs/stock.md, Preços).
+                // O preço é da embalagem escolhida, como na Lista; sem embalagem, do lote como está agora; ou por kg,
+                // litro ou unidade. Por presença, como foi pago (docs/stock.md, Preços).
                 val pack = brands.firstOrNull { it.id == barcodeId }?.takeIf { it.packQty != null }
                 val basis = if (state.presence) null else pack?.packQty ?: lot.qty?.takeIf { it > Quantity.ZERO }
                 val priceLabel = when {
@@ -1840,19 +1895,24 @@ private fun LotEditSheet(
                     pack != null -> pack.pack?.let { stringResource(Res.string.lot_price_pack, it.text()) } ?: stringResource(Res.string.lot_price_field)
                     else -> lot.amount?.let { stringResource(Res.string.lot_price_lot, it.text()) } ?: stringResource(Res.string.lot_price_field)
                 }
-                OutlinedTextField(
-                    value = priceText ?: lot.storedPrice?.let { pricePer(it, lot.storedPricePerQty, basis).toString().replace('.', ',') }.orEmpty(),
-                    onValueChange = {
+                // O guardado, como se mostra agora: escrito igual, volta como estava, sem perder cêntimos a arredondar.
+                val storedText = lot.storedPrice?.let { pricePer(it, lot.storedPricePerQty, priceQty(perUnit, basis, state.dimension)).display() }.orEmpty()
+                PriceField(
+                    text = priceText ?: storedText,
+                    onText = {
                         priceText = it
                         priceInvalid = false
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(priceLabel) },
-                    suffix = { Text("€") },
-                    supportingText = if (priceInvalid) ({ Text(stringResource(Res.string.price_invalid)) }) else null,
-                    isError = priceInvalid,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    perUnit = perUnit,
+                    onPerUnit = {
+                        // O número fica, e passa a ler-se no outro.
+                        priceText = priceText ?: storedText
+                        perUnit = it
+                    },
+                    basis = basis?.let { PriceBasis(it, if (pack != null) pack.pack else lot.amount, isPack = pack != null) },
+                    dimension = state.dimension,
+                    label = priceLabel,
+                    invalid = priceInvalid,
                 )
                 OutlinedTextField(
                     value = note,
@@ -1864,17 +1924,17 @@ private fun LotEditSheet(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton(onDismiss) { Text(stringResource(Res.string.cancel)) }
                     Button({
-                        val text = priceText?.trim()?.replace(',', '.')
-                        val money = text?.takeIf { it.isNotEmpty() }?.let { runCatching { Money.parse(it) }.getOrNull() }
+                        val text = priceText?.trim()
+                        val money = text?.let(::parsePrice)
                         if (!text.isNullOrEmpty() && money == null) {
                             priceInvalid = true
                             return@Button
                         }
-                        // Sem mexer no preço, volta como estava guardado; vazio, fica sem preço.
+                        // Sem mexer no preço, ou escrito como se mostrava, volta como estava guardado; vazio, fica sem preço.
                         val (price, per) = when {
-                            priceText == null -> lot.storedPrice to lot.storedPricePerQty
+                            text == null || text == storedText -> lot.storedPrice to lot.storedPricePerQty
                             money == null -> null to null
-                            else -> money.toString() to basis?.toString()
+                            else -> money.toString() to priceQty(perUnit, basis, state.dimension)?.toString()
                         }
                         onSave(LotEdit(
                             productId, editedLabel, purchased?.let(LocalDate::parse), storeId, barcodeId, note, price, per,
@@ -1885,7 +1945,7 @@ private fun LotEditSheet(
                             afterOpenHours = openHours.toIntOrNull().takeIf { editedInstructions },
                             afterThawHours = thawHours.toIntOrNull().takeIf { editedInstructions },
                         ))
-                    }, enabled = state.online && !state.busy && hoursValid) { Text(stringResource(Res.string.save)) }
+                    }, enabled = state.online && !state.busy && hoursValid) { BusyContent(state.busy) { Text(stringResource(Res.string.save)) } }
                 }
             }
         }
@@ -1936,12 +1996,12 @@ internal fun DateDialog(initial: String?, title: String, clearLabel: String, onD
 /** Escolher a lista onde pôr um produto, sem quantidade (conta como uma embalagem). */
 @Composable
 internal fun PutOnListSheet(name: String, lists: List<Choice>, onDismiss: () -> Unit, onPick: (String) -> Unit) =
-    ListPickerSheet(stringResource(Res.string.put_list_title), stringResource(Res.string.put_list_text, name), lists, onDismiss, onPick)
+    ListPickerSheet(stringResource(Res.string.put_list_title), stringResource(Res.string.put_list_text, name), lists, onDismiss, onPick = onPick)
 
-/** Escolher uma lista de compras. */
+/** Escolher uma lista de compras. [pending] é a lista escolhida enquanto se espera pela rede: a roda fica na linha dela. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ListPickerSheet(title: String, text: String, lists: List<Choice>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun ListPickerSheet(title: String, text: String, lists: List<Choice>, onDismiss: () -> Unit, pending: String? = null, onPick: (String) -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         SheetColumn {
             Text(title, style = MaterialTheme.typography.headlineSmall)
@@ -1952,9 +2012,9 @@ internal fun ListPickerSheet(title: String, text: String, lists: List<Choice>, o
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
             lists.forEach { list ->
                 ListRow(
-                    leadingContent = { Icon(painterResource(Res.drawable.ic_shopping_cart), null) },
+                    leadingContent = { if (pending == list.id) BusyIcon() else Icon(painterResource(Res.drawable.ic_shopping_cart), null) },
                     colors = SheetItemColors,
-                    modifier = Modifier.clickable { onPick(list.id) },
+                    modifier = Modifier.clickable(enabled = pending == null) { onPick(list.id) },
                 ) { Text(list.name) }
             }
         }

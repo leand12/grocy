@@ -32,6 +32,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
+import io.github.leand12.grocy.client.data.CodeShape
+import io.github.leand12.grocy.client.data.SeenCode
+import io.github.leand12.grocy.client.data.pickCode
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.scan_permission
 import io.github.leand12.grocy.client.resources.scan_permission_button
@@ -41,7 +44,8 @@ actual val canScanBarcodes: Boolean = true
 
 /**
  * O CameraX com o leitor do ML Kit, com o modelo incluído na app: lê sem rede e sem os serviços do
- * Google Play. Só os formatos das embalagens, para não ler um QR code por engano.
+ * Google Play. Lê as barras das embalagens, os QR codes e os Data Matrix; o [pickCode] escolhe o
+ * código de cada imagem, para um QR code de publicidade não passar pelo código de um produto.
  */
 @Composable
 actual fun CameraScanner(onCode: (String) -> Unit, modifier: Modifier) {
@@ -69,6 +73,7 @@ actual fun CameraScanner(onCode: (String) -> Unit, modifier: Modifier) {
                 .setBarcodeFormats(
                     Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E,
                     Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39, Barcode.FORMAT_ITF,
+                    Barcode.FORMAT_QR_CODE, Barcode.FORMAT_DATA_MATRIX,
                 )
                 .build(),
         )
@@ -77,7 +82,15 @@ actual fun CameraScanner(onCode: (String) -> Unit, modifier: Modifier) {
             setImageAnalysisAnalyzer(
                 executor,
                 MlKitAnalyzer(listOf(scanner), ImageAnalysis.COORDINATE_SYSTEM_ORIGINAL, executor) { result ->
-                    result.getValue(scanner)?.firstNotNullOfOrNull { it.rawValue }?.let { currentOnCode(it) }
+                    val seen = result.getValue(scanner).orEmpty().mapNotNull { barcode ->
+                        val shape = when (barcode.format) {
+                            Barcode.FORMAT_QR_CODE -> CodeShape.Qr
+                            Barcode.FORMAT_DATA_MATRIX -> CodeShape.DataMatrix
+                            else -> CodeShape.Linear
+                        }
+                        barcode.rawValue?.let { SeenCode(shape, it) }
+                    }
+                    pickCode(seen)?.let { currentOnCode(it) }
                 },
             )
         }

@@ -3,11 +3,14 @@ package io.github.leand12.grocy.client.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -32,13 +35,21 @@ private val heading = Regex("""^#{1,6}\s+(.*)""")
 /**
  * As instruções das receitas e a descrição de um produto estão em markdown (docs/receitas.md). Só se mostra o que
  * elas usam: títulos, parágrafos, listas numeradas e com pontos, negrito, itálico e ligações (fica o texto).
+ *
+ * O título tem o tamanho do texto, mais carregado e com espaço por cima (docs/clientes.md, Receitas): fica sempre por
+ * baixo de outro título, e maior passava-lhe à frente.
  */
 @Composable
 fun MarkdownText(markdown: String, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (block in blocks(markdown)) {
+        for ((i, block) in blocks(markdown).withIndex()) {
             when (block) {
-                is Block.Heading -> Text(inline(block.text), style = MaterialTheme.typography.titleMedium)
+                is Block.Heading -> Text(
+                    inline(block.text),
+                    Modifier.padding(top = if (i > 0) 8.dp else 0.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
                 is Block.Paragraph -> Text(inline(block.text), style = MaterialTheme.typography.bodyLarge)
                 is Block.Item -> Row {
                     Text(block.marker, Modifier.width(28.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

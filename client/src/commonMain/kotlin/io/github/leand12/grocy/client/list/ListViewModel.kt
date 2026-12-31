@@ -3,6 +3,7 @@ package io.github.leand12.grocy.client.list
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.leand12.grocy.catalog.ProductDto
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.client.data.Account
 import io.github.leand12.grocy.client.data.Amount
 import io.github.leand12.grocy.client.data.Catalog
@@ -20,11 +21,13 @@ import io.github.leand12.grocy.client.data.SyncRunner
 import io.github.leand12.grocy.client.data.SyncStatus
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.lastPrice
+import io.github.leand12.grocy.client.data.parsePrice
+import io.github.leand12.grocy.client.data.pricePer
+import io.github.leand12.grocy.client.data.priceQty
 import io.github.leand12.grocy.client.data.preferredBarcode
 import io.github.leand12.grocy.client.data.toBase
+import io.github.leand12.grocy.client.ui.PullRefresh
 import io.github.leand12.grocy.client.ui.familyName
-import io.github.leand12.grocy.client.ui.spokenName
-import io.github.leand12.grocy.money.Money
 import io.github.leand12.grocy.shopping.RefreshResultDto
 import io.github.leand12.grocy.shopping.ShoppingListItemDto
 import io.github.leand12.grocy.units.Quantity
@@ -33,6 +36,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -140,6 +144,8 @@ sealed interface ScanResult {
         val brand: String?,
         val pack: Amount?,
         val packQty: String?,
+        /** A dimensão do produto, para o preço por kg, litro ou unidade. */
+        val dimension: String,
         val itemId: String?,
         val fromList: String?,
         val lastPrice: LastPrice?,
@@ -158,7 +164,6 @@ private class Inputs(val house: House?, val pending: Int, val sync: SyncStatus, 
 
 /** O último "Atualizar com o que falta": a resposta (para dizer porquê de cada item automático) e o que mudou. */
 private data class RefreshState(
-    val running: Boolean = false,
     val result: RefreshResultDto? = null,
     val highlights: Map<String, Highlight> = emptyMap(),
     val showCard: Boolean = false,
@@ -177,9 +182,15 @@ class ListViewModel(
 ) : ViewModel() {
     private val selected = MutableStateFlow<String?>(null)
     private val query = MutableStateFlow("")
-    private val putting = MutableStateFlow(false)
+    private val puttingState = MutableStateFlow(false)
+    private val refreshingState = MutableStateFlow(false)
+
+    /** "Arrumar" e "Atualizar com o que falta" a correr, lidos sem atraso: os painéis deles fecham quando acabam (docs/fluxos.md, Esperar pela rede). */
+    val putting: StateFlow<Boolean> = puttingState.asStateFlow()
+    val refreshing: StateFlow<Boolean> = refreshingState.asStateFlow()
     private val scanState = MutableStateFlow<ScanResult?>(null)
     private val refreshState = MutableStateFlow(RefreshState())
+    val pullRefresh = PullRefresh(sync, viewModelScope)
 
     /** O painel aberto por ler um código, ou null. */
     val scan: StateFlow<ScanResult?> = scanState
@@ -190,8 +201,8 @@ class ListViewModel(
         Inputs(house, pending, status, online)
     }
 
-    val state: StateFlow<ListUi> = combine(inputs, selected, query, putting, refreshState) { inputs, selected, query, putting, refresh ->
-        build(inputs, selected, query, refresh).copy(putting = putting)
+    val state: StateFlow<ListUi> = combine(inputs, selected, query, combine(puttingState, refreshingState, ::Pair), refreshState) { inputs, selected, query, (putting, refreshing), refresh ->
+        build(inputs, selected, query, refresh).copy(putting = putting, refreshing = refreshing)
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListUi())
 
@@ -217,11 +228,15 @@ class ListViewModel(
         query.value = ""
     }
 
-    /** O Enter no campo: o produto com exatamente esse nome, se houver; senão, texto livre. */
+    /**
+     * O Enter no campo: o produto com exatamente esse nome, se houver; senão, texto livre. Uma variedade conta com o
+     * nome da família, "Licor café", porque o "Café" pode ser outro.
+     */
     fun addTyped() = write {
         val text = query.value.trim()
         if (text.isEmpty()) return@write
-        val product = store.house.value?.products?.values?.firstOrNull { !it.archived && it.name.equals(text, ignoreCase = true) }
+        val house = store.house.value
+        val product = house?.products?.values?.firstOrNull { !it.archived && spokenName(it.name, house.familyName(it)).equals(text, ignoreCase = true) }
         if (product != null) lists.addItem(selectedId(), productId = product.id) else lists.addItem(selectedId(), freeText = text)
         query.value = ""
     }
@@ -314,6 +329,7 @@ class ListViewModel(
             brand = barcode.brand,
             pack = barcode.packQty?.let { house.amount(product, Quantity.parse(it)) },
             packQty = barcode.packQty,
+            dimension = product.dimension,
             itemId = item?.id,
             fromList = other?.let { house.shoppingLists[it.listId]?.name },
             lastPrice = house.lastPrice(product.id, storeId, barcode.id, barcode.packQty),
@@ -321,12 +337,15 @@ class ListViewModel(
         )
     }
 
-    /** Risca o produto lido, com o preço da embalagem; vazio, risca sem preço. Devolve false se o preço não for um número. */
-    fun tickScanned(priceText: String): Boolean {
+    /**
+     * Risca o produto lido, com o preço da embalagem ou, [perUnit], por kg, litro ou unidade; vazio, risca sem preço.
+     * Devolve false se o preço não for um número.
+     */
+    fun tickScanned(priceText: String, perUnit: Boolean = false): Boolean {
         val known = scanState.value as? ScanResult.Known ?: return true
-        val text = priceText.trim().replace(',', '.')
-        val price = if (text.isEmpty()) null else runCatching { Money.parse(text) }.getOrNull() ?: return false
-        val fields = PriceFields(known.barcodeId, price?.toString(), if (price == null) null else known.packQty)
+        val price = if (priceText.isBlank()) null else parsePrice(priceText) ?: return false
+        val per = priceQty(perUnit, known.packQty?.let(Quantity::parse), known.dimension)
+        val fields = PriceFields(known.barcodeId, price?.toString(), if (price == null) null else per?.toString())
         val listId = selectedId()
         write {
             if (known.itemId != null) {
@@ -356,8 +375,8 @@ class ListViewModel(
      * [accepted] são os itens em texto livre que a pessoa viu no aviso e aceitou tirar da lista.
      */
     fun putAway(accepted: Set<String>) {
-        if (putting.value) return
-        putting.value = true
+        if (puttingState.value) return
+        puttingState.value = true
         viewModelScope.launch {
             val event = try {
                 putAway.start()
@@ -370,7 +389,7 @@ class ListViewModel(
             } catch (_: Exception) {
                 ListEvent.PutAwayFailed
             } finally {
-                putting.value = false
+                puttingState.value = false
             }
             eventChannel.send(event)
         }
@@ -381,9 +400,9 @@ class ListViewModel(
      * lista; os que são novos ou mudaram ficam assinalados até se fechar o resumo.
      */
     fun refreshMissing(until: LocalDate) {
-        if (refreshState.value.running) return
+        if (refreshingState.value) return
         val listId = selectedId()
-        refreshState.update { it.copy(running = true) }
+        refreshingState.value = true
         viewModelScope.launch {
             val before = autoItems().associate { it.id to it.qty }
             try {
@@ -399,8 +418,9 @@ class ListViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                refreshState.update { it.copy(running = false) }
                 eventChannel.send(ListEvent.RefreshFailed)
+            } finally {
+                refreshingState.value = false
             }
         }
     }
@@ -410,8 +430,8 @@ class ListViewModel(
 
     private fun autoItems() = store.house.value?.shoppingListItems?.values.orEmpty().filter { it.source == "auto" && it.appliedBatchId == null }
 
-    /** Ao abrir a Lista e de tempos a tempos enquanto está aberta, para ver o que os outros riscaram. */
-    fun refresh() = runner.request()
+    /** Ao abrir a Lista, ao voltar a ela e de tempos a tempos enquanto está à vista, para ver o que os outros riscaram. */
+    fun sync() = runner.request()
 
     private fun selectedId(): String = state.value.selected?.id ?: error("Não há lista")
 
@@ -458,7 +478,6 @@ class ListViewModel(
             tickedText = live.filter { it.inCart && it.productId == null }
                 .map { TickedText(it.id, it.freeText.orEmpty()) }
                 .sortedBy { it.text.lowercase() },
-            refreshing = refresh.running,
             refreshed = refresh.result?.takeIf { refresh.showCard }?.let { Refreshed(it.until, it.created, it.updated, it.deleted) },
             products = house.products.values.filter { !it.archived }.sortedBy { it.name.lowercase() },
         )
@@ -482,7 +501,8 @@ class ListViewModel(
             auto = item.source == "auto",
             inCart = item.inCart,
             brand = item.barcodeId?.let { house.barcodes[it]?.brand },
-            price = item.price,
+            // Por embalagem do código lido, mesmo que se tenha escrito por kg.
+            price = item.price?.let { pricePer(it, item.pricePerQty, item.barcodeId?.let { id -> house.barcodes[id] }?.packQty?.let(Quantity::parse)).toString() },
             cartedBy = when {
                 !item.inCart -> null
                 item.cartedBy == me -> ""

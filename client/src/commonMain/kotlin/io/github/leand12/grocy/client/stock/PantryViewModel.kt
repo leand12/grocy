@@ -8,6 +8,7 @@ import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Packs
+import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.byPresence
 import io.github.leand12.grocy.client.data.isOpen
@@ -16,6 +17,7 @@ import io.github.leand12.grocy.client.data.packs
 import io.github.leand12.grocy.client.data.pantryCategories
 import io.github.leand12.grocy.client.data.quantity
 import io.github.leand12.grocy.client.ui.DueTone
+import io.github.leand12.grocy.client.ui.PullRefresh
 import io.github.leand12.grocy.stock.LotPreservation
 import kotlin.time.Clock
 import io.github.leand12.grocy.client.ui.today
@@ -77,7 +79,8 @@ data class PantryUi(
  * A Despensa (docs/fluxos.md, percurso 4): os produtos com stock, por secções da categoria raiz, com
  * pesquisa e filtros por sítio e por categoria. Funciona sem rede.
  */
-class PantryViewModel(store: HouseStore) : ViewModel() {
+class PantryViewModel(store: HouseStore, sync: Sync) : ViewModel() {
+    val pullRefresh = PullRefresh(sync, viewModelScope)
     private val query = MutableStateFlow("")
     private val place = MutableStateFlow<String?>(null)
     private val category = MutableStateFlow<String?>(null)

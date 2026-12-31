@@ -8,6 +8,8 @@ import io.github.leand12.grocy.client.data.DoneMeal
 import io.github.leand12.grocy.client.data.HouseStore
 import io.github.leand12.grocy.client.data.Plan
 import io.github.leand12.grocy.client.data.PlanDays
+import io.github.leand12.grocy.client.data.RecipeSection
+import io.github.leand12.grocy.client.data.Sync
 import io.github.leand12.grocy.client.data.doneMeal
 import io.github.leand12.grocy.client.data.isActiveOn
 import io.github.leand12.grocy.client.data.weekOf
@@ -16,15 +18,18 @@ import io.github.leand12.grocy.client.resources.plan_reverted
 import io.github.leand12.grocy.client.resources.plan_save_failed
 import io.github.leand12.grocy.client.resources.plan_saved_day
 import io.github.leand12.grocy.client.resources.plan_skipped
+import io.github.leand12.grocy.client.ui.PullRefresh
 import io.github.leand12.grocy.client.ui.today
 import io.github.leand12.grocy.plan.MealEntryInput
 import io.github.leand12.grocy.plan.RotationSummaryDto
-import io.github.leand12.grocy.recipes.RecipeSummaryDto
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -67,7 +72,7 @@ data class PlanUi(
     val thisMonday: LocalDate = mondayOf(today()),
     val weeks: Map<LocalDate, WeekState> = emptyMap(),
     val rotations: List<RotationSummaryDto> = emptyList(),
-    val recipes: List<RecipeSummaryDto> = emptyList(),
+    val recipes: List<RecipeSection> = emptyList(),
     val busy: Boolean = false,
 )
 
@@ -81,14 +86,18 @@ private sealed interface Fetched {
  * O Plano (docs/fluxos.md, percurso 6): a semana resolvida, de segunda a domingo, e as alterações
  * só num dia. Precisa de rede. As semanas leem-se à medida que se desliza.
  */
-class PlanViewModel(private val plan: Plan, store: HouseStore, private val connectivity: Connectivity) : ViewModel() {
+class PlanViewModel(private val plan: Plan, store: HouseStore, private val connectivity: Connectivity, sync: Sync) : ViewModel() {
     private val fetched = MutableStateFlow<Map<LocalDate, Fetched>>(emptyMap())
     private val rotations = MutableStateFlow<List<RotationSummaryDto>>(emptyList())
-    private val recipes = MutableStateFlow<List<RecipeSummaryDto>>(emptyList())
+    private val recipes = MutableStateFlow<List<RecipeSection>>(emptyList())
     private val slots = MutableStateFlow<List<NamedItemDto>?>(null)
-    private val busy = MutableStateFlow(false)
+    private val busyState = MutableStateFlow(false)
+
+    /** Um pedido a correr, lido sem atraso: os painéis que o mandaram fecham quando acaba (docs/fluxos.md, Esperar pela rede). */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
     private val messages = Channel<StringResource>(Channel.BUFFERED)
     val events = messages.receiveAsFlow()
+    val pullRefresh = PullRefresh(sync, viewModelScope) { reloadAll() }
 
     val state: StateFlow<PlanUi> = combine(
         combine(store.house, connectivity.online, busy) { house, online, busy -> Triple(house, online, busy) },
@@ -143,19 +152,26 @@ class PlanViewModel(private val plan: Plan, store: HouseStore, private val conne
         fetch(monday)
     }
 
-    /** Ao voltar ao separador, ou depois de mudar a rotação: tudo pode ter mudado. */
+    /** Ao voltar ao separador ou à app, ou depois de mudar a rotação: tudo pode ter mudado. */
     fun reload() {
+        viewModelScope.launch { reloadAll() }
+    }
+
+    /** Lê outra vez as rotações e as semanas já lidas, e espera por elas. */
+    private suspend fun reloadAll() {
         if (!connectivity.online.value) return
-        viewModelScope.launch {
-            try {
-                rotations.value = plan.rotations()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
+        coroutineScope {
+            launch {
+                try {
+                    rotations.value = plan.rotations()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
             }
+            // Cada semana já traz as refeições do dia. A primeira pode estar a ser lida pelo pager.
+            fetched.value.filterValues { it !is Fetched.Loading }.keys.forEach { fetch(it, this) }
         }
-        // Cada semana já traz as refeições do dia. A primeira pode estar a ser lida pelo pager.
-        fetched.value.filterValues { it !is Fetched.Loading }.keys.forEach(::fetch)
     }
 
     /** As receitas para escolher, lidas ao abrir o painel. */
@@ -181,8 +197,8 @@ class PlanViewModel(private val plan: Plan, store: HouseStore, private val conne
     fun backToRotation(date: LocalDate, slotId: String) = save(date, Res.string.plan_reverted) { plan.backToRotation(date, slotId) }
 
     private fun save(date: LocalDate, done: StringResource, block: suspend () -> Unit) {
-        if (busy.value) return
-        busy.value = true
+        if (busyState.value) return
+        busyState.value = true
         viewModelScope.launch {
             val message = try {
                 block()
@@ -193,16 +209,16 @@ class PlanViewModel(private val plan: Plan, store: HouseStore, private val conne
             } catch (_: Exception) {
                 Res.string.plan_save_failed
             } finally {
-                busy.value = false
+                busyState.value = false
             }
             messages.send(message)
         }
     }
 
-    private fun fetch(monday: LocalDate) {
+    private fun fetch(monday: LocalDate, scope: CoroutineScope = viewModelScope) {
         // Uma semana já lida continua à vista enquanto se lê outra vez.
         if (fetched.value[monday] !is Fetched.Done) fetched.update { it + (monday to Fetched.Loading) }
-        viewModelScope.launch {
+        scope.launch {
             val result = try {
                 val days = plan.days(monday, monday.plus(DatePeriod(days = 6)))
                 slots.value = days.slots
