@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -40,11 +41,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +56,7 @@ import io.github.leand12.grocy.catalog.BarcodeInput
 import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.UnitDto
+import io.github.leand12.grocy.client.data.OffLookup
 import io.github.leand12.grocy.client.recipes.ProductPickerSheet
 import io.github.leand12.grocy.client.resources.Res
 import io.github.leand12.grocy.client.resources.back
@@ -62,7 +67,11 @@ import io.github.leand12.grocy.client.resources.barcode_edit
 import io.github.leand12.grocy.client.resources.barcode_image
 import io.github.leand12.grocy.client.resources.barcode_label
 import io.github.leand12.grocy.client.resources.barcode_label_hint
+import io.github.leand12.grocy.client.resources.barcode_off_found
+import io.github.leand12.grocy.client.resources.barcode_off_searching
+import io.github.leand12.grocy.client.resources.barcode_off_unavailable
 import io.github.leand12.grocy.client.resources.barcode_pack
+import io.github.leand12.grocy.client.resources.barcode_taken_by
 import io.github.leand12.grocy.client.resources.cancel
 import io.github.leand12.grocy.client.resources.catalog_offline
 import io.github.leand12.grocy.client.resources.conversion_delete
@@ -75,6 +84,8 @@ import io.github.leand12.grocy.client.resources.ic_add
 import io.github.leand12.grocy.client.resources.ic_arrow_back
 import io.github.leand12.grocy.client.resources.ic_cloud_off
 import io.github.leand12.grocy.client.resources.ic_info
+import io.github.leand12.grocy.client.resources.identify_image
+import io.github.leand12.grocy.client.resources.identify_off_not_found
 import io.github.leand12.grocy.client.resources.item_quantity
 import io.github.leand12.grocy.client.resources.item_quantity_invalid
 import io.github.leand12.grocy.client.resources.mode_presence
@@ -148,6 +159,8 @@ import io.github.leand12.grocy.client.ui.rememberLeave
 import io.github.leand12.grocy.client.ui.text
 import io.github.leand12.grocy.client.ui.unitLabel
 import io.github.leand12.grocy.units.Quantity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
@@ -408,6 +421,7 @@ fun ProductEditScreen(
             state.savedProfileKey,
             state.form.name.trim(),
             vm::repack,
+            vm::codeHint,
             // A imagem muda com o pull, depois de enviada: lê-se do estado, e não da linha aberta.
             imageId = line?.let { open -> state.barcodes.firstOrNull { it.barcode.id == open.barcode.id }?.barcode?.imageId },
             imageEnabled = editable,
@@ -417,10 +431,10 @@ fun ProductEditScreen(
                 barcode = null
                 newBarcode = false
             },
-            onSave = { input ->
+            onSave = { input, importImage ->
                 barcode = null
                 newBarcode = false
-                vm.saveBarcode(line?.barcode?.id, input)
+                vm.saveBarcode(line?.barcode?.id, input, importImage)
             },
             onDelete = line?.let {
                 {
@@ -522,12 +536,14 @@ private fun BarcodeSheet(
     productProfileKey: String?,
     productName: String,
     repack: (String, Boolean) -> Quantity?,
+    codeHint: suspend (String) -> CodeHint?,
     imageId: String?,
     imageEnabled: Boolean,
     onImage: (ByteArray?) -> Unit,
     onImageFailed: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (BarcodeInput) -> Unit,
+    /** O código e, num código novo, se se importa a imagem do Open Food Facts. */
+    onSave: (BarcodeInput, Boolean) -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     var code by rememberSaveable { mutableStateOf(line?.barcode?.code.orEmpty()) }
@@ -553,11 +569,50 @@ private fun BarcodeSheet(
         profileKey = key
     }
 
+    // Um código novo procura-se no Open Food Facts ao sair do campo (docs/open-food-facts.md, No formulário do
+    // produto). [looked] é o último código procurado: a resposta só vale enquanto o campo o tiver.
+    var looked by rememberSaveable { mutableStateOf<String?>(null) }
+    var hint by remember { mutableStateOf<CodeHint?>(null) }
+    var importImage by rememberSaveable { mutableStateOf(true) }
+    // O conteúdo que o Open Food Facts preencheu, como ficou no campo, e o exato, na unidade base.
+    var offPack by rememberSaveable { mutableStateOf<String?>(null) }
+    var offPackBase by rememberSaveable { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var search by remember { mutableStateOf<Job?>(null) }
+    fun lookUp() {
+        val clean = code.trim()
+        if (line != null || clean.isEmpty() || clean == looked) return
+        looked = clean
+        search?.cancel()
+        search = scope.launch {
+            hint = CodeHint.Searching
+            val result = codeHint(clean)
+            hint = result
+            val suggestion = ((result as? CodeHint.Off)?.lookup as? OffLookup.Found)?.suggestion
+            if (suggestion == null || code.trim() != clean) return@launch
+            // Só nos campos vazios, para não apagar o que já se escreveu.
+            if (brand.isBlank()) suggestion.brand?.let { brand = it }
+            // O conteúdo vem em g ou ml: só serve a um produto da mesma dimensão.
+            val base = suggestion.packQty?.takeIf { suggestion.dimension == baseUnit?.dimension }
+            if (pack.isBlank() && base != null) {
+                val frozenNow = isFrozen(profileKey)
+                val text = (if (frozenNow) parse(base) else repack(base, false))?.display() ?: return@launch
+                pack = text
+                before = null
+                offPack = text.takeUnless { frozenNow }
+                offPackBase = base
+            }
+        }
+    }
+    val shownHint = hint.takeIf { line == null && code.trim() == looked }
+    val offImage = ((shownHint as? CodeHint.Off)?.lookup as? OffLookup.Found)?.suggestion?.imageUrl != null
+
     // Uma conversão de visualização pode arredondar. Guardar a marca ou as instruções não deve alterar o conteúdo.
     val packQty = when {
         pack.isBlank() -> null
         line != null && pack == line.packInDisplay?.display() && frozen == isFrozen(line.barcode.profileKey) ->
             line.barcode.packQty?.let(Quantity::parse)
+        !frozen && pack == offPack -> offPackBase?.let(Quantity::parse)
         frozen -> parse(pack)
         else -> repack(pack, true)
     }
@@ -571,7 +626,17 @@ private fun BarcodeSheet(
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetColumn {
                 Text(stringResource(Res.string.barcode_edit), style = MaterialTheme.typography.headlineSmall)
-                OutlinedTextField(code, { code = it.filterNot(Char::isWhitespace) }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.barcode_code)) }, singleLine = true)
+                OutlinedTextField(
+                    code,
+                    { code = it.filterNot(Char::isWhitespace) },
+                    Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) lookUp() },
+                    label = { Text(stringResource(Res.string.barcode_code)) },
+                    supportingText = codeHintText(shownHint)?.let { { Text(it) } },
+                    isError = shownHint is CodeHint.Taken,
+                    singleLine = true,
+                    // O Enter, que é como acaba um leitor USB, passa ao campo seguinte, e por isso procura.
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                )
                 OutlinedTextField(brand, { brand = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(Res.string.barcode_brand)) }, singleLine = true)
                 OutlinedTextField(
                     label,
@@ -619,6 +684,12 @@ private fun BarcodeSheet(
                 if (line != null) {
                     Label(Res.string.barcode_image)
                     ImageField(imageId, imageEnabled, onPicked = onImage, onRemove = { onImage(null) }, onFailed = onImageFailed)
+                } else if (offImage) {
+                    // Num código novo, a imagem do Open Food Facts importa-se depois de guardar, porque precisa do código.
+                    Row(Modifier.fillMaxWidth().clickable { importImage = !importImage }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(importImage, onCheckedChange = { importImage = it })
+                        Text(stringResource(Res.string.identify_image))
+                    }
                 }
                 SheetButtons(onDismiss, {
                     onSave(
@@ -629,10 +700,27 @@ private fun BarcodeSheet(
                             afterThawHours = afterThaw.toIntOrNull(),
                             openingQty = openingQty?.toString(),
                         ),
+                        offImage && importImage,
                     )
                 }, code.isNotBlank() && !invalidPack && !invalidLabel, onDelete, Res.string.barcode_delete)
             }
         }
+    }
+}
+
+/** O que se diz por baixo do código novo; nada se o Open Food Facts estiver desligado nesta casa. */
+@Composable
+private fun codeHintText(hint: CodeHint?): String? = when (hint) {
+    null -> null
+    CodeHint.Searching -> stringResource(Res.string.barcode_off_searching)
+    is CodeHint.Taken -> stringResource(Res.string.barcode_taken_by, hint.productName)
+    is CodeHint.Off -> when (val lookup = hint.lookup) {
+        is OffLookup.Found -> with(lookup.suggestion) { listOfNotNull(name, brand, quantity) }
+            .joinToString(" · ").takeIf { it.isNotEmpty() }
+            ?.let { stringResource(Res.string.barcode_off_found, it) }
+        OffLookup.NotFound -> stringResource(Res.string.identify_off_not_found)
+        OffLookup.Unavailable -> stringResource(Res.string.barcode_off_unavailable)
+        OffLookup.Disabled -> null
     }
 }
 

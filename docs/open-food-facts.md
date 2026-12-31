@@ -22,6 +22,17 @@ O Open Food Facts diz "Leite Meio-Gordo Mimosa 1 L"; aqui há um produto genéri
 4. a app cria o código nesse produto, com a marca e o `packQty` sugeridos (ver [catálogo](catalogo.md#códigos-de-barras));
 5. se quiser a imagem, a app pede ao servidor que a importe.
 
+### No formulário do produto
+
+Um código também se junta à mão, no formulário do produto (ver [Catálogo](clientes.md#catálogo)). Aí o produto já está escolhido, e a sugestão só completa o código:
+- **Quando:** ao sair do campo do código, só num código novo. O Enter, que é como acaba um leitor USB, passa ao campo seguinte e por isso também procura. O mesmo código não se procura duas vezes seguidas.
+- **Um código que a casa já tem** não se procura: o campo diz de que produto é ("Esse código já é de «Leite»."), e guardar seria recusado (`409 barcode_taken`).
+- **O que preenche:** a marca e o conteúdo, só nos campos vazios, para nunca apagar o que já se escreveu. O conteúdo só entra se a dimensão da embalagem for a do produto, porque vem em g ou ml. Escreve-se na unidade do campo (a de visualização, ou a base numa embalagem que vai para o congelador), e guarda-se o valor exato, sem o arredondamento da conversão.
+- **O que diz:** por baixo do campo, "A procurar no Open Food Facts…" e depois o que encontrou ("Open Food Facts: Leite Meio-Gordo · Mimosa · 1 l"), que não conhece o código, ou que não respondeu. Desligado nesta casa, não diz nada: foi a casa que o escolheu.
+- **A imagem:** se o Open Food Facts a tiver, aparece "Importar a imagem do Open Food Facts", marcado por omissão. Importa-se depois de guardar, porque a importação precisa do código. Se falhar, o código fica na mesma.
+
+Preencher sem perguntar segue o percurso de ler um código, que também pede logo a sugestão (ver [fluxos](fluxos.md#3-ler-um-código)). Um botão para procurar seria mais um passo para o caso comum, e só nos campos vazios a sugestão nunca estraga nada.
+
 ## A sugestão
 
 `{code, name, brand, quantity, dimension, packQty, imageUrl}`:
@@ -46,7 +57,7 @@ O Open Food Facts diz "Leite Meio-Gordo Mimosa 1 L"; aqui há um produto genéri
 
 ## Privacidade e configuração
 
-Procurar no Open Food Facts envia para fora os códigos que a casa lê. Só se pede quando a app o pede, para um código desconhecido.
+Procurar no Open Food Facts envia para fora os códigos que a casa lê ou escreve. Só se pede quando a app o pede, para um código desconhecido.
 - **Ligado por omissão:** `OPEN_FOOD_FACTS_ENABLED=false` desliga-o numa casa que não o queira. Nesse caso, as rotas respondem `404 open_food_facts_disabled`.
 - **Internet:** o servidor precisa de acesso à internet para isto funcionar (ver o [README](../README.md#configuração-do-servidor)).
 

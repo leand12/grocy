@@ -11,13 +11,16 @@ import io.github.leand12.grocy.catalog.Profiles
 import io.github.leand12.grocy.catalog.Storage
 import io.github.leand12.grocy.catalog.ProductUnitInput
 import io.github.leand12.grocy.catalog.nameForFamily
+import io.github.leand12.grocy.catalog.spokenName
 import io.github.leand12.grocy.catalog.UnitDto
 import io.github.leand12.grocy.client.data.Amount
+import io.github.leand12.grocy.client.data.Catalog
 import io.github.leand12.grocy.client.data.CategoryLine
 import io.github.leand12.grocy.client.data.CatalogEditor
 import io.github.leand12.grocy.client.data.Connectivity
 import io.github.leand12.grocy.client.data.House
 import io.github.leand12.grocy.client.data.HouseStore
+import io.github.leand12.grocy.client.data.OffLookup
 import io.github.leand12.grocy.client.data.amount
 import io.github.leand12.grocy.client.data.baseAmount
 import io.github.leand12.grocy.client.data.categoryTree
@@ -32,6 +35,7 @@ import io.github.leand12.grocy.client.resources.image_failed
 import io.github.leand12.grocy.client.resources.image_removed
 import io.github.leand12.grocy.client.resources.image_saved
 import io.github.leand12.grocy.client.stock.parse
+import io.github.leand12.grocy.client.ui.familyName
 import io.github.leand12.grocy.units.Quantity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -80,6 +84,17 @@ data class BarcodeLine(val barcode: BarcodeDto, val pack: Amount?, val packInDis
 
 /** "1 pacote = 500 g": [unitQty] da unidade vale [base] na unidade base do produto. */
 data class ConversionLine(val unit: UnitDto, val unitQty: Quantity, val base: Amount?)
+
+/** O que o formulário de um código novo diz do código escrito (docs/open-food-facts.md, No formulário do produto). */
+sealed interface CodeHint {
+    data object Searching : CodeHint
+
+    /** A casa já tem o código, em [productName]: não se procura. */
+    data class Taken(val productName: String) : CodeHint
+
+    /** O que o Open Food Facts respondeu. */
+    data class Off(val lookup: OffLookup) : CodeHint
+}
 
 data class ProductEditUi(
     val loaded: Boolean = false,
@@ -133,6 +148,7 @@ class ProductEditViewModel(
     private val route: ProductEditRoute,
     private val store: HouseStore,
     private val editor: CatalogEditor,
+    private val catalog: Catalog,
     connectivity: Connectivity,
 ) : ViewModel() {
     private val form = MutableStateFlow(initialForm())
@@ -274,12 +290,33 @@ class ProductEditViewModel(
         }
     }
 
-    fun saveBarcode(barcodeId: String?, input: BarcodeInput) {
+    /** Num código novo, [importImage] importa a imagem do Open Food Facts depois de o criar. */
+    fun saveBarcode(barcodeId: String?, input: BarcodeInput, importImage: Boolean = false) {
         val id = route.id ?: return
         act {
-            editor.saveBarcode(id, barcodeId, input)
+            editor.saveBarcode(id, barcodeId, input, importImage)
             ProductEditEvent.Message(Res.string.catalog_saved)
         }
+    }
+
+    /**
+     * O que se sabe de um código novo: de que produto é, se a casa já o tem, ou a sugestão do Open Food Facts.
+     * Null se estiver desligado nesta casa, porque então não se diz nada.
+     */
+    suspend fun codeHint(code: String): CodeHint? {
+        val house = store.house.value ?: return null
+        house.barcodes.values.firstOrNull { it.code == code }?.let { taken ->
+            val product = house.products[taken.productId]
+            return CodeHint.Taken(product?.let { spokenName(it.name, house.familyName(it)) }.orEmpty())
+        }
+        val lookup = try {
+            catalog.suggestion(code)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            OffLookup.Unavailable
+        }
+        return CodeHint.Off(lookup).takeIf { lookup != OffLookup.Disabled }
     }
 
     /**

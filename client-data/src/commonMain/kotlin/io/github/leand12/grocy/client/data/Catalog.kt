@@ -137,20 +137,23 @@ class Catalog(private val account: Account, private val store: HouseStore, priva
         // O packQty sugerido está em g ou ml: só serve a um produto da mesma dimensão.
         val packQty = suggestion?.takeIf { it.dimension == product.dimension }?.packQty
         val barcode = api.createBarcode(product.id, BarcodeInput(code.trim(), brand = suggestion?.brand, packQty = packQty))
-        if (importImage && suggestion?.imageUrl != null) {
-            try {
-                api.importOffImage(product.id, barcode.id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Sem imagem, o código fica na mesma: importa-se depois, na web.
-            }
-        }
+        if (importImage && suggestion?.imageUrl != null) api.tryImportOffImage(product.id, barcode.id)
         sync.pull()
         return CodeLookup.Known(product.id, barcode.id)
     }
 
     private companion object {
         val THOUSAND = Quantity.parse("1000")
+    }
+}
+
+/** Importa a imagem do Open Food Facts para o código. Se falhar, o código fica na mesma: importa-se depois, na web. */
+internal suspend fun Api.tryImportOffImage(productId: String, barcodeId: String) {
+    try {
+        importOffImage(productId, barcodeId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Fica sem imagem.
     }
 }

@@ -897,6 +897,10 @@
     <string name="barcode_pack">Conteúdo da embalagem</string>
     <string name="barcode_delete">Apagar o código</string>
     <string name="barcode_image">Imagem da embalagem</string>
+    <string name="barcode_off_searching">A procurar no Open Food Facts…</string>
+    <string name="barcode_off_found">Open Food Facts: %1$s</string>
+    <string name="barcode_off_unavailable">O Open Food Facts não respondeu.</string>
+    <string name="barcode_taken_by">Esse código já é de «%1$s».</string>
     <string name="conversion_new">Nova conversão</string>
     <string name="conversion_text">Quanto é, em %1$s?</string>
     <string name="conversion_delete">Apagar a conversão</string>

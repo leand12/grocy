@@ -26,9 +26,17 @@ class CatalogEditor(private val account: Account, private val sync: Sync, privat
 
     suspend fun deleteProduct(id: String) = write { it.deleteProduct(id) }
 
-    /** Sem [barcodeId], cria um código novo. */
-    suspend fun saveBarcode(productId: String, barcodeId: String?, input: BarcodeInput) = write {
-        if (barcodeId == null) it.createBarcode(productId, input) else it.updateBarcode(productId, barcodeId, input)
+    /**
+     * Sem [barcodeId], cria um código novo e, com [importImage], importa-lhe a imagem do Open Food Facts
+     * (docs/open-food-facts.md, No formulário do produto).
+     */
+    suspend fun saveBarcode(productId: String, barcodeId: String?, input: BarcodeInput, importImage: Boolean = false) = write { api ->
+        if (barcodeId != null) {
+            api.updateBarcode(productId, barcodeId, input)
+        } else {
+            val barcode = api.createBarcode(productId, input)
+            if (importImage) api.tryImportOffImage(productId, barcode.id)
+        }
     }
 
     suspend fun deleteBarcode(productId: String, barcodeId: String) = write { it.deleteBarcode(productId, barcodeId) }
