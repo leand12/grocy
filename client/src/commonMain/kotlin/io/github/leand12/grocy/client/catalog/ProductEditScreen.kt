@@ -202,6 +202,8 @@ fun ProductEditScreen(
     val closeWhenDone = rememberCloseWhenDone(vm.busy)
     // Arquivar ou apagar o produto: a roda fica no botão em que se tocou.
     var ending by rememberTapped<ProductEnd>(state.busy)
+    // O "Guardar" do topo só roda quando foi ele: o código, a imagem ou arquivar usam o mesmo pedido a correr.
+    var saving by rememberTapped<Unit>(state.busy)
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
@@ -238,11 +240,14 @@ fun ProductEditScreen(
                 navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, leave) },
                 actions = {
                     SaveButton(
-                        vm::save,
+                        {
+                            saving = Unit
+                            vm.save()
+                        },
                         dirty = state.dirty,
-                        busy = state.busy,
+                        busy = state.busy && saving != null,
                         modifier = Modifier.padding(end = 8.dp),
-                        enabled = state.online && form.name.isNotBlank() && form.displayUnitId != null,
+                        enabled = state.online && !state.busy && form.name.isNotBlank() && form.displayUnitId != null,
                     )
                 },
             )

@@ -157,6 +157,8 @@ fun RecipeEditScreen(
     // A pergunta de apagar fica aberta, com a roda no botão, até a receita ser apagada (docs/fluxos.md, Esperar pela rede).
     val closeWhenDone = rememberCloseWhenDone(vm.busy)
     var archiving by rememberTapped<Unit>(state.busy)
+    // O "Guardar" do topo só roda quando foi ele: a imagem, arquivar e apagar usam o mesmo pedido a correr.
+    var saving by rememberTapped<Unit>(state.busy)
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
@@ -185,11 +187,14 @@ fun RecipeEditScreen(
                 navigationIcon = { IconAction(Res.drawable.ic_arrow_back, Res.string.back, leave) },
                 actions = {
                     SaveButton(
-                        vm::save,
+                        {
+                            saving = Unit
+                            vm.save()
+                        },
                         dirty = state.dirty,
-                        busy = state.busy,
+                        busy = state.busy && saving != null,
                         modifier = Modifier.padding(end = 8.dp),
-                        enabled = state.online && !state.loading && !state.failed && form.name.isNotBlank(),
+                        enabled = state.online && !state.busy && !state.loading && !state.failed && form.name.isNotBlank(),
                     )
                 },
             )
