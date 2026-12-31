@@ -88,7 +88,12 @@ As regras de guardar estão em [fluxos.md](fluxos.md#regras-comuns). No código:
 
 ## Ler códigos
 
-- **No Android,** o CameraX com o leitor do ML Kit, com o modelo incluído na app: lê sem rede e sem os serviços do Google Play. Só lê os formatos das embalagens (EAN, UPC, Code 128, Code 39 e ITF), para não apanhar um QR code por engano.
+- **No Android,** o CameraX com o leitor do ML Kit, com o modelo incluído na app: lê sem rede e sem os serviços do Google Play. Lê as barras das embalagens (EAN, UPC, Code 128, Code 39 e ITF), os QR codes e os Data Matrix.
+- **O código de cada imagem** (`pickCode`, no `client-data`, com testes):
+  - **as barras ganham:** numa embalagem com as duas coisas, o QR code costuma ser publicidade;
+  - **um código da GS1** (o GS1 Digital Link de um QR code, `https://…/01/05601234567890/10/L42`, ou o texto de um Data Matrix da GS1) dá o número das barras, sem o lote nem a validade. O GTIN fica com o comprimento que as barras dão (8 no EAN-8, 12 no UPC-A, 13 no EAN-13), e um algarismo de controlo errado não conta. Assim, a mesma embalagem dá o mesmo código pelas barras e pelo QR code, e o Open Food Facts encontra-o;
+  - **outro texto num QR code** usa-se como vem, se couber num código (até 64 caracteres, sem espaços) e não for um endereço. Os endereços que não são da GS1 são publicidade, e a câmara continua a ler;
+  - **outro texto num Data Matrix** não se usa: quase sempre é o lote impresso na lata.
 - **Escrever o código:** o ecrã de ler tem também um campo para o escrever à mão, para um código estragado. Sem a permissão da câmara, fica só o campo.
 - **Em casa** (`Catalog.lookup`), o botão aparece em todos os ecrãs menos na Lista, que tem o seu. Com rede, a app pergunta ao servidor (`GET /barcodes/{code}`), que pode conhecer um código que o telemóvel ainda não recebeu; sem rede, ou se a rede falhar a meio, procura no telemóvel. Um código conhecido abre a ficha do produto, e "Comprar" compra a embalagem lida.
 - **Na Lista,** procura primeiro no telemóvel, que é instantâneo, e só um código desconhecido vai ao servidor. Um código conhecido abre o painel do preço, já com o último preço nessa loja, calculado no telemóvel a partir dos lotes (`House.lastPrice`). O preço vai por embalagem da marca lida. Se o código for de uma variedade e a lista só tiver o pai, o item do pai passa para a variedade (ver [Grupos de campos](lista-de-compras.md#grupos-de-campos)). Os itens agrupam-se pela categoria raiz.
