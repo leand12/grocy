@@ -52,8 +52,10 @@ Preencher sem perguntar segue o percurso de ler um código, que também pede log
 
 - **API:** a v2 (`/api/v2/product/{code}.json`), só com os campos que interessam. O endereço base vem de `OPEN_FOOD_FACTS_URL` (por omissão, `https://world.openfoodfacts.org`).
 - **Identificação:** cada pedido leva o `User-Agent` `leand12-grocy/1.0 (+https://github.com/leand12/grocy)`, como o Open Food Facts pede.
-- **Tempo:** 5 segundos de limite, sem seguir redirecionamentos. Se não responder, a resposta é `502 open_food_facts_unavailable`.
-- **Testes:** o cliente é o `HttpClient` do próprio Java, atrás da interface `OpenFoodFacts`, e os testes usam uma versão falsa, sem ir à rede.
+- **Tempo:** 5 segundos para ligar e para chegarem os cabeçalhos, e 20 segundos para o pedido inteiro, até ao fim do corpo, sem seguir redirecionamentos. Passado o prazo, o pedido cancela-se, e a resposta é `502 open_food_facts_unavailable`.
+  - **Porquê o prazo inteiro:** o limite do `HttpClient` só conta até aos cabeçalhos. O servidor das imagens do Open Food Facts já respondeu `200` e depois não mandou um byte, e a importação ficava pendente durante minutos, a ocupar um pedido no servidor. Os 20 segundos chegam para os 2 MB de uma imagem numa ligação lenta.
+  - **A imagem lê-se só até ao limite das imagens** (mais um byte, para a validação a recusar), e o resto não se descarrega.
+- **Testes:** o cliente é o `HttpClient` do próprio Java, atrás da interface `OpenFoodFacts`, e os testes usam uma versão falsa, sem ir à rede. Os pedidos HTTP, os prazos e o limite da imagem testam-se contra um servidor local (`OffTest`).
 
 ## Privacidade e configuração
 
