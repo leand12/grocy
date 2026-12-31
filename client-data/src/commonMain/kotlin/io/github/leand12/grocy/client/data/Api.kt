@@ -365,6 +365,9 @@ class Api(private val http: HttpClient, val baseUrl: String, private val token: 
             throw e
         } catch (e: Exception) {
             throw NetworkFailure(e)
+        } catch (e: Error) {
+            // Na web, o Ktor dá uma falha de rede como Error("Fail to fetch"), e não como Exception.
+            throw if (e.message == "Fail to fetch") NetworkFailure(e) else e
         }
         if (response.status.isSuccess()) return response
         val error = runCatching { response.body<ApiError>() }.getOrNull()
